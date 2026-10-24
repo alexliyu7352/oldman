@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import unittest
 from types import SimpleNamespace
 from typing import Any
@@ -14,7 +15,9 @@ from oldman.web.api.enums import ApiErrorCode
 from oldman.web.api.responses import DefaultApiFormResponse
 from oldman.web.components.forms import (
     Actions,
+    AjaxAutocompleteField,
     AjaxAutocompleteWidget,
+    AjaxSelectField,
     AjaxSelectMultipleField,
     AjaxSelectWidget,
     BooleanField,
@@ -739,6 +742,28 @@ class BackendFormComponentTest(unittest.TestCase):
                 self.assertEqual(attrs["data-om-select-src"], "/selects/channels")
                 self.assertEqual(context.provider, "channels")
                 self.assertEqual(context.field_name, "channel")
+
+    def test_remote_fields_give_the_input_names_of_their_dependencies(self) -> None:
+        """依赖字段按声明名签名、发送给 provider；带前缀的表单另给出实际输入名，前端按它找控件。"""
+
+        class LogoForm(TailwindForm):
+            country = SelectField("Country", choices=[("fr", "France")])
+            logo = AjaxSelectField("Logo", provider="logos", endpoint="/selects/logos", dependent_fields=("country", "region"))
+            lookup = AjaxAutocompleteField("Lookup", provider="logos", endpoint="/selects/logos", dependent_fields=("country",))
+
+        form = LogoForm(prefix="edit", select_secret_key="component-test-secret")
+        html = str(asyncio.run(form.render()))
+
+        select = re.search(r'<select[^>]*\bname="edit-logo"[^>]*>', html)
+        autocomplete = re.search(r'<div[^>]*\bdata-om-component="autocomplete"[^>]*>', html)
+        assert select is not None and autocomplete is not None
+        # "region" is not a field of the form: it is looked up on the page under that name, as before.
+        self.assertIn('data-om-select-dependent-fields="country,region"', select.group(0))
+        self.assertIn('data-om-select-dependent-inputs="edit-country,region"', select.group(0))
+        self.assertIn('data-om-select-dependent-inputs="edit-country"', autocomplete.group(0))
+        bind = re.search(r'data-om-select-bind="([^"]+)"', select.group(0))
+        assert bind is not None
+        self.assertEqual(("country", "region"), verify_select_context(bind.group(1), secret_key="component-test-secret").dependent_fields)
 
     def test_datetime_widget_keeps_explicit_frontend_contract(self) -> None:
         class WidgetForm(TailwindForm):

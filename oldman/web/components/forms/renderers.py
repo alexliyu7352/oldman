@@ -80,6 +80,12 @@ def _owning_form(form: Any, field: Any) -> Any | None:
     return None
 
 
+def _sibling_field(form: Any, field: Any, name: str) -> Any | None:
+    """The field called ``name`` in the form ``field`` belongs to (see ``_owning_form``), or None; ``form`` is the form being rendered."""
+    owner = _owning_form(form, field)
+    return (form if owner is None else owner)._fields.get(name)
+
+
 class FormRenderer:
     """Unthemed whole-form renderer.
 
@@ -922,8 +928,7 @@ class FieldRenderer:
             if field.source_field:
                 # The source is a sibling in the form the field belongs to; for a field of a nested form that is
                 # the nested form, not the form being rendered.
-                owner = _owning_form(self.form, field)
-                source = (self.form if owner is None else owner)._fields.get(field.source_field)
+                source = _sibling_field(self.form, field, field.source_field)
                 if source is None:
                     raise ValueError(f"SlugField source_field {field.source_field!r} does not exist")
                 render_kw["data-om-slug-source"] = f"#{source.id}"
@@ -932,6 +937,15 @@ class FieldRenderer:
         widget = getattr(field, "widget", None)
         if isinstance(widget, (AjaxSelectWidget, AjaxAutocompleteWidget, DateTimePickerWidget)):
             render_kw.update({key: value for key, value in widget.bind_attrs(field, self.form).items() if value is not None})
+            if isinstance(widget, (AjaxSelectWidget, AjaxAutocompleteWidget)) and widget.dependent_fields:
+                # The browser finds each dependency by its input name, which carries the form's prefix and, in a nested
+                # form, the nested form's; the declared names stay what the signature and the provider use. A name
+                # that is not a field of the form this field belongs to is looked for on the page as written.
+                inputs = []
+                for name in widget.dependent_fields:
+                    sibling = _sibling_field(self.form, field, name)
+                    inputs.append(name if sibling is None else sibling.name)
+                render_kw["data-om-select-dependent-inputs"] = ",".join(inputs)
             field.render_kw = dict(render_kw)
         if field.errors:
             render_kw["aria-invalid"] = "true"

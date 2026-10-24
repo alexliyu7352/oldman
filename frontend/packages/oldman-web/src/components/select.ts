@@ -1,8 +1,8 @@
-import { cssEscape } from "../core/dom/helpers";
 import { httpErrorMessage } from "../core/http/client";
 import { relativeUrl } from "../core/http/urls";
 import {
   REMOTE_SEARCH_DELAY_MS,
+  dependentControls,
   dependentValues,
   deduplicateOptions,
   isProviderResponse
@@ -401,7 +401,7 @@ export class Select extends Component {
     this.appendInitialValues(endpoint, values);
     if (query.trim()) endpoint.searchParams.set("q", query.trim());
 
-    for (const [name, value] of dependentValues(this.root, dependentFields)) {
+    for (const [name, value] of dependentValues(this.root, dependentFields, this.attribute("data-om-select-dependent-inputs"))) {
       endpoint.searchParams.set(`depends[${name}]`, value);
     }
     return relativeUrl(endpoint);
@@ -510,11 +510,8 @@ export class Select extends Component {
    */
   private bindDependencies(source: string | null): void {
     const fields = this.attribute("data-om-select-dependent-fields");
-    if (!fields) return;
-    const container = this.root.closest("form") ?? this.root;
-    for (const name of fields.split(",").map((item) => item.trim()).filter(Boolean)) {
-      const control = container.querySelector<HTMLElement>(`[name="${cssEscape(name)}"]`);
-      if (!control) continue;
+    const inputs = this.attribute("data-om-select-dependent-inputs");
+    for (const [, control] of dependentControls(this.root, fields, inputs)) {
       this.listen(control, "change", () => {
         this.providerState = null;
         this.choices?.removeActiveItems();

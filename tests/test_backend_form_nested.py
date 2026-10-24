@@ -8,7 +8,17 @@ from collections import Counter
 
 from markupsafe import Markup
 
-from oldman.web.components.forms import FieldList, FormField, HiddenField, SlugField, StringField, TailwindForm, ValidationError
+from oldman.web.components.forms import (
+    AjaxAutocompleteField,
+    AjaxSelectField,
+    FieldList,
+    FormField,
+    HiddenField,
+    SlugField,
+    StringField,
+    TailwindForm,
+    ValidationError,
+)
 from oldman.web.components.forms.validators import DataRequired
 
 
@@ -352,3 +362,26 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
                 element = re.search(rf'<[a-z]+[^>]*\sid="{element_id}"[^>]*>', html)
                 assert element is not None
                 self.assertIn(f'name="{name}"', element.group(0))
+
+    async def test_a_remote_field_finds_its_dependencies_in_its_own_nested_form(self) -> None:
+        class Location(TailwindForm):
+            country = StringField("Country")
+            city = AjaxSelectField("City", provider="cities", endpoint="/select/cities", dependent_fields=("country",))
+            street = AjaxAutocompleteField("Street", provider="streets", endpoint="/select/streets", dependent_fields=("country",))
+
+        class Shipment(TailwindForm):
+            country = StringField("Billing country")
+            location = FormField(Location)
+            stops = FieldList(FormField(Location), min_entries=1)
+
+        html = str(await Shipment(select_secret_key="k" * 32).render())
+
+        for prefix in ("location", "stops-0"):
+            with self.subTest(prefix=prefix):
+                select = re.search(rf'<select[^>]*\bname="{prefix}-city"[^>]*>', html)
+                assert select is not None
+                self.assertIn('data-om-select-dependent-fields="country"', select.group(0))
+                self.assertIn(f'data-om-select-dependent-inputs="{prefix}-country"', select.group(0))
+                street = re.search(rf'<div[^>]*\bdata-om-component="autocomplete"[^>]*>(?=\s*<input type="hidden" name="{prefix}-street")', html)
+                assert street is not None, html
+                self.assertIn(f'data-om-select-dependent-inputs="{prefix}-country"', street.group(0))

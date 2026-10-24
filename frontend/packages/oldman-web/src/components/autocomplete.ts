@@ -1,10 +1,10 @@
-import { cssEscape } from "../core/dom/helpers";
 import { httpErrorMessage } from "../core/http/client";
 import { relativeUrl } from "../core/http/urls";
 import { Component } from "../core/component/component";
 import { SelectProviderResponseError, normalizeSelectOptions, type SelectOption } from "./select";
 import {
   REMOTE_SEARCH_DELAY_MS,
+  dependentControls,
   dependentValues,
   deduplicateOptions,
   isProviderResponse
@@ -233,7 +233,8 @@ export class Autocomplete extends Component {
     if (bind || page > 1) endpoint.searchParams.set("page", String(page));
     if (this.attribute("data-om-select-page-size")) endpoint.searchParams.set("page_size", this.attribute("data-om-select-page-size")!);
     if (!query.trim() && options.initialValue) endpoint.searchParams.set("value", options.initialValue);
-    for (const [name, value] of dependentValues(this.root, this.attribute("data-om-select-dependent-fields"))) {
+    const dependentFields = this.attribute("data-om-select-dependent-fields");
+    for (const [name, value] of dependentValues(this.root, dependentFields, this.attribute("data-om-select-dependent-inputs"))) {
       endpoint.searchParams.set(`depends[${name}]`, value);
     }
     this.requestController?.abort();
@@ -354,11 +355,8 @@ export class Autocomplete extends Component {
    */
   private bindDependencies(): void {
     const fields = this.attribute("data-om-select-dependent-fields");
-    if (!fields) return;
-    const container = this.root.closest("form") ?? this.root;
-    for (const name of fields.split(",").map((item) => item.trim()).filter(Boolean)) {
-      const control = container.querySelector<HTMLElement>(`[name="${cssEscape(name)}"]`);
-      if (!control) continue;
+    const inputs = this.attribute("data-om-select-dependent-inputs");
+    for (const [, control] of dependentControls(this.root, fields, inputs)) {
       this.listen(control, "change", () => {
         this.clearSelection();
         const input = this.input();

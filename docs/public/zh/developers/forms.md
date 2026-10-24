@@ -299,6 +299,8 @@ SelectProviderView 默认只要求登录，整个接口的规则（staff、权�
 
 Meta.model 为 ExampleStreamProfile，Meta.fields 仅包含 `logo_id`；country_code 是查询条件，不保存成该模型的字段。字段通过刚注册的 route_name 生成 provider endpoint。
 
+`dependent_fields` 写的是同一表单里字段的名字。签名和发给 provider 的 `depends[名字]` 都用这个名字；浏览器按字段实际的输入名读值，渲染时由框架给出（`data-om-select-dependent-inputs`），所以表单带 prefix（`edit-country_code`）或字段在子表单里（`location-country_code`）时也能读到。不是该表单字段的名字，按原样在页面的同一个 `<form>` 里找输入框。
+
 `render_remote_form_page()` 从数据库取得 profile 和当前 logo，再调用以下完整辅助函数（仍在 views/data_inputs.py）：
 
 ```python

@@ -464,6 +464,40 @@ describe("Autocomplete", () => {
     vi.useRealTimers();
   });
 
+  it("依赖字段按后端给出的输入名找控件，仍按声明名发送", async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      <form>
+        <select name="country_id"><option value="fr" selected>FR</option></select>
+        <select name="location-country_id"><option value="uk" selected>UK</option><option value="us">US</option></select>
+        <section
+          data-om-select-src="/api/search"
+          data-om-select-bind="signed"
+          data-om-select-dependent-fields="country_id"
+          data-om-select-dependent-inputs="location-country_id">
+          <input type="hidden" value="bbc" data-om-autocomplete-value-control>
+          <input value="BBC" data-om-autocomplete-input data-om-autocomplete-value="bbc">
+          <div data-om-autocomplete-list hidden></div>
+        </section>
+      </form>
+    `;
+    const root = document.querySelector<HTMLElement>("section")!;
+    const getJson = vi.fn().mockResolvedValue({ results: [{ id: "bbc", text: "BBC" }], more: true });
+    const component = new Autocomplete(root);
+    Object.assign(component.http, { getJson });
+    await component.start();
+
+    const country = document.querySelector<HTMLSelectElement>("[name='location-country_id']")!;
+    country.value = "us";
+    country.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(root.querySelector<HTMLInputElement>("[data-om-autocomplete-value-control]")!.value).toBe("");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(getJson).toHaveBeenLastCalledWith("/api/search?bind=signed&page=1&depends%5Bcountry_id%5D=us", expect.anything());
+
+    await component.stop();
+    vi.useRealTimers();
+  });
+
   it("下一页按钮保持可聚焦并按 value 去重", async () => {
     document.body.innerHTML = `
       <section data-om-autocomplete-src="/api/search">

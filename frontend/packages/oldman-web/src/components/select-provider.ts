@@ -39,22 +39,35 @@ export function deduplicateOptions(options: SelectOption[]): SelectOption[] {
   return [...unique.values()];
 }
 
-/** 读取白名单依赖字段的当前值，空值不提交。 */
-export function dependentValues(root: HTMLElement, fields: string | null): Array<[string, string]> {
-  if (!fields) return [];
+type DependentControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+function splitNames(names: string | null): string[] {
+  return (names ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+}
+
+/**
+ * 白名单依赖字段和页面上对应的控件，每项是 [声明名, 控件]。
+ *
+ * 声明名（`data-om-select-dependent-fields`）是签名里的名字，也是发给 provider 的 `depends[名]`；
+ * 控件按输入名找。表单带前缀或字段在子表单里时两者不同（`edit-country_id`、`location-country_id`），
+ * 后端把每个声明名解析成输入名，按同样顺序写在 `inputs`（`data-om-select-dependent-inputs`）；
+ * 没有给出时输入名就是声明名。
+ */
+export function dependentControls(root: HTMLElement, fields: string | null, inputs: string | null): Array<[string, DependentControl]> {
+  const inputNames = splitNames(inputs);
   const container = root.closest("form") ?? root;
-  return fields
-    .split(",")
-    .map((field) => field.trim())
-    .filter(Boolean)
-    .flatMap((field): Array<[string, string]> => {
-      const control = container.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-        `[name="${cssEscape(field)}"]`
-      );
-      if (!control) return [];
-      const value = control instanceof HTMLSelectElement && control.multiple
-        ? Array.from(control.selectedOptions).map((option) => option.value).filter(Boolean).join(",")
-        : control.value;
-      return value === "" ? [] : [[field, value]];
-    });
+  return splitNames(fields).flatMap((field, index): Array<[string, DependentControl]> => {
+    const control = container.querySelector<DependentControl>(`[name="${cssEscape(inputNames[index] ?? field)}"]`);
+    return control ? [[field, control]] : [];
+  });
+}
+
+/** 读取白名单依赖字段的当前值，按声明名返回，空值不提交。 */
+export function dependentValues(root: HTMLElement, fields: string | null, inputs: string | null): Array<[string, string]> {
+  return dependentControls(root, fields, inputs).flatMap(([field, control]): Array<[string, string]> => {
+    const value = control instanceof HTMLSelectElement && control.multiple
+      ? Array.from(control.selectedOptions).map((option) => option.value).filter(Boolean).join(",")
+      : control.value;
+    return value === "" ? [] : [[field, value]];
+  });
 }
