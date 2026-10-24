@@ -14,6 +14,7 @@ from oldman.web.components.forms import (
     FieldList,
     FormField,
     HiddenField,
+    JSONListField,
     SlugField,
     StringField,
     TailwindForm,
@@ -389,3 +390,32 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
                 street = re.search(rf'<div[^>]*\bdata-om-component="autocomplete"[^>]*>(?=\s*<input type="hidden" name="{prefix}-street")', html)
                 assert street is not None, html
                 self.assertIn(f'data-om-select-dependent-inputs="{prefix}-country"', street.group(0))
+
+    async def test_the_template_row_of_a_list_in_a_nested_form_looks_up_siblings_in_that_form(self) -> None:
+        class Location(TailwindForm):
+            country = StringField("Country")
+            title = StringField("Title")
+            cities = JSONListField(
+                AjaxSelectField("City", provider="cities", endpoint="/select/cities", dependent_fields=("country",), coerce=str),
+                min_entries=1,
+            )
+            slugs = JSONListField(SlugField("Slug", source_field="title"), min_entries=1)
+
+        class Shipment(TailwindForm):
+            country = StringField("Billing country")
+            location = FormField(Location)
+
+        class Bare(TailwindForm):
+            """No outer field with the nested fields' names, so a lookup in the outer form finds nothing."""
+
+            location = FormField(Location)
+
+        for form_class in (Shipment, Bare):
+            with self.subTest(form=form_class.__name__):
+                html = str(await form_class(select_secret_key="k" * 32).render())
+
+                templates = re.findall(r"<template[^>]*>(.*?)</template>", html, re.S)
+                city_template = next(part for part in templates if "location-cities-__index__" in part)
+                slug_template = next(part for part in templates if "location-slugs-__index__" in part)
+                self.assertIn('data-om-select-dependent-inputs="location-country"', city_template)
+                self.assertIn('data-om-slug-source="#id_location-title"', slug_template)

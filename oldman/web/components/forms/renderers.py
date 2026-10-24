@@ -58,8 +58,12 @@ def _owning_form(form: Any, field: Any) -> Any | None:
     """The form ``field`` belongs to, ``form`` or one nested in it, found by identity; None when it is in neither.
 
     It is the form ``validate()`` hands the field: a nested form (``FormField``) validates its own fields, while
-    the entries of a list (``FieldList``) are validated with the form that holds the list.
+    the entries of a list (``FieldList``) are validated with the form that holds the list. The template row of a
+    ``JSONListField`` is not one of its entries; it belongs where the list does.
     """
+    list_field = getattr(field, "_list_field", None)
+    if list_field is not None:
+        return _owning_form(form, list_field)
 
     def search(holder: Any, candidate: Any) -> Any | None:
         if candidate is field:

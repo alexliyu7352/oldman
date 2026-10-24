@@ -288,6 +288,8 @@ class JSONListField(FieldList):
             _meta=self.meta,
             translations=field_list._translations,
         )
+        # Not in entries, so it cannot be found in the form tree; the renderer looks up its siblings through the list.
+        entry._list_field = self
         entry.process(None)
         return entry
 
