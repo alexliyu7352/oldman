@@ -686,7 +686,9 @@ class FieldRenderer:
 
         字段的 render_kw 放在 fieldset 上（默认 widget 原来把它放在 table/ul 上），class 与主题类合并。
         """
-        error_id = f"{field.id}-error"
+        # Not "{id}-error" as elsewhere: a container's id prefixes its subfields' ids ("id_report" → "id_report-<name>"),
+        # so a subfield named "error" would get the error box's id. A name never starts with the separator.
+        error_id = f"{field.id}--error"
         render_kw = dict(getattr(field, "render_kw", None) or {})
         attrs = {"id": field.id, **render_kw, "aria-describedby": error_id}
         attrs["class"] = css_classes(render_kw.get("class"), self.container_class) or None

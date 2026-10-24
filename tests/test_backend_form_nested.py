@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from collections import Counter
 
 from markupsafe import Markup
 
@@ -332,3 +333,22 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
         html = str(await page.render_field(page.post.slug))
 
         self.assertIn('data-om-slug-source="#id_post-title"', html)
+
+    async def test_a_nested_field_named_error_keeps_its_own_id(self) -> None:
+        class Report(TailwindForm):
+            error = StringField("Error")
+
+        class Ticket(TailwindForm):
+            report = FormField(Report)
+            reports = FieldList(FormField(Report), min_entries=1)
+
+        html = str(await Ticket().render())
+
+        ids = Counter(re.findall(r'\sid="([^"]*)"', html))
+        self.assertEqual({}, {element_id: count for element_id, count in ids.items() if count > 1})
+        for name, element_id in (("report-error", "id_report-error"), ("reports-0-error", "id_reports-0-error")):
+            with self.subTest(name=name):
+                self.assertRegex(html, rf'<label[^>]*\bfor="{element_id}"')
+                element = re.search(rf'<[a-z]+[^>]*\sid="{element_id}"[^>]*>', html)
+                assert element is not None
+                self.assertIn(f'name="{name}"', element.group(0))
