@@ -486,7 +486,7 @@ Members:
 - `async def render_radio_field(field: RadioField) -> Markup` — Render RadioField as a normally laid-out native radio group.
 - `async def render_checkbox_group_field(field: CheckboxGroupField) -> Markup` — Render a CheckboxGroupField as native checkboxes; grouped choices get a heading per group.
 - `async def render_json_list_field(field: JSONListField) -> Markup` — Render scalar-list rows and an empty template for browser cloning.
-- `async def render_form_field(field: FormField) -> Markup` — Render a nested form as a fieldset of its fields, each with its own error box.
+- `async def render_form_field(field: FormField) -> Markup` — Render a nested form as a fieldset laid out by the nested form's own layout, each field with its own error box.
 - `async def render_field_list(field: FieldList) -> Markup` — Render a list as a fieldset of its current entries, each with its own error box; no add or remove controls.
 - `async def render_password_field(field: PasswordField) -> Markup` — Render a password field with shared visibility controls.
 - `def password_toggle_enabled(field: PasswordField) -> bool` — Return whether the field enables shared password-visibility controls.

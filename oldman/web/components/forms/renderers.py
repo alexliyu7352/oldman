@@ -350,12 +350,15 @@ class FormRenderer:
             )
         return await self._render_segments(self.form.iter_layout_segments())
 
-    async def _render_segments(self, segments: Iterable[tuple[Any, Iterable[Any]]]) -> Markup:
-        """渲染按 FieldGroup 切分的字段布局；`fields` 仍给出扁平列表以兼容自定义模板。"""
+    async def _render_segments(self, segments: Iterable[tuple[Any, Iterable[Any]]], form: Any = None) -> Markup:
+        """渲染按 FieldGroup 切分的字段布局；`fields` 仍给出扁平列表以兼容自定义模板。
+
+        ``form`` 是布局里的字段名所属的表单，默认是本表单；嵌套表单（FormField）传它自己，字段仍由本表单的字段渲染器渲染。
+        """
         rendered_segments: list[dict[str, Any]] = []
         flat_fields: list[dict[str, Any]] = []
         for group, layouts in segments:
-            fields = await self._render_field_layouts(layouts)
+            fields = await self._render_field_layouts(layouts, form)
             if not fields:
                 continue
             flat_fields.extend(fields)
@@ -377,15 +380,16 @@ class FormRenderer:
             {"fields": flat_fields, "segments": rendered_segments},
         )
 
-    async def _render_field_layouts(self, layouts: Iterable[Any]) -> list[dict[str, Any]]:
-        """展开一组字段布局为模板条目。"""
+    async def _render_field_layouts(self, layouts: Iterable[Any], form: Any = None) -> list[dict[str, Any]]:
+        """展开一组字段布局为模板条目；``form`` 同 ``_render_segments``。"""
+        fields_form = self.form if form is None else form
         fields: list[dict[str, Any]] = []
         for layout in layouts:
-            field = self.form._fields.get(layout.name)
+            field = fields_form._fields.get(layout.name)
             if field is None or isinstance(field, HiddenField):
                 continue
             if layout.range_end:
-                end_field = self.form._fields.get(layout.range_end)
+                end_field = fields_form._fields.get(layout.range_end)
                 if end_field is None:
                     raise ValueError(f"Range end field {layout.range_end!r} does not exist")
                 field_html = await self.form.get_field_renderer().render_range_field(field, end_field, label=layout.range_label)
@@ -687,15 +691,22 @@ class FieldRenderer:
         }
 
     async def render_form_field(self, field: FormField) -> Markup:
-        """Render a nested form as a fieldset of its fields, each with its own error box.
+        """Render a nested form as a fieldset laid out by the nested form's own layout, each field with its own error box.
 
-        把嵌套表单渲染为一个 fieldset，子字段各带自己的错误框。
+        把嵌套表单渲染为一个 fieldset，按嵌套表单自己的布局（分组、顺序、宽度）排列，子字段各带自己的错误框。
         """
-        visible = [subfield for subfield in field if not isinstance(subfield, HiddenField)]
+        nested = field.form
+        if nested.get_layout_steps():
+            raise ValueError(
+                f"FormField {field.name!r}: {type(nested).__name__} declares FormStep, which splits a whole form into "
+                "steps; a nested form cannot use it"
+            )
+        form_renderer = self.form.get_renderer()
+        fields_html = await form_renderer._render_segments(nested.iter_layout_segments(), nested)
         hidden = [subfield for subfield in field if isinstance(subfield, HiddenField)]
         return await self._render_container(
             field,
-            [{"attrs": {}, "html": await self.render(subfield)} for subfield in visible],
+            [{"attrs": {"class": form_renderer.fields_wrapper_class or None}, "html": fields_html}],
             hidden_html=Markup("").join(subfield() for subfield in hidden),
         )
 

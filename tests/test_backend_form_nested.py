@@ -14,12 +14,16 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from oldman.web.components.forms import (
     AjaxAutocompleteField,
     AjaxSelectField,
+    FieldGroup,
     FieldList,
     FormField,
+    FormLayout,
+    FormStep,
     HiddenField,
     JSONListField,
     ModelChoice,
     ModelChoiceField,
+    Row,
     SlugField,
     StringField,
     TailwindForm,
@@ -562,3 +566,43 @@ class FormTreePreparationTest(unittest.IsolatedAsyncioTestCase):
                 html = str(await form_class().render())
 
                 self.assertRegex(html, r'<form[^>]*\benctype="multipart/form-data"')
+
+
+class NestedFormLayoutTest(unittest.IsolatedAsyncioTestCase):
+    """A nested form is laid out by its own layout, inside the fieldset of the field it is in."""
+
+    async def test_a_nested_form_is_rendered_with_its_groups_order_and_widths(self) -> None:
+        class Period(TailwindForm):
+            note = StringField("Note")
+            start = StringField("Start")
+            end = StringField("End")
+            layout = FormLayout(FieldGroup("When", Row("start", "end", width="md:col-span-6")), "note")
+
+        class Booking(TailwindForm):
+            period = FormField(Period)
+            periods = FieldList(FormField(Period), min_entries=1)
+
+        html = str(await Booking().render())
+
+        for prefix in ("period", "periods-0"):
+            with self.subTest(prefix=prefix):
+                fieldset = re.search(rf'<fieldset[^>]*\bid="id_{prefix}"[^>]*>(.*?)<div[^>]*data-om-error-for="{prefix}-note"', html, re.S)
+                assert fieldset is not None, html
+                body = fieldset.group(1)
+                self.assertIn("When", body)
+                self.assertLess(body.index(f'name="{prefix}-start"'), body.index(f'name="{prefix}-end"'))
+                self.assertLess(body.index("When"), body.index(f'name="{prefix}-start"'))
+                wrapper = re.search(rf'<div[^>]*\bdata-om-form-field-name="{prefix}-start"[^>]*>', body)
+                assert wrapper is not None
+                self.assertIn("md:col-span-6", wrapper.group(0))
+
+    async def test_a_nested_form_with_steps_is_refused_when_rendered(self) -> None:
+        class Wizard(TailwindForm):
+            name = StringField("Name")
+            layout = FormLayout(FormStep("Who", "name"))
+
+        class Signup(TailwindForm):
+            wizard = FormField(Wizard)
+
+        with self.assertRaisesRegex(ValueError, "FormStep"):
+            await Signup().render()
