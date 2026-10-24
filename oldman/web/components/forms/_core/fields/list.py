@@ -103,11 +103,14 @@ class FieldList(Field):
         example, if field 'foo' contains keys 'foo-0-bar', 'foo-1-baz', then
         the numbers 0 and 1 will be yielded, but not necessarily in order.
         """
-        offset = len(prefix) + 1
+        # Oldman: an entry is named prefix + separator + index, as _add_entry writes it. Matching the prefix alone
+        # took a field named "foo_2" for entry 2, and a separator longer than one character never matched. The index
+        # must be ASCII digits: str.isdigit() also accepts characters such as "²" that int() refuses.
+        start = f"{prefix}{self._separator}"
         for k in formdata:
-            if k.startswith(prefix):
-                k = k[offset:].split(self._field_separator, 1)[0]
-                if k.isdigit():
+            if k.startswith(start):
+                k = k[len(start) :].split(self._field_separator, 1)[0]
+                if k.isascii() and k.isdigit():
                     yield int(k)
 
     async def validate(self, form, extra_validators=()):  # pyrefly: ignore[bad-override] -- a container field validates its entries asynchronously; the form awaits it

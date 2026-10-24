@@ -708,3 +708,36 @@ class ListEntryInputTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await form.validate(), form.errors)
         self.assertEqual([upload_a, upload_b], form.cleaned_data["uploads"])
         self.assertEqual([{"file": upload_c}], form.cleaned_data["attachments"])
+
+    async def test_fields_whose_names_start_with_the_list_name_are_not_entries(self) -> None:
+        class Contact(TailwindForm):
+            phone = FieldList(StringField("Phone"))
+            phone_2 = StringField("Second phone")
+            phone_3 = UploadField("Scan")
+
+        scan = SimpleNamespace(name="scan.png", type="image/png", body=b"x")
+        form = Contact(data={"phone-0": "555", "phone_2": "777"}, files={"phone_3": [scan]})
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertEqual(["555"], form.cleaned_data["phone"])
+
+    async def test_entries_are_found_with_a_separator_longer_than_one_character(self) -> None:
+        class Contact(TailwindForm):
+            phone = FieldList(StringField("Phone"), separator="--")
+
+        form = Contact(data={"phone--0": "555", "phone--1": "777"})
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertEqual(["555", "777"], form.cleaned_data["phone"])
+
+    async def test_an_index_made_of_non_ascii_digits_does_not_break_the_form(self) -> None:
+        class Contact(TailwindForm):
+            phone = FieldList(StringField("Phone"))
+            backup = JSONListField(StringField("Backup"))
+
+        # "²" is a digit to str.isdigit() but not to int().
+        form = Contact(data={"phone-0": "555", "phone-²": "777", "backup-0": "123", "backup-²": "456"})
+
+        self.assertFalse(await form.validate())
+        self.assertEqual(["555"], form.phone.data)
+        self.assertEqual(["This field contains an invalid item index."], form.backup.list_errors)
