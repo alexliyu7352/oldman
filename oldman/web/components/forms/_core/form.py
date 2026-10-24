@@ -288,6 +288,10 @@ class BaseForm:
         """
         return self._error_message
 
+    def _nested_form_options(self) -> dict[str, Any]:
+        """Keywords a form nested in this one (``FormField``) is built with besides its input; none in the core."""
+        return {}
+
     async def prepare_async_fields(self) -> None:
         """Prepare fields requiring asynchronous data sources.
 

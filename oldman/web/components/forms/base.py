@@ -87,14 +87,23 @@ class Form(CoreForm):
 
         初始化表单并保存请求、数据库 session 和 CSRF token。输入、初值与校验语义都在表单核心里。
         """
-        # Meta.get_translations reads the request while the core binds the fields, so it comes first.
+        # Meta.get_translations reads the request while the core binds the fields, and nested forms are built from
+        # these three while it processes them, so they come first.
         self.request = request
         self.session = session
+        self.select_secret_key = select_secret_key
         super().__init__(*args, obj=obj, prefix=prefix, data=data, files=files, initial=initial, **kwargs)
         # CSRF token 由 oldman.web.security.csrf 的装饰器写入 request.ctx，Form 只读取并输出 hook。
         self.csrf_token = csrf_token or str(getattr(getattr(request, "ctx", None), "csrf_token", "") or "")
-        self.select_secret_key = select_secret_key
         self.configure_remote_select_fields()
+
+    def _nested_form_options(self) -> dict[str, Any]:
+        """A nested form (FormField) works with this form's request, database session and remote-select key.
+
+        子表单用本表单的 request、数据库 session 与远程选择签名密钥：它的 ModelChoiceField 要查库，
+        远程字段的 allowed_values 按 request 判断。子表单不输出 <form>，所以不需要 CSRF token。
+        """
+        return {"request": self.request, "session": self.session, "select_secret_key": self.select_secret_key}
 
     def configure_remote_select_fields(self) -> None:
         """Configure field-validation boundaries for remote Select widgets.

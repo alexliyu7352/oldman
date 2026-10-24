@@ -29,6 +29,9 @@ class FormField(Field):
         self.form_class = form_class
         self.separator = separator
         self._obj = None
+        # Oldman: the form this field is in, whose request context the nested form is built with. Binding passes it as
+        # _form; a list entry is bound without one and gets the list's from the list.
+        self._enclosing_form: Any = kwargs.get("_form")
         # Errors about the nested form as a whole, added by the enclosing form (its clean_<name>() or
         # add_error()); the nested fields' own errors stay in the nested form.
         self._own_errors = []
@@ -51,10 +54,12 @@ class FormField(Field):
         self.object_data = data
 
         prefix = self.name + self.separator
+        options = {} if self._enclosing_form is None else self._enclosing_form._nested_form_options()
         if isinstance(data, dict):
-            self.form = self.form_class(formdata=formdata, prefix=prefix, **data)
+            # The context wins over a nested field of the same name, which could never be set this way anyway.
+            self.form = self.form_class(formdata=formdata, prefix=prefix, **{**data, **options})
         else:
-            self.form = self.form_class(formdata=formdata, obj=data, prefix=prefix)
+            self.form = self.form_class(formdata=formdata, obj=data, prefix=prefix, **options)
 
     async def validate(self, form, extra_validators=()):  # pyrefly: ignore[bad-override] -- a container field validates its entries asynchronously; the form awaits it
         if extra_validators:

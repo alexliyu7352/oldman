@@ -58,6 +58,8 @@ class FieldList(Field):
         self.max_entries = max_entries
         self.last_index = -1
         self._prefix = kwargs.get("_prefix", "")
+        # Oldman: handed to nested forms and lists among the entries, which are bound without a form.
+        self._enclosing_form: Any = kwargs.get("_form")
         self._separator = separator
         self._field_separator = unbound_field.kwargs.get("separator", "-")
 
@@ -186,6 +188,8 @@ class FieldList(Field):
             _meta=self.meta,
             translations=self._translations,
         )
+        if isinstance(field, FormField | FieldList):
+            field._enclosing_form = self._enclosing_form
         field.process(formdata, data)
         self.entries.append(field)
         return field

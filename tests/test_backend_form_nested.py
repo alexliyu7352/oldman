@@ -5,8 +5,11 @@ from __future__ import annotations
 import re
 import unittest
 from collections import Counter
+from types import SimpleNamespace
+from typing import Any
 
 from markupsafe import Markup
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from oldman.web.components.forms import (
     AjaxAutocompleteField,
@@ -15,6 +18,8 @@ from oldman.web.components.forms import (
     FormField,
     HiddenField,
     JSONListField,
+    ModelChoice,
+    ModelChoiceField,
     SlugField,
     StringField,
     TailwindForm,
@@ -419,3 +424,83 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
                 slug_template = next(part for part in templates if "location-slugs-__index__" in part)
                 self.assertIn('data-om-select-dependent-inputs="location-country"', city_template)
                 self.assertIn('data-om-slug-source="#id_location-title"', slug_template)
+
+
+class _ColorBase(DeclarativeBase):
+    pass
+
+
+class Color(_ColorBase):
+    __tablename__ = "nested_form_test_color"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+
+class ColorSession:
+    """Answers the one query a ModelChoice runs."""
+
+    def __init__(self, *colors: Color) -> None:
+        self.colors = list(colors)
+
+    async def execute(self, query: Any) -> Any:
+        return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: self.colors))
+
+
+class NestedFormContextTest(unittest.IsolatedAsyncioTestCase):
+    """A nested form works with the request, database session and select key of the form it is in."""
+
+    async def test_nested_forms_get_the_request_session_and_select_key_of_the_enclosing_form(self) -> None:
+        class Street(TailwindForm):
+            name = StringField("Name")
+
+        class Address(TailwindForm):
+            city = StringField("City")
+            street = FormField(Street)
+
+        class Profile(TailwindForm):
+            address = FormField(Address)
+            stops = FieldList(FormField(Address), min_entries=1)
+
+        request, session = SimpleNamespace(ctx=SimpleNamespace()), ColorSession()
+        form = Profile(request=request, session=session, select_secret_key="k" * 32)
+        form.stops.append_entry()
+
+        nested = [form.address.form, form.address.street.form, *(entry.form for entry in form.stops), form.stops[1].street.form]
+        for nested_form in nested:
+            with self.subTest(prefix=nested_form._prefix):
+                self.assertIs(request, nested_form.request)
+                self.assertIs(session, nested_form.session)
+                self.assertEqual("k" * 32, nested_form.select_secret_key)
+
+    async def test_a_model_choice_in_a_nested_form_validates_against_the_session(self) -> None:
+        class Paint(TailwindForm):
+            color = ModelChoiceField("Color", model_choice=ModelChoice(Color))
+
+        class Order(TailwindForm):
+            paint = FormField(Paint)
+
+        form = Order(data={"paint-color": "2"}, session=ColorSession(Color(id=1, name="Red"), Color(id=2, name="Blue")))
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertEqual({"paint": {"color": 2}}, form.cleaned_data)
+
+    async def test_allowed_values_of_a_remote_field_in_a_nested_form_are_asked_with_the_request(self) -> None:
+        seen: list[Any] = []
+
+        async def allowed(request: Any, submitted: Any) -> list[str]:
+            seen.append(request)
+            return ["1"]
+
+        class Owner(TailwindForm):
+            user = AjaxSelectField("User", provider="users", endpoint="/select/users", allowed_values=allowed)
+
+        class Page(TailwindForm):
+            owner = FormField(Owner)
+
+        request = SimpleNamespace(ctx=SimpleNamespace())
+        form = Page(data={"owner-user": "2"}, request=request)
+
+        self.assertFalse(await form.validate())
+        self.assertEqual({"owner-user": ["Not a valid choice."]}, form.errors)
+        self.assertEqual([request], seen)
