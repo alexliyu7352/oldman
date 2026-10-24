@@ -9,7 +9,7 @@ Internal: applications import from ``oldman.web.components.forms``.
 
 from . import validators, widgets
 from .fields.choices import RadioField, SelectField, SelectFieldBase, SelectMultipleField
-from .fields.core import Field, Flags, Label
+from .fields.core import Field, FieldOptions, Flags, Label
 from .fields.datetime import DateField, DateTimeField, DateTimeLocalField, MonthField, TimeField, WeekField
 from .fields.form import FormField
 from .fields.list import FieldList
@@ -42,6 +42,7 @@ __all__ = [
     "SelectFieldBase",
     "RadioField",
     "Field",
+    "FieldOptions",
     "Flags",
     "Label",
     "DateTimeField",

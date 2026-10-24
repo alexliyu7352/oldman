@@ -450,6 +450,20 @@ Members:
 - `def pop_entry()` — Removes the last entry from the list and returns it.
 - `property data`
 
+## `FieldOptions`
+
+class · defined in `oldman.web.components.forms._core.fields.core`
+
+```python
+class FieldOptions(BaseFieldOptions, total=False)
+```
+
+Keywords every field accepts besides label and validators: default, description, filters, id, name, render_kw, widget.
+
+Members:
+
+- `default: Any`
+
 ## `FieldRenderer`
 
 class · defined in `oldman.web.components.forms.renderers`

@@ -4,10 +4,10 @@
 
 import asyncio
 from decimal import ROUND_UP, Decimal
-from typing import Any
+from typing import Any, cast
 
 from oldman.web.components.forms._core import Form
-from oldman.web.components.forms._core.fields import DecimalField
+from oldman.web.components.forms._core.fields import DecimalField, FieldList
 from oldman.web.components.forms._core.utils import unset_value
 from tests.form_core.support import DummyPostData, UpstreamTestCase, raises
 
@@ -55,7 +55,8 @@ class TestLocaleBabel(UpstreamTestCase):
 
         def build(**kw):
             form = F()
-            DecimalField(use_locale=True, name="a", _form=form, _translations=form.meta.get_translations(form), **kw)
+            # Oldman: builds a bound field directly, as binding does; FieldOptions leaves the binding keywords out.
+            cast(Any, DecimalField)(use_locale=True, name="a", _form=form, _translations=form.meta.get_translations(form), **kw)
 
         with raises(TypeError):
             build(places=2)
@@ -82,3 +83,13 @@ class TestLocaleBabel(UpstreamTestCase):
         _parse_test("1’23’456.789", expected, ["de_CH"])
         _fail_parse("1,23,456.5", "Not a valid decimal value.", ["de_DE"])
         _fail_parse("1.234.567,5", "Not a valid decimal value.", ["en_US"])
+
+    # Oldman: a locale-aware entry of a list is bound with the list's meta and no form; reading the locale
+    # from kwargs["_form"] failed on it with AttributeError.
+    def test_list_entries_parse_with_the_form_locale(self):
+        class G(F):
+            amounts = FieldList(DecimalField(use_locale=True), min_entries=1)
+
+        form = G(DummyPostData({"a": ["1"], "amounts-0": ["1,23,456.789"]}))
+        assert asyncio.run(form.validate()), form.errors
+        assert form.amounts.data == [Decimal("123456.789")]

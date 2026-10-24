@@ -232,6 +232,24 @@ Demo 的 StreamProfileForm 字段节选如下。StringField 来自 `oldman.web.c
 
 只支持一维标量，不接受嵌套 FieldList/FormField。条目错误定位到具体名称，列表数量/JSON 错误写顶部 message；不能把超量输入静默截断当成功。
 
+### 自定义字段
+
+继承一个字段、加上自己的参数时，其余参数原样交给父类，并把 `**kwargs` 标注为 `Unpack[FieldOptions]`。这样类型检查器会核对这个字段每一处声明的关键字，拼错的参数在写代码时就是类型错误，而不是等到表单实例化、绑定字段时才 `TypeError`：
+
+```python
+from typing import Unpack
+
+from oldman.web.components.forms import FieldOptions, StringField
+
+
+class PhoneField(StringField):
+    def __init__(self, label=None, validators=None, *, region: str = "CN", **kwargs: Unpack[FieldOptions]) -> None:
+        super().__init__(label, validators, **kwargs)
+        self.region = region
+```
+
+`FieldOptions` 列出所有字段都接受的关键字（`default`、`description`、`render_kw`、`widget`、`filters`、`id`、`name`），只给类型检查器看，运行时不做任何事。父类还有自己的参数时（例如 `SelectField` 的 `choices`、`coerce`、`validate_choice`），从它派生一个 `class MySelectOptions(FieldOptions, total=False)` 把这些键加上；子类自己具名的参数不能再写进去。表单绑定字段时框架自己传的参数（`_form`、`_prefix`、`_translations`、`_meta`）不在 `FieldOptions` 里，声明里写它们会被标出来。
+
 ## 数据库选项和远程选择
 
 少量候选可用 `ModelChoiceField(model_choice=ModelChoice(...))`，传入当前数据库 Session；准备 choices 后做同步选项校验。大量候选用远程 provider，不在页面初次加载时拉整张表。

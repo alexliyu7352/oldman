@@ -15,12 +15,9 @@ from ..validators import StopValidation, ValidationError
 
 
 class BaseFieldOptions(TypedDict, total=False):
-    """The keywords of ``Field.__init__`` other than ``label``, ``validators`` and ``default``.
+    """``FieldOptions`` without ``default``, for ``FieldList``, which names ``default`` itself.
 
-    A field subclass types the ``**kwargs`` it passes on with one of these (``Unpack[FieldOptions]``), so a
-    type checker checks every keyword of a field declaration and a misspelt one is an error. A TypedDict
-    cannot repeat a parameter the constructor names itself, hence the variants: ``FieldList`` names
-    ``default``; constructors taking ``*args`` pass ``label`` and ``validators`` on as keywords too.
+    A TypedDict cannot repeat a parameter the constructor it types names itself.
     """
 
     filters: Any
@@ -29,23 +26,19 @@ class BaseFieldOptions(TypedDict, total=False):
     widget: Any
     render_kw: Any
     name: Any
-    _form: Any
-    _prefix: str
-    _translations: Any
-    _meta: Any
 
 
 class FieldOptions(BaseFieldOptions, total=False):
-    """Every keyword of ``Field.__init__`` other than ``label`` and ``validators``."""
+    """Keywords every field accepts besides label and validators: default, description, filters, id, name, render_kw, widget.
+
+    ``default`` is declared here, the others in ``BaseFieldOptions``; the TypedDict is for type checkers only.
+    A field subclass types the ``**kwargs`` it passes on as ``Unpack[FieldOptions]``, so a type checker checks
+    every keyword of every declaration of it and a misspelt one is an error. It has no effect at run time.
+    The keywords the form passes when it binds a field (``_form``, ``_prefix``, ``_translations``,
+    ``_meta``) are left out on purpose: a declaration should not pass them.
+    """
 
     default: Any
-
-
-class FieldArguments(FieldOptions, total=False):
-    """Every keyword of ``Field.__init__``, for a constructor that passes ``*args`` on."""
-
-    label: Any
-    validators: Any
 
 
 class Field:

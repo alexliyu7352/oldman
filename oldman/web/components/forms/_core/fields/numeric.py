@@ -47,7 +47,9 @@ class LocaleAwareNumberField(Field):
             # Known limit: Oldman's Form.Meta sets no `locales`, so on an Oldman form this raises
             # TypeError ('bool' object is not subscriptable). Parsing numbers in the request's language
             # would be a new feature; until then use_locale needs a Meta that sets `locales`.
-            self.locale = kwargs["_form"].meta.locales[0]  # pyright: ignore[reportTypedDictNotRequiredAccess] -- bind() always passes _form
+            # Oldman: read the meta Field.__init__ set (from _form, or _meta for a list entry) instead of
+            # kwargs["_form"], which a list entry passes as None.
+            self.locale = self.meta.locales[0]
             self._init_babel()
 
     def _init_babel(self):

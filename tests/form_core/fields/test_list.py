@@ -4,7 +4,7 @@
 
 import asyncio
 from collections import namedtuple
-from typing import Any
+from typing import Any, cast
 
 from oldman.web.components.forms._core import validators
 from oldman.web.components.forms._core.fields import FieldList, FormField, StringField
@@ -207,7 +207,8 @@ class TestListFields(UpstreamTestCase):
 
     def test_no_filters(self):
         with raises(TypeError):
-            FieldList(t, filters=[str], _form=Form(), name="foo")
+            # Oldman: builds a bound field directly, as binding does; FieldOptions leaves the binding keywords out.
+            cast(Any, FieldList)(t, filters=[str], _form=Form(), name="foo")
 
     def test_process_prefilled(self):
         data = ["foo", "hi", "rawr"]
