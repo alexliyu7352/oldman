@@ -454,7 +454,13 @@ class ModelChoiceField(SelectField):
         """
         if self._choices_prepared:
             return
-        objects = await self.model_choice.get_queryset(form.request, form.session)
+        # The entries of a FieldList(ModelChoiceField(...)) share one ModelChoice; the form keeps what it loaded, so
+        # the list runs one query rather than one per entry. A form lives for one request, so the rows are current.
+        # The ModelChoice is kept next to its rows so that its id() cannot be reused while it is a key.
+        loaded: dict[int, tuple[ModelChoice, Sequence[Any]]] = form.__dict__.setdefault("_loaded_model_choices", {})
+        if id(self.model_choice) not in loaded:
+            loaded[id(self.model_choice)] = (self.model_choice, await self.model_choice.get_queryset(form.request, form.session))
+        objects = loaded[id(self.model_choice)][1]
         choices: list[tuple[Any, str]] = []
         if self.model_choice.empty_label is not None:
             choices.append(("", self.model_choice.empty_label))

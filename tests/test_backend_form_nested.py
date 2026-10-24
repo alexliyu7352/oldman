@@ -447,8 +447,10 @@ class ColorSession:
 
     def __init__(self, *colors: Color) -> None:
         self.colors = list(colors)
+        self.queries = 0
 
     async def execute(self, query: Any) -> Any:
+        self.queries += 1
         return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: self.colors))
 
 
@@ -535,6 +537,23 @@ class FormTreePreparationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["1", "2"], option_values(html, "colors-0"))
         self.assertTrue(await form.validate(), form.errors)
         self.assertEqual({"colors": [2]}, form.cleaned_data)
+
+    async def test_the_entries_of_a_list_of_model_choices_share_one_query(self) -> None:
+        class Palette(TailwindForm):
+            colors = FieldList(ModelChoiceField("Color", model_choice=ModelChoice(Color)), min_entries=1)
+            spares = JSONListField(ModelChoiceField("Spare", model_choice=ModelChoice(Color)), min_entries=1)
+
+        session = self.colors()
+        form = Palette(data={**{f"colors-{index}": "1" for index in range(20)}, "spares-0": "2"}, session=session)
+        self.assertTrue(await form.validate(), form.errors)
+        validate_queries = session.queries
+
+        rendering = self.colors()
+        await Palette(session=rendering).render()
+
+        # One query for each ModelChoice declaration: the twenty entries share theirs, the list template row too.
+        self.assertEqual(2, validate_queries)
+        self.assertEqual(2, rendering.queries)
 
     async def test_model_choices_in_nested_forms_and_list_template_rows_are_rendered_with_their_choices(self) -> None:
         class Paint(TailwindForm):
