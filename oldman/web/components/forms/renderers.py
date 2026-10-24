@@ -14,7 +14,7 @@ from oldman.i18n import gettext_lazy
 from oldman.web.html import css_classes, void_tag
 from oldman.web.template import render_component_template
 
-from ._core import BooleanField, Field, HiddenField, PasswordField, RadioField, SelectField, SelectMultipleField
+from ._core import BooleanField, Field, FieldList, FormField, HiddenField, PasswordField, RadioField, SelectField, SelectMultipleField
 from .fields import CheckboxGroupField, JSONListField, SlugField, UploadField
 from .widgets import AjaxAutocompleteWidget, AjaxSelectWidget, DateTimePickerWidget, InputSpinnerWidget
 
@@ -38,6 +38,20 @@ _NEXT_LABEL = gettext_lazy("Next")
 def display_text(value: object) -> str:
     """Resolve lazy text without treating arbitrary strings as message ids."""
     return str(value)
+
+
+def own_errors(field: Any) -> list[Any]:
+    """The messages ``field`` reports under its own name in ``form.errors``.
+
+    For an ordinary field that is its ``errors``. A nested form (``FormField``) or a list (``FieldList``)
+    reports its subfields and entries under their input names, and those render their own error boxes;
+    what is left under its own name is about it as a whole (the nested form's ``clean()``, the list's
+    own validators, ``add_error()`` on it).
+    """
+    for key, messages in field.error_items(field.short_name):
+        if key == field.short_name:
+            return list(messages)
+    return []
 
 
 class FormRenderer:
@@ -433,6 +447,11 @@ class FieldRenderer:
     checkbox_option_class = ""
     help_class = ""
     error_class = ""
+    #: The fieldset and legend a nested form (FormField) or a list (FieldList) is rendered in.
+    container_class = ""
+    container_title_class = ""
+    #: The box around each entry of a FieldList.
+    list_entry_class = ""
 
     def __init__(self, form: Any) -> None:
         """保存当前字段所属表单。"""
@@ -445,6 +464,10 @@ class FieldRenderer:
         """
         if isinstance(field, JSONListField):
             return await self.render_json_list_field(field)
+        if isinstance(field, FormField):
+            return await self.render_form_field(field)
+        if isinstance(field, FieldList):
+            return await self.render_field_list(field)
         if isinstance(field, RadioField):
             return await self.render_radio_field(field)
         if isinstance(field, CheckboxGroupField):
@@ -605,6 +628,48 @@ class FieldRenderer:
             "up_disabled": isinstance(index, int) and index == 0,
             "up_label": display_text(_MOVE_ITEM_UP_LABEL),
         }
+
+    async def render_form_field(self, field: FormField) -> Markup:
+        """Render a nested form as a fieldset of its fields, each with its own error box.
+
+        把嵌套表单渲染为一个 fieldset，子字段各带自己的错误框。
+        """
+        visible = [subfield for subfield in field if not isinstance(subfield, HiddenField)]
+        hidden = [subfield for subfield in field if isinstance(subfield, HiddenField)]
+        return await self._render_container(
+            field,
+            [{"attrs": {}, "html": await self.render(subfield)} for subfield in visible],
+            hidden_html=Markup("").join(subfield() for subfield in hidden),
+        )
+
+    async def render_field_list(self, field: FieldList) -> Markup:
+        """Render a list as a fieldset of its current entries, each with its own error box; no add or remove controls.
+
+        把列表渲染为一个 fieldset，逐条渲染现有条目、各带错误框；不带增删按钮（那是 JSONListField 的前端组件）。
+        """
+        return await self._render_container(
+            field,
+            [{"attrs": {"class": self.list_entry_class or None}, "html": await self.render(entry)} for entry in field.entries],
+            hidden_html=Markup(""),
+        )
+
+    async def _render_container(self, field: Any, items: list[dict[str, Any]], *, hidden_html: Markup) -> Markup:
+        """FormField 与 FieldList 共用的 fieldset：子项由本渲染器递归渲染，用的是外层表单的模板环境与 request。"""
+        error_id = f"{field.id}-error"
+        return await render_component_template(
+            self.form,
+            self.template_name("container_field.html"),
+            {
+                "attrs": {"class": self.container_class or None, "aria-describedby": error_id},
+                "errors_html": await self.render_field_errors(field, error_id=error_id),
+                "field": field,
+                "help_html": await self.render_help(field),
+                "hidden_html": hidden_html,
+                "items": items,
+                "label_attrs": {"class": self.container_title_class or None},
+                "label_text": display_text(field.label.text),
+            },
+        )
 
     async def render_password_field(self, field: PasswordField) -> Markup:
         """Render a password field with shared visibility controls.
@@ -788,10 +853,11 @@ class FieldRenderer:
         )
 
     async def render_field_errors(self, field: Field, *, error_id: str | None = None) -> Markup:
-        """Render field-level errors.
+        """Render the first message the field reports under its own name.
 
-        渲染字段级错误。
+        渲染字段自身名下的第一条错误；嵌套表单与列表的子字段、条目各有自己的错误框。
         """
+        messages = own_errors(field)
         return await render_component_template(
             self.form,
             self.template_name("field_errors.html"),
@@ -800,9 +866,9 @@ class FieldRenderer:
                     "id": error_id,
                     "class": self.error_class or None,
                     "data-om-error-for": field.name,
-                    "hidden": not bool(field.errors),
+                    "hidden": not messages,
                 },
-                "message": display_text(field.errors[0]) if field.errors else "",
+                "message": display_text(messages[0]) if messages else "",
             },
         )
 
@@ -818,6 +884,8 @@ class FieldRenderer:
         if isinstance(field, SlugField):
             render_kw["data-om-component"] = "slug-input"
             if field.source_field:
+                # Known limit: the source is looked up among the outer form's fields, so a SlugField inside a
+                # nested form (FormField) cannot name a sibling yet and raises below.
                 source = self.form._fields.get(field.source_field)
                 if source is None:
                     raise ValueError(f"SlugField source_field {field.source_field!r} does not exist")
@@ -883,6 +951,9 @@ class TailwindFieldRenderer(FieldRenderer):
     checkbox_option_class = "om-check-option"
     help_class = "om-form-help"
     error_class = "om-form-error"
+    container_class = "om-form-group"
+    container_title_class = "om-form-group-title"
+    list_entry_class = "rounded-lg border border-default-200 p-3"
 
     def widget_base_class(self, field: Field) -> str:
         """Return Tailwind control classes.

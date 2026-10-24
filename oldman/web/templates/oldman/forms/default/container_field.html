@@ -1,0 +1,9 @@
+<fieldset{{ attrs|html_attrs }}>
+  <legend{{ label_attrs|html_attrs }}>{{ label_text }}{% if field.flags.required %}<span class="om-form-required" aria-hidden="true">*</span>{% endif %}</legend>
+  <div class="space-y-3">
+    {{ help_html }}
+    {{ errors_html }}
+    {% for item in items %}<div{{ item.attrs|html_attrs }}>{{ item.html }}</div>{% endfor %}
+  </div>
+  {{ hidden_html }}
+</fieldset>

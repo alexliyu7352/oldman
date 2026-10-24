@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 
-from oldman.web.components.forms import FieldList, FormField, StringField, TailwindForm, ValidationError
+from oldman.web.components.forms import FieldList, FormField, HiddenField, StringField, TailwindForm, ValidationError
 from oldman.web.components.forms.validators import DataRequired
 
 
@@ -168,3 +169,85 @@ class NestedFormTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await form.validate())
         self.assertEqual({"stops-1": ["We do not deliver there."]}, form.errors)
         self.assertEqual(["clean without stops"], form.calls)
+
+
+def error_box(html: str, name: str) -> tuple[bool, str]:
+    """The error box the renderer emits for one input name: whether it is hidden, and its text."""
+    match = re.search(rf'<div([^>]*)data-om-error-for="{re.escape(name)}"([^>]*)>(.*?)</div>', html, re.S)
+    assert match is not None, f"no error box for {name!r}"
+    attrs = match.group(1) + match.group(2)
+    return bool(re.search(r"\shidden(?=[\s>]|$)", attrs)), match.group(3)
+
+
+class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_nested_form_renders_each_field_with_its_own_error(self) -> None:
+        form = ProfileForm(data={"name": "Ann", "address-city": ""})
+        self.assertFalse(await form.validate())
+
+        html = str(await form.render())
+
+        self.assertIn('name="address-city"', html)
+        self.assertRegex(html, r"<fieldset[^>]*>\s*<legend[^>]*>Address</legend>")
+        self.assertEqual((False, "This field is required."), error_box(html, "address-city"))
+        self.assertTrue(error_box(html, "address")[0])
+
+    async def test_a_message_about_the_whole_nested_form_is_shown_under_its_field(self) -> None:
+        class Profile(ProfileForm):
+            async def clean_address(self):
+                raise ValidationError("Bad address.")
+
+        form = Profile(data={"name": "Ann", "address-city": "Paris"})
+        self.assertFalse(await form.validate())
+
+        html = str(await form.render())
+
+        self.assertEqual((False, "Bad address."), error_box(html, "address"))
+
+    async def test_each_list_entry_shows_its_own_message_not_the_list_of_them(self) -> None:
+        class Tags(TailwindForm):
+            tags = FieldList(StringField("Tag", validators=[DataRequired()]), min_entries=2)
+
+        form = Tags(data={"tags-0": "red", "tags-1": ""})
+        self.assertFalse(await form.validate())
+
+        html = str(await form.render())
+
+        self.assertEqual((False, "This field is required."), error_box(html, "tags-1"))
+        self.assertTrue(error_box(html, "tags-0")[0])
+        self.assertTrue(error_box(html, "tags")[0])
+        self.assertNotIn("[&#39;", html)
+
+    async def test_error_boxes_carry_the_names_the_api_response_uses(self) -> None:
+        class Stop(AddressForm):
+            async def clean(self):
+                if self.cleaned_data.get("city") == "Nowhere":
+                    raise ValidationError("We do not deliver there.")
+
+        class Trip(TailwindForm):
+            stops = FieldList(FormField(Stop), min_entries=1)
+
+        form = Trip(data={"p-stops-0-city": "", "p-stops-1-city": "Nowhere"}, prefix="p")
+        self.assertFalse(await form.validate())
+        api_errors = form.to_api_response().errors
+
+        html = str(await form.render())
+
+        self.assertEqual({"p-stops-0-city", "p-stops-1"}, set(api_errors))
+        for name, message in api_errors.items():
+            self.assertEqual((False, str(message)), error_box(html, name))
+        self.assertNotIn("{&#39;", html)
+
+    async def test_hidden_fields_of_a_nested_form_are_submitted_with_it(self) -> None:
+        class Address(AddressForm):
+            address_id = HiddenField()
+
+        class Profile(TailwindForm):
+            address = FormField(Address)
+
+        form = Profile(initial={"address": {"address_id": "7", "city": "Paris"}})
+
+        html = str(await form.render())
+
+        self.assertRegex(
+            html, r'<input[^>]*type="hidden"[^>]*name="address-address_id"[^>]*value="7"|<input[^>]*name="address-address_id"[^>]*type="hidden"'
+        )

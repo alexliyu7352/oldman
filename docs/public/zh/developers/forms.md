@@ -68,7 +68,7 @@ Agent 写代码前先读[Dashboard CRUD 指南](https://github.com/alexliyu7352/
 
 `ValidationError` 是正常校验失败：字段 cleaner 的异常写字段错误，表单 `clean()` 的异常写唯一 `error_message`。也可用 `add_error(field_name, message)` 添加真实字段错误，最终该字段从 cleaned_data 排除；Demo 的 StreamProfileForm.clean_name 使用这一方式。无效字段名和 `__all__` 会报错；TypeError、数据库异常等程序错误继续抛出，不掩盖为校验错误。
 
-Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每个字段只显示/输出第一条。跨字段错误优先挂到对应字段，无法归属时使用 `clean()` 的 ValidationError。没有独立 non-field errors 列表。
+Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每个错误键只显示/输出第一条（嵌套表单和列表的子字段、条目各有自己的键，见下文）。跨字段错误优先挂到对应字段，无法归属时使用 `clean()` 的 ValidationError。没有独立 non-field errors 列表。
 
 嵌套表单和列表跟着外层表单一起校验：`FormField(子表单类)` 里的必填字段为空，外层表单同样不通过；`FieldList(...)` 的每个条目（包括 `FieldList(FormField(...))` 里的每个子表单）都会校验。它们的错误在 `form.errors` 里按 HTML 输入名称列出（如 `address-city`、`stops-1-city`），`to_api_response()` 用的也是这个名称；列表自身校验器的错误仍在列表字段名下。`FormField` 字段的 `clean_<name>()` 抛出的 `ValidationError`、对它调用 `add_error()` 添加的消息，和子表单 `clean()` 的错误一起列在这个字段名下（如 `address`）；子表单没通过时，外层不运行它的 `clean_<name>()`，它也不在 `cleaned_data` 里。`cleaned_data` 里，`FormField` 的值是子表单的 `cleaned_data`（一个 dict），`FieldList` 的值是各条目值的列表。`populate_obj()` 只写 `cleaned_data`：`FormField`，以及条目是 `FormField` 的 `FieldList`，把值写进对象上已有的子对象而不是替换它；其他字段直接赋值。找不到可写的子对象时 `populate_obj()` 抛 `TypeError`，不会把一个 dict 赋给模型属性：新建记录、或者列表比对象上已有的多出条目时，给 `FormField(子表单类, default=子对象类)`（`default` 也可以是工厂函数，字段没有对象数据时调用）；编辑一条子对象为 None 的记录时，None 就是字段的对象数据，`default` 不生效，要先把子对象建好再调用 `populate_obj()`。用 `append_entry()` 加出来、没有输入的嵌套表单是未绑定的，会让外层校验不通过（没有错误消息）。
 
@@ -85,6 +85,8 @@ Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每
 | `component_name` | `"form"`；None 不声明前端 Form，适合原生浏览器提交 |
 | `validate` | False；True 启用前端校验增强，后端仍必须校验 |
 | `feedback_target`, `form_class`, `extra_buttons` | 明确反馈目标、容器类和附加按钮 HTML |
+
+`FormField` 渲染为一个 fieldset：图例是字段标签，子表单的字段逐个渲染（子表单的隐藏字段一并输出），各带自己的错误框；关于整个子表单的消息（子表单 `clean()`、外层 `clean_<name>()`、`add_error()`）显示在 fieldset 底部。`FieldList` 同样是一个 fieldset，逐条渲染现有条目，条目是 `FormField` 时每条又是一个子表单的 fieldset；它不带增删按钮，需要在浏览器里增删的标量列表用 `JSONListField`。错误框的 `data-om-error-for` 是 HTML 输入名（如 `address-city`、`stops-1`），与 `to_api_response()` 的键一致，JSON 模式下前端按它把消息放回原处。外观由字段渲染器的 `container_class`、`container_title_class`、`list_entry_class` 和模板 `container_field.html` 决定；嵌套表单里的 `SlugField` 暂时不能用 `source_field` 指向同一子表单里的字段。
 
 `render_field(field_or_name)` 渲染字段的 label、控件、帮助和错误；`render_actions()` 渲染操作区。自定义整张表单模板时保留字段真实 name、错误定位、顶部 message 和 CSRF 字段。多实例表单用不同 prefix，避免 id/name 冲突。
 
