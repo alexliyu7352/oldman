@@ -248,6 +248,7 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
 
         html = str(await form.render())
 
-        self.assertRegex(
-            html, r'<input[^>]*type="hidden"[^>]*name="address-address_id"[^>]*value="7"|<input[^>]*name="address-address_id"[^>]*type="hidden"'
-        )
+        inputs = re.findall(r'<input[^>]*\bname="address-address_id"[^>]*>', html)
+        self.assertEqual(1, len(inputs), html)
+        self.assertIn('type="hidden"', inputs[0])
+        self.assertIn('value="7"', inputs[0])
