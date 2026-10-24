@@ -142,3 +142,29 @@ class NestedFormTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await form.validate())
         self.assertEqual({"address": ["We do not deliver there."]}, form.errors)
         self.assertEqual(["clean without address"], form.calls)
+
+    async def test_clean_of_a_list_is_skipped_when_one_of_its_nested_forms_rejected_itself(self) -> None:
+        class Stop(AddressForm):
+            async def clean(self):
+                if self.cleaned_data.get("city") == "Nowhere":
+                    raise ValidationError("We do not deliver there.")
+
+        class Trip(TailwindForm):
+            stops = FieldList(FormField(Stop), min_entries=1)
+
+            def __init__(self, *args, **kwargs) -> None:
+                super().__init__(*args, **kwargs)
+                self.calls: list[str] = []
+
+            async def clean_stops(self):
+                self.calls.append("clean_stops")
+                return self.cleaned_data["stops"]
+
+            async def clean(self):
+                self.calls.append("clean sees stops" if "stops" in self.cleaned_data else "clean without stops")
+
+        form = Trip(data={"stops-0-city": "Paris", "stops-1-city": "Nowhere"})
+
+        self.assertFalse(await form.validate())
+        self.assertEqual({"stops-1": ["We do not deliver there."]}, form.errors)
+        self.assertEqual(["clean without stops"], form.calls)
