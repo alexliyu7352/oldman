@@ -3,10 +3,10 @@
 # BSD 3-Clause notice: LICENSES/WTForms-BSD-3-Clause.txt.
 
 import itertools
-from typing import Any
+from typing import Any, Unpack
 
 from .. import widgets
-from ..fields.core import Field
+from ..fields.core import Field, FieldOptions
 from ..validators import ValidationError
 
 __all__ = (
@@ -14,6 +14,12 @@ __all__ = (
     "SelectMultipleField",
     "RadioField",
 )
+
+
+class SelectFieldOptions(FieldOptions, total=False):
+    """The keywords ``SelectField`` passes on: the field options and ``option_widget``."""
+
+    option_widget: Any
 
 
 class SelectFieldBase(Field):
@@ -26,7 +32,7 @@ class SelectFieldBase(Field):
     provide this functionality.
     """
 
-    def __init__(self, label=None, validators=None, option_widget=None, **kwargs):
+    def __init__(self, label=None, validators=None, option_widget=None, **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, **kwargs)
 
         if option_widget is not None:
@@ -84,7 +90,7 @@ class SelectField(SelectFieldBase):
         coerce: Any = str,
         choices: Any = None,
         validate_choice=True,
-        **kwargs,
+        **kwargs: Unpack[SelectFieldOptions],
     ):
         super().__init__(label, validators, **kwargs)
         self.coerce = coerce

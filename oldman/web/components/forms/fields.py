@@ -6,7 +6,7 @@ import json
 import re
 from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, Unpack, cast
 
 from slugify import slugify
 
@@ -15,6 +15,8 @@ from oldman.i18n import LazyTranslation
 from ._core import EmailField as HTML5EmailField
 from ._core import FieldList, FileField, FormField, SelectField, SelectMultipleField, StringField, TextAreaField, ValidationError
 from ._core import Form as CoreForm
+from ._core.fields.choices import SelectFieldOptions
+from ._core.fields.core import BaseFieldOptions, FieldOptions
 from ._core.form import BaseForm
 from ._core.utils import unset_value
 from ._core.widgets import CheckboxInput
@@ -23,6 +25,33 @@ from .widgets import AjaxAutocompleteWidget, AjaxSelectWidget, ColorPickerWidget
 
 EMAIL_MAX_LENGTH = 254
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class LoadedChoiceOptions(SelectFieldOptions, total=False):
+    """The keywords a select field that supplies its own choices and coercion takes (ModelChoiceField, AjaxSelectField)."""
+
+    validate_choice: bool
+
+
+class RemoteChoiceOptions(LoadedChoiceOptions, total=False):
+    """The keywords of a remote select field: those of a select that loads its choices, and ``allowed_values``."""
+
+    allowed_values: Any
+
+
+class RemoteFieldOptions(FieldOptions, total=False):
+    """The keywords of a remote autocomplete field: the field options and ``allowed_values``."""
+
+    allowed_values: Any
+
+
+class JSONListOptions(BaseFieldOptions, total=False):
+    """The keywords ``JSONListField`` passes on to ``FieldList``."""
+
+    min_entries: int
+    max_entries: int | None
+    separator: str
+    default: Any
 
 
 def normalize_email_text(value: object) -> str:
@@ -37,11 +66,12 @@ class EmailField(HTML5EmailField):
     the row is written; lookups such as the password reset can then match exactly.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        render_kw = dict(kwargs.pop("render_kw", None) or {})
+    def __init__(self, label: Any = None, validators: Any = None, **kwargs: Unpack[FieldOptions]) -> None:
+        render_kw = dict(kwargs.get("render_kw") or {})
         render_kw.setdefault("maxlength", EMAIL_MAX_LENGTH)
         render_kw.setdefault("autocomplete", "email")
-        super().__init__(*args, render_kw=render_kw, **kwargs)
+        kwargs["render_kw"] = render_kw
+        super().__init__(label, validators, **kwargs)
 
     def process_formdata(self, valuelist: list[Any]) -> None:
         super().process_formdata(valuelist)
@@ -70,9 +100,9 @@ class ColorPickerField(StringField):
     保存规范化的六位 RGB 或八位 RGBA HEX 颜色。
     """
 
-    def __init__(self, *args: Any, allow_alpha: bool = True, **kwargs: Any) -> None:
+    def __init__(self, label: Any = None, validators: Any = None, *, allow_alpha: bool = True, **kwargs: Unpack[FieldOptions]) -> None:
         kwargs.setdefault("widget", ColorPickerWidget(allow_alpha=allow_alpha))
-        super().__init__(*args, **kwargs)
+        super().__init__(label, validators, **kwargs)
         self.allow_alpha = allow_alpha
 
     def process_formdata(self, valuelist: list[Any]) -> None:
@@ -105,12 +135,14 @@ class SlugField(StringField):
 
     def __init__(
         self,
-        *args: Any,
+        label: Any = None,
+        validators: Any = None,
+        *,
         source_field: str | None = None,
         allow_unicode: bool = False,
-        **kwargs: Any,
+        **kwargs: Unpack[FieldOptions],
     ) -> None:
-        super().__init__(*args, **kwargs)
+        super().__init__(label, validators, **kwargs)
         self.source_field = source_field
         self.allow_unicode = allow_unicode
 
@@ -144,14 +176,14 @@ class TagsField(StringField):
     以单个字符串保存可渐进增强的文本标签。
     """
 
-    def __init__(self, *args: Any, delimiter: str = ",", **kwargs: Any) -> None:
+    def __init__(self, label: Any = None, validators: Any = None, *, delimiter: str = ",", **kwargs: Unpack[FieldOptions]) -> None:
         if not isinstance(delimiter, str):
             raise TypeError("delimiter must be a string")
         if len(delimiter) != 1:
             raise ValueError("delimiter must be exactly one character")
         self.delimiter = delimiter
         kwargs.setdefault("widget", TagsInputWidget(delimiter=delimiter))
-        super().__init__(*args, **kwargs)
+        super().__init__(label, validators, **kwargs)
 
     def process_data(self, value: Any) -> None:
         """Normalize model/default values so initial rendering matches submission results.
@@ -178,12 +210,14 @@ class RichTextField(TextAreaField):
 
     def __init__(
         self,
-        *args: Any,
+        label: Any = None,
+        validators: Any = None,
+        *,
         sanitizer: Callable[[str], str] | None = None,
-        **kwargs: Any,
+        **kwargs: Unpack[FieldOptions],
     ) -> None:
         kwargs.setdefault("widget", RichTextWidget())
-        super().__init__(*args, **kwargs)
+        super().__init__(label, validators, **kwargs)
         self.sanitizer = sanitizer
 
     def process_formdata(self, valuelist: list[Any]) -> None:
@@ -202,13 +236,13 @@ class JSONListField(FieldList):
     把 Text 中的 JSON 数组绑定为标量字段列表。
     """
 
-    def __init__(self, unbound_field: Any, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, unbound_field: Any, label: Any = None, validators: Any = None, **kwargs: Unpack[JSONListOptions]) -> None:
         """拒绝嵌套字段；第一版只维护一维标量列表。"""
         if issubclass(unbound_field.field_class, (FieldList, FormField)):
             raise TypeError("JSONListField only accepts scalar child fields")
         self.list_errors: list[Any] = []
         self._process_list_errors: list[Any] = []
-        super().__init__(unbound_field, *args, **kwargs)
+        super().__init__(unbound_field, label, validators, **kwargs)
 
     def process(self, formdata: Any, data: Any = unset_value, extra_filters: Any = None) -> None:
         """Decode model values and check submitted indexes/counts before FieldList truncates them.
@@ -392,13 +426,21 @@ class ModelChoiceField(SelectField):
     本地模型外键选择字段。
     """
 
-    def __init__(self, *args: Any, model_choice: ModelChoice, coerce: Any = int, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        label: Any = None,
+        validators: Any = None,
+        *,
+        model_choice: ModelChoice,
+        coerce: Any = int,
+        **kwargs: Unpack[LoadedChoiceOptions],
+    ) -> None:
         """保存 ModelChoice 配置并初始化 SelectField。"""
 
         def coerce_choice(value: Any) -> Any:
             return None if value is None or value == "" else coerce(value)
 
-        super().__init__(*args, choices=[], coerce=coerce_choice, **kwargs)
+        super().__init__(label, validators, choices=[], coerce=coerce_choice, **kwargs)
         self.model_choice = model_choice
         self._choice_values: set[Any] = set()
         self._choices_prepared = False
@@ -520,7 +562,9 @@ class AjaxSelectField(RemoteChoiceValidationMixin, SelectField):
 
     def __init__(
         self,
-        *args: Any,
+        label: Any = None,
+        validators: Any = None,
+        *,
         provider: str,
         endpoint: str | None = None,
         route_name: str | None = None,
@@ -530,7 +574,7 @@ class AjaxSelectField(RemoteChoiceValidationMixin, SelectField):
         label_mode: Literal["text", "html"] = "text",
         route_kwargs: dict[str, object] | None = None,
         coerce: Any = int,
-        **kwargs: Any,
+        **kwargs: Unpack[RemoteChoiceOptions],
     ) -> None:
         """组合 SelectField 和 AjaxSelectWidget，供简单场景快速声明。"""
         kwargs.setdefault("validate_choice", False)
@@ -547,7 +591,7 @@ class AjaxSelectField(RemoteChoiceValidationMixin, SelectField):
                 route_kwargs=route_kwargs,
             ),
         )
-        super().__init__(*args, choices=[], coerce=coerce, **kwargs)
+        super().__init__(label, validators, choices=[], coerce=coerce, **kwargs)
 
     def process_formdata(self, valuelist: list[Any]) -> None:
         """Accept cleared remote selects as None, leaving requiredness to validators.
@@ -583,7 +627,9 @@ class AjaxSelectMultipleField(RemoteChoiceValidationMixin, SelectMultipleField):
 
     def __init__(
         self,
-        *args: Any,
+        label: Any = None,
+        validators: Any = None,
+        *,
         provider: str,
         endpoint: str | None = None,
         route_name: str | None = None,
@@ -594,7 +640,7 @@ class AjaxSelectMultipleField(RemoteChoiceValidationMixin, SelectMultipleField):
         label_mode: Literal["text", "html"] = "text",
         route_kwargs: dict[str, object] | None = None,
         coerce: Any = int,
-        **kwargs: Any,
+        **kwargs: Unpack[RemoteChoiceOptions],
     ) -> None:
         """组合 SelectMultipleField 和 AjaxSelectWidget，供多选场景快速声明。"""
         kwargs.setdefault("validate_choice", False)
@@ -612,7 +658,7 @@ class AjaxSelectMultipleField(RemoteChoiceValidationMixin, SelectMultipleField):
                 route_kwargs=route_kwargs,
             ),
         )
-        super().__init__(*args, choices=[], coerce=coerce, **kwargs)
+        super().__init__(label, validators, choices=[], coerce=coerce, **kwargs)
 
     def process_formdata(self, valuelist: list[Any]) -> None:
         """Accept cleared remote multiple selections, dropping empty values to produce an empty list.
@@ -650,7 +696,9 @@ class AjaxAutocompleteField(RemoteChoiceValidationMixin, StringField):
 
     def __init__(
         self,
-        *args: Any,
+        label: Any = None,
+        validators: Any = None,
+        *,
         provider: str,
         endpoint: str | None = None,
         route_name: str | None = None,
@@ -658,7 +706,7 @@ class AjaxAutocompleteField(RemoteChoiceValidationMixin, StringField):
         dependent_fields: Sequence[str] = (),
         label_mode: Literal["text", "html"] = "text",
         route_kwargs: dict[str, object] | None = None,
-        **kwargs: Any,
+        **kwargs: Unpack[RemoteFieldOptions],
     ) -> None:
         """组合 StringField 和 AjaxAutocompleteWidget，供简单场景快速声明。"""
         kwargs.setdefault(
@@ -673,7 +721,7 @@ class AjaxAutocompleteField(RemoteChoiceValidationMixin, StringField):
                 route_kwargs=route_kwargs,
             ),
         )
-        super().__init__(*args, **kwargs)
+        super().__init__(label, validators, **kwargs)
 
     def initial_choice(self, value: Any, label: Any) -> None:
         """Display initial edit values with the ID in the field and a user-facing label in the input.

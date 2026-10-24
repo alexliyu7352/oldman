@@ -2,8 +2,10 @@
 # Original path: src/wtforms/fields/simple.py.
 # BSD 3-Clause notice: LICENSES/WTForms-BSD-3-Clause.txt.
 
+from typing import Unpack
+
 from .. import widgets
-from .core import Field
+from .core import Field, FieldOptions
 
 __all__ = (
     "BooleanField",
@@ -37,7 +39,7 @@ class BooleanField(Field):
     widget = widgets.CheckboxInput()
     false_values = (False, "false", "")
 
-    def __init__(self, label=None, validators=None, false_values=None, **kwargs):
+    def __init__(self, label=None, validators=None, false_values=None, **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, **kwargs)
         if false_values is not None:
             self.false_values = false_values

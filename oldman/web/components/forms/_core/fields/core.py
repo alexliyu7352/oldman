@@ -4,7 +4,7 @@
 
 import inspect
 import itertools
-from typing import Any, Self
+from typing import Any, Self, TypedDict
 
 from markupsafe import Markup, escape
 
@@ -12,6 +12,40 @@ from .. import widgets
 from ..i18n import DummyTranslations
 from ..utils import comes_from_wtforms, unset_value
 from ..validators import StopValidation, ValidationError
+
+
+class BaseFieldOptions(TypedDict, total=False):
+    """The keywords of ``Field.__init__`` other than ``label``, ``validators`` and ``default``.
+
+    A field subclass types the ``**kwargs`` it passes on with one of these (``Unpack[FieldOptions]``), so a
+    type checker checks every keyword of a field declaration and a misspelt one is an error. A TypedDict
+    cannot repeat a parameter the constructor names itself, hence the variants: ``FieldList`` names
+    ``default``; constructors taking ``*args`` pass ``label`` and ``validators`` on as keywords too.
+    """
+
+    filters: Any
+    description: Any
+    id: str | None
+    widget: Any
+    render_kw: Any
+    name: Any
+    _form: Any
+    _prefix: str
+    _translations: Any
+    _meta: Any
+
+
+class FieldOptions(BaseFieldOptions, total=False):
+    """Every keyword of ``Field.__init__`` other than ``label`` and ``validators``."""
+
+    default: Any
+
+
+class FieldArguments(FieldOptions, total=False):
+    """Every keyword of ``Field.__init__``, for a constructor that passes ``*args`` on."""
+
+    label: Any
+    validators: Any
 
 
 class Field:

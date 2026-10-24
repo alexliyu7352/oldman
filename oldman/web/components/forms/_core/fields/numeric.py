@@ -3,10 +3,10 @@
 # BSD 3-Clause notice: LICENSES/WTForms-BSD-3-Clause.txt.
 
 import decimal
-from typing import Any
+from typing import Any, Unpack
 
 from .. import widgets
-from ..fields.core import Field
+from ..fields.core import Field, FieldOptions
 from ..utils import unset_value
 
 __all__ = (
@@ -16,6 +16,13 @@ __all__ = (
     "IntegerRangeField",
     "DecimalRangeField",
 )
+
+
+class NumberFieldOptions(FieldOptions, total=False):
+    """The keywords ``DecimalField`` passes on: the field options and the locale settings."""
+
+    use_locale: bool
+    number_format: Any
 
 
 class LocaleAwareNumberField(Field):
@@ -31,7 +38,7 @@ class LocaleAwareNumberField(Field):
         validators=None,
         use_locale=False,
         number_format=None,
-        **kwargs,
+        **kwargs: Unpack[FieldOptions],
     ):
         super().__init__(label, validators, **kwargs)
         self.use_locale = use_locale
@@ -40,7 +47,7 @@ class LocaleAwareNumberField(Field):
             # Known limit: Oldman's Form.Meta sets no `locales`, so on an Oldman form this raises
             # TypeError ('bool' object is not subscriptable). Parsing numbers in the request's language
             # would be a new feature; until then use_locale needs a Meta that sets `locales`.
-            self.locale = kwargs["_form"].meta.locales[0]
+            self.locale = kwargs["_form"].meta.locales[0]  # pyright: ignore[reportTypedDictNotRequiredAccess] -- bind() always passes _form
             self._init_babel()
 
     def _init_babel(self):
@@ -66,7 +73,7 @@ class IntegerField(Field):
 
     widget = widgets.NumberInput()
 
-    def __init__(self, label=None, validators=None, **kwargs):
+    def __init__(self, label=None, validators=None, **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, **kwargs)
 
     def _value(self):
@@ -120,7 +127,7 @@ class DecimalField(LocaleAwareNumberField):
 
     widget = widgets.NumberInput(step="any")
 
-    def __init__(self, label=None, validators=None, places: Any = unset_value, rounding: Any = None, **kwargs):
+    def __init__(self, label=None, validators=None, places: Any = unset_value, rounding: Any = None, **kwargs: Unpack[NumberFieldOptions]):
         super().__init__(label, validators, **kwargs)
         if self.use_locale and (places is not unset_value or rounding is not None):
             raise TypeError("When using locale-aware numbers, 'places' and 'rounding' are ignored.")
@@ -178,7 +185,7 @@ class FloatField(Field):
 
     widget = widgets.TextInput()
 
-    def __init__(self, label=None, validators=None, **kwargs):
+    def __init__(self, label=None, validators=None, **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, **kwargs)
 
     def _value(self):

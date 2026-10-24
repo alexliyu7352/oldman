@@ -35,7 +35,7 @@ Convenience remote Autocomplete field submitting IDs while displaying labels.
 Constructor:
 
 ```python
-AjaxAutocompleteField(*args: Any, provider: str, endpoint: str | None=None, route_name: str | None=None, page_size: int=20, dependent_fields: Sequence[str]=(), label_mode: Literal['text', 'html']='text', route_kwargs: dict[str, object] | None=None, **kwargs: Any) -> None
+AjaxAutocompleteField(label: Any=None, validators: Any=None, *, provider: str, endpoint: str | None=None, route_name: str | None=None, page_size: int=20, dependent_fields: Sequence[str]=(), label_mode: Literal['text', 'html']='text', route_kwargs: dict[str, object] | None=None, **kwargs: Unpack[RemoteFieldOptions]) -> None
 ```
 
 Members:
@@ -77,7 +77,7 @@ Convenience field for remote Select providers.
 Constructor:
 
 ```python
-AjaxSelectField(*args: Any, provider: str, endpoint: str | None=None, route_name: str | None=None, page_size: int=20, dependent_fields: Sequence[str]=(), enhance_choices: bool=False, label_mode: Literal['text', 'html']='text', route_kwargs: dict[str, object] | None=None, coerce: Any=int, **kwargs: Any) -> None
+AjaxSelectField(label: Any=None, validators: Any=None, *, provider: str, endpoint: str | None=None, route_name: str | None=None, page_size: int=20, dependent_fields: Sequence[str]=(), enhance_choices: bool=False, label_mode: Literal['text', 'html']='text', route_kwargs: dict[str, object] | None=None, coerce: Any=int, **kwargs: Unpack[RemoteChoiceOptions]) -> None
 ```
 
 Members:
@@ -98,7 +98,7 @@ Convenience field for remote multiple-selection providers.
 Constructor:
 
 ```python
-AjaxSelectMultipleField(*args: Any, provider: str, endpoint: str | None=None, route_name: str | None=None, page_size: int=20, dependent_fields: Sequence[str]=(), enhance_choices: bool=False, tags: bool=False, label_mode: Literal['text', 'html']='text', route_kwargs: dict[str, object] | None=None, coerce: Any=int, **kwargs: Any) -> None
+AjaxSelectMultipleField(label: Any=None, validators: Any=None, *, provider: str, endpoint: str | None=None, route_name: str | None=None, page_size: int=20, dependent_fields: Sequence[str]=(), enhance_choices: bool=False, tags: bool=False, label_mode: Literal['text', 'html']='text', route_kwargs: dict[str, object] | None=None, coerce: Any=int, **kwargs: Unpack[RemoteChoiceOptions]) -> None
 ```
 
 Members:
@@ -141,7 +141,7 @@ Represents an ``<input type="checkbox">``. Set the ``checked``-status by using t
 Constructor:
 
 ```python
-BooleanField(label=None, validators=None, false_values=None, **kwargs)
+BooleanField(label=None, validators=None, false_values=None, **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -192,7 +192,7 @@ Store normalized six-digit RGB or eight-digit RGBA hex colors.
 Constructor:
 
 ```python
-ColorPickerField(*args: Any, allow_alpha: bool=True, **kwargs: Any) -> None
+ColorPickerField(label: Any=None, validators: Any=None, *, allow_alpha: bool=True, **kwargs: Unpack[FieldOptions]) -> None
 ```
 
 Members:
@@ -233,7 +233,7 @@ Same as :class:`DateTimeField`, except stores a
 Constructor:
 
 ```python
-DateField(label=None, validators=None, format: str | list[str]='%Y-%m-%d', **kwargs)
+DateField(label=None, validators=None, format: str | list[str]='%Y-%m-%d', **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -253,7 +253,7 @@ A text field which stores a :class:`datetime.datetime` matching one or
 Constructor:
 
 ```python
-DateTimeField(label=None, validators=None, format: str | list[str]='%Y-%m-%d %H:%M:%S', **kwargs)
+DateTimeField(label=None, validators=None, format: str | list[str]='%Y-%m-%d %H:%M:%S', **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -273,7 +273,7 @@ Same as :class:`DateTimeField`, but represents an
 Constructor:
 
 ```python
-DateTimeLocalField(*args, **kwargs)
+DateTimeLocalField(label=None, validators=None, format: str | list[str] | None=None, **kwargs: Unpack[FieldOptions])
 ```
 
 ## `DateTimePickerWidget`
@@ -309,7 +309,7 @@ A text field which displays and coerces data of the `decimal.Decimal` type.
 Constructor:
 
 ```python
-DecimalField(label=None, validators=None, places: Any=unset_value, rounding: Any=None, **kwargs)
+DecimalField(label=None, validators=None, places: Any=unset_value, rounding: Any=None, **kwargs: Unpack[NumberFieldOptions])
 ```
 
 Members:
@@ -339,7 +339,7 @@ An `<input type="email">` that stores the address normalized (stripped, lowercas
 Constructor:
 
 ```python
-EmailField(*args: Any, **kwargs: Any) -> None
+EmailField(label: Any=None, validators: Any=None, **kwargs: Unpack[FieldOptions]) -> None
 ```
 
 Members:
@@ -436,7 +436,7 @@ Encapsulate an ordered list of multiple instances of the same field type,
 Constructor:
 
 ```python
-FieldList(unbound_field, label=None, validators=None, min_entries=0, max_entries=None, separator='-', default=(), **kwargs)
+FieldList(unbound_field, label=None, validators=None, min_entries=0, max_entries=None, separator='-', default=(), **kwargs: Unpack[BaseFieldOptions])
 ```
 
 Members:
@@ -555,7 +555,7 @@ A text field, except all input is coerced to an float.  Erroneous input
 Constructor:
 
 ```python
-FloatField(label=None, validators=None, **kwargs)
+FloatField(label=None, validators=None, **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -613,7 +613,7 @@ Encapsulate a form as a field in another form.
 Constructor:
 
 ```python
-FormField(form_class, label=None, validators=None, separator='-', **kwargs)
+FormField(form_class, label=None, validators=None, separator='-', **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -734,7 +734,7 @@ A text field, except all input is coerced to an integer.  Erroneous input
 Constructor:
 
 ```python
-IntegerField(label=None, validators=None, **kwargs)
+IntegerField(label=None, validators=None, **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -765,7 +765,7 @@ Bind a JSON array in Text to a list of scalar fields.
 Constructor:
 
 ```python
-JSONListField(unbound_field: Any, *args: Any, **kwargs: Any) -> None
+JSONListField(unbound_field: Any, label: Any=None, validators: Any=None, **kwargs: Unpack[JSONListOptions]) -> None
 ```
 
 Members:
@@ -826,7 +826,7 @@ Local model foreign-key choice field.
 Constructor:
 
 ```python
-ModelChoiceField(*args: Any, model_choice: ModelChoice, coerce: Any=int, **kwargs: Any) -> None
+ModelChoiceField(label: Any=None, validators: Any=None, *, model_choice: ModelChoice, coerce: Any=int, **kwargs: Unpack[LoadedChoiceOptions]) -> None
 ```
 
 Members:
@@ -875,7 +875,7 @@ Same as :class:`DateField`, except represents a month,
 Constructor:
 
 ```python
-MonthField(label=None, validators=None, format: str | list[str]='%Y-%m', **kwargs)
+MonthField(label=None, validators=None, format: str | list[str]='%Y-%m', **kwargs: Unpack[FieldOptions])
 ```
 
 ## `MultipleFileField`
@@ -925,7 +925,7 @@ Submit HTML through a native textarea with explicit optional server-side sanitiz
 Constructor:
 
 ```python
-RichTextField(*args: Any, sanitizer: Callable[[str], str] | None=None, **kwargs: Any) -> None
+RichTextField(label: Any=None, validators: Any=None, *, sanitizer: Callable[[str], str] | None=None, **kwargs: Unpack[FieldOptions]) -> None
 ```
 
 Members:
@@ -1014,7 +1014,7 @@ class SelectField(SelectFieldBase)
 Constructor:
 
 ```python
-SelectField(label=None, validators=None, coerce: Any=str, choices: Any=None, validate_choice=True, **kwargs)
+SelectField(label=None, validators=None, coerce: Any=str, choices: Any=None, validate_choice=True, **kwargs: Unpack[SelectFieldOptions])
 ```
 
 Members:
@@ -1038,7 +1038,7 @@ class SelectFieldBase(Field)
 Constructor:
 
 ```python
-SelectFieldBase(label=None, validators=None, option_widget=None, **kwargs)
+SelectFieldBase(label=None, validators=None, option_widget=None, **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -1077,7 +1077,7 @@ Normalize submissions as URL slugs, optionally filling empty values from another
 Constructor:
 
 ```python
-SlugField(*args: Any, source_field: str | None=None, allow_unicode: bool=False, **kwargs: Any) -> None
+SlugField(label: Any=None, validators: Any=None, *, source_field: str | None=None, allow_unicode: bool=False, **kwargs: Unpack[FieldOptions]) -> None
 ```
 
 Members:
@@ -1157,7 +1157,7 @@ Store progressively enhanced text tags as one string.
 Constructor:
 
 ```python
-TagsField(*args: Any, delimiter: str=',', **kwargs: Any) -> None
+TagsField(label: Any=None, validators: Any=None, *, delimiter: str=',', **kwargs: Unpack[FieldOptions]) -> None
 ```
 
 Members:
@@ -1285,7 +1285,7 @@ Same as :class:`DateTimeField`, except stores a
 Constructor:
 
 ```python
-TimeField(label=None, validators=None, format: str | list[str]='%H:%M', **kwargs)
+TimeField(label=None, validators=None, format: str | list[str]='%H:%M', **kwargs: Unpack[FieldOptions])
 ```
 
 Members:
@@ -1345,7 +1345,7 @@ Same as :class:`DateField`, except represents a week,
 Constructor:
 
 ```python
-WeekField(label=None, validators=None, format: str | list[str]='%Y-W%W', **kwargs)
+WeekField(label=None, validators=None, format: str | list[str]='%Y-W%W', **kwargs: Unpack[FieldOptions])
 ```
 
 Members:

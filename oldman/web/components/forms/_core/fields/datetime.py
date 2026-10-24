@@ -3,9 +3,10 @@
 # BSD 3-Clause notice: LICENSES/WTForms-BSD-3-Clause.txt.
 
 import datetime
+from typing import Unpack
 
 from .. import widgets
-from ..fields.core import Field
+from ..fields.core import Field, FieldOptions
 from ..utils import clean_datetime_format_for_strptime
 
 __all__ = (
@@ -28,7 +29,7 @@ class DateTimeField(Field):
 
     widget = widgets.DateTimeInput()
 
-    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-%m-%d %H:%M:%S", **kwargs):
+    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-%m-%d %H:%M:%S", **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, **kwargs)
         self.format = format if isinstance(format, list) else [format]
         self.strptime_format = clean_datetime_format_for_strptime(self.format)
@@ -62,7 +63,7 @@ class DateField(DateTimeField):
 
     widget = widgets.DateInput()
 
-    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-%m-%d", **kwargs):
+    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-%m-%d", **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, format, **kwargs)
 
     def process_formdata(self, valuelist):
@@ -88,7 +89,7 @@ class TimeField(DateTimeField):
 
     widget = widgets.TimeInput()
 
-    def __init__(self, label=None, validators=None, format: str | list[str] = "%H:%M", **kwargs):
+    def __init__(self, label=None, validators=None, format: str | list[str] = "%H:%M", **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, format, **kwargs)
 
     def process_formdata(self, valuelist):
@@ -114,7 +115,7 @@ class MonthField(DateField):
 
     widget = widgets.MonthInput()
 
-    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-%m", **kwargs):
+    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-%m", **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, format, **kwargs)
 
 
@@ -126,7 +127,7 @@ class WeekField(DateField):
 
     widget = widgets.WeekInput()
 
-    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-W%W", **kwargs):
+    def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-W%W", **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, format, **kwargs)
 
     def process_formdata(self, valuelist):
@@ -157,14 +158,14 @@ class DateTimeLocalField(DateTimeField):
 
     widget = widgets.DateTimeLocalInput()
 
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault(
-            "format",
-            [
+    # Oldman: the parameters are spelt out (WTForms passes *args and setdefault()s the format) so a type
+    # checker can check them; without a format the browser's formats are accepted.
+    def __init__(self, label=None, validators=None, format: str | list[str] | None = None, **kwargs: Unpack[FieldOptions]):
+        if format is None:
+            format = [
                 "%Y-%m-%d %H:%M:%S",
                 "%Y-%m-%dT%H:%M:%S",
                 "%Y-%m-%d %H:%M",
                 "%Y-%m-%dT%H:%M",
-            ],
-        )
-        super().__init__(*args, **kwargs)
+            ]
+        super().__init__(label, validators, format, **kwargs)

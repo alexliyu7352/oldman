@@ -2,11 +2,11 @@
 # Original path: src/wtforms/fields/form.py.
 # BSD 3-Clause notice: LICENSES/WTForms-BSD-3-Clause.txt.
 
-from typing import Any
+from typing import Any, Unpack
 
 from .. import widgets
 from ..utils import unset_value
-from .core import Field
+from .core import Field, FieldOptions
 
 __all__ = ("FormField",)
 
@@ -24,7 +24,7 @@ class FormField(Field):
 
     widget = widgets.TableWidget()
 
-    def __init__(self, form_class, label=None, validators=None, separator="-", **kwargs):
+    def __init__(self, form_class, label=None, validators=None, separator="-", **kwargs: Unpack[FieldOptions]):
         super().__init__(label, validators, **kwargs)
         self.form_class = form_class
         self.separator = separator

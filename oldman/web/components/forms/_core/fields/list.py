@@ -4,11 +4,11 @@
 
 import inspect
 import itertools
-from typing import Any
+from typing import Any, Unpack
 
 from .. import widgets
 from ..utils import unset_value
-from .core import Field, UnboundField
+from .core import BaseFieldOptions, Field, UnboundField
 from .form import FormField
 
 __all__ = ("FieldList",)
@@ -47,7 +47,7 @@ class FieldList(Field):
         max_entries=None,
         separator="-",
         default=(),
-        **kwargs,
+        **kwargs: Unpack[BaseFieldOptions],
     ):
         super().__init__(label, validators, default=default, **kwargs)
         if self.filters:
