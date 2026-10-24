@@ -23,6 +23,7 @@ from oldman.web.components.forms import (
     SlugField,
     StringField,
     TailwindForm,
+    UploadField,
     ValidationError,
 )
 from oldman.web.components.forms.validators import DataRequired
@@ -504,3 +505,60 @@ class NestedFormContextTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await form.validate())
         self.assertEqual({"owner-user": ["Not a valid choice."]}, form.errors)
         self.assertEqual([request], seen)
+
+
+def option_values(html: str, name: str) -> list[str]:
+    """The option values of the <select> named ``name``."""
+    select = re.search(rf'<select[^>]*\bname="{re.escape(name)}"[^>]*>(.*?)</select>', html, re.S)
+    assert select is not None, f"no select named {name!r}"
+    return re.findall(r'<option[^>]*\bvalue="([^"]*)"', select.group(1))
+
+
+class FormTreePreparationTest(unittest.IsolatedAsyncioTestCase):
+    """Choices from the database and the upload encoding reach list entries and the fields of nested forms."""
+
+    @staticmethod
+    def colors() -> ColorSession:
+        return ColorSession(Color(id=1, name="Red"), Color(id=2, name="Blue"))
+
+    async def test_the_entries_of_a_list_of_model_choices_get_their_choices(self) -> None:
+        class Palette(TailwindForm):
+            colors = FieldList(ModelChoiceField("Color", model_choice=ModelChoice(Color)), min_entries=1)
+
+        html = str(await Palette(session=self.colors()).render())
+        form = Palette(data={"colors-0": "2"}, session=self.colors())
+
+        self.assertEqual(["1", "2"], option_values(html, "colors-0"))
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertEqual({"colors": [2]}, form.cleaned_data)
+
+    async def test_model_choices_in_nested_forms_and_list_template_rows_are_rendered_with_their_choices(self) -> None:
+        class Paint(TailwindForm):
+            color = ModelChoiceField("Color", model_choice=ModelChoice(Color))
+            shades = JSONListField(ModelChoiceField("Shade", model_choice=ModelChoice(Color)), min_entries=1)
+
+        class Order(TailwindForm):
+            paint = FormField(Paint)
+            paints = FieldList(FormField(Paint), min_entries=1)
+
+        html = str(await Order(session=self.colors()).render())
+
+        for name in ("paint-color", "paints-0-color", "paint-shades-0", "paint-shades-__index__"):
+            with self.subTest(name=name):
+                self.assertEqual(["1", "2"], option_values(html, name))
+
+    async def test_an_upload_in_a_nested_form_or_list_makes_the_form_multipart(self) -> None:
+        class Attachment(TailwindForm):
+            file = UploadField("File")
+
+        class Message(TailwindForm):
+            attachment = FormField(Attachment)
+
+        class Thread(TailwindForm):
+            attachments = FieldList(FormField(Attachment), min_entries=1)
+
+        for form_class in (Message, Thread):
+            with self.subTest(form=form_class.__name__):
+                html = str(await form_class().render())
+
+                self.assertRegex(html, r'<form[^>]*\benctype="multipart/form-data"')

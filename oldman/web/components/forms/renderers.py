@@ -5,7 +5,7 @@ Form renderer 协议和模板化主题输出。
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from typing import Any, cast
 
 from markupsafe import Markup
@@ -54,34 +54,47 @@ def own_errors(field: Any) -> list[Any]:
     return []
 
 
-def _owning_form(form: Any, field: Any) -> Any | None:
-    """The form ``field`` belongs to, ``form`` or one nested in it, found by identity; None when it is in neither.
+def _walk_fields(form: Any) -> Iterator[tuple[Any, Any]]:
+    """Every field of ``form`` and of the forms and lists nested in it, outer first, each with the form it belongs to.
 
     It is the form ``validate()`` hands the field: a nested form (``FormField``) validates its own fields, while
-    the entries of a list (``FieldList``) are validated with the form that holds the list. The template row of a
-    ``JSONListField`` is not one of its entries; it belongs where the list does.
+    the entries of a list (``FieldList``) are validated with the form that holds the list.
+    """
+
+    def walk(owner: Any, field: Any) -> Iterator[tuple[Any, Any]]:
+        yield owner, field
+        if isinstance(field, FormField):
+            for subfield in field.form._fields.values():
+                yield from walk(field.form, subfield)
+        elif isinstance(field, FieldList):
+            for entry in field.entries:
+                yield from walk(owner, entry)
+
+    for field in form._fields.values():
+        yield from walk(form, field)
+
+
+def _owning_form(form: Any, field: Any) -> Any | None:
+    """The form ``field`` belongs to (see ``_walk_fields``), ``form`` or one nested in it; None when it is in neither.
+
+    The template row of a ``JSONListField`` is not one of its entries; it belongs where the list does.
     """
     list_field = getattr(field, "_list_field", None)
     if list_field is not None:
         return _owning_form(form, list_field)
+    return next((owner for owner, candidate in _walk_fields(form) if candidate is field), None)
 
-    def search(holder: Any, candidate: Any) -> Any | None:
-        if candidate is field:
-            return holder
-        if isinstance(candidate, FormField):
-            return _owning_form(candidate.form, field)
-        if isinstance(candidate, FieldList):
-            for entry in candidate.entries:
-                found = search(holder, entry)
-                if found is not None:
-                    return found
-        return None
 
-    for candidate in form._fields.values():
-        found = search(form, candidate)
-        if found is not None:
-            return found
-    return None
+async def _prepare_form_tree(form: Any) -> None:
+    """Prepare ``form``'s fields that load choices, then those of every form nested in it, before rendering.
+
+    A nested form prepares itself when it validates; one that is only rendered would show no choices otherwise.
+    Each form's own ``prepare_async_fields()`` runs, so an override of it applies to the form it is defined on.
+    """
+    await form.prepare_async_fields()
+    for _owner, field in _walk_fields(form):
+        if isinstance(field, FormField):
+            await field.form.prepare_async_fields()
 
 
 def _sibling_field(form: Any, field: Any, name: str) -> Any | None:
@@ -213,7 +226,7 @@ class FormRenderer:
 
         一行式筛选条：搜索框、带前缀标签的控件、范围控件、"更多筛选"面板和右端动作。
         """
-        await self.form.prepare_async_fields()
+        await _prepare_form_tree(self.form)
         field_renderer = self.form.get_field_renderer()
         search_html: Markup | None = None
         controls: list[Markup] = []
@@ -269,9 +282,9 @@ class FormRenderer:
 
         使用指定 form 属性渲染完整表单模板。
         """
-        if any(isinstance(field, UploadField) for field in self.form._fields.values()):
+        if any(isinstance(field, UploadField) for _owner, field in _walk_fields(self.form)):
             attrs["enctype"] = "multipart/form-data"
-        await self.form.prepare_async_fields()
+        await _prepare_form_tree(self.form)
         csrf_field = Markup("")
         if method.lower() != "get" and self.form.csrf_token:
             csrf_field = void_tag("input", {"type": "hidden", "name": "csrfmiddlewaretoken", "value": self.form.csrf_token})
@@ -633,7 +646,13 @@ class FieldRenderer:
         渲染标量列表现有行和供前端克隆的空白模板。
         """
         rows = [await self._json_list_row(entry, index, len(field.entries), field.min_entries) for index, entry in enumerate(field.entries)]
-        template_row = await self._json_list_row(field.template_entry(), "__index__", len(field.entries), field.min_entries)
+        template = field.template_entry()
+        prepare = getattr(template, "prepare_choices", None)
+        if prepare is not None:
+            # Built here, outside the entries, so preparing the form did not reach it; prepared like the rows.
+            owner = _owning_form(self.form, template)
+            await prepare(self.form if owner is None else owner)
+        template_row = await self._json_list_row(template, "__index__", len(field.entries), field.min_entries)
         return await render_component_template(
             self.form,
             self.template_name("json_list_field.html"),

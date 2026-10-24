@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 
 from oldman.i18n import LazyTranslation
 
+from .fields.list import FieldList
 from .meta import DefaultMeta
 from .utils import SanicFormData, comes_from_wtforms, unset_value
 from .validators import ValidationError
@@ -293,15 +294,22 @@ class BaseForm:
         return {}
 
     async def prepare_async_fields(self) -> None:
-        """Prepare fields requiring asynchronous data sources.
+        """Prepare fields requiring asynchronous data sources, the entries of lists among them too.
 
-        准备需要异步数据源的字段。
+        准备需要异步数据源的字段，列表的条目也一样（条目用持有列表的表单准备，与校验时相同）。
+        不进入嵌套表单（FormField）：它在自己校验时准备自己的字段，渲染前由渲染器准备，
+        这样同一次校验不会把它准备两遍。
         """
         for field in self._fields.values():
-            prepare = getattr(field, "prepare_choices", None)
-            if prepare is None:
-                continue
+            await self._prepare_field(field)
+
+    async def _prepare_field(self, field: Any) -> None:
+        prepare = getattr(field, "prepare_choices", None)
+        if prepare is not None:
             await prepare(self)
+        if isinstance(field, FieldList):
+            for entry in field.entries:
+                await self._prepare_field(entry)
 
     def _set_list_error_message(self) -> None:
         """把第一个列表级错误放入表单唯一顶部消息。"""
