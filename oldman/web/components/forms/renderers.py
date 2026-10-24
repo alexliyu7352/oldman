@@ -54,6 +54,32 @@ def own_errors(field: Any) -> list[Any]:
     return []
 
 
+def _owning_form(form: Any, field: Any) -> Any | None:
+    """The form ``field`` belongs to, ``form`` or one nested in it, found by identity; None when it is in neither.
+
+    It is the form ``validate()`` hands the field: a nested form (``FormField``) validates its own fields, while
+    the entries of a list (``FieldList``) are validated with the form that holds the list.
+    """
+
+    def search(holder: Any, candidate: Any) -> Any | None:
+        if candidate is field:
+            return holder
+        if isinstance(candidate, FormField):
+            return _owning_form(candidate.form, field)
+        if isinstance(candidate, FieldList):
+            for entry in candidate.entries:
+                found = search(holder, entry)
+                if found is not None:
+                    return found
+        return None
+
+    for candidate in form._fields.values():
+        found = search(form, candidate)
+        if found is not None:
+            return found
+    return None
+
+
 class FormRenderer:
     """Unthemed whole-form renderer.
 
@@ -892,9 +918,10 @@ class FieldRenderer:
         if isinstance(field, SlugField):
             render_kw["data-om-component"] = "slug-input"
             if field.source_field:
-                # Known limit: the source is looked up among the outer form's fields, so a SlugField inside a
-                # nested form (FormField) cannot name a sibling yet and raises below.
-                source = self.form._fields.get(field.source_field)
+                # The source is a sibling in the form the field belongs to; for a field of a nested form that is
+                # the nested form, not the form being rendered.
+                owner = _owning_form(self.form, field)
+                source = (self.form if owner is None else owner)._fields.get(field.source_field)
                 if source is None:
                     raise ValueError(f"SlugField source_field {field.source_field!r} does not exist")
                 render_kw["data-om-slug-source"] = f"#{source.id}"

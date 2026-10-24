@@ -7,7 +7,7 @@ import unittest
 
 from markupsafe import Markup
 
-from oldman.web.components.forms import FieldList, FormField, HiddenField, StringField, TailwindForm, ValidationError
+from oldman.web.components.forms import FieldList, FormField, HiddenField, SlugField, StringField, TailwindForm, ValidationError
 from oldman.web.components.forms.validators import DataRequired
 
 
@@ -290,3 +290,45 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(fieldset.group(0), r'class="[^"]*\btag-list\b')
         self.assertRegex(fieldset.group(0), r'class="[^"]*\bom-form-group\b')
         self.assertIn('id="id_tags"', fieldset.group(0))
+
+    async def test_a_slug_in_a_nested_form_takes_its_source_from_that_nested_form(self) -> None:
+        class Post(TailwindForm):
+            title = StringField("Title")
+            slug = SlugField("Slug", source_field="title")
+
+        class Page(TailwindForm):
+            post = FormField(Post)
+
+        class TitledPage(Page):
+            title = StringField("Page title")
+
+        class Pages(TailwindForm):
+            title = StringField("Page title")
+            posts = FieldList(FormField(Post), min_entries=1)
+
+        for form_class, slug_name, source_id in (
+            (Page, "post-slug", "id_post-title"),
+            (TitledPage, "post-slug", "id_post-title"),
+            (Pages, "posts-0-slug", "id_posts-0-title"),
+        ):
+            with self.subTest(form=form_class.__name__):
+                html = str(await form_class().render())
+
+                inputs = re.findall(rf'<input[^>]*\bname="{slug_name}"[^>]*>', html)
+                self.assertEqual(1, len(inputs), html)
+                self.assertIn(f'data-om-slug-source="#{source_id}"', inputs[0])
+
+    async def test_a_nested_slug_rendered_on_its_own_takes_its_source_from_its_nested_form(self) -> None:
+        class Post(TailwindForm):
+            title = StringField("Title")
+            slug = SlugField("Slug", source_field="title")
+
+        class Page(TailwindForm):
+            title = StringField("Page title")
+            post = FormField(Post)
+
+        page = Page()
+
+        html = str(await page.render_field(page.post.slug))
+
+        self.assertIn('data-om-slug-source="#id_post-title"', html)

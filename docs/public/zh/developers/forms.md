@@ -86,7 +86,7 @@ Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每
 | `validate` | False；True 启用前端校验增强，后端仍必须校验 |
 | `feedback_target`, `form_class`, `extra_buttons` | 明确反馈目标、容器类和附加按钮 HTML |
 
-`FormField` 渲染为一个 fieldset：图例是字段标签，子表单的字段逐个渲染（子表单的隐藏字段一并输出），各带自己的错误框；关于整个子表单的消息（子表单 `clean()`、外层 `clean_<name>()`、`add_error()`）显示在 fieldset 底部。`FieldList` 同样是一个 fieldset，逐条渲染现有条目，条目是 `FormField` 时每条又是一个子表单的 fieldset；它不带增删按钮，需要在浏览器里增删的标量列表用 `JSONListField`。错误框的 `data-om-error-for` 是 HTML 输入名（如 `address-city`、`stops-1`），与 `to_api_response()` 的键一致，JSON 模式下前端按它把消息放回原处。外观由字段渲染器的 `container_class`、`container_title_class`、`list_entry_class` 和模板 `container_field.html` 决定，字段的 `render_kw` 放在 fieldset 上。给 `FormField`/`FieldList` 指定了 widget（`widget=...`，或子类自己的 `widget`）时，按这个 widget 渲染，和普通字段一样带标签、帮助和关于它整体的错误框，子字段的错误由 widget 自己决定怎么显示；嵌套表单里的 `SlugField` 暂时不能用 `source_field` 指向同一子表单里的字段。
+`FormField` 渲染为一个 fieldset：图例是字段标签，子表单的字段逐个渲染（子表单的隐藏字段一并输出），各带自己的错误框；关于整个子表单的消息（子表单 `clean()`、外层 `clean_<name>()`、`add_error()`）显示在 fieldset 底部。`FieldList` 同样是一个 fieldset，逐条渲染现有条目，条目是 `FormField` 时每条又是一个子表单的 fieldset；它不带增删按钮，需要在浏览器里增删的标量列表用 `JSONListField`。错误框的 `data-om-error-for` 是 HTML 输入名（如 `address-city`、`stops-1`），与 `to_api_response()` 的键一致，JSON 模式下前端按它把消息放回原处。外观由字段渲染器的 `container_class`、`container_title_class`、`list_entry_class` 和模板 `container_field.html` 决定，字段的 `render_kw` 放在 fieldset 上。给 `FormField`/`FieldList` 指定了 widget（`widget=...`，或子类自己的 `widget`）时，按这个 widget 渲染，和普通字段一样带标签、帮助和关于它整体的错误框，子字段的错误由 widget 自己决定怎么显示。嵌套表单里 `SlugField` 的 `source_field` 指同一子表单里的字段。
 
 `render_field(field_or_name)` 渲染字段的 label、控件、帮助和错误；`render_actions()` 渲染操作区。自定义整张表单模板时保留字段真实 name、错误定位、顶部 message 和 CSRF 字段。多实例表单用不同 prefix，避免 id/name 冲突。
 
