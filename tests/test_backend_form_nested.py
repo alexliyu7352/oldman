@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from markupsafe import Markup
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from oldman.web.components.forms import (
@@ -554,6 +555,34 @@ class FormTreePreparationTest(unittest.IsolatedAsyncioTestCase):
         # One query for each ModelChoice declaration: the twenty entries share theirs, the list template row too.
         self.assertEqual(2, validate_queries)
         self.assertEqual(2, rendering.queries)
+
+    async def test_rows_added_after_a_rolled_back_save_render_their_choices(self) -> None:
+        # A failed save is shown again with the same form. The rows loaded while validating are expired by the
+        # rollback, and the template row and a newly appended entry get their choices only when rendered.
+        class Palette(TailwindForm):
+            colors = FieldList(ModelChoiceField("Color", model_choice=ModelChoice(Color)), min_entries=1)
+            spares = JSONListField(ModelChoiceField("Spare", model_choice=ModelChoice(Color)), min_entries=1)
+
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(_ColorBase.metadata.create_all)
+            async with async_sessionmaker(engine)() as session:
+                session.add_all([Color(id=1, name="Red"), Color(id=2, name="Blue")])
+                await session.commit()
+
+            async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+                form = Palette(data={"colors-0": "1", "spares-0": "2"}, session=session)
+                self.assertTrue(await form.validate(), form.errors)
+                await session.rollback()
+                form.colors.append_entry()
+                html = str(await form.render())
+        finally:
+            await engine.dispose()
+
+        for name in ("colors-0", "colors-1", "spares-0", "spares-__index__"):
+            with self.subTest(name=name):
+                self.assertEqual(["1", "2"], option_values(html, name))
 
     async def test_model_choices_in_nested_forms_and_list_template_rows_are_rendered_with_their_choices(self) -> None:
         class Paint(TailwindForm):

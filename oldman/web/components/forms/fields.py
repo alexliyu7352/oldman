@@ -456,17 +456,20 @@ class ModelChoiceField(SelectField):
             return
         # The entries of a FieldList(ModelChoiceField(...)) share one ModelChoice; the form keeps what it loaded, so
         # the list runs one query rather than one per entry. A form lives for one request, so the rows are current.
-        # The ModelChoice is kept next to its rows so that its id() cannot be reused while it is a key.
-        loaded: dict[int, tuple[ModelChoice, Sequence[Any]]] = form.__dict__.setdefault("_loaded_model_choices", {})
+        # The ModelChoice is kept next to its choices so that its id() cannot be reused while it is a key.
+        # The values and labels are read as soon as the rows are loaded, and only they are kept: a template row or an
+        # appended entry gets its choices at render time, which may follow a rollback or a commit that expired the rows.
+        loaded: dict[int, tuple[ModelChoice, tuple[tuple[Any, str], ...]]] = form.__dict__.setdefault("_loaded_model_choices", {})
         if id(self.model_choice) not in loaded:
-            loaded[id(self.model_choice)] = (self.model_choice, await self.model_choice.get_queryset(form.request, form.session))
-        objects = loaded[id(self.model_choice)][1]
-        choices: list[tuple[Any, str]] = []
-        if self.model_choice.empty_label is not None:
-            choices.append(("", self.model_choice.empty_label))
-        for obj in objects:
-            value = self.model_choice.value_from_instance(obj)
-            choices.append((value, self.model_choice.label_from_instance(obj)))
+            objects = await self.model_choice.get_queryset(form.request, form.session)
+            loaded_choices: list[tuple[Any, str]] = []
+            if self.model_choice.empty_label is not None:
+                loaded_choices.append(("", self.model_choice.empty_label))
+            for obj in objects:
+                value = self.model_choice.value_from_instance(obj)
+                loaded_choices.append((value, self.model_choice.label_from_instance(obj)))
+            loaded[id(self.model_choice)] = (self.model_choice, tuple(loaded_choices))
+        choices = list(loaded[id(self.model_choice)][1])
         self.choices = choices
         self._choice_values = {self.coerce(value) for value, _label in choices if value != ""}
         self._choices_prepared = True
