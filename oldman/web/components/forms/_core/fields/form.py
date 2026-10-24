@@ -109,8 +109,8 @@ class FormField(Field):
 
     def add_error(self, message):
         """Reject the nested form as a whole: ``message`` is listed under this field's name in ``errors``."""
-        # Defined here, not inherited: `errors` is the nested form's dict, and an unknown attribute
-        # would be looked up on the nested form.
+        # Defined here, not inherited: Field.add_error appends to `errors`, which here is a dict the
+        # nested form computes, and its setter only accepts clearing.
         self._own_errors.append(message)
 
     def error_items(self, name):
