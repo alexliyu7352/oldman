@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 
 from oldman.i18n import LazyTranslation
 
+from .fields.form import FormField
 from .fields.list import FieldList
 from .meta import DefaultMeta
 from .utils import SanicFormData, comes_from_wtforms, unset_value
@@ -304,6 +305,10 @@ class BaseForm:
             await self._prepare_field(field)
 
     async def _prepare_field(self, field: Any) -> None:
+        if isinstance(field, FormField):
+            # Not looked up: a FormField forwards unknown attributes to its nested form, so a method of that form
+            # named prepare_choices would be called here with this form.
+            return
         prepare = getattr(field, "prepare_choices", None)
         if prepare is not None:
             await prepare(self)

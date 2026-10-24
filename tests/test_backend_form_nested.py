@@ -566,6 +566,26 @@ class FormTreePreparationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({"members-0": ["Not a valid choice."], "backups-0": ["Not a valid choice."]}, rejected.errors)
         self.assertTrue(await accepted.validate(), accepted.errors)
 
+    async def test_the_enclosing_form_does_not_call_a_nested_forms_own_prepare_choices(self) -> None:
+        calls: list[Any] = []
+
+        class Address(TailwindForm):
+            city = StringField("City")
+
+            async def prepare_choices(self, form: Any) -> None:
+                # A nested FormField forwards unknown attributes to its form, so this looks like a field's hook.
+                calls.append(form)
+
+        class Profile(TailwindForm):
+            address = FormField(Address)
+            stops = FieldList(FormField(Address), min_entries=1)
+
+        form = Profile(data={"address-city": "Paris", "stops-0-city": "Lyon"})
+        await form.validate()
+        await form.render()
+
+        self.assertEqual([], calls)
+
     async def test_an_upload_in_a_nested_form_or_list_makes_the_form_multipart(self) -> None:
         class Attachment(TailwindForm):
             file = UploadField("File")
