@@ -621,3 +621,22 @@ class NestedFormLayoutTest(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaisesRegex(ValueError, "FormStep"):
             await Signup().render()
+
+
+class ListEntryInputTest(unittest.IsolatedAsyncioTestCase):
+    """A list finds its submitted entries among the uploaded files as well as the ordinary inputs."""
+
+    async def test_entries_that_only_hold_files_are_found(self) -> None:
+        class Attachment(TailwindForm):
+            file = UploadField("File")
+
+        class Thread(TailwindForm):
+            uploads = FieldList(UploadField("File"))
+            attachments = FieldList(FormField(Attachment))
+
+        upload_a, upload_b, upload_c = (SimpleNamespace(name=name, type="text/plain", body=b"x") for name in ("a.txt", "b.txt", "c.txt"))
+        form = Thread(data={}, files={"uploads-0": [upload_a], "uploads-1": [upload_b], "attachments-0-file": [upload_c]})
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertEqual([upload_a, upload_b], form.cleaned_data["uploads"])
+        self.assertEqual([{"file": upload_c}], form.cleaned_data["attachments"])

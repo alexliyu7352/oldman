@@ -156,8 +156,15 @@ class SanicFormData:
         return self.data.items()
 
     def __iter__(self):
-        """迭代普通字段名，供 FieldList 发现带索引输入。"""
-        return iter(self.data)
+        """迭代提交了值的字段名（普通字段与上传文件），供 FieldList 发现带索引的条目。
+
+        只有文件输入的列表条目（``FieldList(UploadField(...))``、条目子表单只含上传字段）只出现在 files 里；
+        只看普通字段时这些条目整条丢失。
+        """
+        yield from self.data
+        for key in self.files:
+            if key not in self.data:
+                yield key
 
     def to_dict(self) -> dict[str, Any]:
         """Convert raw input to an ordinary dict while preserving multi-value lists.
