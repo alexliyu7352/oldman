@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 import unittest
 
+from markupsafe import Markup
+
 from oldman.web.components.forms import FieldList, FormField, HiddenField, StringField, TailwindForm, ValidationError
 from oldman.web.components.forms.validators import DataRequired
 
@@ -252,3 +254,39 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, len(inputs), html)
         self.assertIn('type="hidden"', inputs[0])
         self.assertIn('value="7"', inputs[0])
+
+    async def test_a_widget_given_to_a_nested_form_or_list_renders_it(self) -> None:
+        class CardsWidget:
+            def __call__(self, field, **kwargs):
+                return Markup(f'<div class="cards" data-for="{field.name}">') + Markup("").join(sub() for sub in field) + Markup("</div>")
+
+        class CardList(FieldList):
+            widget = CardsWidget()
+
+        class Profile(ProfileForm):
+            other = FormField(AddressForm, widget=CardsWidget())
+            tags = FieldList(StringField("Tag"), min_entries=1, widget=CardsWidget())
+            more_tags = CardList(StringField("Tag"), min_entries=1)
+
+        form = Profile(data={"name": "Ann", "address-city": "Paris", "other-city": "", "tags-0": "red", "more_tags-0": "blue"})
+        self.assertFalse(await form.validate())
+
+        html = str(await form.render())
+
+        for name in ("other", "tags", "more_tags"):
+            self.assertIn(f'<div class="cards" data-for="{name}">', html)
+        self.assertNotIn('data-for="address"', html)
+        self.assertTrue(error_box(html, "other")[0])
+
+    async def test_render_kw_of_a_nested_form_or_list_is_put_on_its_fieldset(self) -> None:
+        class Profile(ProfileForm):
+            tags = FieldList(StringField("Tag"), min_entries=1, render_kw={"class": "tag-list", "data-kind": "tags"})
+
+        html = str(await Profile().render())
+
+        fieldset = re.search(r"<fieldset[^>]*\bdata-kind=\"tags\"[^>]*>", html)
+        self.assertIsNotNone(fieldset, html)
+        assert fieldset is not None
+        self.assertRegex(fieldset.group(0), r'class="[^"]*\btag-list\b')
+        self.assertRegex(fieldset.group(0), r'class="[^"]*\bom-form-group\b')
+        self.assertIn('id="id_tags"', fieldset.group(0))

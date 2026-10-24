@@ -464,9 +464,11 @@ class FieldRenderer:
         """
         if isinstance(field, JSONListField):
             return await self.render_json_list_field(field)
-        if isinstance(field, FormField):
+        # A nested form or a list keeping the core's default widget is laid out here, field by field; one
+        # given a widget (widget=... or a subclass's own) is rendered by that widget like any other field.
+        if isinstance(field, FormField) and field.widget is FormField.widget:
             return await self.render_form_field(field)
-        if isinstance(field, FieldList):
+        if isinstance(field, FieldList) and field.widget is FieldList.widget:
             return await self.render_field_list(field)
         if isinstance(field, RadioField):
             return await self.render_radio_field(field)
@@ -654,13 +656,19 @@ class FieldRenderer:
         )
 
     async def _render_container(self, field: Any, items: list[dict[str, Any]], *, hidden_html: Markup) -> Markup:
-        """FormField 与 FieldList 共用的 fieldset：子项由本渲染器递归渲染，用的是外层表单的模板环境与 request。"""
+        """FormField 与 FieldList 共用的 fieldset：子项由本渲染器递归渲染，用的是外层表单的模板环境与 request。
+
+        字段的 render_kw 放在 fieldset 上（默认 widget 原来把它放在 table/ul 上），class 与主题类合并。
+        """
         error_id = f"{field.id}-error"
+        render_kw = dict(getattr(field, "render_kw", None) or {})
+        attrs = {"id": field.id, **render_kw, "aria-describedby": error_id}
+        attrs["class"] = css_classes(render_kw.get("class"), self.container_class) or None
         return await render_component_template(
             self.form,
             self.template_name("container_field.html"),
             {
-                "attrs": {"class": self.container_class or None, "aria-describedby": error_id},
+                "attrs": attrs,
                 "errors_html": await self.render_field_errors(field, error_id=error_id),
                 "field": field,
                 "help_html": await self.render_help(field),
