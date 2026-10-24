@@ -351,13 +351,17 @@ class NestedFormRenderingTest(unittest.IsolatedAsyncioTestCase):
         class Ticket(TailwindForm):
             report = FormField(Report)
             reports = FieldList(FormField(Report), min_entries=1)
+            # The separator joins the container's id and the subfield's name, and it can be any string.
+            other = FormField(Report, separator="--")
+            others = FieldList(FormField(Report, separator="--"), min_entries=1)
 
         html = str(await Ticket().render())
 
         ids = Counter(re.findall(r'\sid="([^"]*)"', html))
         self.assertEqual({}, {element_id: count for element_id, count in ids.items() if count > 1})
-        for name, element_id in (("report-error", "id_report-error"), ("reports-0-error", "id_reports-0-error")):
+        for name in ("report-error", "reports-0-error", "other--error", "others-0--error"):
             with self.subTest(name=name):
+                element_id = f"id_{name}"
                 self.assertRegex(html, rf'<label[^>]*\bfor="{element_id}"')
                 element = re.search(rf'<[a-z]+[^>]*\sid="{element_id}"[^>]*>', html)
                 assert element is not None
