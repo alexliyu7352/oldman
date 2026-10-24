@@ -551,6 +551,21 @@ class FormTreePreparationTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(name=name):
                 self.assertEqual(["1", "2"], option_values(html, name))
 
+    async def test_remote_fields_in_list_entries_are_checked_against_their_allowed_values(self) -> None:
+        async def allowed(request: Any, submitted: Any) -> list[str]:
+            return ["1"]
+
+        class Team(TailwindForm):
+            members = FieldList(AjaxSelectField("User", provider="users", endpoint="/s", allowed_values=allowed), min_entries=1)
+            backups = JSONListField(AjaxSelectField("User", provider="users", endpoint="/s", allowed_values=allowed, coerce=str), min_entries=1)
+
+        rejected = Team(data={"members-0": "2", "backups-0": "2"})
+        accepted = Team(data={"members-0": "1", "backups-0": "1"})
+
+        self.assertFalse(await rejected.validate())
+        self.assertEqual({"members-0": ["Not a valid choice."], "backups-0": ["Not a valid choice."]}, rejected.errors)
+        self.assertTrue(await accepted.validate(), accepted.errors)
+
     async def test_an_upload_in_a_nested_form_or_list_makes_the_form_multipart(self) -> None:
         class Attachment(TailwindForm):
             file = UploadField("File")
