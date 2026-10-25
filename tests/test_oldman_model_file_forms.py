@@ -16,6 +16,7 @@ from oldman.storage.base import StorageContent
 from oldman.storage.models import _CREATED_FILES_KEY, _get_model_file_config
 from oldman.web.components.forms import (
     DateField,
+    FieldList,
     FileExtension,
     FileSize,
     FloatField,
@@ -459,6 +460,37 @@ class SubmittedFilesTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(await form.validate(), form.errors)
         self.assertEqual([first, second], form.photos.data)
+
+    async def test_a_file_input_left_empty_is_not_an_upload(self) -> None:
+        # A browser submits an <input type="file"> with no file chosen as a part with filename="" and no body.
+        class Document(Form):
+            file = UploadField("File", validators=[FileSize(10), FileExtension(["txt"])])
+            attachments = FieldList(UploadField("File"))
+
+        chosen = uploaded_file("a.txt", b"a")
+        form = Document(data={}, files={"file": [uploaded_file("", b"")], "attachments-0": [chosen], "attachments-1": [uploaded_file("", b"")]})
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertIsNone(form.file.data)
+        self.assertEqual([chosen], form.cleaned_data["attachments"])
+
+    async def test_editing_without_choosing_new_files_keeps_the_stored_ones(self) -> None:
+        images, documents = RecordingStorage("images"), RecordingStorage("documents")
+        registry = RecordingStorageRegistry(images=images, documents=documents)
+        instance = ModelFileAsset(owner="old", avatar="owners/old/old.png", contract="contracts/old.pdf")
+        form = AssetForm(
+            data={"owner": "new"},
+            files={"avatar": [uploaded_file("", b"")], "contract": [uploaded_file("", b"")]},
+            instance=instance,
+            session=RecordingSession(),
+        )
+
+        self.assertTrue(await form.validate(), form.errors)
+        with patch("oldman.web.components.forms.models.storages", registry):
+            await form.save()
+
+        self.assertEqual(("new", "owners/old/old.png", "contracts/old.pdf"), (instance.owner, instance.avatar, instance.contract))
+        self.assertEqual(([], []), (images.saved, documents.saved))
 
 
 if __name__ == "__main__":

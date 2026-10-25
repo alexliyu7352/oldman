@@ -115,9 +115,17 @@ class SanicFormData:
     """
 
     def __init__(self, data: Mapping[str, Any] | None, files: Mapping[str, Any] | None = None):
-        """保存普通字段和上传文件映射。"""
+        """保存普通字段和上传文件映射。
+
+        A browser submits an ``<input type="file">`` with no file chosen as a part with
+        ``filename=""`` and no body. Such a part is not an upload, and is left out here, so an
+        optional upload left empty does not fail FileExtension and editing a record without
+        choosing a new file keeps the stored one. 浏览器里没选文件的上传框不算上传，在这里去掉。
+        """
         self.data = data or {}
-        self.files = files or {}
+        submitted = files or {}
+        uploads = {key: [value for value in self._mapping_getlist(submitted, key) if getattr(value, "name", None) != ""] for key in submitted}
+        self.files = {key: values for key, values in uploads.items() if values}
 
     def getlist(self, key: str) -> list[Any]:
         """Return the ordinary values submitted under ``key``, never an uploaded file.
