@@ -344,7 +344,7 @@ class UploadField(FileField):
     The form renders it as a drop zone: ``prompt`` is the line inviting a file and ``hint`` the line
     under it, which by default lists the types and size its FileExtension and FileSize validators
     allow. When the form edits a record, the stored file is shown above the drop zone, and a model's
-    nullable file column gets a checkbox to clear it (``clear_requested``).
+    nullable file column gets a checkbox to clear it (``clear_requested``) unless the field is required.
 
     绑定 Sanic 单个上传文件的表单字段。
     """

@@ -669,6 +669,24 @@ class ClearUploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("-clear", created)
         self.assertIn('name="contract-clear" value="on" checked>', field_html(resubmitted, "contract"))
 
+    async def test_a_required_field_offers_no_checkbox_even_on_a_nullable_column(self) -> None:
+        """The form decides, as Django's ClearableFileInput does: a field that must get a file cannot be emptied."""
+
+        class RequiredContractForm(ModelForm):
+            contract = UploadField("Contract", validators=[DataRequired()])
+
+            class Meta(ModelForm.Meta):
+                model = ModelFileAsset
+                fields = ("owner", "contract")
+
+        form = RequiredContractForm(data={"owner": "alice", "contract-clear": "on"}, files={}, instance=self.instance())
+        with patch.dict(conf.__dict__, {"settings": media_settings("images")}):
+            html = field_html(str(await form.render()), "contract")
+
+        self.assertIn("contracts/c.pdf", html)
+        self.assertNotIn("-clear", html)
+        self.assertFalse(cast(UploadField, form._fields["contract"]).clear_requested)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -201,9 +201,10 @@ class ModelForm(Form):
             if column is None or config is None or not isinstance(field, UploadField):
                 continue
             # The renderer links the stored file only when this storage is the published media storage, and offers to
-            # clear it only when the column may be empty.
+            # clear it only when the column may be empty and the field does not require a file: as with Django's
+            # ClearableFileInput, the form's own rule decides, so a required field never offers a checkbox it refuses.
             field.file_storage = config.storage
-            field.clearable = bool(column.nullable)
+            field.clearable = bool(column.nullable) and not field.flags.required
 
     @classmethod
     def from_request(

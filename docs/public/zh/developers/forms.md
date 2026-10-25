@@ -94,7 +94,7 @@ Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每
 - 限制来自字段的验证器：`FileExtension` 给出 `accept`（`render_kw` 里自己写了 `accept` 时以它为准）和提示里的类型，`FileSize` 给出前端的大小提示（超过的文件在预览里标错误，并且不放进输入框，服务端照样校验）。只接受图片扩展名的字段，预览显示缩略图，其他显示文件图标。
 - `UploadField(prompt=..., hint=...)` 覆盖拖放区的引导语和下面那行限制说明；不给 `hint` 时由验证器生成，如 `PDF, TXT up to 1 MiB`。
 - 编辑记录时，拖放区上方显示已存的文件名。文件所在的 storage 是 `web.media.storage`（媒体路由发布的那个）时，名字是链接，图片再加缩略图；其他 storage 可能是私有的，只显示名字，下载由项目自己的视图负责。链接由 `oldman.storage.media_url_for(storage, name)` 生成。
-- 模型可为空的文件列、而且已有文件时，名字旁边有「清除」勾选框（名字是字段名加 `-clear`，和 Django 一样）。勾上且没有上传新文件，`save()` 把这一列设成 None，旧文件按[文件生命周期](storage.md#模型文件的替换与删除)在提交后删除；勾上又上传了新文件时校验失败。不可为空的列没有勾选框，提交里带了 `-clear` 也忽略。普通 Form 的 `UploadField` 不可清除；`clear_requested` 表示勾选框在可清除的字段上被勾上。
+- 模型可为空的文件列、字段不是必填（没有 `DataRequired` / `InputRequired`）、而且已有文件时，名字旁边有「清除」勾选框（名字是字段名加 `-clear`，和 Django 一样）。勾上且没有上传新文件，`save()` 把这一列设成 None，旧文件按[文件生命周期](storage.md#模型文件的替换与删除)在提交后删除；勾上又上传了新文件时校验失败。不可为空的列和必填的字段没有勾选框，提交里带了 `-clear` 也忽略：和 Django 一样，能不能清空由表单字段决定，列可为空只是前提。普通 Form 的 `UploadField` 不可清除；`clear_requested` 表示勾选框在可清除的字段上被勾上。
 - 给文件字段指定了别的 widget 时，按那个 widget 渲染。
 
 页面自己的文件输入框（例如只在浏览器里预览、不提交的上传）用同一个宏，`input_html` 是带 `id` 和 `data-om-upload-input` 的 `<input type="file">`，不给 `name` 就不会被提交：
