@@ -52,6 +52,25 @@ function repeaterHtml(): string {
   `;
 }
 
+function separatedRepeaterHtml(separator: string): string {
+  const name = (index: string) => `tags${separator}${index}`;
+  const row = (index: string) => `
+        <div data-om-repeater-row>
+          <label for="id_${name(index)}">Tag</label>
+          <input name="${name(index)}" id="id_${name(index)}" aria-describedby="id_${name(index)}-error">
+          <span id="id_${name(index)}-error" data-om-error-for="${name(index)}"></span>
+          <button type="button" data-om-repeater-up aria-controls="id_${name(index)}">Up</button>
+          <button type="button" data-om-repeater-remove aria-controls="id_${name(index)}">Remove</button>
+        </div>`;
+  return `
+    <div data-om-component="form-repeater" data-om-repeater-name="tags" data-om-repeater-id="id_tags" data-om-repeater-separator="${separator}">
+      <div data-om-repeater-rows>${row("0")}${row("1")}</div>
+      <button type="button" data-om-repeater-add>Add</button>
+      <template data-om-repeater-template>${row("__index__")}</template>
+    </div>
+  `;
+}
+
 function click(selector: string): void {
   document.querySelector<HTMLButtonElement>(selector)!.click();
 }
@@ -141,5 +160,32 @@ describe("FormRepeater", () => {
     expect(document.querySelectorAll("[data-om-repeater-row]")).toHaveLength(1);
     expect(document.querySelector<HTMLButtonElement>("[data-om-repeater-remove]")!.disabled).toBe(true);
     await component.stop();
+  });
+
+  it("按服务端给出的分隔符给新增和移动的行改名", async () => {
+    for (const separator of ["--", "_", "$&"]) {
+      document.body.innerHTML = separatedRepeaterHtml(separator);
+      const component = new FormRepeater(document.querySelector<HTMLElement>("[data-om-component='form-repeater']")!);
+      await component.start();
+
+      const inputs = () => Array.from(document.querySelectorAll<HTMLInputElement>("[data-om-repeater-row] input"));
+      inputs().forEach((input, index) => {
+        input.value = `tag-${index}`;
+      });
+      click("[data-om-repeater-add]");
+      document.querySelectorAll<HTMLElement>("[data-om-repeater-row]").item(1)
+        .querySelector<HTMLButtonElement>("[data-om-repeater-up]")!
+        .click();
+      await settle();
+
+      expect(inputs().map((input) => [input.name, input.id, input.value])).toEqual([
+        [`tags${separator}0`, `id_tags${separator}0`, "tag-1"],
+        [`tags${separator}1`, `id_tags${separator}1`, "tag-0"],
+        [`tags${separator}2`, `id_tags${separator}2`, ""],
+      ]);
+      expect(inputs()[2]!.getAttribute("aria-describedby")).toBe(`id_tags${separator}2-error`);
+      await component.stop();
+      document.body.replaceChildren();
+    }
   });
 });

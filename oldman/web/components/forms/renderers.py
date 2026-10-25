@@ -668,6 +668,8 @@ class FieldRenderer:
                 "label_attrs": {"class": self.label_class or None},
                 "label_text": display_text(field.label.text),
                 "rows": rows,
+                # The browser renames rows after adding or moving one; it joins name, separator and index the same way.
+                "separator": field._separator,
                 "template_row": template_row,
             },
         )

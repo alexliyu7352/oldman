@@ -84,10 +84,10 @@ export class FormRepeater extends Component {
 
   private replaceIndex(value: string, index: number): string {
     const bases = [this.root.dataset.omRepeaterName, this.root.dataset.omRepeaterId].filter(Boolean) as string[];
-    return bases.reduce(
-      (current, base) => current.replace(new RegExp(`${escapeRegExp(base)}-(?:\\d+|__index__)`, "g"), `${base}-${index}`),
-      value
-    );
+    // The server names rows base + separator + index and says which separator; it is "-" unless the list sets one.
+    const separator = this.root.dataset.omRepeaterSeparator ?? "-";
+    const pattern = (base: string) => new RegExp(`${escapeRegExp(base)}${escapeRegExp(separator)}(?:\\d+|__index__)`, "g");
+    return bases.reduce((current, base) => current.replace(pattern(base), () => `${base}${separator}${index}`), value);
   }
 
   private rows(): HTMLElement[] {

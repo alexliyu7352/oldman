@@ -117,6 +117,23 @@ class BackendFormJSONListTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("data-om-repeater-template", html)
         self.assertIn("__index__", html)
 
+    async def test_the_browser_is_told_the_separator_the_rows_are_named_with(self) -> None:
+        """前端重排时按服务端的分隔符改名；默认分隔符也写出来。"""
+
+        class Tags(TailwindForm):
+            default = JSONListField(StringField("Tag"), min_entries=1)
+            dashed = JSONListField(StringField("Tag"), min_entries=1, separator="--")
+
+        html = str(await Tags().render())
+
+        for name, separator in (("default", "-"), ("dashed", "--")):
+            with self.subTest(name=name):
+                root = re.search(rf'<div[^>]*data-om-repeater-name="{name}"[^>]*>', html)
+                assert root is not None
+                self.assertIn(f'data-om-repeater-separator="{separator}"', root.group(0))
+                self.assertIn(f'name="{name}{separator}0"', html)
+                self.assertIn(f'name="{name}{separator}__index__"', html)
+
     async def test_model_form_stably_encodes_and_reloads_text(self) -> None:
         """显式 JSONListField 保存紧凑 JSON，重新查询后仍能解码为 list。"""
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
