@@ -9,32 +9,53 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+_FORMS = ROOT / "oldman" / "web" / "components" / "forms"
+_ADMIN_MANIFEST = ROOT / "oldman" / "apps" / "admin" / "static" / "oldman" / "admin" / ".vite" / "manifest.json"
 
-#: Values written into data-om-component that are not literals, with the components they can name: the form's own
-#: component is chosen by whoever renders the form, "form" unless they say otherwise.
-_COMPUTED_COMPONENTS = {"component_name or None": {"form"}}
+#: Values written into data-om-component that are not literals, by the module under the forms package that writes
+#: them, with the components they can name: the form's own component is chosen by whoever renders the form, "form"
+#: unless they say otherwise.
+_COMPUTED_COMPONENTS = {("renderers.py", "component_name or None"): {"form"}}
+
+_NAMED_IN_MARKUP = re.compile(r'data-om-component="([a-z-]+)"')
+
+
+def _named_in_markup(text: str, where: str) -> set[str]:
+    """The components a piece of markup names; each mention of the attribute must be a literal ``="<name>"``."""
+    named = _NAMED_IN_MARKUP.findall(text)
+    if text.count("data-om-component") != len(named):
+        raise AssertionError(f'{where}: names a component in a way this scan cannot read; write data-om-component="<name>"')
+    return set(named)
 
 
 def _emitted_components(path: Path) -> set[str]:
     """The components one module's code writes into ``data-om-component``.
 
-    A dict entry, a call given the name and a value (``setdefault()``), or an item assignment writes it; a set
-    member, a comparison, an item read or a call given the name alone reads it. Any other use of the name, or a
-    written value that is neither a literal nor in ``_COMPUTED_COMPONENTS``, fails the test, so a new way of
-    writing it cannot pass unread.
+    A string holding markup is read like a template. For the bare attribute name, a dict entry, a call given the
+    name and a value (``setdefault()``), or an item assignment writes it; a set member, a comparison, an item read or
+    a call given the name alone, without keyword arguments, reads it. Any other use of the name, or a written value
+    that is neither a literal nor in ``_COMPUTED_COMPONENTS`` for this module, fails the test, so a new way of
+    writing it cannot pass unread. A name assembled from pieces (``"data-om-" + "component"``) is not seen; the
+    framework does not write it that way.
     """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    module = path.relative_to(_FORMS).as_posix()
     emitted: set[str] = set()
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Constant) and node.value == "data-om-component"):
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str) and "data-om-component" in node.value):
+            continue
+        where = f"{path.relative_to(ROOT)}:{node.lineno}"
+        if node.value != "data-om-component":
+            emitted |= _named_in_markup(node.value, where)
             continue
         parent = parents[node]
-        where = f"{path.relative_to(ROOT)}:{node.lineno}"
         if isinstance(parent, ast.Dict):
             value = parent.values[parent.keys.index(node)]
         elif isinstance(parent, ast.Call) and parent.args and parent.args[0] is node:
             if len(parent.args) == 1:
+                if parent.keywords:
+                    raise AssertionError(f"{where}: data-om-component goes to a call with keyword arguments, which this scan cannot read")
                 continue
             value = parent.args[1]
         elif isinstance(parent, ast.Subscript) and isinstance(parent.ctx, ast.Store):
@@ -48,11 +69,18 @@ def _emitted_components(path: Path) -> set[str]:
             raise AssertionError(f"{where}: data-om-component is used in a way this scan cannot read")
         if isinstance(value, ast.Constant) and isinstance(value.value, str):
             emitted.add(value.value)
-        elif ast.unparse(value) in _COMPUTED_COMPONENTS:
-            emitted |= _COMPUTED_COMPONENTS[ast.unparse(value)]
+        elif (module, ast.unparse(value)) in _COMPUTED_COMPONENTS:
+            emitted |= _COMPUTED_COMPONENTS[(module, ast.unparse(value))]
         else:
             raise AssertionError(f"{where}: data-om-component gets {ast.unparse(value)}, which this scan cannot name")
     return emitted
+
+
+def _built_admin_components() -> set[str]:
+    """The components the built Admin bundle can load: the chunks its entry imports on demand, each named after the
+    oldman-web module it comes from, which is the component's name."""
+    manifest = json.loads(_ADMIN_MANIFEST.read_text(encoding="utf-8"))
+    return {manifest[key]["name"] for key in manifest["src/main.ts"]["dynamicImports"]}
 
 
 class OldmanAdminBoundaryTest(unittest.TestCase):
@@ -113,19 +141,26 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
 
     def test_admin_loads_every_component_the_framework_forms_render(self) -> None:
         """Admin ships a built frontend that projects do not compile, so a form field in a customised Admin form works
-        only if Admin already loads the component the field renders."""
-        web = ROOT / "oldman" / "web"
-        templates = "".join(path.read_text(encoding="utf-8") for path in (web / "templates" / "oldman" / "forms").rglob("*.html"))
-        named = re.findall(r'data-om-component="([a-z-]+)"', templates)
-        self.assertEqual(templates.count("data-om-component"), len(named), "a template names a component this scan cannot read")
-        emitted = set(named)
-        for path in sorted((web / "components" / "forms").rglob("*.py")):
+        only if Admin already loads the component the field renders.
+
+        What counts is the built bundle: a loader commented out, importing the wrong module or left in an object
+        nothing uses is gone from it. The package check of the full gate keeps the committed bundle equal to a fresh
+        build, and the main.ts check below fails before that rebuild."""
+        emitted: set[str] = set()
+        for path in sorted((ROOT / "oldman" / "web" / "templates" / "oldman" / "forms").rglob("*.html")):
+            emitted |= _named_in_markup(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
+        for path in sorted(_FORMS.rglob("*.py")):
             emitted |= _emitted_components(path)
         main = (ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts").read_text(encoding="utf-8")
         loaded = set(re.findall(r'^ +"?([a-z-]+)"?: async \(\)', main, re.MULTILINE))
 
         self.assertLessEqual({"upload", "tags-input", "select", "form"}, emitted)
-        self.assertEqual(set(), emitted - loaded)
+        self.assertEqual(set(), emitted - loaded, "Admin's main.ts registers no loader for these")
+        self.assertEqual(
+            set(),
+            emitted - _built_admin_components(),
+            "the built Admin bundle does not load these: check their loaders in main.ts, then pnpm --filter oldman-admin build",
+        )
 
     def test_admin_uses_framework_dashboard_ui_ownership(self) -> None:
         """Admin 只能拥有场景组合，不能维护第二套 Dashboard 基础组件。"""
