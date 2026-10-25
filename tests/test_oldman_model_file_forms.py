@@ -237,7 +237,7 @@ class UploadFieldTest(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises((TypeError, ValueError)):
                     FileExtension(extensions)  # type: ignore[arg-type]
 
-    async def test_renderer_only_adds_multipart_for_upload_fields(self) -> None:
+    async def test_renderer_adds_multipart_only_for_a_form_with_a_file_field(self) -> None:
         class PlainForm(Form):
             title = StringField("Title")
 
