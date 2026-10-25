@@ -363,8 +363,8 @@ class UploadField(FileField):
         self.prompt = prompt
         self.hint = hint
         #: Set by ModelForm for a model's file column: the storage alias the file is saved to, which tells
-        #: whether the stored file has a public media URL, and whether the column may be emptied, which offers
-        #: the clear checkbox.
+        #: whether the stored file has a public media URL, and whether the field may be emptied (a nullable
+        #: column and a field that is not required), which offers the clear checkbox.
         self.file_storage: str | None = None
         self.clearable = False
         self._clear_submitted = False
