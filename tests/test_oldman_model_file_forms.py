@@ -18,6 +18,7 @@ from oldman.web.components.forms import (
     DateField,
     FieldList,
     FileExtension,
+    FileField,
     FileSize,
     FloatField,
     Form,
@@ -521,6 +522,23 @@ class SubmittedFilesTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(("new", "owners/old/old.png", "contracts/old.pdf"), (instance.owner, instance.avatar, instance.contract))
         self.assertEqual(([], []), (images.saved, documents.saved))
+
+
+class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
+    """How a form renders its file fields."""
+
+    async def test_a_form_with_any_file_field_is_sent_as_multipart(self) -> None:
+        class Gallery(Form):
+            photos = MultipleFileField("Photos")
+
+        class Attachment(Form):
+            file = FileField("File")
+
+        for form_class in (Gallery, Attachment):
+            with self.subTest(form=form_class.__name__):
+                html = str(await form_class().render())
+
+                self.assertRegex(html, r'<form[^>]*\benctype="multipart/form-data"')
 
 
 if __name__ == "__main__":

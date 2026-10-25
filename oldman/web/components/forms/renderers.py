@@ -14,8 +14,8 @@ from oldman.i18n import gettext_lazy
 from oldman.web.html import css_classes, void_tag
 from oldman.web.template import render_component_template
 
-from ._core import BooleanField, Field, FieldList, FormField, HiddenField, PasswordField, RadioField, SelectField, SelectMultipleField
-from .fields import CheckboxGroupField, JSONListField, SlugField, UploadField
+from ._core import BooleanField, Field, FieldList, FileField, FormField, HiddenField, PasswordField, RadioField, SelectField, SelectMultipleField
+from .fields import CheckboxGroupField, JSONListField, SlugField
 from .widgets import AjaxAutocompleteWidget, AjaxSelectWidget, DateTimePickerWidget, InputSpinnerWidget
 
 _SAVE_LABEL = gettext_lazy("Save")
@@ -282,7 +282,8 @@ class FormRenderer:
 
         使用指定 form 属性渲染完整表单模板。
         """
-        if any(isinstance(field, UploadField) for _owner, field in _walk_fields(self.form)):
+        # Any file field: UploadField, and the core FileField and MultipleFileField it comes from.
+        if any(isinstance(field, FileField) for _owner, field in _walk_fields(self.form)):
             attrs["enctype"] = "multipart/form-data"
         await _prepare_form_tree(self.form)
         csrf_field = Markup("")
