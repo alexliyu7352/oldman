@@ -98,9 +98,14 @@ class PasswordField(StringField):
 class FileField(Field):
     """Renders a file upload field.
 
-    By default, the value will be the filename sent in the form data.
-    To receive the uploaded file itself, use ``UploadField`` from
-    ``oldman.web.components.forms``, which binds the Sanic upload.
+    Oldman: bound to a Sanic request, the value is the uploaded file
+    (Sanic's ``File``). The field reads only uploads, never an ordinary
+    value: given a text input instead of a file input it gets nothing, so
+    text belongs in a StringField. For a model's file column use
+    ``UploadField`` from ``oldman.web.components.forms``, which also leaves
+    the stored filename out when editing. Bound to a plain multidict, which
+    mixes files and values as WTForms takes them, the value is whatever it
+    holds under the field's name.
     """
 
     widget = widgets.FileInput()

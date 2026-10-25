@@ -30,7 +30,7 @@ Agent 写代码前先读[Dashboard CRUD 指南](https://github.com/alexliyu7352/
 常用构造参数为 `request`、`data`、`files`、`obj`、`session`、`initial`、`prefix`、`csrf_token`、`select_secret_key`。`data` 是提交数据，`initial` 是初值；`data=` 与 `formdata=` 不能同时传。ModelForm 使用 `instance=`，不使用 `obj=`。
 
 - `Form.from_request(request, ...)`：POST/PUT/PATCH 绑定 `request.form` 和 `request.files`；GET 为未绑定。
-- 上传文件只交给文件字段（`FileField`、`MultipleFileField`、`UploadField`），普通值只交给其他字段。一个分段算不算文件由客户端决定（带 `filename=` 就进 `request.files`），所以同名的另一种提交会被忽略：文本字段不会拿到 `File`，上传字段也不会拿到字符串。浏览器里没选文件的上传框会提交一个 `filename=""`、内容为空的分段，它不算上传：字段得到 `None`，ModelForm 编辑时保留原文件。
+- 上传文件只交给文件字段（`FileField`、`MultipleFileField`、`UploadField`），普通值只交给其他字段。一个分段算不算文件由客户端决定（带 `filename=` 就进 `request.files`），所以同名的另一种提交会被忽略：文本字段不会拿到 `File`，上传字段也不会拿到字符串；文件字段换成文本输入框也读不到文本，要收文本就用 `StringField`。浏览器里没选文件的上传框会提交一个 `filename=""`、内容为空的分段，它不算上传：字段得到 `None`（`MultipleFileField` 得到空列表），ModelForm 编辑时保留原文件。
 - `Form.from_query(request, ...)`：绑定查询参数，即使参数为空也是已绑定，适合筛选。
 - `await form.validate()` / `await form.is_valid()`：执行同一校验生命周期。
 - 未绑定校验返回 False，不生成错误，也不运行异步 choices 查询。
