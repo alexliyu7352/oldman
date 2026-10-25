@@ -583,6 +583,15 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("data-om-upload-max-size", pages)
         self.assertNotIn("om-upload-hint", pages)
 
+    async def test_an_empty_hint_leaves_the_line_out(self) -> None:
+        class Document(Form):
+            file = UploadField("Document", validators=[FileSize(1024 * 1024), FileExtension(("pdf",))], hint="")
+
+        html = field_html(str(await Document().render()), "file")
+
+        self.assertNotIn("om-upload-hint", html)
+        self.assertIn('data-om-upload-max-size="1048576"', html)
+
     async def test_a_file_field_given_another_widget_or_an_accept_of_its_own_keeps_them(self) -> None:
         class Document(Form):
             name = FileField("Name", widget=TextInput())

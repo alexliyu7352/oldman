@@ -710,7 +710,7 @@ class FieldRenderer:
                 "errors_html": await self.render_field_errors(field),
                 "field": field,
                 "help_html": await self.render_help(field),
-                "hint": display_text(hint) if hint else self._upload_hint(extensions, max_size),
+                "hint": display_text(hint) if hint is not None else self._upload_hint(extensions, max_size),
                 "image": bool(extensions) and all(extension in _IMAGE_EXTENSIONS for extension in extensions),
                 "label_attrs": {"class": self.label_class or None, "for": field.id},
                 "label_text": display_text(field.label.text),
