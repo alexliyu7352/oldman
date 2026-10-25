@@ -128,6 +128,12 @@ class FieldList(Field):
         the input of entry 7 and lost its own value. An index is also at most
         sys.maxsize: the list numbers the entries it adds from the largest index,
         and the name of the entry after a 4300-digit index cannot be written.
+
+        Known limit, accepted: after an index of exactly sys.maxsize, an entry
+        the list adds itself (min_entries, append_entry()) is numbered
+        sys.maxsize + 1, and submitting the rendered names again reports an
+        invalid index. Only a client that sent sys.maxsize meets it; the browser
+        repeater numbers the rows from 0 when it starts.
         """
         if not (text.isascii() and text.isdigit()) or len(text) > _INDEX_DIGITS:
             return None
