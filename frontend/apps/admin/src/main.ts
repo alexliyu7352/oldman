@@ -33,6 +33,7 @@ class AdminPage extends DashboardPage {
         select: async () => (await import("oldman-web/components/select")).Select,
         "slug-input": async () => (await import("oldman-web/components/slug-input")).SlugInput,
         "table-filter-form": async () => (await import("oldman-web/components/table-filter-form")).TableFilterForm,
+        "tags-input": async () => (await import("oldman-web/components/tags-input")).TagsInput,
         tooltip: async () => (await import("oldman-web/components/tooltip")).Tooltip,
         upload: async () => (await import("oldman-web/components/upload")).Upload
       }),

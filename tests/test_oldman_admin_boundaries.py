@@ -2,12 +2,57 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+#: Values written into data-om-component that are not literals, with the components they can name: the form's own
+#: component is chosen by whoever renders the form, "form" unless they say otherwise.
+_COMPUTED_COMPONENTS = {"component_name or None": {"form"}}
+
+
+def _emitted_components(path: Path) -> set[str]:
+    """The components one module's code writes into ``data-om-component``.
+
+    A dict entry, a call given the name and a value (``setdefault()``), or an item assignment writes it; a set
+    member, a comparison, an item read or a call given the name alone reads it. Any other use of the name, or a
+    written value that is neither a literal nor in ``_COMPUTED_COMPONENTS``, fails the test, so a new way of
+    writing it cannot pass unread.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    emitted: set[str] = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Constant) and node.value == "data-om-component"):
+            continue
+        parent = parents[node]
+        where = f"{path.relative_to(ROOT)}:{node.lineno}"
+        if isinstance(parent, ast.Dict):
+            value = parent.values[parent.keys.index(node)]
+        elif isinstance(parent, ast.Call) and parent.args and parent.args[0] is node:
+            if len(parent.args) == 1:
+                continue
+            value = parent.args[1]
+        elif isinstance(parent, ast.Subscript) and isinstance(parent.ctx, ast.Store):
+            assignment = parents[parent]
+            if not isinstance(assignment, ast.Assign):
+                raise AssertionError(f"{where}: data-om-component is written in a way this scan cannot read")
+            value = assignment.value
+        elif isinstance(parent, (ast.Set, ast.Compare, ast.Subscript)):
+            continue
+        else:
+            raise AssertionError(f"{where}: data-om-component is used in a way this scan cannot read")
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            emitted.add(value.value)
+        elif ast.unparse(value) in _COMPUTED_COMPONENTS:
+            emitted |= _COMPUTED_COMPONENTS[ast.unparse(value)]
+        else:
+            raise AssertionError(f"{where}: data-om-component gets {ast.unparse(value)}, which this scan cannot name")
+    return emitted
 
 
 class OldmanAdminBoundaryTest(unittest.TestCase):
@@ -69,15 +114,17 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
     def test_admin_loads_every_component_the_framework_forms_render(self) -> None:
         """Admin ships a built frontend that projects do not compile, so a form field in a customised Admin form works
         only if Admin already loads the component the field renders."""
-        forms = ROOT / "oldman" / "web"
-        templates = "".join(path.read_text(encoding="utf-8") for path in (forms / "templates" / "oldman" / "forms").rglob("*.html"))
-        sources = "".join(path.read_text(encoding="utf-8") for path in (forms / "components" / "forms").glob("*.py"))
-        emitted = set(re.findall(r'data-om-component="([a-z-]+)"', templates))
-        emitted |= set(re.findall(r'"data-om-component"\]? *[:=] *"([a-z-]+)"', sources))
+        web = ROOT / "oldman" / "web"
+        templates = "".join(path.read_text(encoding="utf-8") for path in (web / "templates" / "oldman" / "forms").rglob("*.html"))
+        named = re.findall(r'data-om-component="([a-z-]+)"', templates)
+        self.assertEqual(templates.count("data-om-component"), len(named), "a template names a component this scan cannot read")
+        emitted = set(named)
+        for path in sorted((web / "components" / "forms").rglob("*.py")):
+            emitted |= _emitted_components(path)
         main = (ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts").read_text(encoding="utf-8")
         loaded = set(re.findall(r'^ +"?([a-z-]+)"?: async \(\)', main, re.MULTILINE))
 
-        self.assertIn("upload", emitted)
+        self.assertLessEqual({"upload", "tags-input", "select", "form"}, emitted)
         self.assertEqual(set(), emitted - loaded)
 
     def test_admin_uses_framework_dashboard_ui_ownership(self) -> None:
