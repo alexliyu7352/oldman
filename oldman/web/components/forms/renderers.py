@@ -687,10 +687,10 @@ class FieldRenderer:
     async def render_upload_field(self, field: FileField) -> Markup:
         """Render a file field as the drop zone of oldman-web's upload component.
 
-        The drop zone is a label of the file input, so clicking it opens the browser's file chooser
-        with or without JavaScript; the component adds dropping, previews and removal. The accepted
-        types, the size limit and the line describing them come from the field's FileExtension and
-        FileSize validators. Editing a record, the stored file is shown above the drop zone.
+        The drop zone is a label of the file input, so clicking it opens the browser's file chooser;
+        the component adds dropping, previews and removal. The accepted types, the size limit and
+        the line describing them come from the field's FileExtension and FileSize validators.
+        Editing a record, the stored file is shown above the drop zone.
         """
         extensions = sorted(
             {extension for validator in field.validators if isinstance(validator, FileExtension) for extension in validator.extensions}
