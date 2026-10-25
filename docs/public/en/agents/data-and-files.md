@@ -91,7 +91,10 @@ Fixtures are repeatable example records, not backups or schema migrations. Put t
    file it owns alone; do not copy one name into several fields or records to share a file.
 3. The Form is the existing `TailwindModelForm` with `Meta.fields` listing every field explicitly. A file column becomes
    an `UploadField` automatically; size and extension rules use `FileSize` and `FileExtension`
-   (all from `oldman.web.components.forms`). Do not write another upload widget.
+   (all from `oldman.web.components.forms`). `form.render` draws the field as a drop zone (its `accept` and size hint come
+   from those validators; `prompt=` and `hint=` change the text), shows the stored file when editing, and offers a Clear
+   checkbox for a nullable column. Do not write another upload widget or upload markup; a page's own preview-only file
+   input uses the `upload_dropzone` macro from `oldman/forms/default/upload_dropzone.html`.
 4. The view checks permission and CSRF first, then builds the form from the request; for an edit it loads an instance
    the user may access and passes it as `instance`. After `await form.validate()` succeeds, inside
    `async with db_manager.get_session() as session:` call `await form.save(commit=True)` with that same session.

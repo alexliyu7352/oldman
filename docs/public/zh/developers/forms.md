@@ -71,7 +71,7 @@ Agent 写代码前先读[Dashboard CRUD 指南](https://github.com/alexliyu7352/
 
 Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每个错误键只显示/输出第一条（嵌套表单和列表的子字段、条目各有自己的键，见下文）。跨字段错误优先挂到对应字段，无法归属时使用 `clean()` 的 ValidationError。没有独立 non-field errors 列表。
 
-嵌套表单和列表跟着外层表单一起校验：`FormField(子表单类)` 里的必填字段为空，外层表单同样不通过；`FieldList(...)` 的每个条目（包括 `FieldList(FormField(...))` 里的每个子表单）都会校验。它们的错误在 `form.errors` 里按 HTML 输入名称列出（如 `address-city`、`stops-1-city`），`to_api_response()` 用的也是这个名称；列表自身校验器的错误仍在列表字段名下。`FormField` 字段的 `clean_<name>()` 抛出的 `ValidationError`、对它调用 `add_error()` 添加的消息，和子表单 `clean()` 的错误一起列在这个字段名下（如 `address`）；子表单没通过时，外层不运行它的 `clean_<name>()`，它也不在 `cleaned_data` 里。`cleaned_data` 里，`FormField` 的值是子表单的 `cleaned_data`（一个 dict），`FieldList` 的值是各条目值的列表。`populate_obj()` 只写 `cleaned_data`：`FormField`，以及条目是 `FormField` 的 `FieldList`，把值写进对象上已有的子对象而不是替换它；其他字段直接赋值。找不到可写的子对象时 `populate_obj()` 抛 `TypeError`，不会把一个 dict 赋给模型属性：新建记录、或者列表比对象上已有的多出条目时，给 `FormField(子表单类, default=子对象类)`（`default` 也可以是工厂函数，字段没有对象数据时调用）；编辑一条子对象为 None 的记录时，None 就是字段的对象数据，`default` 不生效，要先把子对象建好再调用 `populate_obj()`。用 `append_entry()` 加出来、没有输入的嵌套表单是未绑定的，会让外层校验不通过（没有错误消息）。子表单（包括列表条目里的子表单、多层嵌套）在外层表单构造时用它的 `request`、`session` 和 `select_secret_key` 创建（所以这三者要在构造外层表单时传入，构造之后再设置的，子表单拿不到），所以子表单里的 `ModelChoiceField` 能查库，远程字段的 `allowed_values` 收到的是当前请求。表单校验和渲染前准备选项时也会进入列表条目和子表单：`FieldList(ModelChoiceField(...))` 的每一条、子表单里的 `ModelChoiceField` 都有选项；子表单或列表里有 `UploadField` 时，整张表单按 multipart 提交。
+嵌套表单和列表跟着外层表单一起校验：`FormField(子表单类)` 里的必填字段为空，外层表单同样不通过；`FieldList(...)` 的每个条目（包括 `FieldList(FormField(...))` 里的每个子表单）都会校验。它们的错误在 `form.errors` 里按 HTML 输入名称列出（如 `address-city`、`stops-1-city`），`to_api_response()` 用的也是这个名称；列表自身校验器的错误仍在列表字段名下。`FormField` 字段的 `clean_<name>()` 抛出的 `ValidationError`、对它调用 `add_error()` 添加的消息，和子表单 `clean()` 的错误一起列在这个字段名下（如 `address`）；子表单没通过时，外层不运行它的 `clean_<name>()`，它也不在 `cleaned_data` 里。`cleaned_data` 里，`FormField` 的值是子表单的 `cleaned_data`（一个 dict），`FieldList` 的值是各条目值的列表。`populate_obj()` 只写 `cleaned_data`：`FormField`，以及条目是 `FormField` 的 `FieldList`，把值写进对象上已有的子对象而不是替换它；其他字段直接赋值。找不到可写的子对象时 `populate_obj()` 抛 `TypeError`，不会把一个 dict 赋给模型属性：新建记录、或者列表比对象上已有的多出条目时，给 `FormField(子表单类, default=子对象类)`（`default` 也可以是工厂函数，字段没有对象数据时调用）；编辑一条子对象为 None 的记录时，None 就是字段的对象数据，`default` 不生效，要先把子对象建好再调用 `populate_obj()`。用 `append_entry()` 加出来、没有输入的嵌套表单是未绑定的，会让外层校验不通过（没有错误消息）。子表单（包括列表条目里的子表单、多层嵌套）在外层表单构造时用它的 `request`、`session` 和 `select_secret_key` 创建（所以这三者要在构造外层表单时传入，构造之后再设置的，子表单拿不到），所以子表单里的 `ModelChoiceField` 能查库，远程字段的 `allowed_values` 收到的是当前请求。表单校验和渲染前准备选项时也会进入列表条目和子表单：`FieldList(ModelChoiceField(...))` 的每一条、子表单里的 `ModelChoiceField` 都有选项；表单里任何位置（包括子表单和列表）有文件字段时，整张表单按 multipart 提交。
 
 ## 渲染与响应
 
@@ -88,6 +88,22 @@ Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每
 | `feedback_target`, `form_class`, `extra_buttons` | 明确反馈目标、容器类和附加按钮 HTML |
 
 `FormField` 渲染为一个 fieldset：图例是字段标签，子表单的字段按子表单自己的 `layout`（或 `field_layout`）排列——`FieldGroup`、`Row`、宽度与顶层表单一样生效，layout 里没列出的字段不渲染，子表单的隐藏字段一并输出——各带自己的错误框；子表单不能用 `FormStep`，渲染时报错（多步骤只用于整张表单）；关于整个子表单的消息（子表单 `clean()`、外层 `clean_<name>()`、`add_error()`）显示在图例下方、子字段之前。`FieldList` 同样是一个 fieldset，逐条渲染现有条目，条目是 `FormField` 时每条又是一个子表单的 fieldset；它不带增删按钮，需要在浏览器里增删的标量列表用 `JSONListField`。错误框的 `data-om-error-for` 是 HTML 输入名（如 `address-city`、`stops-1`），与 `to_api_response()` 的键一致，JSON 模式下前端按它把消息放回原处。外观由字段渲染器的 `container_class`、`container_title_class`、`list_entry_class` 和模板 `container_field.html` 决定，字段的 `render_kw` 放在 fieldset 上。给 `FormField`/`FieldList` 指定了 widget（`widget=...`，或子类自己的 `widget`）时，按这个 widget 渲染，和普通字段一样带标签、帮助和关于它整体的错误框，子字段的错误由 widget 自己决定怎么显示。嵌套表单里 `SlugField` 的 `source_field` 指同一子表单里的字段。
+
+文件字段（`UploadField`、`MultipleFileField`，以及保留文件输入框的 `FileField`）渲染成 oldman-web upload 组件的拖放区。拖放区是文件输入框的 `<label>`：点它由浏览器打开文件选择框，没有 JavaScript 也能选文件；组件负责拖放、预览和移除。输入框只在视觉上隐藏，键盘可以聚焦，聚焦时拖放区高亮。
+
+- 限制来自字段的验证器：`FileExtension` 给出 `accept`（`render_kw` 里自己写了 `accept` 时以它为准）和提示里的类型，`FileSize` 给出前端的大小提示（超过的文件在预览里标错误，并且不放进输入框，服务端照样校验）。只接受图片扩展名的字段，预览显示缩略图，其他显示文件图标。
+- `UploadField(prompt=..., hint=...)` 覆盖拖放区的引导语和下面那行限制说明；不给 `hint` 时由验证器生成，如 `PDF, TXT up to 1 MiB`。
+- 编辑记录时，拖放区上方显示已存的文件名。文件所在的 storage 是 `web.media.storage`（媒体路由发布的那个）时，名字是链接，图片再加缩略图；其他 storage 可能是私有的，只显示名字，下载由项目自己的视图负责。链接由 `oldman.storage.media_url_for(storage, name)` 生成。
+- 模型可为空的文件列、而且已有文件时，名字旁边有「清除」勾选框（名字是字段名加 `-clear`，和 Django 一样）。勾上且没有上传新文件，`save()` 把这一列设成 None，旧文件按[文件生命周期](storage.md#模型文件的替换与删除)在提交后删除；勾上又上传了新文件时校验失败。不可为空的列没有勾选框，提交里带了 `-clear` 也忽略。普通 Form 的 `UploadField` 不可清除；`clear_requested` 表示勾选框在可清除的字段上被勾上。
+- 给文件字段指定了别的 widget 时，按那个 widget 渲染。
+
+页面自己的文件输入框（例如只在浏览器里预览、不提交的上传）用同一个宏，`input_html` 是带 `id` 和 `data-om-upload-input` 的 `<input type="file">`，不给 `name` 就不会被提交：
+
+```jinja
+{% from "oldman/forms/default/upload_dropzone.html" import upload_dropzone %}
+{% set logo_input %}<input type="file" id="logo-preview" accept="image/*" class="om-upload-input" data-om-upload-input>{% endset %}
+{{ upload_dropzone(logo_input, "logo-preview", _("Drop a logo here or click to choose."), hint=_("PNG or SVG up to 1 MB."), image=true, max_size=1048576, remove_label=_("Remove")) }}
+```
 
 `render_field(field_or_name)` 渲染字段的 label、控件、帮助和错误；`render_actions()` 渲染操作区。自定义整张表单模板时保留字段真实 name、错误定位、顶部 message 和 CSRF 字段。多实例表单用不同 prefix，避免 id/name 冲突。
 
@@ -212,7 +228,7 @@ ModelForm 从列生成字段时，标签与帮助文字按三层取值：显式�
 | `ColorPickerField` | 十六进制颜色；`allow_alpha` 控制透明度 |
 | `EmailField` | `type="email"` 输入；提交值去空白并转小写后再校验格式和 254 长度，写库前只保留一种写法，用户表单和找回密码都用它 |
 | `RichTextField` | HTML 字符串；渲染编辑器不等于可信 HTML，应在服务端按业务要求清理 |
-| `UploadField` | 普通 Form 中是 Sanic 上传文件对象；不是一个本地文件路径 |
+| `UploadField` | 普通 Form 中是 Sanic 上传文件对象；不是一个本地文件路径。渲染为拖放区，`prompt` / `hint` 覆盖文案，见「渲染与响应」 |
 | `FileSize(max_bytes)`、`FileExtension(extensions)` | 上传大小与扩展名验证；扩展名不证明真实文件内容安全 |
 
 需要异步 Widget 的字段必须通过 `await form.render()` / `await form.render_field()` 或异步模板渲染，不直接同步调用 `field()`。

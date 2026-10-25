@@ -108,18 +108,20 @@ upload_to 可以是目录字符串，也可以是同步函数 `(instance, filena
     document_path = UploadField(
         _("Document"),
         validators=[FileSize(1024 * 1024), FileExtension(("txt", "pdf"))],
-        render_kw={"class": "hidden", "data-om-upload-input": True, "accept": ".txt,.pdf"},
+        prompt=_("Drop the required document here or click to choose."),
+        hint=_("TXT or PDF up to 1 MiB."),
     )
     preview_path = UploadField(
         _("Preview image"),
         validators=[FileSize(512 * 1024), FileExtension(("png", "jpg", "jpeg", "webp"))],
-        render_kw={"class": "hidden", "data-om-upload-input": True, "accept": "image/png,image/jpeg,image/webp"},
+        prompt=_("Drop an optional image preview here or click to choose."),
+        hint=_("PNG, JPG or WebP up to 512 KiB."),
     )
 ```
 
 未显式声明时，ModelForm 自动将文件列转成 UploadField。字段绑定 request.files 中 Sanic 的 File 对象，渲染时使用 multipart enctype；不会把编辑记录中的旧字符串当成本次上传。非空文件列首次必须上传，编辑已有文件时允许不上传并保留原名——这条规则看的是模型列和 UploadField，显式声明字段（为了加尺寸、扩展名校验或 render_kw）不会让它失效，业务不用自己写 validate()。
 
-实际上传控件由 [_asset_form.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/storage/_asset_form.html) 放进普通 Form，包含 message、字段错误、CSRF 和提交状态。上面的 hidden input 与该模板中的上传增强配合使用，不是孤立复制一个隐藏 input 就能完成上传 UI。
+上传控件由框架渲染：页面里 `form.render(...)` 输出的上传字段就是拖放区，带预览、移除，`accept` 和大小提示来自上面的验证器，`prompt` / `hint` 只是文案；编辑时显示当前文件（default 是媒体 storage，所以名字是链接），nullable 的 preview_path 还带「清除」勾选框。细节见[表单的渲染与响应](forms.md#渲染与响应)，项目不用自己写上传标记。
 
 普通 `Form`（不是 `ModelForm`）使用 UploadField 时只得到上传对象，不自动保存，也没有模型列可依据，必填规则要自己写。可使用 FileSize(max_bytes)、FileExtension(("pdf", "txt")) 校验；扩展名不等于内容真实性，也没有自动病毒扫描。不要对所有编辑请求直接 DataRequired 而误拒绝“保留原文件”。
 
@@ -156,7 +158,7 @@ App Registry 加载模型时，识别 file_column 并安装已有生命周期；
 
 因此提交替换后删除旧文件；回滚时保留仍在数据库中的旧名，并清理已登记但未被最终记录引用的新文件；ORM 真正删除记录或字段置 None 后清理原文件。没有文件候选的读写不会额外查询；有文件更新/删除会增加原值读取和收尾读取、删除 I/O，不承诺这些操作零开销。
 
-Demo 同一文件中的 `example_asset_clear_preview()` 仅把 nullable 的 preview_path 设为 None；`example_asset_delete()` 调用 session.delete(asset)。两者都没有重复调用 Storage 删除文件。`example_asset_rollback()` 则在 form.save 后故意抛出本地 `_ExpectedRollback`，让异常先穿过写 Session，再在外层捕获，并检查候选新文件是否已清理。它只捕获预期演示异常，不掩盖真正的数据库或 Storage 错误。
+编辑表单勾选「清除」时，`ModelForm.save()` 同样只把这一列设为 None。Demo 同一文件中的 `example_asset_clear_preview()` 是不经过表单的写法，也仅把 nullable 的 preview_path 设为 None；`example_asset_delete()` 调用 session.delete(asset)。两者都没有重复调用 Storage 删除文件。`example_asset_rollback()` 则在 form.save 后故意抛出本地 `_ExpectedRollback`，让异常先穿过写 Session，再在外层捕获，并检查候选新文件是否已清理。它只捕获预期演示异常，不掩盖真正的数据库或 Storage 错误。
 
 多个文件列按字段处理，一次快照/最终查询取得同一记录的全部文件列。**这里不是跨表、跨记录的全库引用计数**：每个文件字段应独占自己的文件；不要手工把同一个 alias/name 复制给其他字段或记录后，仍期待自动清理判断所有引用。需要共享资源时用单独的文件实体设计引用关系，关闭“通过多个 file_column 共享同一实际文件”的用法。
 

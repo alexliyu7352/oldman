@@ -40,13 +40,13 @@ storages:
 
 - `display_name` 必填，最大 160 字符。
 - `document_path` 接收 txt/pdf，大小上限 1 MiB；新建必须上传，编辑未上传则保留原文件。
-- `preview_path` 接收 png/jpg/jpeg/webp，大小上限 512 KiB；允许不上传。
+- `preview_path` 接收 png/jpg/jpeg/webp，大小上限 512 KiB；允许不上传，编辑时可以勾选「清除」删掉已有的预览图。
 - `description` 可选。
 - Meta.fields 只开放这四项；没有把模型的 project_id 等全部暴露给请求。
 
 这些是 Demo 当前的字段规则，不是所有业务统一的上传限制。浏览器的 accept 属性只帮助选择文件，服务端 FileSize/FileExtension 才执行相应检查；扩展名校验不等于内容安全扫描。
 
-渲染使用 [storage/_asset_form.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/storage/_asset_form.html)。它把上传交互、字段、message、提交状态放在普通 Form 中，由共享 loader 挂载，不另外写一套 fetch 上传逻辑。
+页面用 `form.render(...)` 渲染这张表单：上传字段由框架渲染成拖放区，可以拖入或点击选择文件、预览、移除；编辑时显示当前文件，可选的预览图旁边有「清除」勾选框。提交走普通 Form 链路，不另外写一套 fetch 上传逻辑。
 
 ## 3. 完整保存入口
 
