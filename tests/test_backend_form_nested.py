@@ -730,14 +730,17 @@ class ListEntryInputTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await form.validate(), form.errors)
         self.assertEqual(["555", "777"], form.cleaned_data["phone"])
 
-    async def test_an_index_made_of_non_ascii_digits_does_not_break_the_form(self) -> None:
+    async def test_an_index_the_list_does_not_write_is_not_an_entry(self) -> None:
         class Contact(TailwindForm):
             phone = FieldList(StringField("Phone"))
             backup = JSONListField(StringField("Backup"))
 
-        # "²" is a digit to str.isdigit() but not to int().
-        form = Contact(data={"phone-0": "555", "phone-²": "777", "backup-0": "123", "backup-²": "456"})
+        # "²" is a digit to str.isdigit() but not to int(); int() refuses more than 4300 digits; "007" would read
+        # the input of entry 7.
+        for index in ("²", "1" * 4301, "007"):
+            with self.subTest(index=index[:8]):
+                form = Contact(data={"phone-0": "555", f"phone-{index}": "777", "backup-0": "123", f"backup-{index}": "456"})
 
-        self.assertFalse(await form.validate())
-        self.assertEqual(["555"], form.phone.data)
-        self.assertEqual(["This field contains an invalid item index."], form.backup.list_errors)
+                self.assertFalse(await form.validate())
+                self.assertEqual(["555"], form.phone.data)
+                self.assertEqual(["This field contains an invalid item index."], form.backup.list_errors)

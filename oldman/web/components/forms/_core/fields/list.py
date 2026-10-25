@@ -104,14 +104,33 @@ class FieldList(Field):
         the numbers 0 and 1 will be yielded, but not necessarily in order.
         """
         # Oldman: an entry is named prefix + separator + index, as _add_entry writes it. Matching the prefix alone
-        # took a field named "foo_2" for entry 2, and a separator longer than one character never matched. The index
-        # must be ASCII digits: str.isdigit() also accepts characters such as "²" that int() refuses.
+        # took a field named "foo_2" for entry 2, and a separator longer than one character never matched.
         start = f"{prefix}{self._separator}"
         for k in formdata:
             if k.startswith(start):
-                k = k[len(start) :].split(self._field_separator, 1)[0]
-                if k.isascii() and k.isdigit():
-                    yield int(k)
+                index = self._entry_index(k[len(start) :].split(self._field_separator, 1)[0])
+                if index is not None:
+                    yield index
+
+    @staticmethod
+    def _entry_index(text):
+        """
+        Return the index ``text`` names, or None when it is not an index this
+        list writes.
+
+        Oldman: _add_entry writes str(index), and only that text is an index. A
+        submitted name is anything a client sends, and checking the text first
+        with str.isdigit() let through "²" and digit strings longer than int()
+        accepts, both of which raised while the form was being built; "007" read
+        the input of entry 7 and lost its own value.
+        """
+        if not (text.isascii() and text.isdigit()):
+            return None
+        try:
+            index = int(text)
+        except ValueError:  # more digits than sys.get_int_max_str_digits()
+            return None
+        return index if str(index) == text else None
 
     async def validate(self, form, extra_validators=()):  # pyrefly: ignore[bad-override] -- a container field validates its entries asynchronously; the form awaits it
         """

@@ -330,11 +330,11 @@ class JSONListField(FieldList):
         for key in formdata:
             if not key.startswith(prefix):
                 continue
-            raw_index = key[len(prefix) :]
-            if not raw_index.isascii() or not raw_index.isdigit():
+            index = self._entry_index(key[len(prefix) :])
+            if index is None:
                 self._process_list_errors.append(self.gettext("This field contains an invalid item index."))
                 continue
-            indices.add(int(raw_index))
+            indices.add(index)
         return indices
 
 
