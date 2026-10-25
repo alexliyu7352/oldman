@@ -1894,11 +1894,6 @@ msgid "Up to %(size)s"
 msgstr "最大 %(size)s"
 
 #: oldman/web/components/forms/renderers.py
-#: oldman/web/templates/oldman/dashboard/partials/topbar.html
-msgid "Remove"
-msgstr "移除"
-
-#: oldman/web/components/forms/renderers.py
 msgid "Current file"
 msgstr "当前文件"
 
@@ -2461,6 +2456,11 @@ msgstr "选择"
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html
 msgid "Result"
 msgstr "结果"
+
+#: oldman/web/templates/oldman/dashboard/partials/topbar.html
+#: oldman/web/templates/oldman/forms/default/upload_dropzone.html
+msgid "Remove"
+msgstr "移除"
 
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html
 msgid "Remove notifications"

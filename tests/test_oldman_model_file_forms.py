@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import AsyncIterable
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
@@ -12,7 +13,10 @@ from sanic.request import File
 from sqlalchemy import String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+import oldman
 import oldman.conf as conf
+from oldman.i18n import bind_translations, reset_translations
+from oldman.i18n.catalogs import CatalogLoader
 from oldman.storage import InMemoryStorage, InvalidStorageName, StorageBackendError, file_column, storages
 from oldman.storage.base import StorageContent
 from oldman.storage.models import _CREATED_FILES_KEY, _get_model_file_config
@@ -35,7 +39,7 @@ from oldman.web.components.forms import (
 from oldman.web.components.forms.renderers import format_file_size
 from oldman.web.components.forms.validators import DataRequired
 from oldman.web.components.forms.widgets import TextInput
-from oldman.web.template import package_template_dir
+from oldman.web.template import default_template_environment, package_template_dir
 
 
 def upload_to_owner(instance: Any, filename: str) -> str:
@@ -596,6 +600,27 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
         }
 
         self.assertEqual(cases, {size: format_file_size(size) for size in cases})
+
+    async def test_the_drop_zone_macro_translates_its_default_remove_label(self) -> None:
+        """A page calling the macro without remove_label gets the translated Remove, as a form's file field does."""
+        translations = CatalogLoader((Path(oldman.__file__).parent / "locales",)).load("zh_Hans")
+        template = default_template_environment().from_string(
+            '{% from "oldman/forms/default/upload_dropzone.html" import upload_dropzone %}'
+            '{{ upload_dropzone("<input type=file id=logo>"|safe, "logo", "Drop a logo") }}'
+        )
+
+        class Document(Form):
+            file = UploadField("Document")
+
+        token = bind_translations(translations)
+        try:
+            page = await template.render_async()
+            form = str(await Document().render())
+        finally:
+            reset_translations(token)
+
+        self.assertIn("data-om-upload-remove>移除</button>", page)
+        self.assertIn("data-om-upload-remove>移除</button>", form)
 
     async def test_an_empty_hint_leaves_the_line_out(self) -> None:
         class Document(Form):

@@ -52,7 +52,6 @@ _UPLOAD_PROMPT = gettext_lazy("Drop a file here or click to choose.")
 _UPLOAD_PROMPT_MULTIPLE = gettext_lazy("Drop files here or click to choose.")
 _UPLOAD_TYPES_AND_SIZE = gettext_lazy("%(types)s up to %(size)s")
 _UPLOAD_SIZE = gettext_lazy("Up to %(size)s")
-_UPLOAD_REMOVE_LABEL = gettext_lazy("Remove")
 _UPLOAD_CURRENT_LABEL = gettext_lazy("Current file")
 _UPLOAD_CLEAR_LABEL = gettext_lazy("Clear")
 #: File extensions a browser can show as an image; a field accepting only these previews a chosen file as a thumbnail.
@@ -720,7 +719,6 @@ class FieldRenderer:
                 "label_text": display_text(field.label.text),
                 "max_size": max_size,
                 "prompt": display_text(prompt),
-                "remove_label": display_text(_UPLOAD_REMOVE_LABEL),
             },
         )
 

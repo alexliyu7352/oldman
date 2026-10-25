@@ -1865,11 +1865,6 @@ msgid "Up to %(size)s"
 msgstr ""
 
 #: oldman/web/components/forms/renderers.py
-#: oldman/web/templates/oldman/dashboard/partials/topbar.html
-msgid "Remove"
-msgstr ""
-
-#: oldman/web/components/forms/renderers.py
 msgid "Current file"
 msgstr ""
 
@@ -2435,6 +2430,11 @@ msgstr ""
 
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html
 msgid "Result"
+msgstr ""
+
+#: oldman/web/templates/oldman/dashboard/partials/topbar.html
+#: oldman/web/templates/oldman/forms/default/upload_dropzone.html
+msgid "Remove"
 msgstr ""
 
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html

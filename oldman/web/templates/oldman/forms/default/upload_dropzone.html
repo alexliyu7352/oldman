@@ -3,7 +3,7 @@
   with it; a page can also call it for a file input of its own, for instance a preview that is not sent.
   The label opens the file chooser for input_id, so the input may be visually hidden.
 -#}
-{% macro upload_dropzone(input_html, input_id, prompt, hint="", image=false, max_size=none, remove_label="Remove") -%}
+{% macro upload_dropzone(input_html, input_id, prompt, hint="", image=false, max_size=none, remove_label=_("Remove")) -%}
 <div class="om-upload" data-om-component="upload"{% if max_size %} data-om-upload-max-size="{{ max_size }}"{% endif %}>
   <label class="om-upload-dropzone" for="{{ input_id }}">
     <span class="om-upload-icon"><i class="ri-upload-cloud-2-fill" aria-hidden="true"></i></span>

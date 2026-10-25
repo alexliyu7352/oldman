@@ -12,7 +12,7 @@
     {% if current.image %}<span class="om-upload-current-preview"><img class="om-upload-current-thumbnail" src="{{ current.url }}" alt=""></span>{% endif %}
   </div>
   {% endif %}
-  {{ upload_dropzone(control_html, field.id, prompt, hint, image=image, max_size=max_size, remove_label=remove_label) }}
+  {{ upload_dropzone(control_html, field.id, prompt, hint, image=image, max_size=max_size) }}
   {{ help_html }}
   {{ errors_html }}
 </div>
