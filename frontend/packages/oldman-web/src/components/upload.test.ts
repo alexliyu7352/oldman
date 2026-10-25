@@ -78,6 +78,32 @@ describe("Upload", () => {
     await component.stop();
   });
 
+  it("拖着文件经过组件里的子元素时保持拖入状态，离开组件才清除", async () => {
+    document.body.innerHTML = uploadMarkup();
+    const root = document.querySelector<HTMLElement>("[data-om-component='upload']")!;
+    const child = root.querySelector<HTMLElement>("[data-om-upload-preview]")!;
+    const component = new Upload(root);
+    await component.start();
+    const dragLeave = (target: HTMLElement, relatedTarget: EventTarget | null) => {
+      target.dispatchEvent(new MouseEvent("dragleave", { bubbles: true, relatedTarget }));
+    };
+
+    root.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
+    dragLeave(root, child);
+    expect(root.dataset.omUploadDrag).toBe("true");
+    dragLeave(child, root);
+    expect(root.dataset.omUploadDrag).toBe("true");
+    dragLeave(root, document.body);
+    expect(root.dataset.omUploadDrag).toBe("false");
+
+    // 没有 relatedTarget(指针离开了窗口,或浏览器不提供)时按已离开处理。
+    root.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
+    dragLeave(root, null);
+    expect(root.dataset.omUploadDrag).toBe("false");
+
+    await component.stop();
+  });
+
   it("支持组件根节点外部的预览容器删除文件", async () => {
     document.body.innerHTML = `
       <section data-om-component="upload" data-om-upload-preview-selector="#external-preview" data-om-upload-template-selector="#external-template">

@@ -76,7 +76,10 @@ export class Upload extends Component {
       event.preventDefault();
       this.root.dataset.omUploadDrag = "true";
     });
-    this.listen(this.root, "dragleave", () => {
+    this.listen(this.root, "dragleave", (event) => {
+      // 指针从组件移进自己的子元素(拖放区里的文字、图标)也会触发 dragleave,这时仍在组件上。
+      const next = (event as DragEvent).relatedTarget;
+      if (next instanceof Node && this.root.contains(next)) return;
       this.root.dataset.omUploadDrag = "false";
     });
     this.listen(this.root, "drop", (event) => {
