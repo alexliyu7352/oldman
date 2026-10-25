@@ -2090,14 +2090,6 @@
     @apply sr-only;
   }
 
-  /* Without JavaScript no preview lists the chosen file, so the browser's own input shows it under the drop zone. */
-  @media (scripting: none) {
-    .om-upload-input {
-      @apply not-sr-only;
-      margin-top: calc(var(--spacing) * 2);
-    }
-  }
-
   .om-upload-icon {
     @apply mx-auto mb-3 grid size-10 place-items-center rounded-control bg-surface text-xl text-content-muted shadow-card;
   }
