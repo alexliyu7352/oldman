@@ -4,12 +4,12 @@
   {% if current %}
   <div class="om-upload-current" data-om-upload-current>
     <span class="om-upload-current-label">{{ current_label }}</span>
-    {% if current.url %}<a class="om-upload-current-name" href="{{ current.url }}" target="_blank" rel="noopener">{{ current.name }}</a>{% else %}<span class="om-upload-current-name">{{ current.name }}</span>{% endif %}
+    {% if current.url %}<a class="om-link om-upload-current-name" href="{{ current.url }}" target="_blank" rel="noopener">{{ current.name }}</a>{% else %}<span class="om-upload-current-name">{{ current.name }}</span>{% endif %}
     {% set checkbox = current.clear_checkbox %}
     {% if checkbox %}
     <label class="om-upload-clear" for="{{ checkbox.id }}"><input class="om-check" type="checkbox" id="{{ checkbox.id }}" name="{{ checkbox.name }}" value="on"{% if checkbox.checked %} checked{% endif %}> {{ checkbox.label }}</label>
     {% endif %}
-    {% if current.image %}<img class="om-upload-current-thumbnail" src="{{ current.url }}" alt="">{% endif %}
+    {% if current.image %}<span class="om-upload-current-preview"><img class="om-upload-current-thumbnail" src="{{ current.url }}" alt=""></span>{% endif %}
   </div>
   {% endif %}
   {{ upload_dropzone(control_html, field.id, prompt, hint, image=image, max_size=max_size, remove_label=remove_label) }}

@@ -2136,16 +2136,18 @@
     @apply break-all font-medium;
   }
 
-  a.om-upload-current-name {
-    @apply text-primary hover:underline;
-  }
 
   .om-upload-clear {
     @apply inline-flex cursor-pointer items-center gap-1.5 text-content-muted;
   }
 
+  /* The preview of the stored image takes its own line, at its own size up to a small box. */
+  .om-upload-current-preview {
+    @apply block basis-full;
+  }
+
   .om-upload-current-thumbnail {
-    @apply block max-h-32 basis-full rounded-control border border-border object-contain object-left;
+    @apply block h-auto max-h-24 w-auto max-w-48 rounded-control border border-border;
   }
 
   .om-avatar {

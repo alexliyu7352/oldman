@@ -603,7 +603,7 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
         created = str(await AssetForm().render())
 
         self.assertIn(
-            '<a class="om-upload-current-name" href="/media/owners/alice/a.png" target="_blank" rel="noopener">owners/alice/a.png</a>', avatar
+            '<a class="om-link om-upload-current-name" href="/media/owners/alice/a.png" target="_blank" rel="noopener">owners/alice/a.png</a>', avatar
         )
         self.assertIn('<img class="om-upload-current-thumbnail" src="/media/owners/alice/a.png" alt="">', avatar)
         # "documents" is not the media storage: the name is shown without a public link.
