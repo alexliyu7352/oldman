@@ -26,11 +26,13 @@ _ADMIN_LOADERS_START = "componentLoaders: createDashboardCrudComponentLoaders({"
 #: The one loader shape the guard reads, as the message of a failure names it.
 _ADMIN_LOADER_SHAPE = '<name>: async () => (await import("oldman-web/components/<name>")).<Export> (or oldman-web/dashboard/<name>)'
 
-#: An entry of that object in that shape, loading the oldman-web module named after the component; spaces and line
-#: breaks between its parts, and either quote style, are allowed.
+#: An entry of that object in that shape, loading the oldman-web module named after the component. It starts the
+#: object, a line or follows a comma: loader text after anything else on its line (``$upload:``, a ``{`` opened on that
+#: line, a string) does not count. Spaces and line breaks between its parts, and either quote style, are allowed.
 _ADMIN_LOADER = re.compile(
-    r"""(?<![\w-])["']?(?P<name>[a-z-]+)["']?\s*:\s*async\s*\(\s*\)\s*=>\s*\(\s*await\s+import\s*\(\s*"""
-    r"""["']oldman-web/(?:components|dashboard)/(?P=name)["']\s*\)\s*\)\s*\.\s*\w+"""
+    r"""(?:\A|^|,)\s*["']?(?P<name>[a-z-]+)["']?\s*:\s*async\s*\(\s*\)\s*=>\s*\(\s*await\s+import\s*\(\s*"""
+    r"""["']oldman-web/(?:components|dashboard)/(?P=name)["']\s*\)\s*\)\s*\.\s*\w+""",
+    re.MULTILINE,
 )
 
 #: A string literal, kept, or a comment, removed: a string is matched first, so "image/*" or "https://..." is no comment.
@@ -97,6 +99,8 @@ def _admin_loaded_components() -> set[str]:
     """The components Admin's main.ts registers: the entries of the object it gives
     ``createDashboardCrudComponentLoaders``, comments removed, each importing the oldman-web module named after it.
     Only ``_ADMIN_LOADER_SHAPE`` is read: a loader written another way (``import(...).then(...)``) counts as missing.
+    A loader on its own line inside a conditional spread (``...(flag ? {`` above it) still counts although Admin may not
+    register it, and the typecheck accepts it too; main.ts has no conditional loaders.
 
     The built bundle cannot tell this: the login page in the same entry loads ``form`` on its own, and a module
     bundled into the entry, such as ``feedback``, has no chunk of its own."""
