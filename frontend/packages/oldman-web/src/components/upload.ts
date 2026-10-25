@@ -85,7 +85,9 @@ export class Upload extends Component {
     this.listen(this.root, "drop", (event) => {
       event.preventDefault();
       this.root.dataset.omUploadDrag = "false";
-      this.addFiles((event as DragEvent).dataTransfer?.files ?? null);
+      // 拖进来的是文字或链接时 files 是空列表:不交给 addFiles,单文件 input 已选的文件不会被清掉。
+      const files = (event as DragEvent).dataTransfer?.files;
+      if (files?.length) this.addFiles(files);
     });
     this.on("click", DEFAULT_REMOVE_SELECTOR, (event, target) => {
       event.preventDefault();

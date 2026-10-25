@@ -276,6 +276,30 @@ describe("Upload", () => {
     await component.stop();
   });
 
+  it("拖放进来的不是文件时保留已选的文件", async () => {
+    document.body.innerHTML = uploadMarkup().replace(" multiple>", ">");
+    const root = document.querySelector<HTMLElement>("[data-om-component='upload']")!;
+    const input = root.querySelector<HTMLInputElement>("input")!;
+    const component = new Upload(root);
+    await component.start();
+
+    setFiles(input, [new File(["one"], "one.txt", { type: "text/plain" })]);
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    root.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
+    // 拖进来一段文字或一个链接:dataTransfer.files 是空列表,不是 null。
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, "dataTransfer", { value: { files: fileList([]) } });
+    root.dispatchEvent(dropEvent);
+
+    expect(dropEvent.defaultPrevented).toBe(true);
+    expect(root.dataset.omUploadDrag).toBe("false");
+    expect(component.selectedFiles().map((item) => item.file.name)).toEqual(["one.txt"]);
+    expect(Array.from(input.files ?? [], (file) => file.name)).toEqual(["one.txt"]);
+    expect(root.querySelector("[data-om-upload-preview]")?.textContent).toContain("one.txt");
+
+    await component.stop();
+  });
+
   it("DataTransfer 不可用时保留浏览器原生选择", async () => {
     vi.stubGlobal("DataTransfer", class {
       constructor() {
