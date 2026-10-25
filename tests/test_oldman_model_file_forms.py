@@ -14,7 +14,20 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from oldman.storage import InMemoryStorage, InvalidStorageName, StorageBackendError, file_column, storages
 from oldman.storage.base import StorageContent
 from oldman.storage.models import _CREATED_FILES_KEY, _get_model_file_config
-from oldman.web.components.forms import FileExtension, FileSize, Form, ModelForm, SanicFormData, StringField, UploadField
+from oldman.web.components.forms import (
+    DateField,
+    FileExtension,
+    FileSize,
+    FloatField,
+    Form,
+    IntegerField,
+    ModelForm,
+    MultipleFileField,
+    SanicFormData,
+    SelectField,
+    StringField,
+    UploadField,
+)
 from oldman.web.components.forms.validators import DataRequired
 
 
@@ -407,6 +420,45 @@ class ModelFileFormTest(unittest.IsolatedAsyncioTestCase):
         with patch("oldman.web.components.forms.models.storages", registry):
             with self.assertRaises(InvalidStorageName):
                 await form.save()
+
+
+class SubmittedFilesTest(unittest.IsolatedAsyncioTestCase):
+    """An uploaded file reaches only a file field, and an ordinary value only the other fields."""
+
+    async def test_a_file_sent_under_the_name_of_an_ordinary_field_is_not_its_value(self) -> None:
+        # Whether a part is a file is up to the client: a part with filename= under any name lands in request.files.
+        class Profile(Form):
+            name = StringField("Name", validators=[DataRequired()])
+            age = IntegerField("Age")
+            ratio = FloatField("Ratio")
+            born = DateField("Born")
+            colour = SelectField("Colour", coerce=int, choices=[(1, "Red")])
+
+        upload = uploaded_file("x.txt", b"12")
+        form = Profile(data={}, files={name: [upload] for name in ("name", "age", "ratio", "born", "colour")})
+
+        self.assertFalse(await form.validate())
+        self.assertEqual([None, None, None, None, None], [field.data for field in form])
+        self.assertEqual(["This field is required."], form.errors["name"])
+
+    async def test_an_ordinary_value_sent_under_the_name_of_a_file_field_is_not_an_upload(self) -> None:
+        class Document(Form):
+            file = UploadField("File", validators=[FileSize(10), FileExtension(["txt"])])
+
+        form = Document(data={"file": "plain text"})
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertIsNone(form.file.data)
+
+    async def test_a_multiple_file_field_gets_every_uploaded_file(self) -> None:
+        class Gallery(Form):
+            photos = MultipleFileField("Photos")
+
+        first, second = uploaded_file("a.png"), uploaded_file("b.png")
+        form = Gallery(data={}, files={"photos": [first, second]})
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertEqual([first, second], form.photos.data)
 
 
 if __name__ == "__main__":

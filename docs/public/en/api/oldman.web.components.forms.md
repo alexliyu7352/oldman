@@ -1002,7 +1002,8 @@ SanicFormData(data: Mapping[str, Any] | None, files: Mapping[str, Any] | None=No
 
 Members:
 
-- `def getlist(key: str) -> list[Any]` — Return the field's list of values.
+- `def getlist(key: str) -> list[Any]` — Return the ordinary values submitted under ``key``, never an uploaded file.
+- `def getlist_files(key: str) -> list[Any]` — Return the files uploaded under ``key``.
 - `def get(key: str, default: Any=None) -> Any` — Return the first field value from ordinary mappings or Sanic parameter objects.
 - `def items()` — Return original field items for debugging and tests.
 - `def to_dict() -> dict[str, Any]` — Convert raw input to an ordinary dict while preserving multi-value lists.

@@ -345,10 +345,7 @@ class Field:
             self.process_errors.append(e.args[0])
 
         if formdata is not None:
-            if self.name in formdata:
-                self.raw_data = formdata.getlist(self.name)
-            else:
-                self.raw_data = []
+            self.raw_data = self._formdata_values(formdata)
 
             try:
                 self.process_formdata(self.raw_data)
@@ -360,6 +357,18 @@ class Field:
                 self.data = filter(self.data)
         except ValueError as e:
             self.process_errors.append(e.args[0])
+
+    def _formdata_values(self, formdata):
+        """
+        Return the values submitted for this field.
+
+        Oldman: SanicFormData keeps uploaded files apart from ordinary values,
+        and only a file field reads them (FileField overrides this). A file
+        given to a field that expects text raised in int(), float() or a date
+        parser while the form was being built, or passed a text field's
+        validators as its value.
+        """
+        return formdata.getlist(self.name) if self.name in formdata else []
 
     def process_data(self, value):
         """

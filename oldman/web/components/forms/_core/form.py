@@ -453,7 +453,7 @@ class Form(BaseForm, metaclass=FormMeta):
             or ``formdata``, not both.
         :param meta: A dict of attributes to override on this form's
             :attr:`meta` instance.
-        :param files: Uploaded files, looked up before ``data`` for each field.
+        :param files: Uploaded files; only file fields read them, and other fields read only ``data``.
         :param initial: Initial values by field name, used when the form has no input.
         :param kwargs: Further initial values by field name, overriding ``initial``; also
             ``extra_filters``.

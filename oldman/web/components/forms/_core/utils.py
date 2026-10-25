@@ -120,12 +120,21 @@ class SanicFormData:
         self.files = files or {}
 
     def getlist(self, key: str) -> list[Any]:
-        """Return the field's list of values.
+        """Return the ordinary values submitted under ``key``, never an uploaded file.
 
-        返回字段的多值列表。
+        Whether a part is a file is up to the client: a part with ``filename=`` lands in the files
+        under any name. Only file fields read those, through ``getlist_files``.
+
+        返回 ``key`` 下提交的普通值，不含上传文件；上传文件只由文件字段通过 ``getlist_files`` 读取。
         """
-        file_values = self._mapping_getlist(self.files, key)
-        return file_values[:1] if file_values else self._mapping_getlist(self.data, key)
+        return self._mapping_getlist(self.data, key)
+
+    def getlist_files(self, key: str) -> list[Any]:
+        """Return the files uploaded under ``key``.
+
+        返回 ``key`` 下上传的文件。
+        """
+        return self._mapping_getlist(self.files, key)
 
     @staticmethod
     def _mapping_getlist(data: Mapping[str, Any], key: str) -> list[Any]:

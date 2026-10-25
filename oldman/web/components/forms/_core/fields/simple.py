@@ -5,6 +5,7 @@
 from typing import Unpack
 
 from .. import widgets
+from ..utils import SanicFormData
 from .core import Field, FieldOptions
 
 __all__ = (
@@ -104,6 +105,14 @@ class FileField(Field):
     """
 
     widget = widgets.FileInput()
+
+    def _formdata_values(self, formdata):
+        # Oldman: a file field reads only the uploaded files. A text part under its name reached UploadField's
+        # validators and ModelForm.save() as if it were an upload. A plain multidict mixes the two, as WTForms
+        # expects, and is read as before.
+        if isinstance(formdata, SanicFormData):
+            return formdata.getlist_files(self.name)
+        return super()._formdata_values(formdata)
 
     def _value(self):
         # browser ignores value of file input for security
