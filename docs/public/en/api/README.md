@@ -36,7 +36,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.security`](oldman.security.md) | 6 | Framework-independent security primitives. |
 | [`oldman.security.rate_limiter`](oldman.security.rate_limiter.md) | 2 | Framework-independent rate-limiting policies. |
 | [`oldman.serializers`](oldman.serializers.md) | 9 | @author:alex |
-| [`oldman.storage`](oldman.storage.md) | 26 | Public async storage API. |
+| [`oldman.storage`](oldman.storage.md) | 27 | Public async storage API. |
 | [`oldman.storage.backends`](oldman.storage.backends.md) | 2 |  |
 | [`oldman.tasks`](oldman.tasks.md) | 8 | @author:alex |
 | [`oldman.tasks.distributed`](oldman.tasks.distributed.md) | 2 | Native task declaration and scheduling objects for the configured process. |

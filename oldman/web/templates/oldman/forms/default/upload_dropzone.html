@@ -1,0 +1,30 @@
+{#-
+  The drop zone of oldman-web's upload component around one file input. The form renders file fields
+  with it; a page can also call it for a file input of its own, for instance a preview that is not sent.
+  The label opens the file chooser for input_id, so the input may be visually hidden.
+-#}
+{% macro upload_dropzone(input_html, input_id, prompt, hint="", image=false, max_size=none, remove_label="Remove") -%}
+<div class="om-upload" data-om-component="upload"{% if max_size %} data-om-upload-max-size="{{ max_size }}"{% endif %}>
+  <label class="om-upload-dropzone" for="{{ input_id }}">
+    <span class="om-upload-icon"><i class="ri-upload-cloud-2-fill" aria-hidden="true"></i></span>
+    <span class="om-upload-prompt">{{ prompt }}</span>
+    {% if hint %}<span class="om-upload-hint">{{ hint }}</span>{% endif %}
+  </label>
+  {{ input_html }}
+  <ul class="om-upload-previews" data-om-upload-preview>
+    <li class="om-upload-preview-item" data-om-upload-template hidden>
+      <div class="om-upload-preview-row">
+        <div class="om-upload-preview-media">
+          {% if image %}<img class="om-upload-thumbnail" data-om-upload-thumbnail alt="">{% else %}<i class="ri-file-text-line" aria-hidden="true"></i>{% endif %}
+        </div>
+        <div class="om-upload-preview-body">
+          <strong class="om-upload-preview-name" data-om-upload-name></strong>
+          <span class="om-upload-preview-size" data-om-upload-size></span>
+          <strong class="om-upload-preview-error" data-om-upload-error></strong>
+        </div>
+        <button type="button" class="om-button om-button-danger om-button-sm" data-om-upload-remove>{{ remove_label }}</button>
+      </div>
+    </li>
+  </ul>
+</div>
+{%- endmacro %}

@@ -6,16 +6,31 @@ Form renderer 协议和模板化主题输出。
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Iterator
+from pathlib import PurePosixPath
 from typing import Any, cast
 
 from markupsafe import Markup
 
 from oldman.i18n import gettext_lazy
+from oldman.storage import media_url_for
 from oldman.web.html import css_classes, void_tag
 from oldman.web.template import render_component_template
 
-from ._core import BooleanField, Field, FieldList, FileField, FormField, HiddenField, PasswordField, RadioField, SelectField, SelectMultipleField
-from .fields import CheckboxGroupField, JSONListField, SlugField
+from ._core import (
+    BooleanField,
+    Field,
+    FieldList,
+    FileField,
+    FormField,
+    HiddenField,
+    MultipleFileField,
+    PasswordField,
+    RadioField,
+    SelectField,
+    SelectMultipleField,
+)
+from ._core.widgets import FileInput
+from .fields import CheckboxGroupField, FileExtension, FileSize, JSONListField, SlugField, UploadField
 from .widgets import AjaxAutocompleteWidget, AjaxSelectWidget, DateTimePickerWidget, InputSpinnerWidget
 
 _SAVE_LABEL = gettext_lazy("Save")
@@ -33,6 +48,14 @@ _MOVE_ITEM_DOWN_LABEL = gettext_lazy("Move item down")
 _FORM_STEPS_LABEL = gettext_lazy("Form steps")
 _PREVIOUS_LABEL = gettext_lazy("Previous")
 _NEXT_LABEL = gettext_lazy("Next")
+_UPLOAD_PROMPT = gettext_lazy("Drop a file here or click to choose.")
+_UPLOAD_PROMPT_MULTIPLE = gettext_lazy("Drop files here or click to choose.")
+_UPLOAD_TYPES_AND_SIZE = gettext_lazy("%(types)s up to %(size)s")
+_UPLOAD_SIZE = gettext_lazy("Up to %(size)s")
+_UPLOAD_REMOVE_LABEL = gettext_lazy("Remove")
+_UPLOAD_CURRENT_LABEL = gettext_lazy("Current file")
+#: File extensions a browser can show as an image; a field accepting only these previews a chosen file as a thumbnail.
+_IMAGE_EXTENSIONS = frozenset({"apng", "avif", "bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "webp"})
 
 
 def display_text(value: object) -> str:
@@ -52,6 +75,15 @@ def own_errors(field: Any) -> list[Any]:
         if key == field.short_name:
             return list(messages)
     return []
+
+
+def format_file_size(size: int) -> str:
+    """A byte count as the upload hint shows it: ``512 KiB``, ``1 MiB``, ``1.5 MiB``, ``300 B``."""
+    for unit, factor in (("MiB", 1024 * 1024), ("KiB", 1024)):
+        if size >= factor:
+            value = size / factor
+            return f"{value:.0f} {unit}" if value.is_integer() else f"{value:.1f} {unit}"
+    return f"{size} B"
 
 
 def _walk_fields(form: Any) -> Iterator[tuple[Any, Any]]:
@@ -532,6 +564,9 @@ class FieldRenderer:
             return await self.render_boolean_field(field)
         if isinstance(field, PasswordField) and self.password_toggle_enabled(field):
             return await self.render_password_field(field)
+        # A file field keeping a file input; one given another widget is rendered by that widget.
+        if isinstance(field, FileField) and isinstance(field.widget, FileInput):
+            return await self.render_upload_field(field)
 
         control = await self.render_widget(field)
         help_text = await self.render_help(field)
@@ -644,6 +679,68 @@ class FieldRenderer:
                 "label_text": display_text(field.label.text),
             },
         )
+
+    async def render_upload_field(self, field: FileField) -> Markup:
+        """Render a file field as the drop zone of oldman-web's upload component.
+
+        The drop zone is a label of the file input, so clicking it opens the browser's file chooser
+        with or without JavaScript; the component adds dropping, previews and removal. The accepted
+        types, the size limit and the line describing them come from the field's FileExtension and
+        FileSize validators. Editing a record, the stored file is shown above the drop zone.
+        """
+        extensions = sorted(
+            {extension for validator in field.validators if isinstance(validator, FileExtension) for extension in validator.extensions}
+        )
+        max_size = min((validator.max_bytes for validator in field.validators if isinstance(validator, FileSize)), default=None)
+        multiple = isinstance(field, MultipleFileField)
+        input_attrs: dict[str, Any] = {"data-om-upload-input": True}
+        if extensions and "accept" not in (getattr(field, "render_kw", None) or {}):
+            input_attrs["accept"] = ",".join(f".{extension}" for extension in extensions)
+        prompt = getattr(field, "prompt", None) or (_UPLOAD_PROMPT_MULTIPLE if multiple else _UPLOAD_PROMPT)
+        hint = getattr(field, "hint", None)
+        return await render_component_template(
+            self.form,
+            self.template_name("upload_field.html"),
+            {
+                "control_html": await self.render_widget(field, **input_attrs),
+                "current": self._current_upload(field),
+                "current_label": display_text(_UPLOAD_CURRENT_LABEL),
+                "dropzone_template": self.template_name("upload_dropzone.html"),
+                "errors_html": await self.render_field_errors(field),
+                "field": field,
+                "help_html": await self.render_help(field),
+                "hint": display_text(hint) if hint else self._upload_hint(extensions, max_size),
+                "image": bool(extensions) and all(extension in _IMAGE_EXTENSIONS for extension in extensions),
+                "label_attrs": {"class": self.label_class or None, "for": field.id},
+                "label_text": display_text(field.label.text),
+                "max_size": max_size,
+                "prompt": display_text(prompt),
+                "remove_label": display_text(_UPLOAD_REMOVE_LABEL),
+            },
+        )
+
+    @staticmethod
+    def _upload_hint(extensions: list[str], max_size: int | None) -> str:
+        """The line under the prompt: ``PDF, TXT up to 1 MiB``, ``Up to 1 MiB`` or ``PDF, TXT``."""
+        types = ", ".join(extension.upper() for extension in extensions)
+        if max_size is None:
+            return types
+        size = format_file_size(max_size)
+        if types:
+            return display_text(_UPLOAD_TYPES_AND_SIZE) % {"types": types, "size": size}
+        return display_text(_UPLOAD_SIZE) % {"size": size}
+
+    @staticmethod
+    def _current_upload(field: FileField) -> dict[str, Any] | None:
+        """The file an UploadField keeps when the form edits a record: its name, and a URL when it is public."""
+        if not isinstance(field, UploadField):
+            return None
+        # UploadField leaves the stored name out of data, so that it is not taken for this request's upload.
+        name = field.object_data
+        if not isinstance(name, str) or not name:
+            return None
+        url = media_url_for(field.file_storage, name)
+        return {"name": name, "url": url, "image": bool(url) and PurePosixPath(name).suffix.lower().removeprefix(".") in _IMAGE_EXTENSIONS}
 
     async def render_json_list_field(self, field: JSONListField) -> Markup:
         """Render scalar-list rows and an empty template for browser cloning.
@@ -1060,6 +1157,8 @@ class TailwindFieldRenderer(FieldRenderer):
             return "om-field pe-11"
         if isinstance(getattr(field, "widget", None), InputSpinnerWidget):
             return "om-field om-input-spinner-control"
+        if isinstance(field, FileField) and isinstance(field.widget, FileInput):
+            return "om-upload-input"
         return "om-field"
 
     def invalid_class(self) -> str:

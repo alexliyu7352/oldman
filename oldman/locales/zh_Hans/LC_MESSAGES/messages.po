@@ -1871,6 +1871,33 @@ msgstr "上一页"
 msgid "Next"
 msgstr "下一页"
 
+#: oldman/web/components/forms/renderers.py
+msgid "Drop a file here or click to choose."
+msgstr "把文件拖到这里，或点击选择。"
+
+#: oldman/web/components/forms/renderers.py
+msgid "Drop files here or click to choose."
+msgstr "把文件拖到这里，或点击选择多个文件。"
+
+#: oldman/web/components/forms/renderers.py
+#, python-format
+msgid "%(types)s up to %(size)s"
+msgstr "%(types)s，最大 %(size)s"
+
+#: oldman/web/components/forms/renderers.py
+#, python-format
+msgid "Up to %(size)s"
+msgstr "最大 %(size)s"
+
+#: oldman/web/components/forms/renderers.py
+#: oldman/web/templates/oldman/dashboard/partials/topbar.html
+msgid "Remove"
+msgstr "移除"
+
+#: oldman/web/components/forms/renderers.py
+msgid "Current file"
+msgstr "当前文件"
+
 #: oldman/web/components/forms/widgets.py
 msgid "Decrease value"
 msgstr "减小数值"
@@ -2426,10 +2453,6 @@ msgstr "选择"
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html
 msgid "Result"
 msgstr "结果"
-
-#: oldman/web/templates/oldman/dashboard/partials/topbar.html
-msgid "Remove"
-msgstr "移除"
 
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html
 msgid "Remove notifications"

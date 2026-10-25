@@ -102,6 +102,16 @@ def media_url(name: str, *, quote_name: bool=True) -> str
 
 The URL the browser can request for one name stored in the media storage.
 
+## `media_url_for`
+
+function · defined in `oldman.storage._urls`
+
+```python
+def media_url_for(storage: str | None, name: str, *, quote_name: bool=True) -> str
+```
+
+The browser URL of a name kept in the storage aliased ``storage``, or "" when it has none.
+
 ## `memory_storage`
 
 value · defined in `oldman.storage.registry`

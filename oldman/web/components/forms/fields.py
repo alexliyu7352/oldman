@@ -341,8 +341,28 @@ class JSONListField(FieldList):
 class UploadField(FileField):
     """A form field binding one Sanic upload.
 
+    The form renders it as a drop zone: ``prompt`` is the line inviting a file and ``hint`` the line
+    under it, which by default lists the types and size its FileExtension and FileSize validators
+    allow. When the form edits a record, the stored file is shown above the drop zone.
+
     绑定 Sanic 单个上传文件的表单字段。
     """
+
+    def __init__(
+        self,
+        label: Any = None,
+        validators: Any = None,
+        *,
+        prompt: str | LazyTranslation | None = None,
+        hint: str | LazyTranslation | None = None,
+        **kwargs: Unpack[FieldOptions],
+    ) -> None:
+        super().__init__(label, validators, **kwargs)
+        self.prompt = prompt
+        self.hint = hint
+        #: Set by ModelForm for a model's file column: the storage alias the file is saved to, which tells
+        #: whether the stored file has a public media URL.
+        self.file_storage: str | None = None
 
     def process_data(self, value: Any) -> None:
         """Do not treat the database's logical filename as a new upload when editing models.

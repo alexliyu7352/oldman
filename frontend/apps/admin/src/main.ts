@@ -27,7 +27,8 @@ class AdminPage extends DashboardPage {
         preloader: async () => (await import("oldman-web/components/preloader")).Preloader,
         select: async () => (await import("oldman-web/components/select")).Select,
         "table-filter-form": async () => (await import("oldman-web/components/table-filter-form")).TableFilterForm,
-        tooltip: async () => (await import("oldman-web/components/tooltip")).Tooltip
+        tooltip: async () => (await import("oldman-web/components/tooltip")).Tooltip,
+        upload: async () => (await import("oldman-web/components/upload")).Upload
       }),
       sidebarOptions: { defaultDashboardPath: adminBasePath },
       topbarOptions: { defaultNotificationHref: adminBasePath },

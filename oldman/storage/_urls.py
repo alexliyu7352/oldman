@@ -30,4 +30,17 @@ def media_url(name: str, *, quote_name: bool = True) -> str:
     return f"{base.rstrip('/')}/{quote(relative, safe='/') if quote_name else relative}"
 
 
-__all__ = ["media_url"]
+def media_url_for(storage: str | None, name: str, *, quote_name: bool = True) -> str:
+    """The browser URL of a name kept in the storage aliased ``storage``, or "" when it has none.
+
+    Only the storage the media route publishes (`web.media.storage`) is served to browsers; a name
+    kept in any other storage, a private one for instance, has no public URL, and its download
+    belongs behind the project's own view.
+    """
+    media = getattr(getattr(conf.settings, "web", None), "media", None)
+    if storage is None or storage != getattr(media, "storage", None):
+        return ""
+    return media_url(name, quote_name=quote_name)
+
+
+__all__ = ["media_url", "media_url_for"]

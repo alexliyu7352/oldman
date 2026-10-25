@@ -2061,13 +2061,87 @@
     border-radius: var(--om-radius-surface);
   }
 
+  /* The form's drop zone is a label of a visually hidden file input: clicking it opens the chooser natively. */
+  label.om-upload-dropzone {
+    @apply block cursor-pointer;
+  }
+
+  .om-upload:focus-within .om-upload-dropzone,
+  .om-upload[data-om-upload-drag="true"] .om-upload-dropzone {
+    @apply border-primary bg-primary-soft;
+  }
+
+  .om-upload:focus-within .om-upload-dropzone {
+    @apply ring-2 ring-focus;
+  }
+
+  .om-upload-input {
+    @apply sr-only;
+  }
+
   .om-upload-icon {
     @apply mx-auto mb-3 grid size-10 place-items-center rounded-control bg-surface text-xl text-content-muted shadow-card;
+  }
+
+  .om-upload-prompt {
+    @apply mb-1 block text-sm font-semibold text-content-strong;
+  }
+
+  .om-upload-hint {
+    @apply block text-[0.8125rem] text-content-muted;
   }
 
   .om-upload-preview-item {
     @apply mt-3 border border-border bg-surface p-2;
     border-radius: var(--om-radius-surface);
+  }
+
+  .om-upload-preview-row {
+    @apply flex items-center gap-3;
+  }
+
+  .om-upload-preview-media {
+    @apply grid size-10 shrink-0 place-items-center rounded-control bg-surface-muted text-xl text-primary;
+  }
+
+  .om-upload-thumbnail {
+    @apply block h-auto max-w-full rounded-control;
+  }
+
+  .om-upload-preview-body {
+    @apply min-w-0 flex-1 text-start;
+  }
+
+  .om-upload-preview-name {
+    @apply block truncate text-sm;
+  }
+
+  .om-upload-preview-size {
+    @apply text-xs text-content-muted;
+  }
+
+  .om-upload-preview-error {
+    @apply block text-xs text-danger;
+  }
+
+  .om-upload-current {
+    @apply mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm;
+  }
+
+  .om-upload-current-label {
+    @apply text-content-muted;
+  }
+
+  .om-upload-current-name {
+    @apply break-all font-medium;
+  }
+
+  a.om-upload-current-name {
+    @apply text-primary hover:underline;
+  }
+
+  .om-upload-current-thumbnail {
+    @apply block max-h-32 basis-full rounded-control border border-border object-contain object-left;
   }
 
   .om-avatar {

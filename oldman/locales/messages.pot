@@ -1842,6 +1842,33 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
+#: oldman/web/components/forms/renderers.py
+msgid "Drop a file here or click to choose."
+msgstr ""
+
+#: oldman/web/components/forms/renderers.py
+msgid "Drop files here or click to choose."
+msgstr ""
+
+#: oldman/web/components/forms/renderers.py
+#, python-format
+msgid "%(types)s up to %(size)s"
+msgstr ""
+
+#: oldman/web/components/forms/renderers.py
+#, python-format
+msgid "Up to %(size)s"
+msgstr ""
+
+#: oldman/web/components/forms/renderers.py
+#: oldman/web/templates/oldman/dashboard/partials/topbar.html
+msgid "Remove"
+msgstr ""
+
+#: oldman/web/components/forms/renderers.py
+msgid "Current file"
+msgstr ""
+
 #: oldman/web/components/forms/widgets.py
 msgid "Decrease value"
 msgstr ""
@@ -2400,10 +2427,6 @@ msgstr ""
 
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html
 msgid "Result"
-msgstr ""
-
-#: oldman/web/templates/oldman/dashboard/partials/topbar.html
-msgid "Remove"
 msgstr ""
 
 #: oldman/web/templates/oldman/dashboard/partials/topbar.html

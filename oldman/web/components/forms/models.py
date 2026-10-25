@@ -193,6 +193,14 @@ class ModelForm(Form):
         super().__init__(*args, **kwargs)
         self.model = self.get_model()
         self.model_fields = self.get_model_fields()
+        mapper = sqlalchemy_inspect(self.model)
+        for field_name in self.model_fields:
+            column = mapper.columns.get(field_name)
+            field = self._fields.get(field_name)
+            config = _get_model_file_config(column) if column is not None else None
+            if config is not None and isinstance(field, UploadField):
+                # The renderer links the stored file only when this storage is the published media storage.
+                field.file_storage = config.storage
 
     @classmethod
     def from_request(

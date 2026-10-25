@@ -1,0 +1,14 @@
+{% from dropzone_template import upload_dropzone %}
+<label{{ label_attrs|html_attrs }}>{{ label_text }}{% if field.flags.required %}<span class="om-form-required" aria-hidden="true">*</span>{% endif %}</label>
+<div class="om-form-control-stack">
+  {% if current %}
+  <div class="om-upload-current" data-om-upload-current>
+    <span class="om-upload-current-label">{{ current_label }}</span>
+    {% if current.url %}<a class="om-upload-current-name" href="{{ current.url }}" target="_blank" rel="noopener">{{ current.name }}</a>{% else %}<span class="om-upload-current-name">{{ current.name }}</span>{% endif %}
+    {% if current.image %}<img class="om-upload-current-thumbnail" src="{{ current.url }}" alt="">{% endif %}
+  </div>
+  {% endif %}
+  {{ upload_dropzone(control_html, field.id, prompt, hint, image=image, max_size=max_size, remove_label=remove_label) }}
+  {{ help_html }}
+  {{ errors_html }}
+</div>

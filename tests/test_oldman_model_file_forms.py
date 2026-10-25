@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import AsyncIterable
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
@@ -11,6 +12,7 @@ from sanic.request import File
 from sqlalchemy import String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+import oldman.conf as conf
 from oldman.storage import InMemoryStorage, InvalidStorageName, StorageBackendError, file_column, storages
 from oldman.storage.base import StorageContent
 from oldman.storage.models import _CREATED_FILES_KEY, _get_model_file_config
@@ -31,6 +33,7 @@ from oldman.web.components.forms import (
     UploadField,
 )
 from oldman.web.components.forms.validators import DataRequired
+from oldman.web.components.forms.widgets import TextInput
 
 
 def upload_to_owner(instance: Any, filename: str) -> str:
@@ -524,6 +527,11 @@ class SubmittedFilesTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(([], []), (images.saved, documents.saved))
 
 
+def field_html(html: str, name: str) -> str:
+    """The rendered wrapper of the field named ``name``, up to the next field."""
+    return html.split(f'data-om-form-field-name="{name}"', 1)[1].split('data-om-form-field-name="', 1)[0]
+
+
 class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
     """How a form renders its file fields."""
 
@@ -539,6 +547,63 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
                 html = str(await form_class().render())
 
                 self.assertRegex(html, r'<form[^>]*\benctype="multipart/form-data"')
+
+    async def test_a_file_field_renders_a_drop_zone_with_the_limits_of_its_validators(self) -> None:
+        class Document(Form):
+            file = UploadField("Document", validators=[FileSize(1024 * 1024), FileExtension(("txt", "pdf"))])
+            photo = UploadField("Photo", validators=[FileSize(512 * 1024), FileExtension(("png", "jpg"))], prompt="Drop a photo", hint="PNG or JPG")
+            pages = MultipleFileField("Pages")
+
+        html = str(await Document().render())
+        file, photo, pages = (field_html(html, name) for name in ("file", "photo", "pages"))
+
+        self.assertIn('<div class="om-upload" data-om-component="upload" data-om-upload-max-size="1048576">', file)
+        self.assertIn('<label class="om-upload-dropzone" for="id_file">', file)
+        self.assertRegex(file, r'<input accept="\.pdf,\.txt" [^>]*data-om-upload-input id="id_file" name="file" type="file">')
+        self.assertIn("Drop a file here or click to choose.", file)
+        self.assertIn('<span class="om-upload-hint">PDF, TXT up to 1 MiB</span>', file)
+        self.assertIn("ri-file-text-line", file)
+        self.assertNotIn("data-om-upload-thumbnail", file)
+
+        self.assertIn('data-om-upload-max-size="524288"', photo)
+        self.assertIn('<span class="om-upload-prompt">Drop a photo</span>', photo)
+        self.assertIn('<span class="om-upload-hint">PNG or JPG</span>', photo)
+        self.assertIn("data-om-upload-thumbnail", photo)
+
+        self.assertIn("Drop files here or click to choose.", pages)
+        self.assertRegex(pages, r'<input [^>]*\bmultiple\b[^>]*name="pages" type="file">')
+        self.assertNotIn("data-om-upload-max-size", pages)
+        self.assertNotIn("om-upload-hint", pages)
+
+    async def test_a_file_field_given_another_widget_or_an_accept_of_its_own_keeps_them(self) -> None:
+        class Document(Form):
+            name = FileField("Name", widget=TextInput())
+            photo = UploadField("Photo", validators=[FileExtension(("png",))], render_kw={"accept": "image/*"})
+
+        html = str(await Document().render())
+
+        self.assertRegex(field_html(html, "name"), r'<input [^>]*name="name" type="text"')
+        self.assertNotIn('data-om-component="upload"', field_html(html, "name"))
+        self.assertRegex(field_html(html, "photo"), r'<input accept="image/\*" ')
+        self.assertEqual(1, field_html(html, "photo").count("accept="))
+
+    async def test_editing_shows_the_stored_file_and_links_it_only_from_the_media_storage(self) -> None:
+        instance = ModelFileAsset(owner="alice", avatar="owners/alice/a.png", contract="contracts/c.pdf")
+        media = SimpleNamespace(web=SimpleNamespace(media=SimpleNamespace(url="/media/", storage="images")))
+
+        with patch.dict(conf.__dict__, {"settings": media}):
+            html = str(await AssetForm(instance=instance).render())
+        avatar, contract = field_html(html, "avatar"), field_html(html, "contract")
+        created = str(await AssetForm().render())
+
+        self.assertIn(
+            '<a class="om-upload-current-name" href="/media/owners/alice/a.png" target="_blank" rel="noopener">owners/alice/a.png</a>', avatar
+        )
+        self.assertIn('<img class="om-upload-current-thumbnail" src="/media/owners/alice/a.png" alt="">', avatar)
+        # "documents" is not the media storage: the name is shown without a public link.
+        self.assertIn('<span class="om-upload-current-name">contracts/c.pdf</span>', contract)
+        self.assertNotIn("om-upload-current-thumbnail", contract)
+        self.assertNotIn("data-om-upload-current", created)
 
 
 if __name__ == "__main__":
