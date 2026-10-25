@@ -130,10 +130,13 @@ class FieldList(Field):
         and the name of the entry after a 4300-digit index cannot be written.
 
         Known limit, accepted: after an index of exactly sys.maxsize, an entry
-        the list adds itself (min_entries, append_entry()) is numbered
-        sys.maxsize + 1, and submitting the rendered names again reports an
-        invalid index. Only a client that sent sys.maxsize meets it; the browser
-        repeater numbers the rows from 0 when it starts.
+        the list adds itself is numbered sys.maxsize + 1, which a resubmit of
+        the rendered names does not read back. JSONListField reports an invalid
+        index. FieldList skips the name silently: an entry it adds again for
+        min_entries reads the same value under that name, while an entry from
+        append_entry() is lost. Only a client that sent sys.maxsize meets it;
+        the browser repeater of a JSONListField numbers the rows from 0 when it
+        starts.
         """
         if not (text.isascii() and text.isdigit()) or len(text) > _INDEX_DIGITS:
             return None
