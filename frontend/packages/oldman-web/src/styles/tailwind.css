@@ -2066,13 +2066,23 @@
     @apply block cursor-pointer;
   }
 
-  .om-upload:focus-within .om-upload-dropzone,
+  /* The hidden input's states show on the drop zone. Only keyboard focus lights it: a click that opened the chooser
+     leaves no ring behind, and focusing a preview's Remove button is not focus on the input. */
+  .om-upload:has(> .om-upload-input:focus-visible) .om-upload-dropzone,
   .om-upload[data-om-upload-drag="true"] .om-upload-dropzone {
     @apply border-primary bg-primary-soft;
   }
 
-  .om-upload:focus-within .om-upload-dropzone {
+  .om-upload:has(> .om-upload-input:focus-visible) .om-upload-dropzone {
     @apply ring-2 ring-focus;
+  }
+
+  .om-upload:has(> .om-upload-input[aria-invalid="true"]) .om-upload-dropzone {
+    @apply border-danger;
+  }
+
+  .om-upload:has(> .om-upload-input[aria-invalid="true"]:focus-visible) .om-upload-dropzone {
+    @apply ring-danger/20;
   }
 
   .om-upload-input {
