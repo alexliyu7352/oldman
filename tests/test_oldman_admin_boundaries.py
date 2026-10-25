@@ -17,6 +17,8 @@ _ADMIN_MAIN = ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts"
 #: unless they say otherwise.
 _COMPUTED_COMPONENTS = {("renderers.py", "component_name or None"): {"form"}}
 
+#: The attribute itself; a longer name such as data-om-component-state is another attribute.
+_ATTRIBUTE = re.compile(r"data-om-component(?![\w-])")
 _NAMED_IN_MARKUP = re.compile(r'data-om-component="([a-z-]+)"')
 
 _ADMIN_LOADERS_START = "componentLoaders: createDashboardCrudComponentLoaders({"
@@ -31,7 +33,7 @@ _ADMIN_LOADER = re.compile(
 def _named_in_markup(text: str, where: str) -> set[str]:
     """The components a piece of markup names; each mention of the attribute must be a literal ``="<name>"``."""
     named = _NAMED_IN_MARKUP.findall(text)
-    if text.count("data-om-component") != len(named):
+    if len(_ATTRIBUTE.findall(text)) != len(named):
         raise AssertionError(f'{where}: names a component in a way this scan cannot read; write data-om-component="<name>"')
     return set(named)
 
@@ -51,7 +53,7 @@ def _emitted_components(path: Path) -> set[str]:
     module = path.relative_to(_FORMS).as_posix()
     emitted: set[str] = set()
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Constant) and isinstance(node.value, str) and "data-om-component" in node.value):
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str) and _ATTRIBUTE.search(node.value)):
             continue
         where = f"{path.relative_to(ROOT)}:{node.lineno}"
         if node.value != "data-om-component":
