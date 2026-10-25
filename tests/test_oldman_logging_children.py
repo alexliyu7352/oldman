@@ -465,8 +465,9 @@ class ProcessManagerLoggingTest(unittest.TestCase):
                 first_worker = manager.workers[0]
                 first_pid = cast(int, first_worker.process.pid)
                 # The first heartbeat, not the start line: the assertions below need it, and a kill right after the
-                # start line can land before the worker has written it.
-                await _wait_for_log_text(log_path, f"BASE_RESTART_TICK pid={first_pid}")
+                # start line can land before the worker has written it. " sequence=" ends the pid, so another pid that
+                # starts with the same digits does not match.
+                await _wait_for_log_text(log_path, f"BASE_RESTART_TICK pid={first_pid} sequence=")
                 os.kill(first_pid, signal.SIGKILL)
                 await asyncio.to_thread(first_worker.process.join, 5)
                 self.assertFalse(first_worker.process.is_alive())
@@ -474,7 +475,7 @@ class ProcessManagerLoggingTest(unittest.TestCase):
                 self.assertTrue(await manager._restart_worker(0))
                 second_worker = manager.workers[0]
                 second_pid = cast(int, second_worker.process.pid)
-                await _wait_for_log_text(log_path, f"BASE_RESTART_TICK pid={second_pid}")
+                await _wait_for_log_text(log_path, f"BASE_RESTART_TICK pid={second_pid} sequence=")
                 return first_pid, second_pid
 
             try:
@@ -493,8 +494,8 @@ class ProcessManagerLoggingTest(unittest.TestCase):
 
             self.assertNotEqual(first_pid, second_pid)
             log_text = log_path.read_text(encoding="utf-8")
-            self.assertIn(f"BASE_RESTART_TICK pid={first_pid}", log_text)
-            self.assertIn(f"BASE_RESTART_TICK pid={second_pid}", log_text)
+            self.assertIn(f"BASE_RESTART_TICK pid={first_pid} sequence=", log_text)
+            self.assertIn(f"BASE_RESTART_TICK pid={second_pid} sequence=", log_text)
             self.assertEqual(2, log_text.count("start_method=spawn"))
             self.assertNotIn("rotation_threads=oldman-log-rotation", log_text)
 
