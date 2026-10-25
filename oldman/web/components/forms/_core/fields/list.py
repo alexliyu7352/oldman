@@ -4,6 +4,7 @@
 
 import inspect
 import itertools
+import sys
 from typing import Any, Unpack
 
 from .. import widgets
@@ -12,6 +13,8 @@ from .core import BaseFieldOptions, Field, UnboundField
 from .form import FormField
 
 __all__ = ("FieldList",)
+
+_INDEX_DIGITS = len(str(sys.maxsize))
 
 
 class FieldList(Field):
@@ -122,15 +125,14 @@ class FieldList(Field):
         submitted name is anything a client sends, and checking the text first
         with str.isdigit() let through "²" and digit strings longer than int()
         accepts, both of which raised while the form was being built; "007" read
-        the input of entry 7 and lost its own value.
+        the input of entry 7 and lost its own value. An index is also at most
+        sys.maxsize: the list numbers the entries it adds from the largest index,
+        and the name of the entry after a 4300-digit index cannot be written.
         """
-        if not (text.isascii() and text.isdigit()):
+        if not (text.isascii() and text.isdigit()) or len(text) > _INDEX_DIGITS:
             return None
-        try:
-            index = int(text)
-        except ValueError:  # more digits than sys.get_int_max_str_digits()
-            return None
-        return index if str(index) == text else None
+        index = int(text)
+        return index if index <= sys.maxsize and str(index) == text else None
 
     async def validate(self, form, extra_validators=()):  # pyrefly: ignore[bad-override] -- a container field validates its entries asynchronously; the form awaits it
         """

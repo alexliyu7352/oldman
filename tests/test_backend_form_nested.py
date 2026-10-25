@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from collections import Counter
 from types import SimpleNamespace
@@ -736,11 +737,24 @@ class ListEntryInputTest(unittest.IsolatedAsyncioTestCase):
             backup = JSONListField(StringField("Backup"))
 
         # "²" is a digit to str.isdigit() but not to int(); int() refuses more than 4300 digits; "007" would read
-        # the input of entry 7.
-        for index in ("²", "1" * 4301, "007"):
+        # the input of entry 7; an index above sys.maxsize is not one a list reaches.
+        for index in ("²", "1" * 4301, "9" * 4300, str(sys.maxsize + 1), "007"):
             with self.subTest(index=index[:8]):
                 form = Contact(data={"phone-0": "555", f"phone-{index}": "777", "backup-0": "123", f"backup-{index}": "456"})
 
                 self.assertFalse(await form.validate())
                 self.assertEqual(["555"], form.phone.data)
                 self.assertEqual(["This field contains an invalid item index."], form.backup.list_errors)
+
+    async def test_a_list_adds_entries_after_an_index_it_does_not_write(self) -> None:
+        # The list numbers the entries it adds from the largest index it accepted; one more than a 4300-digit index
+        # is a name int() cannot write.
+        class Contact(TailwindForm):
+            phone = FieldList(StringField("Phone"), min_entries=2)
+            backup = JSONListField(StringField("Backup"))
+
+        form = Contact(data={f"phone-{'9' * 4300}": "777", f"backup-{'9' * 4300}": "456"})
+        form.backup.append_entry()
+
+        self.assertEqual(["phone-0", "phone-1"], [entry.name for entry in form.phone.entries])
+        self.assertEqual(["backup-0"], [entry.name for entry in form.backup.entries])
