@@ -114,7 +114,8 @@ class FileField(Field):
         # Oldman: a file field reads only the uploaded files. A text part under its name reached UploadField's
         # validators and ModelForm.save() as if it were an upload. The input is asked whether it keeps files apart
         # (SanicFormData, or a Meta.wrap_formdata wrapper passing getlist_files on); a plain multidict mixes the
-        # two, as WTForms expects, and is read as before.
+        # two, as WTForms expects, and is read as before. A wrapper around a SanicFormData that passes on only
+        # getlist gives this field ordinary values alone, so no upload: wrap_formdata's documentation says so.
         getlist_files = getattr(formdata, "getlist_files", None)
         if getlist_files is not None:
             return getlist_files(self.name)
