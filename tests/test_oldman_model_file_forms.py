@@ -34,6 +34,7 @@ from oldman.web.components.forms import (
 )
 from oldman.web.components.forms.validators import DataRequired
 from oldman.web.components.forms.widgets import TextInput
+from oldman.web.template import package_template_dir
 
 
 def upload_to_owner(instance: Any, filename: str) -> str:
@@ -527,6 +528,13 @@ class SubmittedFilesTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(([], []), (images.saved, documents.saved))
 
 
+def media_settings(storage: str) -> SimpleNamespace:
+    """Settings publishing ``storage`` as media at /media/; the template directory is the framework's, as with no settings."""
+    return SimpleNamespace(
+        web=SimpleNamespace(media=SimpleNamespace(url="/media/", storage=storage), template=SimpleNamespace(dir=str(package_template_dir())))
+    )
+
+
 def field_html(html: str, name: str) -> str:
     """The rendered wrapper of the field named ``name``, up to the next field."""
     return html.split(f'data-om-form-field-name="{name}"', 1)[1].split('data-om-form-field-name="', 1)[0]
@@ -589,9 +597,7 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_editing_shows_the_stored_file_and_links_it_only_from_the_media_storage(self) -> None:
         instance = ModelFileAsset(owner="alice", avatar="owners/alice/a.png", contract="contracts/c.pdf")
-        media = SimpleNamespace(web=SimpleNamespace(media=SimpleNamespace(url="/media/", storage="images")))
-
-        with patch.dict(conf.__dict__, {"settings": media}):
+        with patch.dict(conf.__dict__, {"settings": media_settings("images")}):
             html = str(await AssetForm(instance=instance).render())
         avatar, contract = field_html(html, "avatar"), field_html(html, "contract")
         created = str(await AssetForm().render())
@@ -604,6 +610,64 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('<span class="om-upload-current-name">contracts/c.pdf</span>', contract)
         self.assertNotIn("om-upload-current-thumbnail", contract)
         self.assertNotIn("data-om-upload-current", created)
+
+
+class ClearUploadTest(unittest.IsolatedAsyncioTestCase):
+    """A model's nullable file column can be emptied from its upload field."""
+
+    def instance(self) -> ModelFileAsset:
+        return ModelFileAsset(owner="alice", avatar="owners/alice/a.png", contract="contracts/c.pdf")
+
+    async def test_the_clear_checkbox_empties_a_nullable_file_column(self) -> None:
+        instance = self.instance()
+        registry = RecordingStorageRegistry(images=RecordingStorage("images"), documents=RecordingStorage("documents"))
+        form = AssetForm(data={"owner": "alice", "contract-clear": "on"}, files={}, instance=instance, session=RecordingSession())
+
+        self.assertTrue(await form.validate(), form.errors)
+        with patch("oldman.web.components.forms.models.storages", registry):
+            await form.save()
+
+        self.assertIsNone(instance.contract)
+        self.assertEqual("owners/alice/a.png", instance.avatar)
+        self.assertEqual([], registry.used)
+
+    async def test_a_new_file_together_with_the_clear_checkbox_is_refused(self) -> None:
+        form = AssetForm(
+            data={"owner": "alice", "contract-clear": "on"},
+            files={"contract": [uploaded_file("new.pdf")]},
+            instance=self.instance(),
+            session=RecordingSession(),
+        )
+
+        self.assertFalse(await form.validate())
+        self.assertEqual(["Please either submit a file or check the clear checkbox, not both."], form.errors["contract"])
+
+    async def test_a_column_that_may_not_be_empty_ignores_the_clear_checkbox(self) -> None:
+        instance = self.instance()
+        form = AssetForm(data={"owner": "alice", "avatar-clear": "on"}, files={}, instance=instance, session=RecordingSession())
+
+        self.assertTrue(await form.validate(), form.errors)
+        with patch("oldman.web.components.forms.models.storages", RecordingStorageRegistry()):
+            await form.save()
+
+        self.assertFalse(cast(UploadField, form._fields["avatar"]).clear_requested)
+        self.assertEqual("owners/alice/a.png", instance.avatar)
+
+    async def test_only_a_nullable_column_with_a_stored_file_offers_the_checkbox(self) -> None:
+        failed = AssetForm(data={"owner": "", "contract-clear": "on"}, files={}, instance=self.instance(), session=RecordingSession())
+        await failed.validate()
+
+        with patch.dict(conf.__dict__, {"settings": media_settings("images")}):
+            edited = str(await AssetForm(instance=self.instance()).render())
+            resubmitted = str(await failed.render())
+        created = str(await AssetForm().render())
+
+        self.assertIn(
+            '<input class="om-check" type="checkbox" id="id_contract-clear" name="contract-clear" value="on">', field_html(edited, "contract")
+        )
+        self.assertNotIn("-clear", field_html(edited, "avatar"))
+        self.assertNotIn("-clear", created)
+        self.assertIn('name="contract-clear" value="on" checked>', field_html(resubmitted, "contract"))
 
 
 if __name__ == "__main__":

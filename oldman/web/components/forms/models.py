@@ -198,9 +198,12 @@ class ModelForm(Form):
             column = mapper.columns.get(field_name)
             field = self._fields.get(field_name)
             config = _get_model_file_config(column) if column is not None else None
-            if config is not None and isinstance(field, UploadField):
-                # The renderer links the stored file only when this storage is the published media storage.
-                field.file_storage = config.storage
+            if column is None or config is None or not isinstance(field, UploadField):
+                continue
+            # The renderer links the stored file only when this storage is the published media storage, and offers to
+            # clear it only when the column may be empty.
+            field.file_storage = config.storage
+            field.clearable = bool(column.nullable)
 
     @classmethod
     def from_request(
@@ -390,6 +393,9 @@ class ModelForm(Form):
                 continue
             uploaded = cleaned_data.get(field_name)
             if uploaded is None:
+                if field.clear_requested:
+                    # The file lifecycle deletes the stored file once the write commits, as for any column set to None.
+                    setattr(instance, field_name, None)
                 continue
             requested_name = _resolve_upload_name(config, instance, uploaded.name)
             stored_name = await storages.using(config.storage).save(requested_name, uploaded.body)

@@ -1801,6 +1801,10 @@ msgid "This field contains an invalid item index."
 msgstr "該欄位包含無效的條目索引。"
 
 #: oldman/web/components/forms/fields.py
+msgid "Please either submit a file or check the clear checkbox, not both."
+msgstr "請上傳新檔案或勾選清除，不能同時進行。"
+
+#: oldman/web/components/forms/fields.py
 msgid "File is too large."
 msgstr "檔案太大。"
 
@@ -1897,6 +1901,10 @@ msgstr "移除"
 #: oldman/web/components/forms/renderers.py
 msgid "Current file"
 msgstr "目前檔案"
+
+#: oldman/web/components/forms/renderers.py
+msgid "Clear"
+msgstr "清除"
 
 #: oldman/web/components/forms/widgets.py
 msgid "Decrease value"

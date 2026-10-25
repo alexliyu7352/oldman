@@ -343,7 +343,8 @@ class UploadField(FileField):
 
     The form renders it as a drop zone: ``prompt`` is the line inviting a file and ``hint`` the line
     under it, which by default lists the types and size its FileExtension and FileSize validators
-    allow. When the form edits a record, the stored file is shown above the drop zone.
+    allow. When the form edits a record, the stored file is shown above the drop zone, and a model's
+    nullable file column gets a checkbox to clear it (``clear_requested``).
 
     绑定 Sanic 单个上传文件的表单字段。
     """
@@ -361,8 +362,27 @@ class UploadField(FileField):
         self.prompt = prompt
         self.hint = hint
         #: Set by ModelForm for a model's file column: the storage alias the file is saved to, which tells
-        #: whether the stored file has a public media URL.
+        #: whether the stored file has a public media URL, and whether the column may be emptied, which offers
+        #: the clear checkbox.
         self.file_storage: str | None = None
+        self.clearable = False
+        self._clear_submitted = False
+
+    @property
+    def clear_name(self) -> str:
+        """The input name of the clear checkbox, as Django names it: the field's name and ``-clear``."""
+        return f"{self.name}-clear"
+
+    @property
+    def clear_requested(self) -> bool:
+        """The clear checkbox was ticked on a field that may be cleared."""
+        return self.clearable and self._clear_submitted
+
+    def process(self, formdata: Any, data: Any = unset_value, extra_filters: Any = None) -> None:
+        # The checkbox is read here and counts once the form says the field may be cleared: ModelForm learns that
+        # from the column only after the fields have read their input.
+        super().process(formdata, data, extra_filters)
+        self._clear_submitted = formdata is not None and bool(formdata.getlist(self.clear_name))
 
     def process_data(self, value: Any) -> None:
         """Do not treat the database's logical filename as a new upload when editing models.
@@ -371,6 +391,12 @@ class UploadField(FileField):
         """
         del value
         self.data = None
+
+    def pre_validate(self, form: Any) -> None:
+        """Refuse a new file sent together with the clear checkbox: which of the two was meant is not known."""
+        del form
+        if self.clear_requested and self.data is not None:
+            raise ValidationError(self.gettext("Please either submit a file or check the clear checkbox, not both."))
 
 
 class FileSize:

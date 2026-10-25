@@ -1772,6 +1772,10 @@ msgid "This field contains an invalid item index."
 msgstr ""
 
 #: oldman/web/components/forms/fields.py
+msgid "Please either submit a file or check the clear checkbox, not both."
+msgstr ""
+
+#: oldman/web/components/forms/fields.py
 msgid "File is too large."
 msgstr ""
 
@@ -1867,6 +1871,10 @@ msgstr ""
 
 #: oldman/web/components/forms/renderers.py
 msgid "Current file"
+msgstr ""
+
+#: oldman/web/components/forms/renderers.py
+msgid "Clear"
 msgstr ""
 
 #: oldman/web/components/forms/widgets.py

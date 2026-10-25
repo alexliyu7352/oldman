@@ -2140,6 +2140,10 @@
     @apply text-primary hover:underline;
   }
 
+  .om-upload-clear {
+    @apply inline-flex cursor-pointer items-center gap-1.5 text-content-muted;
+  }
+
   .om-upload-current-thumbnail {
     @apply block max-h-32 basis-full rounded-control border border-border object-contain object-left;
   }

@@ -1326,7 +1326,11 @@ UploadField(label: Any=None, validators: Any=None, *, prompt: str | LazyTranslat
 
 Members:
 
+- `property clear_name: str` — The input name of the clear checkbox, as Django names it: the field's name and ``-clear``.
+- `property clear_requested: bool` — The clear checkbox was ticked on a field that may be cleared.
+- `def process(formdata: Any, data: Any=unset_value, extra_filters: Any=None) -> None`
 - `def process_data(value: Any) -> None` — Do not treat the database's logical filename as a new upload when editing models.
+- `def pre_validate(form: Any) -> None` — Refuse a new file sent together with the clear checkbox: which of the two was meant is not known.
 
 ## `URLField`
 

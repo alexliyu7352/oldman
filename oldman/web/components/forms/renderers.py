@@ -54,6 +54,7 @@ _UPLOAD_TYPES_AND_SIZE = gettext_lazy("%(types)s up to %(size)s")
 _UPLOAD_SIZE = gettext_lazy("Up to %(size)s")
 _UPLOAD_REMOVE_LABEL = gettext_lazy("Remove")
 _UPLOAD_CURRENT_LABEL = gettext_lazy("Current file")
+_UPLOAD_CLEAR_LABEL = gettext_lazy("Clear")
 #: File extensions a browser can show as an image; a field accepting only these previews a chosen file as a thumbnail.
 _IMAGE_EXTENSIONS = frozenset({"apng", "avif", "bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "webp"})
 
@@ -740,7 +741,21 @@ class FieldRenderer:
         if not isinstance(name, str) or not name:
             return None
         url = media_url_for(field.file_storage, name)
-        return {"name": name, "url": url, "image": bool(url) and PurePosixPath(name).suffix.lower().removeprefix(".") in _IMAGE_EXTENSIONS}
+        checkbox = None
+        if field.clearable:
+            checkbox = {
+                "id": f"{field.id}-clear",
+                "name": field.clear_name,
+                "checked": field.clear_requested,
+                "label": display_text(_UPLOAD_CLEAR_LABEL),
+            }
+        return {
+            # Not "clear": in the template current.clear would be the dict's own clear() method.
+            "clear_checkbox": checkbox,
+            "image": bool(url) and PurePosixPath(name).suffix.lower().removeprefix(".") in _IMAGE_EXTENSIONS,
+            "name": name,
+            "url": url,
+        }
 
     async def render_json_list_field(self, field: JSONListField) -> Markup:
         """Render scalar-list rows and an empty template for browser cloning.
