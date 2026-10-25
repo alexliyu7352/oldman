@@ -32,6 +32,7 @@ from oldman.web.components.forms import (
     StringField,
     UploadField,
 )
+from oldman.web.components.forms.renderers import format_file_size
 from oldman.web.components.forms.validators import DataRequired
 from oldman.web.components.forms.widgets import TextInput
 from oldman.web.template import package_template_dir
@@ -582,6 +583,19 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(pages, r'<input [^>]*\bmultiple\b[^>]*name="pages" type="file">')
         self.assertNotIn("data-om-upload-max-size", pages)
         self.assertNotIn("om-upload-hint", pages)
+
+    def test_the_size_hint_never_shows_more_than_the_limit(self) -> None:
+        cases = {
+            300: "300 B",
+            512 * 1024: "512 KiB",
+            1024 * 1024: "1 MiB",
+            1536 * 1024: "1.5 MiB",
+            1024 * 1024 - 1: "1023.9 KiB",
+            2_055_000: "1.9 MiB",
+            10_000_000: "9.5 MiB",
+        }
+
+        self.assertEqual(cases, {size: format_file_size(size) for size in cases})
 
     async def test_an_empty_hint_leaves_the_line_out(self) -> None:
         class Document(Form):

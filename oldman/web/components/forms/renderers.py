@@ -79,11 +79,15 @@ def own_errors(field: Any) -> list[Any]:
 
 
 def format_file_size(size: int) -> str:
-    """A byte count as the upload hint shows it: ``512 KiB``, ``1 MiB``, ``1.5 MiB``, ``300 B``."""
+    """A byte count as the upload hint shows it: ``512 KiB``, ``1 MiB``, ``1.5 MiB``, ``300 B``.
+
+    The tenth is rounded down, so a limit is never shown above what it allows: 2 055 000 bytes is
+    ``1.9 MiB``, not ``2 MiB``.
+    """
     for unit, factor in (("MiB", 1024 * 1024), ("KiB", 1024)):
         if size >= factor:
-            value = size / factor
-            return f"{value:.0f} {unit}" if value.is_integer() else f"{value:.1f} {unit}"
+            whole, tenth = divmod(size * 10 // factor, 10)
+            return f"{whole} {unit}" if tenth == 0 else f"{whole}.{tenth} {unit}"
     return f"{size} B"
 
 
