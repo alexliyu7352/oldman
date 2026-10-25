@@ -23,11 +23,18 @@ _NAMED_IN_MARKUP = re.compile(r'data-om-component="([a-z-]+)"')
 
 _ADMIN_LOADERS_START = "componentLoaders: createDashboardCrudComponentLoaders({"
 
-#: An entry of that object that loads the oldman-web module named after the component.
+#: The one loader shape the guard reads, as the message of a failure names it.
+_ADMIN_LOADER_SHAPE = '<name>: async () => (await import("oldman-web/components/<name>")).<Export> (or oldman-web/dashboard/<name>)'
+
+#: An entry of that object in that shape, loading the oldman-web module named after the component; spaces and line
+#: breaks between its parts, and either quote style, are allowed.
 _ADMIN_LOADER = re.compile(
-    r'^\s*"?(?P<name>[a-z-]+)"?: async \(\) => \(await import\("oldman-web/(?:components|dashboard)/(?P=name)"\)\)\.\w+,?$',
-    re.MULTILINE,
+    r"""(?<![\w-])["']?(?P<name>[a-z-]+)["']?\s*:\s*async\s*\(\s*\)\s*=>\s*\(\s*await\s+import\s*\(\s*"""
+    r"""["']oldman-web/(?:components|dashboard)/(?P=name)["']\s*\)\s*\)\s*\.\s*\w+"""
 )
+
+#: A string literal, kept, or a comment, removed: a string is matched first, so "image/*" or "https://..." is no comment.
+_TS_STRING_OR_COMMENT = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*""", re.DOTALL)
 
 
 def _named_in_markup(text: str, where: str) -> set[str]:
@@ -89,10 +96,11 @@ def _emitted_components(path: Path) -> set[str]:
 def _admin_loaded_components() -> set[str]:
     """The components Admin's main.ts registers: the entries of the object it gives
     ``createDashboardCrudComponentLoaders``, comments removed, each importing the oldman-web module named after it.
+    Only ``_ADMIN_LOADER_SHAPE`` is read: a loader written another way (``import(...).then(...)``) counts as missing.
 
     The built bundle cannot tell this: the login page in the same entry loads ``form`` on its own, and a module
     bundled into the entry, such as ``feedback``, has no chunk of its own."""
-    source = re.sub(r"/\*.*?\*/|//[^\n]*", "", _ADMIN_MAIN.read_text(encoding="utf-8"), flags=re.DOTALL)
+    source = _TS_STRING_OR_COMMENT.sub(lambda match: match[1] or "", _ADMIN_MAIN.read_text(encoding="utf-8"))
     if source.count(_ADMIN_LOADERS_START) != 1:
         raise AssertionError(f"Admin's main.ts must give its loaders to {_ADMIN_LOADERS_START} exactly once")
     loaders = source.split(_ADMIN_LOADERS_START, 1)[1].split("})", 1)[0]
@@ -172,8 +180,7 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
         self.assertEqual(
             set(),
             emitted - _admin_loaded_components(),
-            "Admin's main.ts registers no loader for these; a loader counts when it imports "
-            "oldman-web/components/<name> or oldman-web/dashboard/<name>",
+            f"Admin's main.ts registers no loader for these; a loader counts when written as {_ADMIN_LOADER_SHAPE}",
         )
 
     def test_admin_uses_framework_dashboard_ui_ownership(self) -> None:
