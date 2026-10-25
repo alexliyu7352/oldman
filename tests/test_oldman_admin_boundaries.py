@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -64,6 +65,20 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
 
         admin_base = (ROOT / "oldman" / "apps" / "admin" / "templates" / "admin" / "base.html").read_text(encoding="utf-8")
         self.assertIn('<meta name="oldman-admin-base" content="{{ admin_prefix }}">', admin_base)
+
+    def test_admin_loads_every_component_the_framework_forms_render(self) -> None:
+        """Admin ships a built frontend that projects do not compile, so a form field in a customised Admin form works
+        only if Admin already loads the component the field renders."""
+        forms = ROOT / "oldman" / "web"
+        templates = "".join(path.read_text(encoding="utf-8") for path in (forms / "templates" / "oldman" / "forms").rglob("*.html"))
+        sources = "".join(path.read_text(encoding="utf-8") for path in (forms / "components" / "forms").glob("*.py"))
+        emitted = set(re.findall(r'data-om-component="([a-z-]+)"', templates))
+        emitted |= set(re.findall(r'"data-om-component"\]? *[:=] *"([a-z-]+)"', sources))
+        main = (ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts").read_text(encoding="utf-8")
+        loaded = set(re.findall(r'^ +"?([a-z-]+)"?: async \(\)', main, re.MULTILINE))
+
+        self.assertIn("upload", emitted)
+        self.assertEqual(set(), emitted - loaded)
 
     def test_admin_uses_framework_dashboard_ui_ownership(self) -> None:
         """Admin 只能拥有场景组合，不能维护第二套 Dashboard 基础组件。"""

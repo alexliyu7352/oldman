@@ -16,16 +16,22 @@ class AdminPage extends DashboardPage {
     super({
       componentLoaders: createDashboardCrudComponentLoaders({
         autocomplete: async () => (await import("oldman-web/components/autocomplete")).Autocomplete,
+        "color-picker": async () => (await import("oldman-web/components/color-picker")).ColorPicker,
         "date-time-picker": async () => (await import("oldman-web/components/date-time-picker")).DateTimePicker,
         dropdown: async () => (await import("oldman-web/components/dropdown")).Dropdown,
         feedback: async () => (await import("oldman-web/dashboard/feedback")).DashboardFeedback,
         form: async () => (await import("oldman-web/components/form")).Form,
+        "form-repeater": async () => (await import("oldman-web/components/form-repeater")).FormRepeater,
         "form-validator": async () => (await import("oldman-web/components/form-validator")).FormValidator,
+        "input-spinner": async () => (await import("oldman-web/components/input-spinner")).InputSpinner,
         "language-switcher": async () => (await import("oldman-web/components/language-switcher")).LanguageSwitcher,
         modal: async () => (await import("oldman-web/dashboard/modal")).DashboardModal,
+        "multi-step-form": async () => (await import("oldman-web/components/multi-step-form")).MultiStepForm,
         popover: async () => (await import("oldman-web/components/popover")).Popover,
         preloader: async () => (await import("oldman-web/components/preloader")).Preloader,
+        "rich-text-editor": async () => (await import("oldman-web/components/rich-text-editor")).RichTextEditor,
         select: async () => (await import("oldman-web/components/select")).Select,
+        "slug-input": async () => (await import("oldman-web/components/slug-input")).SlugInput,
         "table-filter-form": async () => (await import("oldman-web/components/table-filter-form")).TableFilterForm,
         tooltip: async () => (await import("oldman-web/components/tooltip")).Tooltip,
         upload: async () => (await import("oldman-web/components/upload")).Upload
