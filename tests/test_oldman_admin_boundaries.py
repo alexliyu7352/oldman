@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 _FORMS = ROOT / "oldman" / "web" / "components" / "forms"
-_ADMIN_MANIFEST = ROOT / "oldman" / "apps" / "admin" / "static" / "oldman" / "admin" / ".vite" / "manifest.json"
+_ADMIN_MAIN = ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts"
 
 #: Values written into data-om-component that are not literals, by the module under the forms package that writes
 #: them, with the components they can name: the form's own component is chosen by whoever renders the form, "form"
@@ -18,6 +18,14 @@ _ADMIN_MANIFEST = ROOT / "oldman" / "apps" / "admin" / "static" / "oldman" / "ad
 _COMPUTED_COMPONENTS = {("renderers.py", "component_name or None"): {"form"}}
 
 _NAMED_IN_MARKUP = re.compile(r'data-om-component="([a-z-]+)"')
+
+_ADMIN_LOADERS_START = "componentLoaders: createDashboardCrudComponentLoaders({"
+
+#: An entry of that object that loads the oldman-web module named after the component.
+_ADMIN_LOADER = re.compile(
+    r'^\s*"?(?P<name>[a-z-]+)"?: async \(\) => \(await import\("oldman-web/(?:components|dashboard)/(?P=name)"\)\)\.\w+,?$',
+    re.MULTILINE,
+)
 
 
 def _named_in_markup(text: str, where: str) -> set[str]:
@@ -76,11 +84,17 @@ def _emitted_components(path: Path) -> set[str]:
     return emitted
 
 
-def _built_admin_components() -> set[str]:
-    """The components the built Admin bundle can load: the chunks its entry imports on demand, each named after the
-    oldman-web module it comes from, which is the component's name."""
-    manifest = json.loads(_ADMIN_MANIFEST.read_text(encoding="utf-8"))
-    return {manifest[key]["name"] for key in manifest["src/main.ts"]["dynamicImports"]}
+def _admin_loaded_components() -> set[str]:
+    """The components Admin's main.ts registers: the entries of the object it gives
+    ``createDashboardCrudComponentLoaders``, comments removed, each importing the oldman-web module named after it.
+
+    The built bundle cannot tell this: the login page in the same entry loads ``form`` on its own, and a module
+    bundled into the entry, such as ``feedback``, has no chunk of its own."""
+    source = re.sub(r"/\*.*?\*/|//[^\n]*", "", _ADMIN_MAIN.read_text(encoding="utf-8"), flags=re.DOTALL)
+    if source.count(_ADMIN_LOADERS_START) != 1:
+        raise AssertionError(f"Admin's main.ts must give its loaders to {_ADMIN_LOADERS_START} exactly once")
+    loaders = source.split(_ADMIN_LOADERS_START, 1)[1].split("})", 1)[0]
+    return {match["name"] for match in _ADMIN_LOADER.finditer(loaders)}
 
 
 class OldmanAdminBoundaryTest(unittest.TestCase):
@@ -143,23 +157,21 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
         """Admin ships a built frontend that projects do not compile, so a form field in a customised Admin form works
         only if Admin already loads the component the field renders.
 
-        What counts is the built bundle: a loader commented out, importing the wrong module or left in an object
-        nothing uses is gone from it. The package check of the full gate keeps the committed bundle equal to a fresh
-        build, and the main.ts check below fails before that rebuild."""
+        A loader commented out, importing another module or left in an object nothing uses does not count. The full
+        gate covers the rest: its package check keeps the committed bundle equal to a fresh build of main.ts, and the
+        Admin typecheck refuses a loader whose export is not a component."""
         emitted: set[str] = set()
         for path in sorted((ROOT / "oldman" / "web" / "templates" / "oldman" / "forms").rglob("*.html")):
             emitted |= _named_in_markup(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
         for path in sorted(_FORMS.rglob("*.py")):
             emitted |= _emitted_components(path)
-        main = (ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts").read_text(encoding="utf-8")
-        loaded = set(re.findall(r'^ +"?([a-z-]+)"?: async \(\)', main, re.MULTILINE))
 
         self.assertLessEqual({"upload", "tags-input", "select", "form"}, emitted)
-        self.assertEqual(set(), emitted - loaded, "Admin's main.ts registers no loader for these")
         self.assertEqual(
             set(),
-            emitted - _built_admin_components(),
-            "the built Admin bundle does not load these: check their loaders in main.ts, then pnpm --filter oldman-admin build",
+            emitted - _admin_loaded_components(),
+            "Admin's main.ts registers no loader for these; a loader counts when it imports "
+            "oldman-web/components/<name> or oldman-web/dashboard/<name>",
         )
 
     def test_admin_uses_framework_dashboard_ui_ownership(self) -> None:
