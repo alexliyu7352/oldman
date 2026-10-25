@@ -35,10 +35,16 @@ def media_url_for(storage: str | None, name: str, *, quote_name: bool = True) ->
 
     Only the storage the media route publishes (`web.media.storage`) is served to browsers; a name
     kept in any other storage, a private one for instance, has no public URL, and its download
-    belongs behind the project's own view.
+    belongs behind the project's own view. Before settings are configured (a unit test or a script
+    rendering a form) no media route is published either.
     """
-    media = getattr(getattr(conf.settings, "web", None), "media", None)
-    if storage is None or storage != getattr(media, "storage", None):
+    if storage is None:
+        return ""
+    try:
+        media = getattr(getattr(conf.settings, "web", None), "media", None)
+    except RuntimeError:
+        return ""
+    if storage != getattr(media, "storage", None):
         return ""
     return media_url(name, quote_name=quote_name)
 

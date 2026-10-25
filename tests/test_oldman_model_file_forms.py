@@ -611,6 +611,21 @@ class UploadRenderingTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("om-upload-current-thumbnail", contract)
         self.assertNotIn("data-om-upload-current", created)
 
+    async def test_a_stored_file_renders_without_configured_settings(self) -> None:
+        """A unit test or a script may render a form before settings are bootstrapped: there is no media route then."""
+
+        class Document(Form):
+            file = UploadField("Document")
+
+        instance = ModelFileAsset(owner="alice", avatar="owners/alice/a.png", contract=None)
+        with patch.dict(conf.__dict__):
+            conf.__dict__.pop("settings", None)
+            plain = field_html(str(await Document(obj=SimpleNamespace(file="docs/a.pdf")).render()), "file")
+            model = field_html(str(await AssetForm(instance=instance).render()), "avatar")
+
+        self.assertIn('<span class="om-upload-current-name">docs/a.pdf</span>', plain)
+        self.assertIn('<span class="om-upload-current-name">owners/alice/a.png</span>', model)
+
 
 class ClearUploadTest(unittest.IsolatedAsyncioTestCase):
     """A model's nullable file column can be emptied from its upload field."""

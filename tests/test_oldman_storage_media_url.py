@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import oldman.conf as conf
-from oldman.storage import media_url
+from oldman.storage import media_url, media_url_for
 
 
 def settings_with(url: str) -> SimpleNamespace:
@@ -33,6 +33,18 @@ class MediaUrlTest(unittest.TestCase):
             self.assertEqual("", media_url("logos/a.png"))
         with patch.dict(conf.__dict__, {"settings": settings_with("/media/")}):
             self.assertEqual("", media_url(""))
+
+    def test_media_url_for_links_only_the_media_storage(self) -> None:
+        with patch.dict(conf.__dict__, {"settings": settings_with("/media/")}):
+            self.assertEqual("/media/logos/a.png", media_url_for("default", "logos/a.png"))
+            self.assertEqual("", media_url_for("private", "logos/a.png"))
+            self.assertEqual("", media_url_for(None, "logos/a.png"))
+
+    def test_media_url_for_without_configured_settings_gives_an_empty_url(self) -> None:
+        with patch.dict(conf.__dict__):
+            conf.__dict__.pop("settings", None)
+            self.assertEqual("", media_url_for("default", "logos/a.png"))
+            self.assertEqual("", media_url_for(None, "logos/a.png"))
 
 
 if __name__ == "__main__":
