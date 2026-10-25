@@ -461,6 +461,36 @@ class SubmittedFilesTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await form.validate(), form.errors)
         self.assertEqual([first, second], form.photos.data)
 
+    async def test_a_form_that_wraps_its_input_still_gets_the_uploads(self) -> None:
+        class Forwarding:
+            """Passes everything on to the input it wraps, as a Meta.wrap_formdata wrapper may."""
+
+            def __init__(self, inner: Any) -> None:
+                self._inner = inner
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(self._inner, name)
+
+            def __iter__(self) -> Any:
+                return iter(self._inner)
+
+            def __contains__(self, key: str) -> bool:
+                return key in self._inner
+
+        class Document(Form):
+            class Meta(Form.Meta):
+                def wrap_formdata(self, form: Any, formdata: Any) -> Any:
+                    formdata = super().wrap_formdata(form, formdata)
+                    return None if formdata is None else Forwarding(formdata)
+
+            file = UploadField("File")
+
+        upload = uploaded_file("a.txt", b"a")
+        form = Document(data={}, files={"file": [upload]})
+
+        self.assertTrue(await form.validate(), form.errors)
+        self.assertIs(upload, form.file.data)
+
     async def test_a_file_input_left_empty_is_not_an_upload(self) -> None:
         # A browser submits an <input type="file"> with no file chosen as a part with filename="" and no body.
         class Document(Form):
