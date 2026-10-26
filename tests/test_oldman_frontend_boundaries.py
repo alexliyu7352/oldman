@@ -24,6 +24,16 @@ WORKSPACE_FILE = ROOT / "pnpm-workspace.yaml"
 NO_FRONTEND_FORM_TEST = ROOT / "tests" / "test_oldman_native_form_no_frontend.py"
 ICON_CLASS_PATTERN = re.compile(r"\b(?:ri|mdi|bx|bxs|bxl)-[a-z0-9-]+\b")
 ICON_RULE_PATTERN = re.compile(r"^\.((?:ri|mdi|bx|bxs|bxl)-[a-z0-9-]+)::before\s*\{", re.MULTILINE)
+FORMS_PACKAGE = ROOT / "oldman" / "web" / "components" / "forms"
+
+#: Values written into data-om-component that are not literals, by the module under the forms package that writes
+#: them, with the components they can name: the form's own component is chosen by whoever renders the form, "form"
+#: unless they say otherwise.
+COMPUTED_COMPONENTS = {("renderers.py", "component_name or None"): {"form"}}
+
+#: The attribute itself; a longer name such as data-om-component-state is another attribute.
+COMPONENT_ATTRIBUTE = re.compile(r"data-om-component(?![\w-])")
+NAMED_IN_MARKUP = re.compile(r'data-om-component="([a-z-]+)"')
 
 
 def published_source_paths() -> dict[str, list[str]]:
@@ -57,6 +67,62 @@ def collect_icon_classes(paths: tuple[Path, ...]) -> set[str]:
 
 def generated_icon_classes(path: Path) -> set[str]:
     return set(ICON_RULE_PATTERN.findall(path.read_text(encoding="utf-8")))
+
+
+def named_in_markup(text: str, where: str) -> set[str]:
+    """The components a piece of markup names; each mention of the attribute must be a literal ``="<name>"``."""
+    named = NAMED_IN_MARKUP.findall(text)
+    if len(COMPONENT_ATTRIBUTE.findall(text)) != len(named):
+        raise AssertionError(f'{where}: names a component in a way this scan cannot read; write data-om-component="<name>"')
+    return set(named)
+
+
+def emitted_components(path: Path) -> set[str]:
+    """The components one module's code writes into ``data-om-component``.
+
+    A string holding markup is read like a template. For the bare attribute name, a dict entry, a call given the
+    name and a value (``setdefault()``), or an item assignment writes it; a set member, a comparison, an item read or
+    a call given the name alone, without keyword arguments, reads it. Any other use of the name, or a written value
+    that is neither a literal nor in ``COMPUTED_COMPONENTS`` for this module, fails the test, so a new way of
+    writing it cannot pass unread. A name assembled from pieces (``"data-om-" + "component"``) is not seen; the
+    framework does not write it that way.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    module = path.relative_to(FORMS_PACKAGE).as_posix()
+    emitted: set[str] = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str) and COMPONENT_ATTRIBUTE.search(node.value)):
+            continue
+        where = f"{path.relative_to(ROOT)}:{node.lineno}"
+        if node.value != "data-om-component":
+            emitted |= named_in_markup(node.value, where)
+            continue
+        parent = parents[node]
+        if isinstance(parent, ast.Dict):
+            value = parent.values[parent.keys.index(node)]
+        elif isinstance(parent, ast.Call) and parent.args and parent.args[0] is node:
+            if len(parent.args) == 1:
+                if parent.keywords:
+                    raise AssertionError(f"{where}: data-om-component goes to a call with keyword arguments, which this scan cannot read")
+                continue
+            value = parent.args[1]
+        elif isinstance(parent, ast.Subscript) and isinstance(parent.ctx, ast.Store):
+            assignment = parents[parent]
+            if not isinstance(assignment, ast.Assign):
+                raise AssertionError(f"{where}: data-om-component is written in a way this scan cannot read")
+            value = assignment.value
+        elif isinstance(parent, (ast.Set, ast.Compare, ast.Subscript)):
+            continue
+        else:
+            raise AssertionError(f"{where}: data-om-component is used in a way this scan cannot read")
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            emitted.add(value.value)
+        elif (module, ast.unparse(value)) in COMPUTED_COMPONENTS:
+            emitted |= COMPUTED_COMPONENTS[(module, ast.unparse(value))]
+        else:
+            raise AssertionError(f"{where}: data-om-component gets {ast.unparse(value)}, which this scan cannot name")
+    return emitted
 
 
 def load_web_verifier() -> ModuleType:
@@ -369,13 +435,27 @@ class OldmanFrontendBoundaryTest(unittest.TestCase):
         """Admin 只能组合同一组公开 Dashboard theme adapter。"""
         admin_source = (ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts").read_text(encoding="utf-8")
 
-        self.assertIn("oldman-web/dashboard/feedback", admin_source)
-        self.assertIn("oldman-web/dashboard/modal", admin_source)
-        self.assertIn("oldman-web/components/form", admin_source)
+        # The registry createDashboardComponentLoaders() gives swaps in the Dashboard modal and feedback.
+        self.assertIn("createDashboardComponentLoaders()", admin_source)
         self.assertNotIn("form-modal", admin_source)
         self.assertNotIn("class AdminModal", admin_source)
         self.assertNotIn("class AdminFormModal", admin_source)
         self.assertNotIn("class AdminFeedback", admin_source)
+
+    def test_framework_forms_render_only_published_components(self) -> None:
+        """A component the framework's forms name in data-om-component must be one oldman-web publishes: the registry
+        createDashboardComponentLoaders() gives, which the Admin and scaffolded dashboards use, holds exactly the
+        published components (the package's own test checks that), so such a field mounts wherever it is used."""
+        emitted: set[str] = set()
+        for path in sorted((ROOT / "oldman" / "web" / "templates" / "oldman" / "forms").rglob("*.html")):
+            emitted |= named_in_markup(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
+        for path in sorted(FORMS_PACKAGE.rglob("*.py")):
+            emitted |= emitted_components(path)
+        package = json.loads((WEB_PACKAGE_ROOT / "package.json").read_text(encoding="utf-8"))
+        published = {name.removeprefix("./components/") for name in package["exports"] if name.startswith("./components/")}
+
+        self.assertLessEqual({"upload", "tags-input", "select", "form"}, emitted)
+        self.assertEqual(set(), emitted - published, "the framework's forms name components oldman-web does not publish")
 
     def test_single_web_workspace_package_and_admin_app(self) -> None:
         workspace = WORKSPACE_FILE.read_text(encoding="utf-8")

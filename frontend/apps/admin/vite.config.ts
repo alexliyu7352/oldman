@@ -16,6 +16,9 @@ export default defineConfig({
   build: {
     emptyOutDir: true,
     manifest: true,
+    // ApexCharts alone is about 580 kB; oldman-web loads it only on pages that have a chart.
+    // Any other chunk past 600 kB still gets Vite's warning.
+    chunkSizeWarningLimit: 600,
     outDir: resolve(projectRoot, "oldman/apps/admin/static/oldman/admin"),
     rollupOptions: {
       input: {

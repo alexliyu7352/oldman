@@ -2,113 +2,11 @@
 
 from __future__ import annotations
 
-import ast
 import json
-import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-_FORMS = ROOT / "oldman" / "web" / "components" / "forms"
-_ADMIN_MAIN = ROOT / "frontend" / "apps" / "admin" / "src" / "main.ts"
-
-#: Values written into data-om-component that are not literals, by the module under the forms package that writes
-#: them, with the components they can name: the form's own component is chosen by whoever renders the form, "form"
-#: unless they say otherwise.
-_COMPUTED_COMPONENTS = {("renderers.py", "component_name or None"): {"form"}}
-
-#: The attribute itself; a longer name such as data-om-component-state is another attribute.
-_ATTRIBUTE = re.compile(r"data-om-component(?![\w-])")
-_NAMED_IN_MARKUP = re.compile(r'data-om-component="([a-z-]+)"')
-
-_ADMIN_LOADERS_START = "componentLoaders: createDashboardCrudComponentLoaders({"
-
-#: The one loader shape the guard reads, as the message of a failure names it.
-_ADMIN_LOADER_SHAPE = '<name>: async () => (await import("oldman-web/components/<name>")).<Export> (or oldman-web/dashboard/<name>)'
-
-#: An entry of that object in that shape, loading the oldman-web module named after the component. It starts the
-#: object, a line or follows a comma: loader text after anything else on its line (``$upload:``, a ``{`` opened on that
-#: line, a string) does not count. Spaces and line breaks between its parts, and either quote style, are allowed.
-_ADMIN_LOADER = re.compile(
-    r"""(?:\A|^|,)\s*["']?(?P<name>[a-z-]+)["']?\s*:\s*async\s*\(\s*\)\s*=>\s*\(\s*await\s+import\s*\(\s*"""
-    r"""["']oldman-web/(?:components|dashboard)/(?P=name)["']\s*\)\s*\)\s*\.\s*\w+""",
-    re.MULTILINE,
-)
-
-#: A string literal, kept, or a comment, removed: a string is matched first, so "image/*" or "https://..." is no comment.
-_TS_STRING_OR_COMMENT = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*""", re.DOTALL)
-
-
-def _named_in_markup(text: str, where: str) -> set[str]:
-    """The components a piece of markup names; each mention of the attribute must be a literal ``="<name>"``."""
-    named = _NAMED_IN_MARKUP.findall(text)
-    if len(_ATTRIBUTE.findall(text)) != len(named):
-        raise AssertionError(f'{where}: names a component in a way this scan cannot read; write data-om-component="<name>"')
-    return set(named)
-
-
-def _emitted_components(path: Path) -> set[str]:
-    """The components one module's code writes into ``data-om-component``.
-
-    A string holding markup is read like a template. For the bare attribute name, a dict entry, a call given the
-    name and a value (``setdefault()``), or an item assignment writes it; a set member, a comparison, an item read or
-    a call given the name alone, without keyword arguments, reads it. Any other use of the name, or a written value
-    that is neither a literal nor in ``_COMPUTED_COMPONENTS`` for this module, fails the test, so a new way of
-    writing it cannot pass unread. A name assembled from pieces (``"data-om-" + "component"``) is not seen; the
-    framework does not write it that way.
-    """
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
-    module = path.relative_to(_FORMS).as_posix()
-    emitted: set[str] = set()
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Constant) and isinstance(node.value, str) and _ATTRIBUTE.search(node.value)):
-            continue
-        where = f"{path.relative_to(ROOT)}:{node.lineno}"
-        if node.value != "data-om-component":
-            emitted |= _named_in_markup(node.value, where)
-            continue
-        parent = parents[node]
-        if isinstance(parent, ast.Dict):
-            value = parent.values[parent.keys.index(node)]
-        elif isinstance(parent, ast.Call) and parent.args and parent.args[0] is node:
-            if len(parent.args) == 1:
-                if parent.keywords:
-                    raise AssertionError(f"{where}: data-om-component goes to a call with keyword arguments, which this scan cannot read")
-                continue
-            value = parent.args[1]
-        elif isinstance(parent, ast.Subscript) and isinstance(parent.ctx, ast.Store):
-            assignment = parents[parent]
-            if not isinstance(assignment, ast.Assign):
-                raise AssertionError(f"{where}: data-om-component is written in a way this scan cannot read")
-            value = assignment.value
-        elif isinstance(parent, (ast.Set, ast.Compare, ast.Subscript)):
-            continue
-        else:
-            raise AssertionError(f"{where}: data-om-component is used in a way this scan cannot read")
-        if isinstance(value, ast.Constant) and isinstance(value.value, str):
-            emitted.add(value.value)
-        elif (module, ast.unparse(value)) in _COMPUTED_COMPONENTS:
-            emitted |= _COMPUTED_COMPONENTS[(module, ast.unparse(value))]
-        else:
-            raise AssertionError(f"{where}: data-om-component gets {ast.unparse(value)}, which this scan cannot name")
-    return emitted
-
-
-def _admin_loaded_components() -> set[str]:
-    """The components Admin's main.ts registers: the entries of the object it gives
-    ``createDashboardCrudComponentLoaders``, comments removed, each importing the oldman-web module named after it.
-    Only ``_ADMIN_LOADER_SHAPE`` is read: a loader written another way (``import(...).then(...)``) counts as missing.
-    A loader on its own line inside a conditional spread (``...(flag ? {`` above it) still counts although Admin may not
-    register it, and the typecheck accepts it too; main.ts has no conditional loaders.
-
-    The built bundle cannot tell this: the login page in the same entry loads ``form`` on its own, and a module
-    bundled into the entry, such as ``feedback``, has no chunk of its own."""
-    source = _TS_STRING_OR_COMMENT.sub(lambda match: match[1] or "", _ADMIN_MAIN.read_text(encoding="utf-8"))
-    if source.count(_ADMIN_LOADERS_START) != 1:
-        raise AssertionError(f"Admin's main.ts must give its loaders to {_ADMIN_LOADERS_START} exactly once")
-    loaders = source.split(_ADMIN_LOADERS_START, 1)[1].split("})", 1)[0]
-    return {match["name"] for match in _ADMIN_LOADER.finditer(loaders)}
 
 
 class OldmanAdminBoundaryTest(unittest.TestCase):
@@ -139,23 +37,15 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
 
         self.assertIn('from "oldman-web/core"', source)
         self.assertIn('from "oldman-web/dashboard"', source)
-        self.assertIn("createDashboardCrudComponentLoaders", source)
-        self.assertIn("componentLoaders: createDashboardCrudComponentLoaders({", source)
-        self.assertIn('"table-filter-form"', source)
-        self.assertIn('"date-time-picker"', source)
-        self.assertIn('"form-validator"', source)
-        self.assertIn("feedback:", source)
-        self.assertIn('form: async () => (await import("oldman-web/components/form")).Form', source)
+        # Projects cannot rebuild the Admin's bundle, so a template or a form field they add to the Admin works only if the
+        # Admin already registers its component: it registers oldman-web's whole registry, with the Dashboard modal and
+        # feedback, and keeps no list of its own.
+        self.assertIn("componentLoaders: createDashboardComponentLoaders()", source)
+        self.assertNotIn("createDashboardCrudComponentLoaders", source)
         self.assertNotIn("form-modal", source)
-        self.assertIn(
-            'modal: async () => (await import("oldman-web/dashboard/modal")).DashboardModal',
-            source,
-        )
-        self.assertIn('feedback: async () => (await import("oldman-web/dashboard/feedback")).DashboardFeedback', source)
         self.assertNotIn("class AdminFormModal", source)
         self.assertFalse((ROOT / "frontend" / "packages" / "oldman-web" / "src" / "components" / "form-modal.ts").exists())
         self.assertFalse((ROOT / "frontend" / "packages" / "oldman-web" / "src" / "dashboard" / "form-modal.ts").exists())
-        self.assertIn("dropdown:", source)
         # Startup, the empty notification state and the login redirect come from oldman-web's startDashboard.
         self.assertIn("startDashboard({", source)
         self.assertNotIn("emptyNotificationTemplate", source)
@@ -166,26 +56,6 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
 
         admin_base = (ROOT / "oldman" / "apps" / "admin" / "templates" / "admin" / "base.html").read_text(encoding="utf-8")
         self.assertIn('<meta name="oldman-admin-base" content="{{ admin_prefix }}">', admin_base)
-
-    def test_admin_loads_every_component_the_framework_forms_render(self) -> None:
-        """Admin ships a built frontend that projects do not compile, so a form field in a customised Admin form works
-        only if Admin already loads the component the field renders.
-
-        A loader commented out, importing another module or left in an object nothing uses does not count. The full
-        gate covers the rest: its package check keeps the committed bundle equal to a fresh build of main.ts, and the
-        Admin typecheck refuses a loader whose export is not a component."""
-        emitted: set[str] = set()
-        for path in sorted((ROOT / "oldman" / "web" / "templates" / "oldman" / "forms").rglob("*.html")):
-            emitted |= _named_in_markup(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
-        for path in sorted(_FORMS.rglob("*.py")):
-            emitted |= _emitted_components(path)
-
-        self.assertLessEqual({"upload", "tags-input", "select", "form"}, emitted)
-        self.assertEqual(
-            set(),
-            emitted - _admin_loaded_components(),
-            f"Admin's main.ts registers no loader for these; a loader counts when written as {_ADMIN_LOADER_SHAPE}",
-        )
 
     def test_admin_uses_framework_dashboard_ui_ownership(self) -> None:
         """Admin 只能拥有场景组合，不能维护第二套 Dashboard 基础组件。"""

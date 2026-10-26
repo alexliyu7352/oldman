@@ -83,7 +83,6 @@ FORBIDDEN_ADMIN_ASSET_TOKENS = (
     "logo",
     "match-decisions",
     "component-coverage",
-    "apex-chart",
 )
 REQUIRED_ADMIN_DYNAMIC_ENTRIES = ("date-time-picker", "dropdown", "modal", "table-filter-form")
 DIST_INFO_FILES = ("METADATA", "WHEEL", "entry_points.txt", "licenses/LICENSE", "RECORD")

@@ -242,6 +242,8 @@ class OldmanWheelContentsPreflightTest(unittest.TestCase):
         self.assertIn("oldman/scaffolds/app/dashboard_app/", module.REQUIRED_SCAFFOLD_PREFIXES)
         self.assertIn("epg", module.FORBIDDEN_ADMIN_ASSET_TOKENS)
         self.assertNotIn("date-time-picker", module.FORBIDDEN_ADMIN_ASSET_TOKENS)
+        # The Admin registers every framework component, charts included; only the demo's own pages are forbidden.
+        self.assertNotIn("apex-chart", module.FORBIDDEN_ADMIN_ASSET_TOKENS)
         self.assertEqual(("date-time-picker", "dropdown", "modal", "table-filter-form"), module.REQUIRED_ADMIN_DYNAMIC_ENTRIES)
 
     def test_wheel_arguments_require_exact_files_and_preserve_explicit_order(self) -> None:

@@ -1,6 +1,6 @@
 import "./admin.css";
 import { setupPage, type LanguageDefinition, type OldmanApp, type TranslationCatalog } from "oldman-web/core";
-import { createDashboardCrudComponentLoaders, DashboardPage, startDashboard } from "oldman-web/dashboard";
+import { createDashboardComponentLoaders, DashboardPage, startDashboard } from "oldman-web/dashboard";
 
 interface AdminI18nBootstrap {
   catalog: TranslationCatalog;
@@ -14,29 +14,9 @@ class AdminPage extends DashboardPage {
   constructor(root: HTMLElement) {
     const adminBasePath = readAdminBasePath();
     super({
-      componentLoaders: createDashboardCrudComponentLoaders({
-        autocomplete: async () => (await import("oldman-web/components/autocomplete")).Autocomplete,
-        "color-picker": async () => (await import("oldman-web/components/color-picker")).ColorPicker,
-        "date-time-picker": async () => (await import("oldman-web/components/date-time-picker")).DateTimePicker,
-        dropdown: async () => (await import("oldman-web/components/dropdown")).Dropdown,
-        feedback: async () => (await import("oldman-web/dashboard/feedback")).DashboardFeedback,
-        form: async () => (await import("oldman-web/components/form")).Form,
-        "form-repeater": async () => (await import("oldman-web/components/form-repeater")).FormRepeater,
-        "form-validator": async () => (await import("oldman-web/components/form-validator")).FormValidator,
-        "input-spinner": async () => (await import("oldman-web/components/input-spinner")).InputSpinner,
-        "language-switcher": async () => (await import("oldman-web/components/language-switcher")).LanguageSwitcher,
-        modal: async () => (await import("oldman-web/dashboard/modal")).DashboardModal,
-        "multi-step-form": async () => (await import("oldman-web/components/multi-step-form")).MultiStepForm,
-        popover: async () => (await import("oldman-web/components/popover")).Popover,
-        preloader: async () => (await import("oldman-web/components/preloader")).Preloader,
-        "rich-text-editor": async () => (await import("oldman-web/components/rich-text-editor")).RichTextEditor,
-        select: async () => (await import("oldman-web/components/select")).Select,
-        "slug-input": async () => (await import("oldman-web/components/slug-input")).SlugInput,
-        "table-filter-form": async () => (await import("oldman-web/components/table-filter-form")).TableFilterForm,
-        "tags-input": async () => (await import("oldman-web/components/tags-input")).TagsInput,
-        tooltip: async () => (await import("oldman-web/components/tooltip")).Tooltip,
-        upload: async () => (await import("oldman-web/components/upload")).Upload
-      }),
+      // Projects extend the Admin through its templates and cannot rebuild this bundle, so it registers every
+      // framework component a template or a form field may name; each is downloaded the first time a page uses it.
+      componentLoaders: createDashboardComponentLoaders(),
       sidebarOptions: { defaultDashboardPath: adminBasePath },
       topbarOptions: { defaultNotificationHref: adminBasePath },
       root

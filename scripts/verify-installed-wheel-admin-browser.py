@@ -30,7 +30,15 @@ ADMIN_PASSWORD = "InstalledWheelAdmin123"
 ADMIN_EMAIL = "installed-wheel-admin@example.test"
 RESET_PASSWORD = "InstalledWheelReset456"
 ADMIN_STATIC_URL = "/static/oldman/admin"
-REQUIRED_DYNAMIC_ENTRIES = ("date-time-picker", "dropdown", "modal", "table-filter-form")
+#: The dynamic chunks the Admin's pages must load, by the oldman-web module each is built from. A chunk's name is only the
+#: module's file name, and two modules share one: the framework's components/modal.ts and the Dashboard adapter the
+#: Admin uses, dashboard/modal.ts, are both "modal".
+REQUIRED_DYNAMIC_ENTRIES = {
+    "date-time-picker": "components/date-time-picker.ts",
+    "dropdown": "components/dropdown.ts",
+    "modal": "dashboard/modal.ts",
+    "table-filter-form": "components/table-filter-form.ts",
+}
 
 COLLECT_SOURCE = r'''"""Collect installed framework assets before the server starts."""
 
@@ -351,13 +359,13 @@ def manifest_contract(manifest: Mapping[str, Any]) -> ManifestContract:
         raise RuntimeError("Installed Admin manifest is missing src/main.ts")
 
     dynamic_files: dict[str, str] = {}
-    for entry in manifest.values():
+    for source, entry in manifest.items():
         if not isinstance(entry, Mapping) or entry.get("isDynamicEntry") is not True:
             continue
-        name = entry.get("name")
         file_name = entry.get("file")
-        if isinstance(name, str) and isinstance(file_name, str) and name in REQUIRED_DYNAMIC_ENTRIES:
-            dynamic_files[name] = file_name
+        for name, module in REQUIRED_DYNAMIC_ENTRIES.items():
+            if isinstance(file_name, str) and source.endswith(f"oldman-web/src/{module}"):
+                dynamic_files[name] = file_name
     missing_dynamic = sorted(set(REQUIRED_DYNAMIC_ENTRIES) - set(dynamic_files))
     if missing_dynamic:
         raise RuntimeError(f"Installed Admin manifest is missing dynamic entries: {', '.join(missing_dynamic)}")
@@ -542,8 +550,8 @@ def admin_contract_script(
       const manifest = manifestResponse.ok ? await manifestResponse.json() : {{}};
       if (manifest["src/main.ts"]?.file !== config.mainScript) failures.push("served manifest main entry differs from installed contract");
       for (const [name, file] of Object.entries(config.dynamicFiles)) {{
-        const entry = Object.values(manifest).find((candidate) => candidate?.name === name && candidate?.isDynamicEntry === true);
-        if (entry?.file !== file) failures.push(`served manifest dynamic entry differs for ${{name}}`);
+        const served = Object.values(manifest).some((candidate) => candidate?.isDynamicEntry === true && candidate?.file === file);
+        if (!served) failures.push(`served manifest dynamic entry differs for ${{name}}`);
       }}
 
       const responses = await Promise.all(

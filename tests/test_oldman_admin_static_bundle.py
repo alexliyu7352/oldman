@@ -137,7 +137,6 @@ class OldmanAdminStaticBundleTest(unittest.TestCase):
             lower = file.lower()
             for token in ("epg", "channels", "catalog", "logo", "match-decisions", "component-coverage"):
                 self.assertNotIn(token, lower)
-            self.assertNotIn("apex-chart", lower)
 
         built_css = "\n".join(path.read_text(encoding="utf-8") for path in static_dir.glob("assets/*.css"))
         built_javascript = "\n".join(path.read_text(encoding="utf-8") for path in static_dir.glob("assets/*.js"))

@@ -9,19 +9,14 @@ describe("oldman-admin frontend", () => {
 
     expect(source).toContain('from "oldman-web/core"');
     expect(source).toContain('from "oldman-web/dashboard"');
-    expect(source).toContain("createDashboardCrudComponentLoaders");
-    expect(source).toContain('"table-filter-form"');
-    expect(source).toContain('"date-time-picker"');
+    // Every framework component, with the Dashboard modal and feedback, comes from oldman-web's own registry.
+    expect(source).toContain("componentLoaders: createDashboardComponentLoaders()");
+    expect(source).not.toContain("createDashboardCrudComponentLoaders");
     expect(source).not.toContain('"form-modal"');
     expect(source).not.toContain('oldman-web/dashboard/form-modal');
-    expect(source).toContain('modal: async () => (await import("oldman-web/dashboard/modal")).DashboardModal');
-    expect(source).toContain('feedback: async () => (await import("oldman-web/dashboard/feedback")).DashboardFeedback');
-    expect(source).toContain('form: async () => (await import("oldman-web/components/form")).Form');
-    expect(source).toContain('"form-validator": async () => (await import("oldman-web/components/form-validator")).FormValidator');
     expect(source).not.toContain("class AdminFormModal");
     expect(source).not.toContain("handleSubmitResponse");
     expect(source).not.toContain("turboPrefetch");
-    expect(source).toContain("dropdown:");
     expect(source).toContain('"./admin.css"');
     expect(cssSource).toContain('"oldman-web/styles/tailwind.css"');
     expect(cssSource).toContain('"oldman-web/styles/icons.css"');

@@ -231,16 +231,17 @@ class InstalledAdminBrowserGateTest(unittest.TestCase):
 
     def test_manifest_contract_requires_entry_chunks_styles_and_fonts(self) -> None:
         module = load_gate()
+        source = "../../packages/oldman-web/src"
         manifest = {
             "src/main.ts": {
                 "file": "assets/main.js",
                 "css": ["assets/main.css"],
                 "assets": ["assets/dm-sans-400.woff2"],
             },
-            "date": {"name": "date-time-picker", "file": "assets/date.js", "isDynamicEntry": True},
-            "dropdown": {"name": "dropdown", "file": "assets/dropdown.js", "isDynamicEntry": True},
-            "filter": {"name": "table-filter-form", "file": "assets/filter.js", "isDynamicEntry": True},
-            "modal": {"name": "modal", "file": "assets/modal.js", "isDynamicEntry": True},
+            f"{source}/components/date-time-picker.ts": {"name": "date-time-picker", "file": "assets/date.js", "isDynamicEntry": True},
+            f"{source}/components/dropdown.ts": {"name": "dropdown", "file": "assets/dropdown.js", "isDynamicEntry": True},
+            f"{source}/components/table-filter-form.ts": {"name": "table-filter-form", "file": "assets/filter.js", "isDynamicEntry": True},
+            f"{source}/dashboard/modal.ts": {"name": "modal", "file": "assets/modal.js", "isDynamicEntry": True},
         }
 
         contract = module.manifest_contract(manifest)
@@ -261,6 +262,22 @@ class InstalledAdminBrowserGateTest(unittest.TestCase):
             },
             set(contract.all_files),
         )
+
+    def test_manifest_contract_takes_the_admins_modal_when_two_modules_are_named_modal(self) -> None:
+        """The Admin registers the whole framework registry, so the framework's own Modal is a dynamic entry named "modal"
+        next to the Dashboard adapter the Admin uses; the contract follows the module, not the name or manifest order."""
+        module = load_gate()
+        source = "../../packages/oldman-web/src"
+        manifest = {
+            "src/main.ts": {"file": "assets/main.js", "css": ["assets/main.css"], "assets": ["assets/dm-sans-400.woff2"]},
+            f"{source}/components/date-time-picker.ts": {"name": "date-time-picker", "file": "assets/date.js", "isDynamicEntry": True},
+            f"{source}/components/dropdown.ts": {"name": "dropdown", "file": "assets/dropdown.js", "isDynamicEntry": True},
+            f"{source}/components/table-filter-form.ts": {"name": "table-filter-form", "file": "assets/filter.js", "isDynamicEntry": True},
+            f"{source}/dashboard/modal.ts": {"name": "modal", "file": "assets/dashboard-modal.js", "isDynamicEntry": True},
+            f"{source}/components/modal.ts": {"name": "modal", "file": "assets/framework-modal.js", "isDynamicEntry": True},
+        }
+
+        self.assertEqual("assets/dashboard-modal.js", module.manifest_contract(manifest).dynamic_files["modal"])
 
     def test_default_package_gate_runs_installed_admin_browser_after_install_probe(self) -> None:
         scripts = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]

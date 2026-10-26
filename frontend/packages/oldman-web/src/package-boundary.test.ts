@@ -16,7 +16,8 @@ import {
 } from "./dashboard/index";
 import { Table, TagsInput } from "./components/index";
 import type { ModalDynamicContentMountDetail } from "./components/index";
-import { oldmanComponentNames } from "./components/loaders";
+import { createFrameworkComponentLoaders, oldmanComponentNames } from "./components/loaders";
+import packageJson from "../package.json";
 
 describe("oldman-web package boundary", () => {
   it("keeps the root entry light and usable", () => {
@@ -45,6 +46,17 @@ describe("oldman-web package boundary", () => {
     expect(await loaders.modal?.()).toBe(DashboardModal);
     expect(DashboardFeedback.name).toBe("DashboardFeedback");
     expect(DashboardModal.name).toBe("DashboardModal");
+  });
+
+  it("registers exactly the components the package publishes", () => {
+    // The Admin cannot be rebuilt by projects and registers this whole registry, so a published component missing
+    // here would be one an Admin template or form field can name but never mount.
+    const published = Object.keys(packageJson.exports)
+      .filter((name) => name.startsWith("./components/"))
+      .map((name) => name.slice("./components/".length));
+
+    expect([...oldmanComponentNames].sort()).toEqual(published.sort());
+    expect(Object.keys(createFrameworkComponentLoaders()).sort()).toEqual(published.sort());
   });
 
   it("declares all framework component subpaths required by the audit", () => {
