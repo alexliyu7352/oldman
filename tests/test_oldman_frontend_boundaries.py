@@ -443,9 +443,11 @@ class OldmanFrontendBoundaryTest(unittest.TestCase):
         self.assertNotIn("class AdminFeedback", admin_source)
 
     def test_framework_forms_render_only_published_components(self) -> None:
-        """A component the framework's forms name in data-om-component must be one oldman-web publishes: the registry
-        createDashboardComponentLoaders() gives, which the Admin and scaffolded dashboards use, holds exactly the
-        published components (the package's own test checks that), so such a field mounts wherever it is used."""
+        """A component the framework's forms name in data-om-component must be one oldman-web publishes. oldman-web's
+        package-boundary test checks that createDashboardComponentLoaders(), the registry the Admin and scaffolded
+        dashboards register, holds exactly the published components, each loaded from its own module, so such a field
+        mounts on any page that registers it; a host that registers a smaller set (createDashboardCrudComponentLoaders)
+        adds the components its forms use itself."""
         emitted: set[str] = set()
         for path in sorted((ROOT / "oldman" / "web" / "templates" / "oldman" / "forms").rglob("*.html")):
             emitted |= named_in_markup(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))

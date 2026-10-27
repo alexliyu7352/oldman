@@ -49,14 +49,33 @@ describe("oldman-web package boundary", () => {
   });
 
   it("registers exactly the components the package publishes", () => {
-    // The Admin cannot be rebuilt by projects and registers this whole registry, so a published component missing
-    // here would be one an Admin template or form field can name but never mount.
+    // The Admin cannot be rebuilt by projects and registers the Dashboard registry built on this one, so a published
+    // component missing from either would be one an Admin template or form field can name but never mount.
     const published = Object.keys(packageJson.exports)
       .filter((name) => name.startsWith("./components/"))
       .map((name) => name.slice("./components/".length));
 
     expect([...oldmanComponentNames].sort()).toEqual(published.sort());
     expect(Object.keys(createFrameworkComponentLoaders()).sort()).toEqual(published.sort());
+    expect(Object.keys(createDashboardComponentLoaders()).sort()).toEqual(published.sort());
+  });
+
+  it("loads every component from the module it is named after", async () => {
+    // Each loader is a hand-written import: one pointing at another module would mount the wrong component under the
+    // right name. The Dashboard registry replaces modal and feedback with its theme adapters.
+    const dashboardAdapters = new Set(["feedback", "modal"]);
+    const framework = createFrameworkComponentLoaders();
+    const dashboard = createDashboardComponentLoaders();
+
+    for (const name of oldmanComponentNames) {
+      const componentModule = (await import(`./components/${name}.ts`)) as Record<string, unknown>;
+      const dashboardModule = dashboardAdapters.has(name)
+        ? ((await import(`./dashboard/${name}.ts`)) as Record<string, unknown>)
+        : componentModule;
+
+      expect(Object.values(componentModule), `framework loader for ${name}`).toContain(await framework[name]());
+      expect(Object.values(dashboardModule), `Dashboard loader for ${name}`).toContain(await dashboard[name]?.());
+    }
   });
 
   it("declares all framework component subpaths required by the audit", () => {
