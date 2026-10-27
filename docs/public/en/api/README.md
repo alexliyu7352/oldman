@@ -42,7 +42,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.tasks.distributed`](oldman.tasks.distributed.md) | 2 | Native task declaration and scheduling objects for the configured process. |
 | [`oldman.testing`](oldman.testing.md) | 55 | Local verification tools for real browsers, process trees, and PNG evidence. |
 | [`oldman.utils`](oldman.utils.md) | 14 | @author:alex |
-| [`oldman.web`](oldman.web.md) | 45 | Lightweight public Web primitives for Oldman applications. |
+| [`oldman.web`](oldman.web.md) | 46 | Lightweight public Web primitives for Oldman applications. |
 | [`oldman.web.api`](oldman.web.api.md) | 24 | Public browser response protocol. |
 | [`oldman.web.auth`](oldman.web.auth.md) | 72 | Public Web authentication adapters. |
 | [`oldman.web.authentication`](oldman.web.authentication.md) | 39 | Request authentication: who is calling, and how they proved it. |

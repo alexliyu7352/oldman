@@ -456,6 +456,30 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.assertIs(seen_by_messages[0], sanic_app.ctx.template_environment)
         self.assertIn(Path(self.settings.web.template.dir), sanic_app.state.reload_dirs)
 
+    def test_head_and_options_are_added_after_the_services_own_init(self) -> None:
+        """A service's init() registers routes after super().init(); HEAD and OPTIONS come after all of them."""
+        events: list[str] = []
+
+        class Service(ConcreteWebApplication):
+            def init(self) -> None:
+                super().init()
+                events.append("service routes")
+
+        application = Service("runtime-head-options")
+        sanic_app = Mock(spec=Sanic)
+        sanic_app.ctx = SimpleNamespace()
+        sanic_app.state = SimpleNamespace(reload_dirs=set())
+        sanic_app.router.routes_all = {}
+
+        with (
+            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.add_head_and_options_routes", side_effect=lambda app: events.append("head and options")) as added,
+        ):
+            self.assertIs(sanic_app, application.create_app())
+
+        added.assert_called_once_with(sanic_app)
+        self.assertEqual(["service routes", "head and options"], events)
+
     def test_sse_stop_listener_is_registered_before_runtime_resource_cleanup(self) -> None:
         """SSE can close Pub/Sub and streams before the runtime closes Redis pools."""
         application = ConcreteWebApplication("sse-stop-order")

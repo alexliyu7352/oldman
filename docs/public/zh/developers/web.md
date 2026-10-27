@@ -20,6 +20,8 @@ from oldman.web import (
 
 导入视图模块不会因为还没有 Web 服务器而失败。本进程的 Web 服务已经建好应用时，登记立即生效；还没有时——Shell、只调用了 `bootstrap_service()` 的脚本、App 命令，以及在服务构造之前就被导入的模块——登记先记下，Web 服务建好应用后、加载视图之前一次补上。没有 Web 服务的进程里，这些登记不会生效。路由名重复这类错误因此在建应用时报出，仍在启动阶段。
 
+每个有 GET 的路径同时回答 HEAD（执行 GET 的 handler，只送状态和响应头；类视图没有 `head` 方法时用 `get`），每个路径都回答 OPTIONS（204，`Allow` 按字母列出这条路径的方法）。这些路由由 `WebApplication.create_app()` 在服务 `init()` 之后一次补上，应用自己登记过 HEAD 或 OPTIONS 的路径不动，所以每个请求没有额外的工作。路由因此要在 `init()` 里登记完；在 `before_server_start` 之类的监听器里才加的路由没有自动的 HEAD 和 OPTIONS。
+
 `request.args` 是查询参数，`request.form` 是表单数据，`request.files` 是上传文件；它们不是同一种输入。`TailwindForm.from_request()` 读取表单及文件，不把任意 JSON 请求体自动转换成表单字段。JSON API 可用 `msgspec.json.decode(request.body, type=...)` 验证专用输入模型。
 
 ## 客户端地址与代理

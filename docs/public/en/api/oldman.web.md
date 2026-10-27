@@ -505,6 +505,22 @@ def request_sends_json(request: Any) -> bool
 
 Whether the request body is JSON, by its Content-Type: ``application/json`` or a ``+json`` type.
 
+## Module `oldman.web.routing`
+
+Oldman names and helpers for Sanic routing.
+
+Import with `from oldman.web.routing import <name>`.
+
+### `add_head_and_options_routes`
+
+function · defined in `oldman.web.routing`
+
+```python
+def add_head_and_options_routes(app: WebApp) -> None
+```
+
+Answer HEAD wherever GET is routed and OPTIONS on every path, with no work per request.
+
 ## Module `oldman.web.shortcuts`
 
 Shortcut for fetching an object or returning 404.

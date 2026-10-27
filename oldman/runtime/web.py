@@ -18,7 +18,6 @@ from sanic.worker.manager import MonitorCycle, WorkerManager
 from sanic_ext import Config, Extend
 from sanic_ext.extensions.base import Extension
 from sanic_ext.extensions.health.extension import HealthExtension
-from sanic_ext.extensions.http.extension import HTTPExtension
 from sanic_ext.extensions.injection.extension import InjectionExtension
 from sanic_ext.extensions.openapi.extension import OpenAPIExtension
 
@@ -38,7 +37,7 @@ from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
 from oldman.web.errors import ErrorPageHandler
-from oldman.web.routing import WebApp, _register_pending_routes
+from oldman.web.routing import WebApp, _register_pending_routes, add_head_and_options_routes
 from oldman.web.session import SessionData, session
 from oldman.web.sse import sse
 from oldman.web.template import app_template_environment
@@ -192,7 +191,6 @@ class WebApplication(BaseApplication):
         return [
             InjectionExtension,
             OpenAPIExtension,
-            HTTPExtension,
             HealthExtension,
         ]
 
@@ -429,6 +427,8 @@ class WebApplication(BaseApplication):
         if self._app is None:
             raise RuntimeError("Failed to create app")
         self._app.name = self.app_name
+        # After the service's own init(), so every route it registered gets them; Sanic fixes the route table later.
+        add_head_and_options_routes(self._app)
         return self._app
 
     def prepare_server(self, app: WebApp) -> None:
