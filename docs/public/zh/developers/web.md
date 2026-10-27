@@ -446,6 +446,19 @@ from oldman.web.security.csrf import (
 `core.time_zone`。**默认不注册**——多数服务不读这个值,不该为它在每个请求上花一次头查找和时区解析。
 非法时区名回落到配置的默认值,不会抛异常。
 
+## 跨域（CORS）
+
+别的来源的页面要用脚本读本站的响应（例如前端单独部署在 `https://app.example.com`、调本站的令牌接口），在 `web.cors.allowed_origins` 列出那些来源；列表为空时（默认）不安装任何东西，每个请求没有额外的工作。字段见[配置](configuration.md#跨域webcors)。
+
+开启后由一个响应中间件处理，在其他响应中间件之后执行：
+
+- 请求没有 `Origin` 头，立即返回；来源不在列表里，不加任何 CORS 头，浏览器因此不让那个页面读响应。
+- 来源在列表里（`*` 表示任何来源），原样写回 `Access-Control-Allow-Origin`，并在 `Vary` 里追加 `origin`；`allow_credentials` 为 true 时加 `Access-Control-Allow-Credentials: true`；`exposed_headers` 写进 `Access-Control-Expose-Headers`。
+- 预检（OPTIONS 且带 `Access-Control-Request-Method`）另外得到 `Access-Control-Allow-Methods`（这条路径的方法）、`Access-Control-Allow-Headers`、`Access-Control-Max-Age`。OPTIONS 的 204 本身来自框架给每个路径补的 OPTIONS（见[路由和请求对象](#路由和请求对象)）；不带 `Access-Control-Request-Method` 的 OPTIONS 不是预检，不加 CORS 头。
+- 请求带 Cookie 或 `Authorization` 时，`allowed_headers`、`exposed_headers` 里的 `*` 不再是通配：允许的请求头取申请的与列出的交集，暴露头原样列出。
+
+`allow_credentials` 让列出的来源带着用户的 Cookie 读响应，等于把登录后的数据交给那些页面，所以不能和 `*` 一起用（加载配置时报错），只列自己信任的来源。CSRF 校验照常进行，跨域的表单提交仍要带令牌。
+
 ## 错误页面和内容协商
 
 URL 里的主键来自浏览器，查不到是正常情况：在自己的事务里用 `await get_object_or_404(session, Model, object_id)`（来自 `oldman.web.shortcuts`）读对象，它读不到就抛 `NotFound`，交给下面的错误处理，不用每个视图写一遍“is None 就 raise”。需要自定义提示时传 `message=`。

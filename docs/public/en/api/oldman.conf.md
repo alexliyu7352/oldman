@@ -1015,6 +1015,7 @@ Members:
 - `media: MediaConfig = Field(default_factory=MediaConfig, description='Media asset settings')`
 - `frontend: FrontendConfig = Field(default_factory=FrontendConfig, description='Frontend build settings')`
 - `mcp: MCPConfig = Field(default_factory=MCPConfig, description='MCP endpoint settings, used by oldman.mcp.install_mcp…`
+- `cors: CORSConfig = Field(default_factory=CORSConfig, description='Cross-origin (CORS) response headers; off while allo…`
 
 ### `WebSecurityConfig`
 

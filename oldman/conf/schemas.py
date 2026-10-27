@@ -1218,6 +1218,32 @@ class MCPConfig(ConfigModel):
     rate_limit: MCPRateLimitConfig = Field(default_factory=MCPRateLimitConfig, description="Tool call rate limit")
 
 
+class CORSConfig(ConfigModel):
+    """Cross-origin (CORS) response headers: off while allowed_origins is empty, and then nothing runs per request."""
+
+    allowed_origins: list[str] = Field(
+        default_factory=list,
+        description="Origins whose pages may read this site's responses, such as https://app.example.com; * allows any; empty turns CORS off",
+    )
+    allow_credentials: bool = Field(
+        default=False,
+        description="Let those pages send cookies and Authorization (Access-Control-Allow-Credentials); not together with *",
+    )
+    allowed_headers: list[str] = Field(
+        default_factory=lambda: ["*"],
+        description="Request headers a preflight may ask for; * allows any while the request carries no cookie or Authorization",
+    )
+    exposed_headers: list[str] = Field(default_factory=list, description="Response headers the page's script may read besides the simple ones")
+    max_age: int = Field(default=5, ge=0, description="Seconds a browser may reuse a preflight answer")
+
+    @model_validator(mode="after")
+    def validate_credentials_origins(self) -> CORSConfig:
+        """Credentials for any origin would let every site read a signed-in user's responses."""
+        if self.allow_credentials and "*" in self.allowed_origins:
+            raise ValueError("web.cors.allow_credentials cannot be used with allowed_origins *; list the origins instead")
+        return self
+
+
 class WebConfig(ConfigModel):
     """Web server and browser-facing service config."""
 
@@ -1260,6 +1286,7 @@ class WebConfig(ConfigModel):
     media: MediaConfig = Field(default_factory=MediaConfig, description="Media asset settings")
     frontend: FrontendConfig = Field(default_factory=FrontendConfig, description="Frontend build settings")
     mcp: MCPConfig = Field(default_factory=MCPConfig, description="MCP endpoint settings, used by oldman.mcp.install_mcp()")
+    cors: CORSConfig = Field(default_factory=CORSConfig, description="Cross-origin (CORS) response headers; off while allowed_origins is empty")
 
 
 class DefaultSettings(YamlBaseSettings):

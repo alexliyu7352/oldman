@@ -36,6 +36,7 @@ from oldman.runtime.discovery import get_service_definition, load_service_class
 from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
+from oldman.web.cors import install_cors
 from oldman.web.errors import ErrorPageHandler
 from oldman.web.routing import WebApp, _register_pending_routes, add_head_and_options_routes
 from oldman.web.session import SessionData, session
@@ -225,6 +226,8 @@ class WebApplication(BaseApplication):
         app_template_environment(self._app)
         # The primary runs init() too, so its reloader also restarts the workers when a template changes.
         self._app.state.reload_dirs.add(Path(settings.web.template.dir))
+        # Registered before the other response middleware, so it runs after them (Sanic runs those in reverse).
+        install_cors(self._app, settings.web.cors)
 
         ext_config = self.get_ext_config()
         if ext_config is not None:

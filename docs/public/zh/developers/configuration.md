@@ -319,6 +319,18 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 `core.debug` 为 true 时，Web 服务的 Sanic 会对事件循环调用 `set_debug(True)`。在这个模式下，uvloop 回收没有关闭的 async generator 时可能报 `AttributeError`，也可能直接段错误（[uvloop#699](https://github.com/MagicStack/uvloop/issues/699)、[uvloop#715](https://github.com/MagicStack/uvloop/issues/715)；到 2026-10-01 为止，0.22.1 与 0.23.0 都没有修复）。两个条件同时满足才会出现：打开了调试模式，并且代码里有 async generator 没有关闭（`break` 跳出 `async for` 之类）、留给垃圾回收。换 Python 版本避不开：用上游 #715 的复现脚本实测，3.12 的各补丁版和 3.13.11、3.13.15、3.14.2 在调试模式下都会出现（段错误，或者只打印一条 `AttributeError` 的 "Exception ignored"），3.14.7 上这个脚本不出错、框架自己的测试却会崩；关掉调试就都正常。框架自己的测试在 3.13.11、3.14.2 上不触发，CI 因此固定这两个版本。默认关闭调试的生产运行不受影响。调试时遇到回收 async generator 的报错或段错误就是这个问题；把自己代码里的 async generator 显式关闭（`contextlib.aclosing`），不留给垃圾回收，就不会触发。
 
+### 跨域（web.cors）
+
+`allowed_origins` 为空时整个功能关闭，不安装中间件。行为见[跨域（CORS）](web.md#跨域cors)。
+
+| 字段 | 默认 |
+| --- | --- |
+| `web.cors.allowed_origins` | 空：关闭。写完整的来源，如 `https://app.example.com`；`*` 表示任何来源 |
+| `web.cors.allow_credentials` | `False`；为 true 时不能和 `*` 一起用，加载配置时报错 |
+| `web.cors.allowed_headers` | `["*"]`：预检申请的请求头都允许（请求带 Cookie 或 `Authorization` 时只允许列出的） |
+| `web.cors.exposed_headers` | 空 |
+| `web.cors.max_age` | 5 秒：浏览器复用一次预检结果的时间 |
+
 ### Web 安全配置
 
 `web.security.secret_key` 默认空，在 Web 服务 `init/sync/write` 时生成并持久化。`fingerprint.aes_secret_key` 同样生成并持久化，采用 Base64 编码的 32 字节密钥。已有非空密钥不自动轮换。

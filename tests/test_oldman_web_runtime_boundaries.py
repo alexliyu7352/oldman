@@ -456,6 +456,28 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.assertIs(seen_by_messages[0], sanic_app.ctx.template_environment)
         self.assertIn(Path(self.settings.web.template.dir), sanic_app.state.reload_dirs)
 
+    def test_cors_is_installed_before_the_other_response_middleware(self) -> None:
+        """Sanic runs response middleware in reverse, so the CORS headers go on after messages and the session saved theirs."""
+        events: list[str] = []
+        self.settings.web.messages.enabled = True
+        application = ConcreteWebApplication("runtime-cors-order")
+        sanic_app = Mock(spec=Sanic)
+        sanic_app.ctx = SimpleNamespace()
+        sanic_app.state = SimpleNamespace(reload_dirs=set())
+        sanic_app.router.routes_all = {}
+        messages_runtime = Mock()
+        messages_runtime.init_app.side_effect = lambda app: events.append("messages")
+
+        with (
+            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.messages", messages_runtime),
+            patch("oldman.runtime.web.install_cors", side_effect=lambda app, config: events.append("cors")) as installed,
+        ):
+            application.init()
+
+        installed.assert_called_once_with(sanic_app, self.settings.web.cors)
+        self.assertEqual(["cors", "messages"], events)
+
     def test_head_and_options_are_added_after_the_services_own_init(self) -> None:
         """A service's init() registers routes after super().init(); HEAD and OPTIONS come after all of them."""
         events: list[str] = []

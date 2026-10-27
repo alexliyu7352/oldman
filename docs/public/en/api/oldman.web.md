@@ -305,6 +305,22 @@ from sanic import Sanic
 
 Re-exported unchanged from `sanic`; see that library's documentation.
 
+## Module `oldman.web.cors`
+
+Cross-origin (CORS) response headers from ``web.cors``.
+
+Import with `from oldman.web.cors import <name>`.
+
+### `install_cors`
+
+function · defined in `oldman.web.cors`
+
+```python
+def install_cors(app: WebApp, config: CORSConfig) -> None
+```
+
+Add CORS headers to ``app``'s responses for the origins ``config`` allows.
+
 ## Module `oldman.web.errors`
 
 HTML fallback pages for Oldman Web applications.
