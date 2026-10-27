@@ -46,6 +46,24 @@ describe("HistoryBack", () => {
     await component.stop();
   });
 
+  it("goes back once when a template names the component inside a page that already has one", async () => {
+    // The dashboard shell mounts one on its root; a second one around the link must not take the same click again.
+    document.body.innerHTML = `<div data-om-component="history-back"><a href="/records" data-om-history-back>Cancel</a></div>`;
+    history.replaceState({ turbo: { restorationIndex: 2 } }, "", "/records/1/edit");
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    const shell = new TestHistoryBack(document.body);
+    const named = new TestHistoryBack(document.querySelector<HTMLElement>("[data-om-component]")!);
+
+    await shell.start();
+    await named.start();
+    document.querySelector<HTMLAnchorElement>("[data-om-history-back]")!.click();
+
+    expect(back).toHaveBeenCalledTimes(1);
+
+    await named.stop();
+    await shell.stop();
+  });
+
   it("only prevents the default navigation when neither history nor fallback exists", async () => {
     document.body.innerHTML = `<a href="/records" data-om-history-back>Cancel</a>`;
     history.replaceState(null, "", "/records/1/edit");
