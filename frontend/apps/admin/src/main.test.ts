@@ -9,8 +9,10 @@ describe("oldman-admin frontend", () => {
 
     expect(source).toContain('from "oldman-web/core"');
     expect(source).toContain('from "oldman-web/dashboard"');
-    // Every framework component, with the Dashboard modal and feedback, comes from oldman-web's own registry.
-    expect(source).toContain("componentLoaders: createDashboardComponentLoaders()");
+    // Every framework component, with the Dashboard modal and feedback, comes from oldman-web's own registry, on both
+    // page classes the Admin mounts: its shell pages and the auth pages (login, password reset).
+    expect(source.split("componentLoaders: createDashboardComponentLoaders()")).toHaveLength(3);
+    expect(source).toContain("authPage: AdminAuthPage");
     expect(source).not.toContain("createDashboardCrudComponentLoaders");
     expect(source).not.toContain('"form-modal"');
     expect(source).not.toContain('oldman-web/dashboard/form-modal');

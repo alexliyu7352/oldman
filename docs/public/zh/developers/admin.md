@@ -134,7 +134,7 @@ Admin 的页面分两类基础模板：登录与找回密码继承 `admin/auth_b
 
 覆盖某个页面又只想改其中一个块时，继承框架原版：名字前加 `framework:` 就只在框架自带的模板目录（共享模板与已安装的 Admin 模板）里查找，例如项目里的 `admin/login.html` 写 `{% extends "framework:admin/login.html" %}`，再重写需要的块。Jinja 按名字缓存模板，新增覆盖文件后要重启服务才生效。
 
-覆盖的模板和 `get_form_class` 返回的表单可以使用任何框架组件（`data-om-component` 写 oldman-web 发布的组件名）：Admin 的前端注册了 oldman-web 的全部组件（`createDashboardComponentLoaders()`），每个组件在页面第一次用到时才下载。项目自己写的组件加不进 Admin：发行包里的构建文件不由项目重新构建，扩展 bundle 也只能是 CSS（见下文）。
+覆盖的模板和 `get_form_class` 返回的表单可以使用任何框架组件（`data-om-component` 写 oldman-web 发布的组件名），登录与找回密码页也一样：Admin 的前端在外壳页面和认证页上都注册了 oldman-web 的全部组件（`createDashboardComponentLoaders()`）。外壳自带的几个组件（feedback、history-back、back-to-top）在入口文件里，其余组件在页面第一次用到时才下载。项目自己写的组件加不进 Admin：发行包里的构建文件不由项目重新构建，扩展 bundle 也只能是 CSS（见下文）。
 
 正常生产使用当前发行包内的 Admin 构建文件，运行本服务 `static collect`。`dev_mode=True` 时必须提供合法的 HTTP(S) `dev_server_url`，指向实际运行的 Admin Vite 服务；生产不可依赖开发服务器。
 

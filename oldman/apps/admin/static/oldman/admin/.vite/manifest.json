@@ -30,7 +30,7 @@
     "isDynamicEntry": true
   },
   "../../packages/oldman-web/src/components/alert.ts": {
-    "file": "assets/alert-MzHlakSi.js",
+    "file": "assets/alert-B_F8iVK3.js",
     "name": "alert",
     "src": "../../packages/oldman-web/src/components/alert.ts",
     "isDynamicEntry": true,
@@ -39,7 +39,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/apex-chart.ts": {
-    "file": "assets/apex-chart-Dn9BblDD.js",
+    "file": "assets/apex-chart-169u99Ic.js",
     "name": "apex-chart",
     "src": "../../packages/oldman-web/src/components/apex-chart.ts",
     "isDynamicEntry": true,
@@ -48,18 +48,18 @@
     ]
   },
   "../../packages/oldman-web/src/components/autocomplete.ts": {
-    "file": "assets/autocomplete-BMQnJlmY.js",
+    "file": "assets/autocomplete-CKi7232l.js",
     "name": "autocomplete",
     "src": "../../packages/oldman-web/src/components/autocomplete.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_select-Sl-FyT2b.js",
+      "_select-DrTseZMN.js",
       "_choices-CG2LmWBN.js"
     ]
   },
   "../../packages/oldman-web/src/components/avatar.ts": {
-    "file": "assets/avatar-DbEU7Ipr.js",
+    "file": "assets/avatar-Dv6OsZE5.js",
     "name": "avatar",
     "src": "../../packages/oldman-web/src/components/avatar.ts",
     "isDynamicEntry": true,
@@ -68,7 +68,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/carousel.ts": {
-    "file": "assets/carousel-qdkzKalN.js",
+    "file": "assets/carousel-CGfD_XfP.js",
     "name": "carousel",
     "src": "../../packages/oldman-web/src/components/carousel.ts",
     "isDynamicEntry": true,
@@ -80,7 +80,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/color-picker.ts": {
-    "file": "assets/color-picker-HZxqBMes.js",
+    "file": "assets/color-picker-DzU6rRAu.js",
     "name": "color-picker",
     "src": "../../packages/oldman-web/src/components/color-picker.ts",
     "isDynamicEntry": true,
@@ -92,7 +92,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/countdown.ts": {
-    "file": "assets/countdown-2_0oXorb.js",
+    "file": "assets/countdown-CMKHDYU4.js",
     "name": "countdown",
     "src": "../../packages/oldman-web/src/components/countdown.ts",
     "isDynamicEntry": true,
@@ -101,7 +101,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/date-time-picker.ts": {
-    "file": "assets/date-time-picker-lTkP6sLd.js",
+    "file": "assets/date-time-picker-DjTloSRd.js",
     "name": "date-time-picker",
     "src": "../../packages/oldman-web/src/components/date-time-picker.ts",
     "isDynamicEntry": true,
@@ -113,7 +113,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/dropdown.ts": {
-    "file": "assets/dropdown-BHb6W6wt.js",
+    "file": "assets/dropdown-COkaC7Lj.js",
     "name": "dropdown",
     "src": "../../packages/oldman-web/src/components/dropdown.ts",
     "isDynamicEntry": true,
@@ -123,7 +123,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/form-mask.ts": {
-    "file": "assets/form-mask-CfL3kMfW.js",
+    "file": "assets/form-mask-prtV0Jz6.js",
     "name": "form-mask",
     "src": "../../packages/oldman-web/src/components/form-mask.ts",
     "isDynamicEntry": true,
@@ -132,7 +132,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/form-repeater.ts": {
-    "file": "assets/form-repeater-DeZTq9kf.js",
+    "file": "assets/form-repeater-9UgYw8B7.js",
     "name": "form-repeater",
     "src": "../../packages/oldman-web/src/components/form-repeater.ts",
     "isDynamicEntry": true,
@@ -141,7 +141,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/form-validator.ts": {
-    "file": "assets/form-validator-DiG_iVBK.js",
+    "file": "assets/form-validator-DeJWIw1P.js",
     "name": "form-validator",
     "src": "../../packages/oldman-web/src/components/form-validator.ts",
     "isDynamicEntry": true,
@@ -150,7 +150,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/form.ts": {
-    "file": "assets/form-BOiWGv9N.js",
+    "file": "assets/form-DysiwNcT.js",
     "name": "form",
     "src": "../../packages/oldman-web/src/components/form.ts",
     "isDynamicEntry": true,
@@ -159,7 +159,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/gallery.ts": {
-    "file": "assets/gallery-CVA4cKgi.js",
+    "file": "assets/gallery-myxn-Sr6.js",
     "name": "gallery",
     "src": "../../packages/oldman-web/src/components/gallery.ts",
     "isDynamicEntry": true,
@@ -168,7 +168,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/input-spinner.ts": {
-    "file": "assets/input-spinner-m9pcrg7e.js",
+    "file": "assets/input-spinner-DoS2Vwnn.js",
     "name": "input-spinner",
     "src": "../../packages/oldman-web/src/components/input-spinner.ts",
     "isDynamicEntry": true,
@@ -177,7 +177,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/language-switcher.ts": {
-    "file": "assets/language-switcher-CHt5haYm.js",
+    "file": "assets/language-switcher-DpnxwVTI.js",
     "name": "language-switcher",
     "src": "../../packages/oldman-web/src/components/language-switcher.ts",
     "isDynamicEntry": true,
@@ -186,7 +186,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/list.ts": {
-    "file": "assets/list-DgKlmx1P.js",
+    "file": "assets/list-DY29MFfB.js",
     "name": "list",
     "src": "../../packages/oldman-web/src/components/list.ts",
     "isDynamicEntry": true,
@@ -195,7 +195,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/modal.ts": {
-    "file": "assets/modal-DrSmmqbp.js",
+    "file": "assets/modal-BJfe0h_B.js",
     "name": "modal",
     "src": "../../packages/oldman-web/src/components/modal.ts",
     "isDynamicEntry": true,
@@ -204,7 +204,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/multi-step-form.ts": {
-    "file": "assets/multi-step-form-DHIYwx38.js",
+    "file": "assets/multi-step-form-BWVvQ5Z8.js",
     "name": "multi-step-form",
     "src": "../../packages/oldman-web/src/components/multi-step-form.ts",
     "isDynamicEntry": true,
@@ -214,7 +214,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/popover.ts": {
-    "file": "assets/popover-BO5B7Q2b.js",
+    "file": "assets/popover-CImS6ENQ.js",
     "name": "popover",
     "src": "../../packages/oldman-web/src/components/popover.ts",
     "isDynamicEntry": true,
@@ -224,7 +224,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/preloader.ts": {
-    "file": "assets/preloader-C4Cxwweu.js",
+    "file": "assets/preloader-C0I7hdyy.js",
     "name": "preloader",
     "src": "../../packages/oldman-web/src/components/preloader.ts",
     "isDynamicEntry": true,
@@ -233,7 +233,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/rich-text-editor.ts": {
-    "file": "assets/rich-text-editor-wY6xs89q.js",
+    "file": "assets/rich-text-editor-C5NzRU-a.js",
     "name": "rich-text-editor",
     "src": "../../packages/oldman-web/src/components/rich-text-editor.ts",
     "isDynamicEntry": true,
@@ -246,7 +246,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/scroll-area.ts": {
-    "file": "assets/scroll-area-eDWNQYp9.js",
+    "file": "assets/scroll-area-DYSoyJ3h.js",
     "name": "scroll-area",
     "src": "../../packages/oldman-web/src/components/scroll-area.ts",
     "isDynamicEntry": true,
@@ -259,7 +259,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/sidebar-menu.ts": {
-    "file": "assets/sidebar-menu-DSxGkyoc.js",
+    "file": "assets/sidebar-menu-DS_hjPPR.js",
     "name": "sidebar-menu",
     "src": "../../packages/oldman-web/src/components/sidebar-menu.ts",
     "isDynamicEntry": true,
@@ -269,7 +269,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/slider.ts": {
-    "file": "assets/slider-D0mIvZtI.js",
+    "file": "assets/slider-K5w5YZSc.js",
     "name": "slider",
     "src": "../../packages/oldman-web/src/components/slider.ts",
     "isDynamicEntry": true,
@@ -281,7 +281,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/slug-input.ts": {
-    "file": "assets/slug-input-BAfhUZHF.js",
+    "file": "assets/slug-input-DI8BVVvO.js",
     "name": "slug-input",
     "src": "../../packages/oldman-web/src/components/slug-input.ts",
     "isDynamicEntry": true,
@@ -290,7 +290,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/sortable-list.ts": {
-    "file": "assets/sortable-list-BcfjYP91.js",
+    "file": "assets/sortable-list-BlJfyaAv.js",
     "name": "sortable-list",
     "src": "../../packages/oldman-web/src/components/sortable-list.ts",
     "isDynamicEntry": true,
@@ -302,7 +302,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/table-filter-form.ts": {
-    "file": "assets/table-filter-form-Dsf2MAsE.js",
+    "file": "assets/table-filter-form-CwD6aR8o.js",
     "name": "table-filter-form",
     "src": "../../packages/oldman-web/src/components/table-filter-form.ts",
     "isDynamicEntry": true,
@@ -321,7 +321,7 @@
     "isDynamicEntry": true
   },
   "../../packages/oldman-web/src/components/table.ts": {
-    "file": "assets/table-UjvYUShj.js",
+    "file": "assets/table-BmFtMcgg.js",
     "name": "table",
     "src": "../../packages/oldman-web/src/components/table.ts",
     "isDynamicEntry": true,
@@ -335,7 +335,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/tabs.ts": {
-    "file": "assets/tabs-CAXuOFSJ.js",
+    "file": "assets/tabs-FVpCgIRt.js",
     "name": "tabs",
     "src": "../../packages/oldman-web/src/components/tabs.ts",
     "isDynamicEntry": true,
@@ -344,7 +344,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/tags-input.ts": {
-    "file": "assets/tags-input-CxRhfJza.js",
+    "file": "assets/tags-input-Bz4zN8Nj.js",
     "name": "tags-input",
     "src": "../../packages/oldman-web/src/components/tags-input.ts",
     "isDynamicEntry": true,
@@ -354,7 +354,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/tooltip.ts": {
-    "file": "assets/tooltip-sCwBsTqR.js",
+    "file": "assets/tooltip-Ba0NsESD.js",
     "name": "tooltip",
     "src": "../../packages/oldman-web/src/components/tooltip.ts",
     "isDynamicEntry": true,
@@ -364,7 +364,7 @@
     ]
   },
   "../../packages/oldman-web/src/components/upload.ts": {
-    "file": "assets/upload-BKEQBPbF.js",
+    "file": "assets/upload-C1SXd-IW.js",
     "name": "upload",
     "src": "../../packages/oldman-web/src/components/upload.ts",
     "isDynamicEntry": true,
@@ -373,7 +373,7 @@
     ]
   },
   "../../packages/oldman-web/src/dashboard/modal.ts": {
-    "file": "assets/modal-m7Q_NpT8.js",
+    "file": "assets/modal-Dcg8B6n-.js",
     "name": "modal",
     "src": "../../packages/oldman-web/src/dashboard/modal.ts",
     "isDynamicEntry": true,
@@ -401,8 +401,8 @@
     "file": "assets/isObject-C1QGnB9O.js",
     "name": "isObject"
   },
-  "_select-Sl-FyT2b.js": {
-    "file": "assets/select-Sl-FyT2b.js",
+  "_select-DrTseZMN.js": {
+    "file": "assets/select-DrTseZMN.js",
     "name": "select",
     "isDynamicEntry": true,
     "imports": [
@@ -411,7 +411,7 @@
     ]
   },
   "src/main.ts": {
-    "file": "assets/main-D0H2x6o-.js",
+    "file": "assets/main-Bq6dhekK.js",
     "name": "main",
     "src": "src/main.ts",
     "isEntry": true,
@@ -442,7 +442,7 @@
       "../../packages/oldman-web/src/components/preloader.ts",
       "../../packages/oldman-web/src/components/rich-text-editor.ts",
       "../../packages/oldman-web/src/components/scroll-area.ts",
-      "_select-Sl-FyT2b.js",
+      "_select-DrTseZMN.js",
       "../../packages/oldman-web/src/components/slider.ts",
       "../../packages/oldman-web/src/components/slug-input.ts",
       "../../packages/oldman-web/src/components/tags-input.ts",

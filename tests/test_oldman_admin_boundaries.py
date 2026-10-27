@@ -39,8 +39,9 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
         self.assertIn('from "oldman-web/dashboard"', source)
         # Projects cannot rebuild the Admin's bundle, so a template or a form field they add to the Admin works only if the
         # Admin already registers its component: it registers oldman-web's whole registry, with the Dashboard modal and
-        # feedback, and keeps no list of its own.
-        self.assertIn("componentLoaders: createDashboardComponentLoaders()", source)
+        # feedback, and keeps no list of its own; both page classes it mounts do, its shell pages and the auth pages.
+        self.assertEqual(2, source.count("componentLoaders: createDashboardComponentLoaders()"))
+        self.assertIn("authPage: AdminAuthPage", source)
         self.assertNotIn("createDashboardCrudComponentLoaders", source)
         self.assertNotIn("form-modal", source)
         self.assertNotIn("class AdminFormModal", source)

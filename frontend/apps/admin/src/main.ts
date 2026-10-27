@@ -1,4 +1,5 @@
 import "./admin.css";
+import { BasePage } from "oldman-web/app";
 import { setupPage, type LanguageDefinition, type OldmanApp, type TranslationCatalog } from "oldman-web/core";
 import { createDashboardComponentLoaders, DashboardPage, startDashboard } from "oldman-web/dashboard";
 
@@ -10,17 +11,26 @@ interface AdminI18nBootstrap {
   preferencePath: string | null;
 }
 
+// Projects extend the Admin through its templates and cannot rebuild this bundle, so every page class it mounts
+// registers every framework component a template or a form field may name. A component the entry does not already
+// carry is downloaded the first time a page uses it.
+
 class AdminPage extends DashboardPage {
   constructor(root: HTMLElement) {
     const adminBasePath = readAdminBasePath();
     super({
-      // Projects extend the Admin through its templates and cannot rebuild this bundle, so it registers every
-      // framework component a template or a form field may name; each is downloaded the first time a page uses it.
       componentLoaders: createDashboardComponentLoaders(),
       sidebarOptions: { defaultDashboardPath: adminBasePath },
       topbarOptions: { defaultNotificationHref: adminBasePath },
       root
     });
+  }
+}
+
+/** The login and password-reset pages: the standalone auth layout without the Admin shell, with the same components. */
+class AdminAuthPage extends BasePage {
+  constructor(root: HTMLElement) {
+    super({ componentLoaders: createDashboardComponentLoaders(), root });
   }
 }
 
@@ -31,6 +41,7 @@ function startAdmin(): Promise<OldmanApp> {
   return startDashboard({
     // Catalog paths are site-absolute ({prefix}/i18n/...); the asset base only serves the bundle's own files.
     assetBaseFallback: new URL(/* @vite-ignore */ "./", import.meta.url).toString(),
+    authPage: AdminAuthPage,
     // Any entry name the templates use that is not registered still mounts the Admin shell.
     fallbackPage: AdminPage,
     i18n: {
