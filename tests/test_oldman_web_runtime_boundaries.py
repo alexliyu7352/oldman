@@ -478,6 +478,22 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         installed.assert_called_once_with(sanic_app, self.settings.web.cors)
         self.assertEqual(["cors", "messages"], events)
 
+    def test_worker_health_follows_its_settings(self) -> None:
+        """The runtime hands web.worker_health to the installer, which installs nothing while it is off."""
+        application = ConcreteWebApplication("runtime-worker-health")
+        sanic_app = Mock(spec=Sanic)
+        sanic_app.ctx = SimpleNamespace()
+        sanic_app.state = SimpleNamespace(reload_dirs=set())
+        sanic_app.router.routes_all = {}
+
+        with (
+            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.install_worker_health") as installed,
+        ):
+            application.init()
+
+        installed.assert_called_once_with(sanic_app, self.settings.web.worker_health)
+
     def test_head_and_options_are_added_after_the_services_own_init(self) -> None:
         """A service's init() registers routes after super().init(); HEAD and OPTIONS come after all of them."""
         events: list[str] = []

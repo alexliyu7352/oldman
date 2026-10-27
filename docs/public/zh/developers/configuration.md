@@ -282,6 +282,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.listen_host` / `listen_port` | `::` / `17998` |
 | `web.auto_reload` | `False` |
 | `web.workers` / `access_log` | `1` / `False` |
+| `web.worker_health.enabled` / `report_interval` / `missed_threshold` / `max_misses` | `False` / 5 秒 / 10 秒 / 3 次：卡住的 worker 由监视进程重启，见 [WebApplication](applications.md#webapplication) |
 | `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 都是 120 秒 |
 | `web.real_ip_header` | `X-Real-IP`；Sanic 直接采用该头的值作为 `request.client_ip` |
 | `web.proxies_count` / `forwarded_secret` | 都未设置；设置后 Sanic 才解析 `X-Forwarded-For` 或 RFC 7239 `Forwarded`，见[客户端地址与代理](web.md#客户端地址与代理) |

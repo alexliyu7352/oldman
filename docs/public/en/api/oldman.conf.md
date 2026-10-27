@@ -992,6 +992,7 @@ Members:
 - `listen_port: int = Field(default=17998, description='Web server listen port')`
 - `auto_reload: bool = Field(default=False, description='Enable source auto reload')`
 - `workers: int = Field(default=1, description='Web server worker count')`
+- `worker_health: WorkerHealthConfig = Field(default_factory=WorkerHealthConfig, description='Restart a worker whose event loop stops send…`
 - `access_log: bool = Field(default=False, description='Enable HTTP access logging')`
 - `response_timeout: int = Field(default=120, description='Sanic response timeout in seconds')`
 - `request_timeout: int = Field(default=120, description='Sanic request timeout in seconds')`

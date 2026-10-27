@@ -206,3 +206,37 @@ Members:
 - `def create_app() -> WebApp` — Initialize and return this service's Sanic application.
 - `def prepare_server(app: WebApp) -> None` — Configure Sanic's listener from the `web` settings.
 - `def run(*args: Any, **kwargs: Any) -> None` — Create the primary app and enter Sanic's server lifecycle.
+
+## Module `oldman.runtime.worker_health`
+
+Restart a Web worker whose event loop stopped answering (``web.worker_health``).
+
+Import with `from oldman.runtime.worker_health import <name>`.
+
+### `install_worker_health`
+
+function · defined in `oldman.runtime.worker_health`
+
+```python
+def install_worker_health(app: WebApp, config: WorkerHealthConfig) -> None
+```
+
+Watch `app`'s workers as `config` says; with `enabled` off this installs nothing.
+
+### `WorkerHealthMonitor`
+
+class · defined in `oldman.runtime.worker_health`
+
+```python
+class WorkerHealthMonitor
+```
+
+The monitor process: reads heartbeats and asks the manager to restart a worker that went quiet.
+
+Members:
+
+- `monitor_publisher: Any`
+- `missed_threshold: int`
+- `max_misses: int`
+- `run: bool = field(default=True, init=False)`
+- `def stop(*_: Any) -> None`

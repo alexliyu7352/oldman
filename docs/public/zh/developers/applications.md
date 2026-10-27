@@ -154,6 +154,8 @@ Demo 的服务类是 `WebService(WebApplication)`；文件名为 `web.py`，所�
 
 监听参数由基类的 `prepare_server()` 按 `web` 配置准备：host、port、debug、auto_reload、workers、access_log 都来自 YAML，`single_process` 由“没有多 worker 且没有 auto_reload”推导（Sanic 拒绝这两种组合同时出现）。把 YAML 的 `workers` 改大即可切换到多进程，不需要改代码。
 
+worker 进程退出由 Sanic 的 worker manager 重启；进程还在、事件循环却卡住（例如一个 handler 做了长时间的同步计算）时，打开 `web.worker_health.enabled`：每个 worker 每 `report_interval` 秒经主进程共享的队列报一次心跳，一个由 manager 管理的监视进程发现某个 worker 超过 `missed_threshold` 秒（之后每次再加这么久）没报就记一次错过，连续 `max_misses` 次就重启它，并记 WARNING。只在有 worker manager 时生效，单进程运行时记一条 INFO 后不装。
+
 服务只在需要额外动作时覆盖它，并且仍然调用父类：
 
 ```python
@@ -209,7 +211,7 @@ def init(self) -> None:
 | 方法 | 时机 / 要求 |
 | --- | --- |
 | `get_ext_config()` | 返回 Sanic-Ext 配置 mapping，默认 `None`；`logging` 保持 false。模板不经过它 |
-| `get_extension()` | 提供 Sanic-Ext 扩展集合；默认包含 injection、OpenAPI 和 health 扩展 |
+| `get_extension()` | 提供 Sanic-Ext 扩展集合；默认包含 injection 和 OpenAPI 扩展 |
 | `get_runtime_config()` | 可选的低层 Sanic 配置覆盖；常规设置优先用 `settings.web` |
 | `init()` | 创建 Sanic、配置基础扩展并加载 views；覆盖时先调用 `super().init()` |
 | `async main_process_ready(app)` | Sanic 主进程 ready 后 |

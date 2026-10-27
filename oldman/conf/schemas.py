@@ -1244,6 +1244,19 @@ class CORSConfig(ConfigModel):
         return self
 
 
+class WorkerHealthConfig(ConfigModel):
+    """Restart a Web worker whose event loop stops sending heartbeats; works where a worker manager runs the workers."""
+
+    enabled: bool = Field(default=False, description="Watch the Web workers and restart one that stops sending heartbeats")
+    report_interval: int = Field(default=5, gt=0, description="Seconds between one worker's heartbeats")
+    missed_threshold: int = Field(
+        default=10,
+        gt=0,
+        description="Seconds without a heartbeat that count as one miss; each further miss takes this much longer again",
+    )
+    max_misses: int = Field(default=3, gt=0, description="Misses in a row after which the worker is restarted")
+
+
 class WebConfig(ConfigModel):
     """Web server and browser-facing service config."""
 
@@ -1251,6 +1264,10 @@ class WebConfig(ConfigModel):
     listen_port: int = Field(default=17998, description="Web server listen port")
     auto_reload: bool = Field(default=False, description="Enable source auto reload")
     workers: int = Field(default=1, description="Web server worker count")
+    worker_health: WorkerHealthConfig = Field(
+        default_factory=WorkerHealthConfig,
+        description="Restart a worker whose event loop stops sending heartbeats",
+    )
     access_log: bool = Field(default=False, description="Enable HTTP access logging")
     response_timeout: int = Field(default=120, description="Sanic response timeout in seconds")
     request_timeout: int = Field(default=120, description="Sanic request timeout in seconds")

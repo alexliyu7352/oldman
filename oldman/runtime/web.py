@@ -17,7 +17,6 @@ from sanic.worker.loader import AppLoader
 from sanic.worker.manager import MonitorCycle, WorkerManager
 from sanic_ext import Config, Extend
 from sanic_ext.extensions.base import Extension
-from sanic_ext.extensions.health.extension import HealthExtension
 from sanic_ext.extensions.injection.extension import InjectionExtension
 from sanic_ext.extensions.openapi.extension import OpenAPIExtension
 
@@ -33,6 +32,7 @@ from oldman.runtime.bootstrap import (
     bootstrap_service,
 )
 from oldman.runtime.discovery import get_service_definition, load_service_class
+from oldman.runtime.worker_health import install_worker_health
 from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
@@ -192,7 +192,6 @@ class WebApplication(BaseApplication):
         return [
             InjectionExtension,
             OpenAPIExtension,
-            HealthExtension,
         ]
 
     def get_runtime_config(self) -> dict[str, Any] | None:
@@ -228,6 +227,7 @@ class WebApplication(BaseApplication):
         self._app.state.reload_dirs.add(Path(settings.web.template.dir))
         # Registered before the other response middleware, so it runs after them (Sanic runs those in reverse).
         install_cors(self._app, settings.web.cors)
+        install_worker_health(self._app, settings.web.worker_health)
 
         ext_config = self.get_ext_config()
         if ext_config is not None:
