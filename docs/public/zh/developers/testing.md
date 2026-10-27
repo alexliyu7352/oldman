@@ -89,7 +89,7 @@ Python 门禁（`pnpm verify:python`）里的 Redis、NATS 与 Taskiq 检查都�
 | `duplicate_functions(left, right, min_lines=6)` | 两棵源码树里同名且函数体结构相同的函数（复制粘贴通常保留函数名，所以误报很少） |
 | `identical_files(left, right, suffixes=...)` | 内容逐字节相同的文件：抄过去的脚本、模板、类型声明 |
 | `forbidden_imports(root, modules=..., allowed_names=...)` | 绕过公开 API 的 import，例如从 `oldman.apps.admin` 里取与 Admin 业务无关的东西 |
-| `forbidden_attributes(root, attributes=("app.ext.environment",))` | 绕过公开入口的属性访问 |
+| `forbidden_attributes(root, attributes=("app.ctx.template_environment",))` | 绕过公开入口的属性访问（模板环境用 `app_template_environment(app)` 取） |
 
 框架自己跑 Admin↔`oldman.web`/`oldman.auth`，项目跑自己的代码↔框架包。检查只读源码，不导入被检查的模块。
 

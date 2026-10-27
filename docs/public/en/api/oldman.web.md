@@ -156,13 +156,13 @@ Create a Sanic redirect response under the stable Oldman name.
 
 ## `render_template`
 
-re-export · defined in `sanic_ext`
+function · defined in `oldman.web.template`
 
 ```python
-from sanic_ext import render
+async def render_template(template_name: str='', status: int=200, headers: dict[str, str] | None=None, content_type: str='text/html; charset=utf-8', app: Any=None, environment: Environment | None=None, context: dict[str, Any] | None=None, *, template_source: str='') -> HTTPResponse
 ```
 
-Re-exported unchanged from `sanic_ext`; see that library's documentation.
+Render a template, or `template_source`, into an HTML response for the current request.
 
 ## `replace_html_response`
 

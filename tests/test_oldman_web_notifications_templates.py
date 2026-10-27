@@ -12,8 +12,6 @@ from unittest.mock import AsyncMock, call, patch
 from markupsafe import Markup
 from sanic import Sanic
 from sanic.exceptions import BadRequest
-from sanic_ext import Config, Extend
-from sanic_ext.extensions.templating.extension import TemplatingExtension
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -31,6 +29,7 @@ from oldman.web.messages.notifications.rendering import (
 )
 from oldman.web.messages.notifications.runtime import init_app
 from oldman.web.messages.notifications.service import notifications
+from oldman.web.template import app_template_environment
 
 
 class _InstalledApps:
@@ -92,17 +91,6 @@ class NotificationTemplateTest(unittest.IsolatedAsyncioTestCase):
         self.app = Sanic(
             f"oldman-notification-templates-{time.time_ns()}",
             configure_logging=False,
-        )
-        Extend(
-            self.app,
-            config=Config(
-                LOGGING=False,
-                OAS=False,
-                OAS_AUTODOC=False,
-                TEMPLATING_ENABLE_ASYNC=True,
-            ),
-            extensions=[TemplatingExtension],
-            built_in_extensions=False,
         )
         self.app.ctx.app_registry = _InstalledApps()
         self.app.ctx.csrf = object()
@@ -298,7 +286,7 @@ class NotificationTemplateTest(unittest.IsolatedAsyncioTestCase):
                     rendered,
                 )
 
-        template = self.app.ext.environment.get_template("oldman/messages/notifications/center_content.html")
+        template = app_template_environment(self.app).get_template("oldman/messages/notifications/center_content.html")
         self.assertIsNotNone(template)
 
 

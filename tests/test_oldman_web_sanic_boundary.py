@@ -14,9 +14,9 @@ from sanic.blueprints import Blueprint
 from sanic.exceptions import BadRequest, Forbidden, NotFound, Unauthorized
 from sanic.response import BaseHTTPResponse, ResponseStream
 from sanic.views import HTTPMethodView
-from sanic_ext import render
 
 import oldman.web as web
+import oldman.web.template as template
 from oldman.web.exceptions import TooManyRequests
 from oldman.web.routing import Router
 
@@ -48,7 +48,8 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
         self.assertIs(web.Unauthorized, Unauthorized)
         self.assertIs(web.TooManyRequests, TooManyRequests)
         self.assertEqual(429, web.TooManyRequests.status_code)
-        self.assertIs(web.render_template, render)
+        # Templates are oldman's own (oldman.web.template), not a server extension's.
+        self.assertIs(web.render_template, template.render_template)
         self.assertIs(web.get_current_request.__self__, Request)
 
     def test_route_registration_does_not_expose_the_server(self) -> None:

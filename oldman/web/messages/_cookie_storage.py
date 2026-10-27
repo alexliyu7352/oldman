@@ -30,6 +30,7 @@ from oldman.web.security.keys import (
     WebSecurityPurpose,
     configured_web_security_key,
 )
+from oldman.web.template import app_template_environment
 from oldman.web.template_globals import template_globals
 
 FLASH_COOKIE_NAME = "oldman_messages"
@@ -336,9 +337,7 @@ def init_app(app: Sanic) -> None:
     if hasattr(app.ctx, _APP_RUNTIME_ATTRIBUTE):
         raise RuntimeError("Web messages are already initialized on this app")
 
-    environment = getattr(getattr(app, "ext", None), "environment", None)
-    if environment is None:
-        raise RuntimeError("Web messages require the Sanic-Ext Jinja environment")
+    environment = app_template_environment(app)
 
     import oldman.conf as conf
 

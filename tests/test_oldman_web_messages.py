@@ -17,8 +17,6 @@ from unittest.mock import patch
 import msgspec
 from sanic import Request, Sanic
 from sanic.response import BaseHTTPResponse, html, redirect, text
-from sanic_ext import Config, Extend
-from sanic_ext.extensions.templating.extension import TemplatingExtension
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -30,6 +28,7 @@ from oldman.web.messages._cookie_storage import (
     _InvalidFlashCookie,
 )
 from oldman.web.messages.flash import _FlashRequestStorage
+from oldman.web.template import app_template_environment
 
 _ROOT_SECRET = "oldman-web-messages-test-root-secret"
 _CODEC_KEY = "oldman-web-messages-test-codec-key"
@@ -324,17 +323,6 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
             f"oldman-web-messages-{time.time_ns()}",
             configure_logging=False,
         )
-        Extend(
-            self.app,
-            config=Config(
-                LOGGING=False,
-                OAS=False,
-                OAS_AUTODOC=False,
-                TEMPLATING_ENABLE_ASYNC=True,
-            ),
-            extensions=[TemplatingExtension],
-            built_in_extensions=False,
-        )
         with patch.dict(
             conf.__dict__,
             {"settings": self.settings},
@@ -366,7 +354,7 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
 
         @self.app.get("/render")
         async def render(_request: Request) -> BaseHTTPResponse:
-            template = self.app.ext.environment.from_string(
+            template = app_template_environment(self.app).from_string(
                 "{% for message in messages %}"
                 "{{ message.level }}:"
                 "{% if message.format == 'html' %}"
@@ -378,12 +366,12 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
 
         @self.app.get("/peek")
         async def peek(_request: Request) -> BaseHTTPResponse:
-            template = self.app.ext.environment.from_string("{% if messages %}{{ messages | length }}{% else %}0{% endif %}")
+            template = app_template_environment(self.app).from_string("{% if messages %}{{ messages | length }}{% else %}0{% endif %}")
             return text(await template.render_async())
 
         @self.app.get("/consume-then-add")
         async def consume_then_add(request: Request) -> BaseHTTPResponse:
-            template = self.app.ext.environment.from_string("{% for message in messages %}{{ message.content }}|{% endfor %}")
+            template = app_template_environment(self.app).from_string("{% for message in messages %}{{ message.content }}|{% endfor %}")
             rendered = await template.render_async()
             messages.info(request, "Added after rendering")
             return text(rendered)
@@ -517,26 +505,16 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "already initialized"):
             messages.init_app(self.app)
 
-    def test_missing_jinja_environment_is_rejected(self) -> None:
+    def test_the_messages_global_goes_on_the_apps_own_environment(self) -> None:
+        """A bare app needs no template setup first: init_app registers on the environment the app's pages render with."""
         app = Sanic(
-            f"oldman-web-messages-no-jinja-{time.time_ns()}",
+            f"oldman-web-messages-bare-{time.time_ns()}",
             configure_logging=False,
         )
         try:
-            Extend(
-                app,
-                config=Config(LOGGING=False),
-                extensions=[],
-                built_in_extensions=False,
-            )
-            with (
-                patch.dict(
-                    conf.__dict__,
-                    {"settings": self.settings},
-                ),
-                self.assertRaisesRegex(RuntimeError, "Jinja environment"),
-            ):
+            with patch.dict(conf.__dict__, {"settings": self.settings}):
                 messages.init_app(app)
+                self.assertIn("messages", app_template_environment(app).globals)
         finally:
             Sanic.unregister_app(app)
 

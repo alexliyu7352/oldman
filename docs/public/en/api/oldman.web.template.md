@@ -16,6 +16,16 @@ def add_framework_template_dir(environment: Environment, directory: str | Path) 
 
 Add an installed framework App's template directory (the Admin's) to the `framework:` names.
 
+## `app_template_environment`
+
+function · defined in `oldman.web.template`
+
+```python
+def app_template_environment(app: Any) -> Environment
+```
+
+The template environment of one app, created on first use at `app.ctx.template_environment`.
+
 ## `build_template_loader`
 
 function · defined in `oldman.web.template`
@@ -122,13 +132,13 @@ Render one HTML fragment (a modal body, a result panel) through the app's instal
 
 ## `render_template`
 
-re-export · defined in `sanic_ext`
+function · defined in `oldman.web.template`
 
 ```python
-from sanic_ext import render
+async def render_template(template_name: str='', status: int=200, headers: dict[str, str] | None=None, content_type: str='text/html; charset=utf-8', app: Any=None, environment: Environment | None=None, context: dict[str, Any] | None=None, *, template_source: str='') -> HTTPResponse
 ```
 
-Re-exported unchanged from `sanic_ext`; see that library's documentation.
+Render a template, or `template_source`, into an HTML response for the current request.
 
 ## `site_name`
 

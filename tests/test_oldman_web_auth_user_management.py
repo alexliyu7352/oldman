@@ -46,7 +46,7 @@ class RoutesApp(FakeApp):
     def __init__(self) -> None:
         super().__init__()
         self.route_names: dict[tuple[str, tuple[str, ...]], str] = {}
-        self.ext.environment = Environment(loader=DictLoader(TEMPLATES), enable_async=True)
+        self.ctx.template_environment = Environment(loader=DictLoader(TEMPLATES), enable_async=True)
 
     def add_route(self, handler, path: str, *, methods: list[str], name: str) -> None:
         super().add_route(handler, path, methods=methods, name=name)
@@ -231,7 +231,7 @@ class UserManagementFlowTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             (Path(tmp_dir) / "base.html").write_text("<main>{% block content %}{% endblock %}</main>", encoding="utf-8")
             app = RoutesApp()
-            app.ext.environment = install_template_loaders(Environment(enable_async=True), tmp_dir)
+            app.ctx.template_environment = install_template_loaders(Environment(enable_async=True), tmp_dir)
             StatelessCSRFManager(cast(Any, app))
             flow = UserManagementFlow(
                 base_path="/people", login_path="/signin", user_model=User, auth_settings=AuthSettings(), db_manager=self.manager
@@ -260,7 +260,7 @@ class UserManagementFlowTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             (Path(tmp_dir) / "base.html").write_text("{% block content %}{% endblock %}", encoding="utf-8")
             app = RoutesApp()
-            app.ext.environment = install_template_loaders(Environment(enable_async=True), tmp_dir)
+            app.ctx.template_environment = install_template_loaders(Environment(enable_async=True), tmp_dir)
             StatelessCSRFManager(cast(Any, app))
             UserManagementFlow(
                 base_path="/people", login_path="/signin", user_model=User, auth_settings=AuthSettings(), db_manager=self.manager

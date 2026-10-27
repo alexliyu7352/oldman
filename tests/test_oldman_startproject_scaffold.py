@@ -782,12 +782,12 @@ class StartProjectGeneratedSourceTests(unittest.TestCase):
                         compile((target / module).read_text(encoding="utf-8"), module, "exec")
                     home = (target / "apps" / "home" / "views.py").read_text(encoding="utf-8")
                     self.assertIn('@router.get("/", name="home")\nasync def home(', home)
-                    # The pages need the framework's template lookup and globals, Admin or not.
+                    # The framework sets up the app's template lookup and globals; the service does not repeat it.
                     service = (target / "services" / "web.py").read_text(encoding="utf-8")
-                    self.assertIn("install_template_loaders(app.ext.environment, settings.web.template.dir)", service)
+                    self.assertNotIn("install_template_loaders", service)
                     self.assertEqual(admin, "install_admin(app)" in service)
 
-                    # Rendered the way the service's init() sets the environment up.
+                    # Rendered with the lookup the app's environment has: the project's templates, then the framework's.
                     environment = install_template_loaders(Environment(enable_async=True), target / "templates")
                     template_globals(environment)["url_for"] = {"oldman_admin_index": "/control/"}.__getitem__
                     request = SimpleNamespace(ctx=SimpleNamespace(locale="zh-Hans"), cookies={})

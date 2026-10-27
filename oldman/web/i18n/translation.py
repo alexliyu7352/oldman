@@ -82,7 +82,10 @@ class TranslationService:
             raise ValueError("i18n.default_language must resolve to one configured language")
 
         loader = CatalogLoader(catalog_roots)
-        environment = app.ext.environment
+        # oldman.web.template imports this package (its i18n tag), so the accessor is imported here.
+        from oldman.web.template import app_template_environment
+
+        environment = app_template_environment(app)
         environment.add_extension("jinja2.ext.i18n")
         if config.use_i18n_path:
             from oldman.web.template.i18n_extension import I18nExtension

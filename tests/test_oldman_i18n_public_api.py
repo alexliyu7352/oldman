@@ -275,7 +275,7 @@ class OldmanI18nPublicApiTest(unittest.TestCase):
             environment = Environment(enable_async=True)
             app = cast(
                 Any,
-                SimpleNamespace(ext=SimpleNamespace(environment=environment)),
+                SimpleNamespace(ctx=SimpleNamespace(template_environment=environment)),
             )
             service = _new_translation_service()
             first = I18nConfig.model_validate(
@@ -311,7 +311,7 @@ class OldmanI18nPublicApiTest(unittest.TestCase):
         )
         app = cast(
             Any,
-            SimpleNamespace(ext=SimpleNamespace(environment=environment)),
+            SimpleNamespace(ctx=SimpleNamespace(template_environment=environment)),
         )
         config = I18nConfig.model_validate(
             {
@@ -364,7 +364,7 @@ class OldmanI18nPublicApiTest(unittest.TestCase):
         environment = Environment(enable_async=True)
         app = cast(
             Any,
-            SimpleNamespace(ext=SimpleNamespace(environment=environment)),
+            SimpleNamespace(ctx=SimpleNamespace(template_environment=environment)),
         )
         config = I18nConfig.model_validate(
             {

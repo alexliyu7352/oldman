@@ -14,14 +14,12 @@ from unittest.mock import patch
 from jinja2 import Environment, select_autoescape
 from sanic import Request, Sanic
 from sanic.response import BaseHTTPResponse, html, redirect
-from sanic_ext import Config, Extend
-from sanic_ext.extensions.templating.extension import TemplatingExtension
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
 from oldman.web import messages
 from oldman.web.messages._cookie_storage import FLASH_COOKIE_NAME
-from oldman.web.template import build_template_loader, install_template_loaders, register_component_filters, template_globals
+from oldman.web.template import app_template_environment, build_template_loader, register_component_filters, template_globals
 
 _ROOT_SECRET = "oldman-web-message-template-test-secret"
 _PAGE_TEMPLATE = """\
@@ -103,29 +101,17 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
             '<main id="plain-page">PLAIN PAGE</main>',
             encoding="utf-8",
         )
-        self.settings = DefaultSettings.model_validate({"web": {"security": {"secret_key": _ROOT_SECRET}}})
+        self.settings = DefaultSettings.model_validate(
+            {"web": {"security": {"secret_key": _ROOT_SECRET}, "template": {"dir": str(self.project_templates)}}}
+        )
+        # For the whole test, not only init_app: the shared base names the site (core.site_name) on every render,
+        # and web.template.dir puts the project's templates first in the app's environment.
+        self.enterContext(patch.dict(conf.__dict__, {"settings": self.settings}))
         self.app = Sanic(
             f"oldman-web-message-templates-{time.time_ns()}",
             configure_logging=False,
         )
-        Extend(
-            self.app,
-            config=Config(
-                LOGGING=False,
-                OAS=False,
-                OAS_AUTODOC=False,
-                TEMPLATING_ENABLE_ASYNC=True,
-            ),
-            extensions=[TemplatingExtension],
-            built_in_extensions=False,
-        )
-        environment = install_template_loaders(
-            self.app.ext.environment,
-            self.project_templates,
-        )
-        template_globals(environment)["_"] = lambda value: value
-        # For the whole test, not only init_app: the shared base names the site (core.site_name) on every render.
-        self.enterContext(patch.dict(conf.__dict__, {"settings": self.settings}))
+        template_globals(app_template_environment(self.app))["_"] = lambda value: value
         messages.init_app(self.app)
         self._register_routes()
 
@@ -149,12 +135,12 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
 
         @self.app.get("/page")
         async def page(_request: Request) -> BaseHTTPResponse:
-            template = self.app.ext.environment.get_template("page.html")
+            template = app_template_environment(self.app).get_template("page.html")
             return html(await template.render_async())
 
         @self.app.get("/plain")
         async def plain(_request: Request) -> BaseHTTPResponse:
-            template = self.app.ext.environment.get_template("plain.html")
+            template = app_template_environment(self.app).get_template("plain.html")
             return html(await template.render_async())
 
     @staticmethod

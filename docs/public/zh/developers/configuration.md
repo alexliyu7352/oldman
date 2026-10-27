@@ -295,7 +295,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.media.storage` / `url` | `default` / `/media/` |
 | `web.frontend.vite_dev_server_url` | `http://localhost:5173` |
 
-这些字段由 Web 运行时或具体服务消费。`prepare_server()` 仍决定传给 Sanic 的 worker 参数组合；模板设置也仍需要服务启用模板环境。配置不是绕过运行时接线的全自动安装清单。
+这些字段由 Web 运行时或具体服务消费。`prepare_server()` 仍决定传给 Sanic 的 worker 参数组合；`web.template.dir` 决定 app 模板环境里项目模板的目录。配置不是绕过运行时接线的全自动安装清单。
 
 设置真实 IP header 不表示所有请求都可信。生产反向代理应覆盖该 header，并限制直接绕过代理访问服务的路径。
 

@@ -10,14 +10,14 @@ from sanic.handlers import ErrorHandler
 from sanic.response import html
 
 from oldman.logging import logger
-from oldman.web.template import install_template_loaders
+from oldman.web.template import app_template_environment, install_template_loaders
 
 
 async def render_html_error_response(request: Any, exception: Exception):
     """Render an explicitly selected HTML error, including project overrides."""
     status = int(getattr(exception, "status_code", 500))
     try:
-        environment = request.app.ext.environment
+        environment = app_template_environment(request.app)
         install_template_loaders(environment)
         template = environment.select_template(
             (

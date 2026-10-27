@@ -38,7 +38,7 @@ class UnreadableSourceTest(unittest.TestCase):
 
             self.assertEqual([], duplicate_functions(root / "left", root / "right"))
             self.assertEqual([], forbidden_imports(root / "left", modules=("os",)))
-            self.assertEqual([], forbidden_attributes(root / "left", attributes=("app.ext",)))
+            self.assertEqual([], forbidden_attributes(root / "left", attributes=("app.ctx",)))
 
 
 class DuplicateFunctionTest(unittest.TestCase):
@@ -169,15 +169,15 @@ class ForbiddenReferenceTest(unittest.TestCase):
                 "views.py",
                 """
             def render(request):
-                environment = request.app.ext.environment
+                environment = request.app.ctx.template_environment
                 other = request.app.ctx.tasks
                 return environment, other
             """,
             )
 
-            reported = forbidden_attributes(root, attributes=("app.ext.environment",))
+            reported = forbidden_attributes(root, attributes=("app.ctx.template_environment",))
 
-            self.assertEqual(["app.ext.environment"], [item.text for item in reported])
+            self.assertEqual(["app.ctx.template_environment"], [item.text for item in reported])
 
 
 class FrameworkBoundaryTest(unittest.TestCase):

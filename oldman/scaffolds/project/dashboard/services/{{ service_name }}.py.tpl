@@ -22,7 +22,7 @@ from oldman.web.staticfiles import (
     dev_mode_requested,
     register_project_bundle,
 )
-from oldman.web.template import install_template_loaders
+from oldman.web.template import app_template_environment
 
 from apps.accounts.routes import install_account_pages
 from config.settings import settings
@@ -45,7 +45,7 @@ async def can_manage_roles(request: Any) -> bool:
 
 
 def install_dashboard_templates(app: WebApp) -> StaticBundleRegistry:
-    """Install shared templates, the project's Vite bundle and the public bundle helpers."""
+    """Register the project's Vite bundle and add the bundle helpers and menu checks to the app's templates."""
     registry = app_bundle_registry(app)
     register_project_bundle(
         registry,
@@ -56,10 +56,7 @@ def install_dashboard_templates(app: WebApp) -> StaticBundleRegistry:
         dev_mode=dev_mode_requested(),
         dev_server_url=settings.web.frontend.vite_dev_server_url,
     )
-    environment = install_template_loaders(
-        app.ext.environment,
-        settings.web.template.dir,
-    )
+    environment = app_template_environment(app)
     environment.globals.setdefault("_", gettext)
     environment.globals.setdefault("gettext", gettext)
     registry.install_template_globals(environment)
@@ -90,12 +87,10 @@ class {{ service_class }}(WebApplication):
         self.start(*args, **kwargs)
 
     def get_ext_config(self) -> Mapping[str, Any]:
-        """Enable the configured async template environment."""
+        """Sanic-Ext without its API docs; logging stays with oldman."""
         return {
             "oas": False,
             "oas_autodoc": False,
-            "templating_path_to_templates": settings.web.template.dir,
-            "templating_enable_async": True,
             "logging": False,
         }
 

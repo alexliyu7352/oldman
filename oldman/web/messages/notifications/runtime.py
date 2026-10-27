@@ -32,7 +32,7 @@ from oldman.web.response import (
     redirect_response,
 )
 from oldman.web.security.csrf import csrf_protect
-from oldman.web.template import install_template_loaders
+from oldman.web.template import app_template_environment, install_template_loaders
 
 _NOTIFICATIONS_PACKAGE = "oldman.web.messages.notifications"
 
@@ -78,9 +78,6 @@ def _validate_dependencies(app: Sanic) -> None:
         raise RuntimeError("Notification Web routes require the notifications App to be installed") from exc
     if not conf.settings.web.session.enabled:
         raise RuntimeError("Notification Web routes require Web Session to be enabled")
-    environment = getattr(getattr(app, "ext", None), "environment", None)
-    if environment is None:
-        raise RuntimeError("Notification Web routes require the Sanic-Ext template environment")
     if getattr(app.ctx, "csrf", None) is None:
         raise RuntimeError("Notification Web routes require an installed CSRF manager")
 
@@ -138,8 +135,7 @@ def init_app(app: Sanic, *, url_prefix: str = "", login_url: str | None = None) 
         return installed[prefix]
 
     _validate_dependencies(app)
-    environment = app.ext.environment
-    install_template_loaders(environment)
+    install_template_loaders(app_template_environment(app))
 
     center_url = f"{prefix}/user-notifications"
     routes = NotificationRoutes(

@@ -80,24 +80,11 @@ class WebService(WebApplication):
 
 框架自己的中间件是这套机制的实际样例：Session 在 `oldman/web/session/__init__.py` 注册打开/保存两个中间件，Redis 失败时请求中间件直接返回 503；i18n 在 `WebApplication.init()` 里最先注册 `install_i18n` 和 `cleanup_i18n`，排在 Session、messages 和认证之前：这些中间件拒绝请求时（例如存储不可用的 503）用的就是请求的语言；语言只从路径、查询参数、cookie 和 Accept-Language 取，不依赖登录，取法见[请求用哪种语言](assets.md#请求用哪种语言)。按上面的倒序规则，`cleanup_i18n` 在响应中间件里最后执行，其他响应中间件运行时翻译仍然绑定着。它们由配置开关控制安装，不需要也不应该在服务类里再注册一次。
 
-## 启用模板
+## 模板环境
 
-`WebApplication.get_ext_config()` 默认返回 `None`。Demo 的 [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) 中完整方法如下，Any 来自 typing，settings 来自项目 config.settings：
+每个 app 有且只有一个 Jinja 环境，由 `WebApplication.init()` 在安装 messages、Session 和加载视图之前建好，不需要另外启用：项目模板目录（`settings.web.template.dir`）在前、框架共享模板在后，异步渲染，html、htm、xml 自动转义，`url_for` 是 app 的 `url_for`（开启 `i18n.use_i18n_path` 时换成带语言前缀的版本）。开启 `web.auto_reload` 时，模板目录里的改动同样会让服务重载。
 
-```python
-    def get_ext_config(self) -> dict[str, Any]:
-        """返回 Sanic-Ext 配置。"""
-        return {
-            "oas": False,
-            "oas_autodoc": False,
-            "templating_path_to_templates": settings.web.template.dir,
-            "templating_enable_async": True,
-            "logging": False,
-            "cors": True,
-        }
-```
-
-服务 `init()` 中先 `super().init()`，再取得 `self.runtime_app`，检查实例存在，然后安装 CSRF、通知、`install_dashboard_templates` 和账户页面。`install_dashboard_templates` 用 `install_template_loaders(app.ext.environment, settings.web.template.dir)` 接入共享模板，并登记翻译、bundle 和菜单用的模板全局。完整服务文件在教程中，不需要自己实例化 Jinja Environment 或重新包装 Sanic-Ext。上面的 cors 是 Demo 自己启用的扩展项，不是使用模板必须打开跨域。
+服务的 `init()` 先 `super().init()`，再用 `app_template_environment(app)`（`from oldman.web.template import app_template_environment`）取到这个环境，登记项目自己的模板全局。Demo 的 [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) 在 `init()` 里依次安装 CSRF、通知、`install_dashboard_templates` 和账户页面；`install_dashboard_templates` 就是这样取到环境，再登记翻译、bundle 和菜单用的全局。不要自己实例化 Jinja Environment，也不要直接读 `app.ctx.template_environment`。
 
 模板路径由 `settings.web.template.dir` 配置。普通项目使用一个项目模板目录；不是自动搜索每个已安装 App 的 `templates/`。Demo 在 templates/pages 和 templates/partials 下按业务分类。
 
@@ -105,7 +92,7 @@ class WebService(WebApplication):
 
 覆盖某个页面又只想改其中一块时，继承框架原版：名字前加 `framework:` 就只在框架自带的模板目录里查找（共享模板，以及框架 App 登记的目录，例如已安装的 Admin）。例如项目里的 `templates/oldman/dashboard/account/login.html` 写 `{% extends "framework:oldman/dashboard/account/login.html" %}`，再重写 `auth_description` 块。原版里按普通名字继承的模板（例如 `base.html`）仍先找项目目录。Jinja 按名字缓存模板，新增覆盖文件后要重启服务才生效。要一次拿到全部框架模板来改，用 `./run.sh <服务> templates copy`（见 [CLI](cli.md)）。框架 App 用 `oldman.web.template.add_framework_template_dir(environment, directory)` 登记自己的目录，`framework_template_dirs(environment)` 返回登记的清单。
 
-完整 HTTP 响应与 HTML 内容不要混淆。下面是 Demo [apps/dashboard/views.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/dashboard/views.py) 的首页入口；router、Request、`login_required` 和 render_template 由原模块导入，`dashboard_page_context()` 在同一文件：
+完整 HTTP 响应与 HTML 内容不要混淆。`render_template(template_name, status=200, headers=None, content_type="text/html; charset=utf-8", app=None, environment=None, context=None, *, template_source="")` 返回一个 HTTP 响应：`template_name` 和 `template_source` 二选一，都给或都不给时抛 `ValueError`；当前请求以 `request` 写进传入的 `context`（`{% csrf_token %}` 和壳层 partial 都从这里读），`environment` 默认是 app 的环境。下面是 Demo [apps/dashboard/views.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/dashboard/views.py) 的首页入口；router、Request、`login_required` 和 render_template 由原模块导入，`dashboard_page_context()` 在同一文件：
 
 ```python
 @router.get("/", name="dashboard")
@@ -116,7 +103,7 @@ async def dashboard(request: Request):
     return await render_template("pages/dashboard.html", context=await dashboard_page_context(request, "dashboard_overview"))
 ```
 
-与此不同，`oldman.web.template.render_component_template(owner, template_name, context)` 是返回 `Markup` 内容的公开接口；`owner.request` 用于取得当前环境。Form/Table renderer 使用它，业务也可用于自己的组件模板；不是一个自行发送 HTTP 的函数。在视图函数里渲染一个片段用 `await render_fragment(request, template_name, **context)`：它通过应用已安装的模板环境渲染并返回 `Markup`，`request` 自动进入上下文；Demo 的 Modal 初次加载就是用它渲染后组成 title/html JSON，具体代码见[Modal 教程](../users/tutorial-dashboard.md#4-modal-只负责装入内容)。视图不要直接使用 `request.app.ext.environment`。所有模板环境都带三个壳层全局：`current_language(request)`、`language_menu_items(request)`（`oldman.web.i18n`，语言菜单和 `<html lang>` 用）和 `csrf_token_for(request)`（`oldman.web.security.csrf`，`csrf-token` meta 用）；`oldman/dashboard/partials/language_switcher.html` 不传参数时就用它们，只有一种语言时不渲染。另有 `site_name()` 返回给人看的站点名（`core.site_name`，未设置时 `core.app_name`），错误页、认证页和 dashboard 侧栏（`dashboard_sidebar` 不传 `brand_name` 时）的品牌都用它。传入的上下文仍需明确提供模板需要的变量。异步 Jinja 模板中调用异步方法可写 `{{ form.render() }}`；Python 中则必须 `await form.render()`。
+与此不同，`oldman.web.template.render_component_template(owner, template_name, context)` 是返回 `Markup` 内容的公开接口；`owner.request` 用于取得当前环境。Form/Table renderer 使用它，业务也可用于自己的组件模板；不是一个自行发送 HTTP 的函数。在视图函数里渲染一个片段用 `await render_fragment(request, template_name, **context)`：它通过应用已安装的模板环境渲染并返回 `Markup`，`request` 自动进入上下文；Demo 的 Modal 初次加载就是用它渲染后组成 title/html JSON，具体代码见[Modal 教程](../users/tutorial-dashboard.md#4-modal-只负责装入内容)。视图不要直接读 `app.ctx.template_environment`，需要环境时用 `app_template_environment(app)`。所有模板环境都带三个壳层全局：`current_language(request)`、`language_menu_items(request)`（`oldman.web.i18n`，语言菜单和 `<html lang>` 用）和 `csrf_token_for(request)`（`oldman.web.security.csrf`，`csrf-token` meta 用）；`oldman/dashboard/partials/language_switcher.html` 不传参数时就用它们，只有一种语言时不渲染。另有 `site_name()` 返回给人看的站点名（`core.site_name`，未设置时 `core.app_name`），错误页、认证页和 dashboard 侧栏（`dashboard_sidebar` 不传 `brand_name` 时）的品牌都用它。传入的上下文仍需明确提供模板需要的变量。异步 Jinja 模板中调用异步方法可写 `{{ form.render() }}`；Python 中则必须 `await form.render()`。
 
 ## Session 和认证不是自动登录系统
 
@@ -231,7 +218,7 @@ dashboard 的路径来自[账户页面地址](configuration.md#账户页面地�
 
 `startproject` 选 dashboard 生成的 `apps/accounts/routes.py` 就是按这张表装好的四个流程（登录、个人页与通知、用户管理、角色管理），服务在 `init()` 里调用它；只让部分账户登录就给 `LoginFlow` 传 `accept_user`，要找回密码就在旁边装 `PasswordResetFlow`。EPG Demo 的 [apps/accounts/routes.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/accounts/routes.py) 就是这份原文，只在末尾多装了 `PasswordResetFlow`。骨架的其余部分见[Dashboard 脚手架的范围](assets.md#dashboard-脚手架的范围)。
 
-流程在服务 `init()` 里 `super().init()` 之后安装，与 `install_admin` 同一处；`app` 是 `self.runtime_app`。`template_prefix="oldman/dashboard/account"` 用框架自带的 dashboard 账户页：登录页和找回密码页（`PasswordResetFlow` 用 `oldman/dashboard/account/password_reset`）继承 `oldman/dashboard/account/auth_base.html`，它包装共享的独立认证页 `oldman/auth/base.html`（没有侧栏和顶栏，`data-om-page="login"`，加载项目的 `app_main_bundle`）；个人页、通知中心、用户管理和角色管理页继承项目自己的 `base.html`。改外观就在项目模板目录放同名文件覆盖，或用 `framework:` 继承原版只改一块（见[启用模板](#启用模板)）。浏览器端由 `startDashboard` 的 `AuthPage` 挂载认证页，见[前端](frontend.md#框架的启动入口)。
+流程在服务 `init()` 里 `super().init()` 之后安装，与 `install_admin` 同一处；`app` 是 `self.runtime_app`。`template_prefix="oldman/dashboard/account"` 用框架自带的 dashboard 账户页：登录页和找回密码页（`PasswordResetFlow` 用 `oldman/dashboard/account/password_reset`）继承 `oldman/dashboard/account/auth_base.html`，它包装共享的独立认证页 `oldman/auth/base.html`（没有侧栏和顶栏，`data-om-page="login"`，加载项目的 `app_main_bundle`）；个人页、通知中心、用户管理和角色管理页继承项目自己的 `base.html`。改外观就在项目模板目录放同名文件覆盖，或用 `framework:` 继承原版只改一块（见[模板环境](#模板环境)）。浏览器端由 `startDashboard` 的 `AuthPage` 挂载认证页，见[前端](frontend.md#框架的启动入口)。
 
 项目模板里的账户链接用模板全局 `account_urls(request)`，不写死地址。它返回 `home`（`web.account.login_redirect_url`，登录后的落地页）、`login`、`logout`、`profile`、`users`（`web.account.users_url`，用户管理）、`roles`（`web.account.roles_url`，角色管理）、`password_reset`，`user_events`（只在 `web.sse.enabled` 时有值）和 `notifications`（装了通知时是 `{"center": ..., "topbar": ...}`，否则 None）。上一节的登录提交就是 `LoginFlow` 装的：`next` 校验、错误回显、限流和"记住我"都在流程里，站点不再手写。
 

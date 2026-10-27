@@ -82,7 +82,7 @@ class RoleManagementFlowTest(unittest.IsolatedAsyncioTestCase):
 
         self.app = RoutesApp()
         self.app.ctx.app_registry = FakeRegistry(labels=("auth", "roles", "role_flow_test"))
-        self.app.ext.environment = Environment(loader=DictLoader(TEMPLATES), enable_async=True)
+        self.app.ctx.template_environment = Environment(loader=DictLoader(TEMPLATES), enable_async=True)
         StatelessCSRFManager(cast(Any, self.app))
         self.flow = RoleManagementFlow(base_path="/team-roles", login_path="/signin", db_manager=self.manager)
         self.flow.register_routes(cast(Any, self.app), template_prefix="account", name_prefix="site_")
@@ -239,7 +239,7 @@ class RoleManagementFlowTest(unittest.IsolatedAsyncioTestCase):
             (Path(tmp_dir) / "base.html").write_text("<main>{% block content %}{% endblock %}</main>", encoding="utf-8")
             app = RoutesApp()
             app.ctx.app_registry = FakeRegistry(labels=("auth", "roles", "role_flow_test"))
-            app.ext.environment = install_template_loaders(Environment(enable_async=True), tmp_dir)
+            app.ctx.template_environment = install_template_loaders(Environment(enable_async=True), tmp_dir)
             StatelessCSRFManager(cast(Any, app))
             RoleManagementFlow(base_path="/team-roles", login_path="/signin", db_manager=self.manager).register_routes(
                 cast(Any, app), template_prefix="oldman/dashboard/account"

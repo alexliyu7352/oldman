@@ -170,24 +170,9 @@ def prepare_server(self, app: WebApp) -> None:
 
 ### 模板和基础能力接线
 
-Demo 的 `get_ext_config()` 为 Sanic-Ext 提供配置，完整方法如下；原文件还从 `typing` 导入了 `Any`：
+模板环境由父类 `init()` 建好（项目模板目录来自 `settings.web.template.dir`，见[模板环境](web.md#模板环境)），服务不需要为模板写任何配置。
 
-```python
-def get_ext_config(self) -> dict[str, Any]:
-    """返回 Sanic-Ext 配置。"""
-    return {
-        "oas": False,
-        "oas_autodoc": False,
-        "templating_path_to_templates": settings.web.template.dir,
-        "templating_enable_async": True,
-        "logging": False,
-        "cors": True,
-    }
-```
-
-模板目录来自同一个全局 Settings，异步模板显式启用，日志仍交给 Oldman，不让 Sanic-Ext 再安装一套日志系统。
-
-接着，Demo 的 `init()` 在基类初始化之后按 `startproject` 生成的 dashboard 骨架的顺序装 CSRF、通知、模板与前端包、账户页面，再装本项目多出来的令牌接口和内置 Admin：
+Demo 的 `init()` 在基类初始化之后按 `startproject` 生成的 dashboard 骨架的顺序装 CSRF、通知、模板与前端包、账户页面，再装本项目多出来的令牌接口和内置 Admin：
 
 ```python
 def init(self) -> None:
@@ -209,11 +194,11 @@ def init(self) -> None:
 
 - `StatelessCSRFManager` 从 `oldman.web.security.csrf` 导入。
 - `install_notifications` 是 `oldman.web.messages.notifications.init_app` 的导入名称，不是另一个 subscriber；它返回的通知路由交给账户页面装通知中心。
-- `install_dashboard_templates()` 与骨架同名同形：安装共享/项目模板 loader，用 `register_project_bundle()` 和 `registry.install_template_globals()` 接入静态 bundle（见 [Assets](assets.md)），再登记 `app_main_bundle`、菜单用的 `can_manage_users`、`can_manage_roles` 和 Demo 的顶栏业务通知；语言菜单、CSRF token 和账户地址 `account_urls` 是框架全局，不由它提供。
+- `install_dashboard_templates()` 与骨架同名同形：用 `app_template_environment(app)` 取到 app 的模板环境，用 `register_project_bundle()` 和 `registry.install_template_globals()` 接入静态 bundle（见 [Assets](assets.md)），再登记 `app_main_bundle`、菜单用的 `can_manage_users`、`can_manage_roles` 和 Demo 的顶栏业务通知；语言菜单、CSRF token 和账户地址 `account_urls` 是框架全局，不由它提供。
 - `install_account_pages()`（apps/accounts/routes.py）装框架的登录、个人页、通知中心、用户管理、角色管理和找回密码流程，地址来自 `web.account`；`/user-events` 也由它装，SSE 关闭时不装。
 - `install_token_routes()`（apps/accounts/tokens.py）装令牌接口，骨架没有这一项；`install_admin()` 装内置 Admin。
 
-父类 `init()` 创建 Sanic 和扩展环境，按开关安装 messages、Session，初始化 Storage 与 SSE 输出扩展，再让 Registry 加载 models/views。模型阶段在 bootstrap 已完成，再调用不会重复加载。Demo 的上述覆盖随后才安装自己的附加能力；最终开始处理请求时，这些接线都已完成。不能在 `apps.py`、models 或 views 的导入阶段就假定项目的模板 globals/CSRF 助手已经可用。项目注册自己的模板全局时写 `template_globals(environment)["name"] = value`（`from oldman.web.template import template_globals`）：Jinja 没给 `environment.globals` 标类型，类型检查器按它的默认值推断出一个很窄的字典，直接写 `environment.globals[...]` 会被 Pyrefly 报错，运行结果两者相同。
+父类 `init()` 创建 Sanic 和 app 的模板环境，按开关安装 messages、Session，初始化 Storage 与 SSE 输出扩展，再让 Registry 加载 models/views。模型阶段在 bootstrap 已完成，再调用不会重复加载。Demo 的上述覆盖随后才安装自己的附加能力；最终开始处理请求时，这些接线都已完成。不能在 `apps.py`、models 或 views 的导入阶段就假定项目的模板 globals/CSRF 助手已经可用。项目注册自己的模板全局时写 `template_globals(environment)["name"] = value`（`from oldman.web.template import template_globals`）：Jinja 没给 `environment.globals` 标类型，类型检查器按它的默认值推断出一个很窄的字典，直接写 `environment.globals[...]` 会被 Pyrefly 报错，运行结果两者相同。
 
 项目自己的请求/响应中间件也在这个 `init()` 覆盖里注册，签名、短路规则和与基类中间件的先后顺序见[自定义中间件](web.md#自定义中间件)。
 
@@ -223,8 +208,8 @@ def init(self) -> None:
 
 | 方法 | 时机 / 要求 |
 | --- | --- |
-| `get_ext_config()` | 返回 Sanic-Ext 配置 mapping，默认 `None`；需要模板时启用异步模板环境，`logging` 保持 false |
-| `get_extension()` | 提供 Sanic-Ext 扩展集合；默认包含 injection、OpenAPI、HTTP、health 和 templating 扩展 |
+| `get_ext_config()` | 返回 Sanic-Ext 配置 mapping，默认 `None`；`logging` 保持 false。模板不经过它 |
+| `get_extension()` | 提供 Sanic-Ext 扩展集合；默认包含 injection、OpenAPI、HTTP 和 health 扩展 |
 | `get_runtime_config()` | 可选的低层 Sanic 配置覆盖；常规设置优先用 `settings.web` |
 | `init()` | 创建 Sanic、配置基础扩展并加载 views；覆盖时先调用 `super().init()` |
 | `async main_process_ready(app)` | Sanic 主进程 ready 后 |

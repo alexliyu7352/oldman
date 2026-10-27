@@ -10,12 +10,13 @@ from typing import Any
 
 from jinja2 import BaseLoader, ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, select_autoescape
 from markupsafe import Markup
-from sanic_ext import render as render_template
+from sanic.response import HTTPResponse
 
 import oldman.conf as conf
 from oldman.i18n import gettext
 from oldman.web.html import html_attrs
 from oldman.web.package_data import package_template_dir
+from oldman.web.request import get_current_request
 from oldman.web.template.i18n_extension import I18nExtension
 from oldman.web.template_globals import template_globals
 
@@ -104,16 +105,35 @@ def _framework_search_paths(framework_loader: ChoiceLoader) -> list[str]:
     return [path for loader in framework_loader.loaders if isinstance(loader, FileSystemLoader) for path in loader.searchpath]
 
 
+def app_template_environment(app: Any) -> Environment:
+    """The template environment of one app, created on first use at `app.ctx.template_environment`.
+
+    The project's templates (`web.template.dir`) come first, then the framework's; rendering is async, autoescape
+    covers html, htm and xml, and `url_for` is the app's. `WebApplication.init()` creates it before the views load,
+    so a project's `init()` adds its own globals to this one environment.
+    """
+    environment = getattr(app.ctx, "template_environment", None)
+    if environment is None:
+        environment = Environment(autoescape=select_autoescape(), enable_async=True)
+        install_template_loaders(environment, project_template_dir())
+        template_globals(environment)["url_for"] = app.url_for
+        app.ctx.template_environment = environment
+    return environment
+
+
 def get_template_environment(owner: Any = None) -> Environment:
-    """Return a template environment usable by server-rendered components."""
+    """Return a template environment usable by server-rendered components.
+
+    `owner.request.app` 的环境；没有请求或 app 时（测试、脱离请求的渲染）用 `default_template_environment()`。
+    """
     request = getattr(owner, "request", None)
     app = getattr(request, "app", None)
-    ext = getattr(app, "ext", None)
-    environment = getattr(ext, "environment", None)
-    if environment is None:
+    if app is None:
         environment = default_template_environment()
-    elif getattr(environment, _TEMPLATE_LOADERS_MARKER, None) is not environment.loader:
-        install_template_loaders(environment)
+    else:
+        environment = app_template_environment(app)
+        if getattr(environment, _TEMPLATE_LOADERS_MARKER, None) is not environment.loader:
+            install_template_loaders(environment)
     register_component_filters(environment)
     return environment
 
@@ -170,6 +190,34 @@ async def render_component_template(owner: Any, template_name: str, context: dic
     return Markup(template.render(**context))
 
 
+async def render_template(
+    template_name: str = "",
+    status: int = 200,
+    headers: dict[str, str] | None = None,
+    content_type: str = "text/html; charset=utf-8",
+    app: Any = None,
+    environment: Environment | None = None,
+    context: dict[str, Any] | None = None,
+    *,
+    template_source: str = "",
+) -> HTTPResponse:
+    """Render a template, or `template_source`, into an HTML response for the current request.
+
+    The current request goes into `context` as `request` (into the passed dict itself), which
+    `{% csrf_token %}` and the shell partials read. `environment` defaults to the app's, `app` to the request's.
+    """
+    if bool(template_name) == bool(template_source):
+        raise ValueError("render_template takes exactly one of template_name and template_source")
+    request = get_current_request()
+    values = context if context else {}
+    values["request"] = request
+    if environment is None:
+        environment = app_template_environment(app if app is not None else request.app)
+    template = environment.get_template(template_name) if template_name else environment.from_string(template_source)
+    content = await template.render_async(**values)
+    return HTTPResponse(content, status=status, headers=headers, content_type=content_type)
+
+
 async def render_fragment(request: Any, template_name: str, **context: Any) -> Markup:
     """Render one HTML fragment (a modal body, a result panel) through the app's installed environment.
 
@@ -190,6 +238,7 @@ __all__ = [
     "FRAMEWORK_TEMPLATE_PREFIX",
     "I18nExtension",
     "add_framework_template_dir",
+    "app_template_environment",
     "build_template_loader",
     "default_template_environment",
     "framework_template_dirs",

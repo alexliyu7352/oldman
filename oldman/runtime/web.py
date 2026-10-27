@@ -21,7 +21,6 @@ from sanic_ext.extensions.health.extension import HealthExtension
 from sanic_ext.extensions.http.extension import HTTPExtension
 from sanic_ext.extensions.injection.extension import InjectionExtension
 from sanic_ext.extensions.openapi.extension import OpenAPIExtension
-from sanic_ext.extensions.templating.extension import TemplatingExtension
 
 import oldman.conf as conf
 import oldman.web.messages as messages
@@ -42,6 +41,7 @@ from oldman.web.errors import ErrorPageHandler
 from oldman.web.routing import WebApp, _register_pending_routes
 from oldman.web.session import SessionData, session
 from oldman.web.sse import sse
+from oldman.web.template import app_template_environment
 from oldman.web.template_globals import template_globals
 
 
@@ -194,7 +194,6 @@ class WebApplication(BaseApplication):
             OpenAPIExtension,
             HTTPExtension,
             HealthExtension,
-            TemplatingExtension,
         ]
 
     def get_runtime_config(self) -> dict[str, Any] | None:
@@ -224,6 +223,10 @@ class WebApplication(BaseApplication):
         self._app.ctx.app_registry = self.bootstrap_context.apps
         # Handlers spawn fire-and-forget work here; the worker cancels it in before_server_stop.
         self._app.ctx.tasks = self.task_manager
+        # The one template environment: messages, the session, CSRF and the views below register on it.
+        app_template_environment(self._app)
+        # The primary runs init() too, so its reloader also restarts the workers when a template changes.
+        self._app.state.reload_dirs.add(Path(settings.web.template.dir))
 
         ext_config = self.get_ext_config()
         if ext_config is not None:
@@ -354,8 +357,8 @@ class WebApplication(BaseApplication):
                 static_url=settings.web.static.url,
             )
 
-            if settings.i18n.use_i18n_path and hasattr(app.ext, "environment"):
-                template_globals(app.ext.environment)["url_for"] = build_i18n_url_with_request
+            if settings.i18n.use_i18n_path:
+                template_globals(app_template_environment(app))["url_for"] = build_i18n_url_with_request
 
     async def after_server_start(self, app: WebApp) -> None:
         """Run after one Sanic server worker starts."""

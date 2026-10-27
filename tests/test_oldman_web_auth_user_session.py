@@ -69,8 +69,7 @@ class SharedUserSessionBehaviorTest(unittest.IsolatedAsyncioTestCase):
         self.session_manager = Session()
         self.session_manager.interface = cast(Any, self.session_interface)
         self.app = SimpleNamespace(
-            ctx=SimpleNamespace(session=self.session_manager),
-            ext=SimpleNamespace(environment=environment),
+            ctx=SimpleNamespace(session=self.session_manager, template_environment=environment),
         )
 
     async def asyncTearDown(self) -> None:

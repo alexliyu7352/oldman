@@ -5,13 +5,10 @@ from __future__ import annotations
 import time
 import unittest
 from types import SimpleNamespace
-from typing import Any, cast
 from unittest.mock import AsyncMock, call, patch
 
 from markupsafe import Markup
 from sanic import Request, Sanic
-from sanic_ext import Config, Extend
-from sanic_ext.extensions.templating.extension import TemplatingExtension
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -77,24 +74,11 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
         self.settings_patch.stop()
 
     @staticmethod
-    def _new_app(suffix: str, *, templating: bool = True) -> Sanic:
-        app = Sanic(
+    def _new_app(suffix: str) -> Sanic:
+        return Sanic(
             f"oldman-notification-{suffix}-{time.time_ns()}",
             configure_logging=False,
         )
-        if templating:
-            Extend(
-                app,
-                config=Config(
-                    LOGGING=False,
-                    OAS=False,
-                    OAS_AUTODOC=False,
-                    TEMPLATING_ENABLE_ASYNC=True,
-                ),
-                extensions=[TemplatingExtension],
-                built_in_extensions=False,
-            )
-        return app
 
     async def test_prefixes_install_once_and_keep_independent_routes(self) -> None:
         """Root and Admin hosts may share one app without duplicate routes."""
@@ -141,19 +125,6 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
         missing_app.ctx.app_registry = _MissingApps()
         missing_app.ctx.csrf = _AcceptingCSRF()
         cases.append(("app", missing_app, "notifications", len(missing_app.router.routes)))
-
-        no_templates = self._new_app("no-templates", templating=False)
-        no_templates.ctx.app_registry = _InstalledApps()
-        no_templates.ctx.csrf = _AcceptingCSRF()
-        cast(Any, no_templates.ext).environment = None
-        cases.append(
-            (
-                "templates",
-                no_templates,
-                "template",
-                len(no_templates.router.routes),
-            )
-        )
 
         no_csrf = self._new_app("no-csrf")
         no_csrf.ctx.app_registry = _InstalledApps()

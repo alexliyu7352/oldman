@@ -47,7 +47,7 @@ class RoutesApp(FakeApp):
     def __init__(self) -> None:
         super().__init__()
         self.route_names: dict[tuple[str, tuple[str, ...]], str] = {}
-        self.ext.environment = Environment(loader=DictLoader(TEMPLATES), enable_async=True)
+        self.ctx.template_environment = Environment(loader=DictLoader(TEMPLATES), enable_async=True)
 
     def add_route(self, handler, path: str, *, methods: list[str], name: str) -> None:
         super().add_route(handler, path, methods=methods, name=name)

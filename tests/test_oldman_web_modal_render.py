@@ -24,7 +24,7 @@ def make_environment(*, is_async: bool) -> Environment:
 
 
 def make_owner(*, is_async: bool) -> Any:
-    return SimpleNamespace(app=SimpleNamespace(ext=SimpleNamespace(environment=make_environment(is_async=is_async))))
+    return SimpleNamespace(app=SimpleNamespace(ctx=SimpleNamespace(template_environment=make_environment(is_async=is_async))))
 
 
 OPTIONS: dict[str, Any] = {

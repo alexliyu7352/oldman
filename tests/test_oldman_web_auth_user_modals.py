@@ -22,7 +22,7 @@ def make_request() -> Any:
     environment = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=True, enable_async=True)
     template_globals(environment)["_"] = lambda message: message
     return SimpleNamespace(
-        app=SimpleNamespace(ext=SimpleNamespace(environment=environment)),
+        app=SimpleNamespace(ctx=SimpleNamespace(template_environment=environment)),
         ctx=SimpleNamespace(csrf_token="csrf-token"),
     )
 

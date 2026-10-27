@@ -97,7 +97,6 @@ from pathlib import Path
 import oldman
 from sanic import Sanic
 from sanic.response import json as json_response
-from sanic_ext import Config, Extend
 
 from oldman.apps.admin import install_admin
 from oldman.apps.admin.apps import app as admin_app
@@ -120,15 +119,6 @@ STATIC_URL = "/static"
 ADMIN_STATIC_PATH = Path("oldman/admin")
 bootstrap_context = bootstrap_service("web")
 app = Sanic("oldman_installed_wheel_admin", strict_slashes=True)
-Extend(
-    app,
-    config=Config(
-        oas=False,
-        oas_autodoc=False,
-        templating_enable_async=True,
-        logging=False,
-    ),
-)
 app.ctx.app_registry = bootstrap_context.apps
 # As WebApplication does: handlers spawn fire-and-forget work (the reset mail) here.
 app.ctx.tasks = BackgroundTaskManager()

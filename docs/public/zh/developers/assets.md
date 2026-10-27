@@ -106,7 +106,7 @@ register_project_bundle(
     dev_server_url=settings.web.frontend.vite_dev_server_url,
     passthrough_prefixes=("theme/",),
 )
-registry.install_template_globals(app.ext.environment)
+registry.install_template_globals(app_template_environment(app))
 ```
 
 `app_bundle_registry(app)` 返回该 app 唯一的 registry（内置 Admin 也往同一个里注册）；`register_project_bundle()` 在产品模式读取 `<static_root>/dist/.vite/manifest.json`、从 `<static_url>/dist` 输出资源，缺 `web.static.root`/`web.static.url` 时立即报错，开发模式则全部指向 `dev_server_url`；`dev_mode_requested()` 读取 `OLDMAN_DEV` 开关（`oldman <service> dev` 会设置它）；`install_template_globals()` 把 `bundle_entry`、`bundle_styles` 等七个 `bundle_*` 模板全局注册到 Jinja 环境。`prepare_server()` 再调用 `app_bundle_registry(app).ensure_build_available(APP_MAIN_BUNDLE)` 检查生产入口，缺 manifest/入口会报错，不能把没有脚本的页面当成正常启动。

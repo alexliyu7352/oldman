@@ -13,7 +13,7 @@ from oldman.web.template import render_fragment
 
 
 def app_with(environment: Environment) -> SimpleNamespace:
-    return SimpleNamespace(ext=SimpleNamespace(environment=environment))
+    return SimpleNamespace(ctx=SimpleNamespace(template_environment=environment))
 
 
 class RenderFragmentTest(unittest.TestCase):

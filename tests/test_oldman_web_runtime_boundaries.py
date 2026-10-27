@@ -434,6 +434,28 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.storage_registry.init_app.assert_called_once_with(sanic_app)
         sanic_app.static.assert_not_called()
 
+    def test_the_template_environment_exists_before_anything_registers_on_it(self) -> None:
+        """Messages, the session and the views add globals to the app's one environment; the reloader watches its directory."""
+        self.settings.web.messages.enabled = True
+        application = ConcreteWebApplication("runtime-template-environment")
+        sanic_app = Mock(spec=Sanic)
+        sanic_app.ctx = SimpleNamespace()
+        sanic_app.state = SimpleNamespace(reload_dirs=set())
+        sanic_app.router.routes_all = {}
+        seen_by_messages: list[object] = []
+        messages_runtime = Mock()
+        messages_runtime.init_app.side_effect = lambda app: seen_by_messages.append(getattr(app.ctx, "template_environment", None))
+
+        with (
+            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.messages", messages_runtime),
+        ):
+            application.init()
+
+        self.assertIsNotNone(seen_by_messages[0])
+        self.assertIs(seen_by_messages[0], sanic_app.ctx.template_environment)
+        self.assertIn(Path(self.settings.web.template.dir), sanic_app.state.reload_dirs)
+
     def test_sse_stop_listener_is_registered_before_runtime_resource_cleanup(self) -> None:
         """SSE can close Pub/Sub and streams before the runtime closes Redis pools."""
         application = ConcreteWebApplication("sse-stop-order")

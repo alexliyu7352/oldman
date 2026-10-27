@@ -235,7 +235,7 @@ class FakeApp:
     def __init__(self) -> None:
         self.config = {}
         self.ctx = SimpleNamespace()
-        self.ext = SimpleNamespace(environment=Environment(loader=DictLoader({"project.html": "project"}), enable_async=True))
+        self.ctx.template_environment = Environment(loader=DictLoader({"project.html": "project"}), enable_async=True)
         self.routes: list[tuple[str, tuple[str, ...]]] = []
         self.route_handlers: dict[tuple[str, tuple[str, ...]], object] = {}
         self.static_routes: list[tuple[str, str, str]] = []
@@ -293,15 +293,15 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
             "admin_site_title": AdminSite.site_title,
             "request": template_request,
         }
-        rendered = app.ext.environment.get_template("admin/index.html").render(
+        rendered = app.ctx.template_environment.get_template("admin/index.html").render(
             **common_context,
         )
         self.assertIn("Oldman Admin", rendered)
         self.assertIn("ri-archive-line", rendered)
         self.assertIn("Inventory", rendered)
-        self.assertIn("bundle_script", app.ext.environment.globals)
+        self.assertIn("bundle_script", app.ctx.template_environment.globals)
         self.assertIsNotNone(app.ctx.csrf)
-        login_html = app.ext.environment.get_template("admin/login.html").render(
+        login_html = app.ctx.template_environment.get_template("admin/login.html").render(
             **common_context,
             login_error="",
             next_url="/control",
@@ -1790,11 +1790,11 @@ async def request_oversized_integer_admin_route() -> None:
 
 
 async def render_with_request_environment(template_name: str = "", *, context=None, **kwargs):
-    """Render Sanic-Ext templates against the FakeApp carried by test context."""
+    """Render templates from the environment of the FakeApp carried by the test context."""
     del kwargs
     resolved_context = dict(context or {})
     request = resolved_context["request"]
-    template = request.app.ext.environment.get_template(template_name)
+    template = request.app.ctx.template_environment.get_template(template_name)
     content = await template.render_async(**resolved_context)
     return sanic_html(content)
 

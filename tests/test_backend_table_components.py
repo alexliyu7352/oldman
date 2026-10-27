@@ -380,7 +380,7 @@ class TableStructuredDataTest(unittest.TestCase):
         class ProbeTable(DemoProgramTable):
             renderer_class = ProbeRenderer
 
-        request = SimpleNamespace(args={}, headers={}, app=SimpleNamespace(ext=SimpleNamespace(environment=environment)))
+        request = SimpleNamespace(args={}, headers={}, app=SimpleNamespace(ctx=SimpleNamespace(template_environment=environment)))
         table = ProbeTable()
         table.request = request
         table_request = table.build_table_request(request, route_kwargs={})

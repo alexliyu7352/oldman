@@ -21,6 +21,7 @@ from oldman.db import explicit_primary_key_column
 from oldman.db.models import DatabaseModel
 from oldman.web.auth.forms import UserFilterForm, user_create_form_class, user_edit_form_class
 from oldman.web.session import SessionData
+from oldman.web.template import default_template_environment
 
 
 class UUIDAdminRecord(DatabaseModel):
@@ -368,7 +369,8 @@ def make_request(
         is_superuser=user_id is not None and is_superuser,
     )
     return SimpleNamespace(
-        app=SimpleNamespace(),
+        # Rendering goes through the app's template environment; this app has the framework's default one.
+        app=SimpleNamespace(ctx=SimpleNamespace(template_environment=default_template_environment())),
         args=args or {},
         ctx=SimpleNamespace(session=session, csrf_token="csrf-token"),
         files={},

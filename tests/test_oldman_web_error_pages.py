@@ -11,14 +11,12 @@ from uuid import uuid4
 
 from sanic import Sanic
 from sanic.exceptions import Forbidden, SanicException, Unauthorized
-from sanic_ext import Config, Extend
-from sanic_ext.extensions.templating.extension import TemplatingExtension
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
 from oldman.web.errors import ErrorPageHandler
 from oldman.web.exceptions import CSRFFailure
-from oldman.web.template import install_template_loaders
+from oldman.web.template import app_template_environment, install_template_loaders
 
 
 class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
@@ -95,9 +93,6 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
         app = Sanic(f"oldman-csrf-error-page-{uuid4().hex}", error_handler=ErrorPageHandler())
         app.config.FALLBACK_ERROR_FORMAT = "auto"
-        app.config.TEMPLATING_ENABLE_ASYNC = True
-        Extend(app, config=Config(templating_enable_async=True), extensions=[TemplatingExtension], built_in_extensions=False)
-        install_template_loaders(app.ext.environment)
 
         @app.post("/form")
         async def form(_request):
@@ -135,12 +130,14 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
         app = Sanic(f"permission-pages-{uuid4().hex}", error_handler=ErrorPageHandler())
         app.config.FALLBACK_ERROR_FORMAT = "auto"
-        Extend(app, config=Config(templating_enable_async=True), extensions=[TemplatingExtension], built_in_extensions=False)
         temporary_directory = self.enterContext(TemporaryDirectory())
         error_templates = Path(temporary_directory) / "errors"
         error_templates.mkdir()
         (error_templates / "403.html").write_text("CUSTOM DENIED {{ status_code }}", encoding="utf-8")
-        install_template_loaders(app.ext.environment, temporary_directory)
+        # The project's templates are the app's environment's first directory, as web.template.dir sets them.
+        self.enterContext(
+            patch.dict(conf.__dict__, {"settings": DefaultSettings.model_validate({"web": {"template": {"dir": temporary_directory}}})})
+        )
 
         @app.on_request
         async def logged_in(request):
@@ -192,7 +189,7 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.json["actions"], [])
 
         # A broken project template must not turn a denied request into a 500/JSON.
-        with patch.object(app.ext.environment, "select_template", side_effect=RuntimeError("broken template")):
+        with patch.object(app_template_environment(app), "select_template", side_effect=RuntimeError("broken template")):
             for accept in ("text/html", "application/json"):
                 _, response = await app.asgi_client.get("/permission?response_mode=html", headers={"accept": accept})
                 self.assertEqual(response.status, 403)
@@ -206,13 +203,6 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
             error_handler=ErrorPageHandler(),
         )
         app.config.FALLBACK_ERROR_FORMAT = "auto"
-        app.config.TEMPLATING_ENABLE_ASYNC = True
-        Extend(
-            app,
-            config=Config(templating_enable_async=True),
-            extensions=[TemplatingExtension],
-            built_in_extensions=False,
-        )
 
         temporary_directory = self.enterContext(TemporaryDirectory())
         error_templates = Path(temporary_directory) / "errors"
@@ -222,7 +212,9 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
             "CUSTOM DEFAULT {{ status_code }}",
             encoding="utf-8",
         )
-        install_template_loaders(app.ext.environment, temporary_directory)
+        self.enterContext(
+            patch.dict(conf.__dict__, {"settings": DefaultSettings.model_validate({"web": {"template": {"dir": temporary_directory}}})})
+        )
 
         @app.get("/boom")
         async def boom(_request):

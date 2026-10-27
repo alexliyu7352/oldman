@@ -49,7 +49,7 @@ class AdminPasswordResetTest(unittest.TestCase):
         self.settings = runtime_settings()
         self.settings.web.domain = "https://admin.example.test"
         self.enterContext(patch.dict(conf.__dict__, {"settings": self.settings}))
-        # Sanic-Ext's render needs a registered Sanic app; render straight from the fake app's environment.
+        # render_template reads the current request, which a FakeApp request is not; render from the fake app's environment.
         self.enterContext(patch("oldman.apps.admin.site.render_template", side_effect=render_with_request_environment))
         self.enterContext(use_mail_config(MailConfig(backend=LOCMEM, default_from_email="noreply@example.test")))
         mail.outbox.clear()

@@ -15,7 +15,7 @@ class CsrfExtension(Extension):
     """
     Jinja2 CSRF Token Extension
 
-    从模板 context 中读取 request 对象（sanic-ext 自动注入）
+    从模板 context 中读取 request 对象（render_template 自动放入）
 
     Usage:
         <form method="post">
@@ -31,7 +31,7 @@ class CsrfExtension(Extension):
         解析 {% csrf_token %} 标签
 
         关键点：
-        1. sanic-ext 的 render 函数已经将 request 注入到 context
+        1. render_template 已经把 request 放进 context
         2. 使用 nodes.Name('request', 'load') 访问 context['request']
         3. 通过 nodes.Getattr 获取 request.ctx.csrf_token
         """

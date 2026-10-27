@@ -51,7 +51,7 @@ install_admin(
 安装前提：
 
 1. 服务 bootstrap 已完成，当前服务显式安装 Auth 与 Admin，业务模型已由 Registry 加载。
-2. `WebApplication.init()` 已建立 Sanic、Session 等对象；`get_ext_config()` 启用了异步模板环境。
+2. `WebApplication.init()` 已建立 Sanic、模板环境和 Session 等对象。
 3. Session 配置启用，并有可访问的 Redis；正常使用前已执行数据库迁移。
 4. 生产静态目录中存在已收集的 Admin manifest 和文件，或明确使用 Vite 开发模式。
 

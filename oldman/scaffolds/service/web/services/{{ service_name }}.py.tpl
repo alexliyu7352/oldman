@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from config.settings import settings
 from oldman.runtime import WebApplication
 
 
@@ -13,11 +12,9 @@ class {{ service_class }}(WebApplication):
     """Serve the project's registered Web Apps."""
 
     def get_ext_config(self) -> Mapping[str, Any]:
-        """Enable the configured async template environment."""
+        """Sanic-Ext without its API docs; logging stays with oldman."""
         return {
             "oas": False,
             "oas_autodoc": False,
-            "templating_path_to_templates": settings.web.template.dir,
-            "templating_enable_async": True,
             "logging": False,
         }

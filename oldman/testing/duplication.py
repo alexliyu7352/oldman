@@ -8,7 +8,7 @@
   同名 + 归一化后的 AST 相同，误报很少。
 * `identical_files()`：内容逐字节相同的文件（复制过来的脚本、模板、类型声明）。
 * `forbidden_imports()` / `forbidden_attributes()`：绕过公开 API 的写法，例如从 `oldman.apps.admin`
-  里 import 与 Admin 业务无关的东西，或者直接摸 `app.ext.environment`。
+  里 import 与 Admin 业务无关的东西，或者直接摸 `app.ctx.template_environment`。
 
 只读源码，不导入被检查的模块，所以对任何仓库都安全；语法错误或者不是 UTF-8 的文件直接跳过，
 守卫的职责是报告重复，不是替别人的编码决定。

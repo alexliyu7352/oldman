@@ -24,7 +24,7 @@ from oldman.web.auth.permissions import roles_installed
 from oldman.web.messages.notifications import init_app as install_notifications
 from oldman.web.security.csrf import CsrfExtension, StatelessCSRFManager
 from oldman.web.staticfiles import app_bundle_registry
-from oldman.web.template import install_template_loaders, template_globals
+from oldman.web.template import app_template_environment, install_template_loaders, template_globals
 
 
 def install_admin(
@@ -81,9 +81,7 @@ def install_admin(
         registry.ensure_build_available(extension_bundle_name)
     app.ctx.admin_extension_bundle_name = extension_bundle_name
 
-    environment = getattr(getattr(app, "ext", None), "environment", None)
-    if environment is None:
-        raise RuntimeError("Oldman Admin requires the Sanic-Ext template environment")
+    environment = app_template_environment(app)
     csrf_manager = getattr(app.ctx, "csrf", None)
     if csrf_manager is None:
         csrf_manager = StatelessCSRFManager(app)

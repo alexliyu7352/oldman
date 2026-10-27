@@ -103,7 +103,7 @@ class OldmanWebPackageTemplatesTest(unittest.TestCase):
             self.assertEqual(environment.get_template("oldman/forms/default/form.html").render(), "PROJECT TEMPLATE")
 
     def test_install_template_loaders_updates_existing_environment(self) -> None:
-        """Sanic-Ext environments should receive the same project/package lookup."""
+        """An environment created elsewhere receives the same project/package lookup."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_template = Path(tmp_dir) / "sample.html"
             project_template.write_text("sample", encoding="utf-8")
@@ -200,7 +200,7 @@ class OldmanWebPackageTemplatesTest(unittest.TestCase):
         )
         template_globals(environment)["app_global"] = "CUSTOM"
         environment.filters["app_filter"] = suffix
-        owner = SimpleNamespace(request=SimpleNamespace(app=SimpleNamespace(ext=SimpleNamespace(environment=environment))))
+        owner = SimpleNamespace(request=SimpleNamespace(app=SimpleNamespace(ctx=SimpleNamespace(template_environment=environment))))
 
         rendered = asyncio.run(render_component_template(owner, "only-app.html", {}))
 

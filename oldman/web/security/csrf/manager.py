@@ -19,6 +19,7 @@ from oldman.web.security.keys import (
     WebSecurityPurpose,
     derive_web_security_key,
 )
+from oldman.web.template import app_template_environment
 from oldman.web.template_globals import template_globals
 
 
@@ -130,7 +131,7 @@ class StatelessCSRFManager:
     async def _setup_jinja2(self, app: WebApp):
         """注册 Jinja2 CSRF 扩展"""
         """配置 Jinja2 环境，添加 i18n 扩展"""
-        jinja_env = app.ext.environment
+        jinja_env = app_template_environment(app)
         jinja_env.add_extension(CsrfExtension)
         template_globals(jinja_env).setdefault("csrf_token_for", csrf_token_for)
 

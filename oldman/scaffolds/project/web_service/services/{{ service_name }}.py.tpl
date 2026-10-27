@@ -6,30 +6,23 @@ from collections.abc import Mapping
 from typing import Any
 
 {{ admin_import }}from oldman.runtime import WebApplication
-from oldman.web.template import install_template_loaders
-
-from config.settings import settings
 
 
 class {{ service_class }}(WebApplication):
     """Serve the project's registered Web Apps."""
 
     def get_ext_config(self) -> Mapping[str, Any]:
-        """Enable the configured async template environment."""
+        """Sanic-Ext without its API docs; logging stays with oldman."""
         return {
             "oas": False,
             "oas_autodoc": False,
-            "templating_path_to_templates": settings.web.template.dir,
-            "templating_enable_async": True,
             "logging": False,
         }
 
     def init(self) -> None:
-        """Install the template lookup the pages use: the project's templates, then the framework's, with its globals."""
+        """Install what this service adds once the framework's own wiring (templates, sessions, views) is in place."""
         super().init()
         app = self.runtime_app
         if app is None:
             raise RuntimeError("Web runtime was not initialized")
-        # base.html reads current_language(request) and every page may call _(); this registers them.
-        install_template_loaders(app.ext.environment, settings.web.template.dir)
 {{ admin_install }}
