@@ -39,6 +39,15 @@ export function goBackOrFallback(trigger: HTMLElement, navigate: (url: string) =
 }
 
 /**
+ * 这次点击是否归历史返回处理。已经被处理过的（defaultPrevented）不再处理；非主键和带修饰键的点击是浏览器
+ * 自己的手势（新分页、新窗口、下载），和普通链接一样交给浏览器。组件与 document 上的兜底共用这一个判断。
+ */
+export function isHistoryBackClick(event: MouseEvent): boolean {
+  if (event.defaultPrevented || event.button !== 0) return false;
+  return !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+}
+
+/**
  * 在 document 上补一条同样的委托监听。页面级组件只在挂载期间生效，而 Turbo 每次渲染
  * 都会重建页面：表单刚画出来、外壳还没挂载完的那一小段时间里，Cancel 会退化成一次普通
  * 跳转，用户回到的是一张丢了筛选、排序和页码的默认表格。已挂载的组件先 preventDefault，
@@ -51,8 +60,7 @@ export function goBackOrFallback(trigger: HTMLElement, navigate: (url: string) =
  */
 export function startHistoryBack(target: Document = document): () => void {
   const handler = (event: MouseEvent): void => {
-    if (event.defaultPrevented || event.button !== 0) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!isHistoryBackClick(event)) return;
     const trigger = (event.target as Element | null)?.closest?.(HISTORY_BACK_SELECTOR);
     if (!(trigger instanceof HTMLElement)) return;
 

@@ -64,6 +64,25 @@ describe("HistoryBack", () => {
     await shell.stop();
   });
 
+  it("leaves modified and non-primary clicks to the browser, as before the page mounted", async () => {
+    document.body.innerHTML = `<a href="/records" data-om-history-back data-om-history-fallback="/records">Cancel</a>`;
+    history.replaceState({ turbo: { restorationIndex: 2 } }, "", "/records/1/edit");
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    const component = new TestHistoryBack(document.body);
+
+    await component.start();
+    for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+      document.querySelector<HTMLAnchorElement>("[data-om-history-back]")!.dispatchEvent(click);
+      expect(click.defaultPrevented, JSON.stringify(init)).toBe(false);
+    }
+
+    expect(back).not.toHaveBeenCalled();
+    expect(component.navigations).toEqual([]);
+
+    await component.stop();
+  });
+
   it("only prevents the default navigation when neither history nor fallback exists", async () => {
     document.body.innerHTML = `<a href="/records" data-om-history-back>Cancel</a>`;
     history.replaceState(null, "", "/records/1/edit");
