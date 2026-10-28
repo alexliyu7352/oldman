@@ -51,8 +51,9 @@ class SimpleStreamProxy(BaseStreamProxy):
         application/pgp-keys 或者干脆没有 Content-Type）：按 UTF-8 解读会丢掉解不了的字节，16 字节的密钥只剩 5 字节。
         """
         response_headers = _outgoing_headers(stream.response_headers, body_changed=True)
-        # 上游没写 Content-Type 时也不能省：服务器有正文就一定写这个头（传 None 会写出字符串 "None"）。
-        # 用 RFC 9110 8.3 说的、没有类型时接收方可以假定的 application/octet-stream，不猜成文字。
+        # No upstream Content-Type: answer with application/octet-stream rather than none.
+        # 服务器允许不写这个头，但不写时浏览器会嗅探内容（可能当成 HTML 在本站执行）；用 RFC 9110 8.3 说的、
+        # 没有类型时接收方可以假定的 application/octet-stream，不猜成文字。
         content_type = response_headers.pop("content-type", None) or "application/octet-stream"
         return HTTPResponse(body, status=stream.status_code or 200, headers=response_headers, content_type=content_type)
 
