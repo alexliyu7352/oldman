@@ -8,6 +8,7 @@
 | --- | --- |
 | 第一次用 Oldman 建项目 | [用户文档](users/README.md) |
 | 查接口、加载顺序或编写扩展 | [开发者参考](developers/README.md) |
+| 只用 oldman-server 写 HTTP 服务，或查服务器层的行为（路由、请求、中间件、原生主机、部署） | [oldman-server](oldman-server/README.md) |
 | 让 Agent 根据需求开发应用 | [Agent 应用开发指南](agents/README.md) |
 
 ## 常用问题
