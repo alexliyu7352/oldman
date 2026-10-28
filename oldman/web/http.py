@@ -119,37 +119,34 @@ class HTTPMethodView(ServerHTTPMethodView):
     require_authenticated = False
     response_mode: ResponseMode = "auto"
 
-    async def dispatch_request(self, request: Any, *args: object, **kwargs: object):
-        """Check authentication/permissions, then dispatch by the server's HTTPMethodView rules.
+    async def before_dispatch(self, request: Any, *args: object, **kwargs: object) -> Any:
+        """Check sign-in, then permissions, before the method handler; a response returned here answers instead of it.
 
-        执行认证/权限检查后按服务器的 HTTPMethodView 规则分派 method。
+        服务器先找出方法 handler（HEAD 没有 ``head`` 时用 ``get``），再以同样的参数调这里，返回 None 才进入 handler。
+        拒绝时的 hook 必须给出响应：None 在这里的意思是“放行”，所以 hook 返回 None 时报错，而不是把被拒的请求交给 handler。
         """
         self.request = request
         method_name = str(getattr(request, "method", "")).lower()
         response_mode = resolve_response_mode(request, self.response_mode)
-        route_kwargs = dict(kwargs)
 
         if self.require_authenticated and not self.is_authenticated(request):
-            return await self.resolve_hook_response(self.on_authentication_required(request, response_mode, method_name=method_name))
+            refusal = await self.resolve_hook_response(self.on_authentication_required(request, response_mode, method_name=method_name))
+            return self._refusal_or_error(refusal, "on_authentication_required")
 
-        allowed, message = await self.check_permission(request, method_name=method_name, route_kwargs=route_kwargs)
+        allowed, message = await self.check_permission(request, method_name=method_name, route_kwargs=dict(kwargs))
         if not allowed:
-            return await self.resolve_hook_response(
+            refusal = await self.resolve_hook_response(
                 self.on_permission_denied(
                     request, response_mode, message=message or gettext("Permission denied", request=request), method_name=method_name
                 )
             )
+            return self._refusal_or_error(refusal, "on_permission_denied")
+        return None
 
-        handler = getattr(self, method_name, None)
-        if not handler and method_name == "head":
-            handler = getattr(self, "get", None)
-        if not handler:
-            raise NotImplementedError(f"{request.method} is not supported for this endpoint.")
-
-        result = handler(request, *args, **kwargs)
-        if inspect.isawaitable(result):
-            return await result
-        return result
+    def _refusal_or_error(self, refusal: Any, hook: str) -> Any:
+        if refusal is None:
+            raise RuntimeError(f"{type(self).__qualname__}.{hook} returned no response; a refused request needs one")
+        return refusal
 
     def is_authenticated(self, request: Any) -> bool:
         """Check whether a user is signed in, regardless of authentication method.

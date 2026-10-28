@@ -300,7 +300,7 @@ class SharedUserTableTest(unittest.IsolatedAsyncioTestCase):
 
         request = make_request(cast(Any, FakeApp()), path="/users/table", session=session)
         request.headers = {"accept": "application/json"}
-        return await SiteUserTable().dispatch_request(request)
+        return await SiteUserTable().dispatch_request(cast(Any, request))
 
     async def test_a_signed_in_member_without_the_permission_gets_403(self) -> None:
         self.assertEqual(403, (await self.dispatch(operator(5))).status)

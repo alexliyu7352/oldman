@@ -49,7 +49,7 @@ The server's HTTPMethodView with Oldman sign-in protocols and permission hooks.
 Members:
 
 - `response_mode: ResponseMode = 'auto'`
-- `async def dispatch_request(request: Any, *args: object, **kwargs: object)` — Check authentication/permissions, then dispatch by the server's HTTPMethodView rules.
+- `async def before_dispatch(request: Any, *args: object, **kwargs: object) -> Any` — Check sign-in, then permissions, before the method handler; a response returned here answers instead of it.
 - `def is_authenticated(request: Any) -> bool` — Check whether a user is signed in, regardless of authentication method.
 - `async def check_permission(request: Any, *, method_name: str, route_kwargs: dict[str, object]) -> tuple[bool, str | None]` — Check endpoint permissions, allowing by default and returning an allowed flag and denial message.
 - `async def resolve_hook_response(response: Any) -> Any` — Support synchronous and asynchronous permission-response hooks.

@@ -6,6 +6,7 @@ import asyncio
 import json
 import unittest
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 from oldman_server.response import text
@@ -203,6 +204,28 @@ class OldmanHTTPViewTest(unittest.TestCase):
         self.assertEqual(response.status, 403)
         self.assertEqual(payload["message"], "Custom denied")
         self.assertEqual(view.seen, ("get", {"item_id": 12}))
+
+    def test_a_denial_hook_without_a_response_is_an_error_not_a_pass(self) -> None:
+        """Before the handler, None means go on; a refusal hook that returns None must not let the request through."""
+        from oldman.web.http import HTTPMethodView
+
+        handled: list[str] = []
+
+        class CarelessView(HTTPMethodView):
+            async def check_permission(self, request, *, method_name: str, route_kwargs: dict[str, object]):
+                return False, None
+
+            # The mistake under test: a refusal hook that returns no response.
+            async def on_permission_denied(self, request, response_mode, *, message: str, method_name: str):  # pyrefly: ignore[bad-override]
+                return None
+
+            async def get(self, request):
+                handled.append("get")
+                return text("never")
+
+        with self.assertRaisesRegex(RuntimeError, "on_permission_denied returned no response"):
+            asyncio.run(CarelessView().dispatch_request(make_request()))
+        self.assertEqual([], handled)
 
     def test_a_table_answers_a_denial_with_the_message_it_was_given(self) -> None:
         """G6-5: tables dropped the check's message and always said "Permission denied"; charts and views kept it."""
@@ -433,8 +456,11 @@ def make_request(
     path: str = "/demo",
     query_string: str = "",
     session: SessionData | None = None,
-):
-    """构造 HTTPMethodView 测试请求。"""
+) -> Any:
+    """Build a request double for HTTPMethodView tests: the attributes the views read, typed loosely as a Request stand-in.
+
+    构造 HTTPMethodView 测试请求。
+    """
     return SimpleNamespace(
         method=method,
         args=Args(args or {}),
