@@ -113,29 +113,30 @@ class WebApplication(BaseApplication):
         # The primary runs init() too, so its reloader also restarts the workers when a template changes.
         self._app.state.reload_dirs.add(Path(settings.web.template.dir))
 
-        self._app.update_config(
-            {
-                "RESPONSE_TIMEOUT": settings.web.response_timeout,
-                "REQUEST_TIMEOUT": settings.web.request_timeout,
-                "KEEP_ALIVE_TIMEOUT": settings.web.keep_alive_timeout,
-                "REAL_IP_HEADER": settings.web.real_ip_header,
-                "PROXIES_COUNT": settings.web.proxies_count,
-                "FORWARDED_SECRET": settings.web.forwarded_secret,
-                "TRUSTED_PROXIES": settings.web.trusted_proxies or None,
-                "UNIX_SOCKET_MODE": settings.web.unix_socket_mode,
-                "NATIVE_SERVER": settings.web.native.server,
-                "NATIVE_SHARDS": settings.web.native.shards,
-                "NATIVE_WORKER_CPUS": settings.web.native.worker_cpus,
-                "NATIVE_WORKER_LISTEN": settings.web.native.worker_listen,
-                "FALLBACK_ERROR_FORMAT": settings.web.fallback_error_format,
-                "WEBSOCKET_MAX_SIZE": settings.web.websocket_max_size,
-                "WEBSOCKET_PING_INTERVAL": settings.web.websocket_ping_interval,
-                "WEBSOCKET_PING_TIMEOUT": settings.web.websocket_ping_timeout,
-                **_cors_settings(settings.web.cors),
-                "WORKER_HEALTH_TIMEOUT": settings.web.worker_health_timeout,
-                "NO_COLOR": True,
-            }
-        )
+        server_settings = {
+            "RESPONSE_TIMEOUT": settings.web.response_timeout,
+            "REQUEST_TIMEOUT": settings.web.request_timeout,
+            "KEEP_ALIVE_TIMEOUT": settings.web.keep_alive_timeout,
+            "REAL_IP_HEADER": settings.web.real_ip_header,
+            "PROXIES_COUNT": settings.web.proxies_count,
+            "FORWARDED_SECRET": settings.web.forwarded_secret,
+            "TRUSTED_PROXIES": settings.web.trusted_proxies or None,
+            "UNIX_SOCKET_MODE": settings.web.unix_socket_mode,
+            "NATIVE_SERVER": settings.web.native.server,
+            "NATIVE_SHARDS": settings.web.native.shards,
+            "NATIVE_WORKER_CPUS": settings.web.native.worker_cpus,
+            "NATIVE_WORKER_LISTEN": settings.web.native.worker_listen,
+            "FALLBACK_ERROR_FORMAT": settings.web.fallback_error_format,
+            "WEBSOCKET_MAX_SIZE": settings.web.websocket_max_size,
+            "WEBSOCKET_PING_INTERVAL": settings.web.websocket_ping_interval,
+            "WEBSOCKET_PING_TIMEOUT": settings.web.websocket_ping_timeout,
+            **_cors_settings(settings.web.cors),
+            "WORKER_HEALTH_TIMEOUT": settings.web.worker_health_timeout,
+            "NO_COLOR": True,
+        }
+        # An unset web setting leaves the server's own value: its default, or an OLDMAN_SERVER_* environment variable.
+        # 每个 None 都等于服务器的默认值，不传不改变什么，只是不盖掉环境变量（例如测试集用 OLDMAN_SERVER_NATIVE_SERVER=false 换成 asyncio 服务器）。
+        self._app.update_config({key: value for key, value in server_settings.items() if value is not None})
         runtime_config = self.get_runtime_config()
         if runtime_config:
             self._app.update_config(runtime_config)

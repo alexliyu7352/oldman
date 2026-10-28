@@ -580,6 +580,25 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         finally:
             OldmanServer.unregister_app(web_app)
 
+    def test_an_unset_setting_leaves_the_servers_environment_override(self) -> None:
+        """Unset in web settings, a server setting keeps what an OLDMAN_SERVER_* variable gave it; set, the web setting wins.
+
+        测试集要在 asyncio 服务器上再跑一遍（OLDMAN_SERVER_NATIVE_SERVER=false），运维也可能这样临时切换；oldman 把没设的值当 None 传过去，
+        就把环境变量盖掉了。
+        """
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        for configured, expected in ((None, False), (True, True)):
+            with self.subTest(configured=configured):
+                self.settings.web.native.server = configured
+                application = ConcreteWebApplication(f"runtime-native-env-{configured}")
+                with patch.dict(os.environ, {"OLDMAN_SERVER_NATIVE_SERVER": "false"}), patch.object(application, "_setup_system_signals"):
+                    web_app = application.create_app()
+                try:
+                    self.assertIs(expected, web_app.config.NATIVE_SERVER)
+                finally:
+                    OldmanServer.unregister_app(web_app)
+
     def test_the_default_app_meets_the_native_fast_path_conditions(self) -> None:
         """The native host keeps its fast path only for the server's own request class, router and app class, TouchUp, no parameterized http signals.
 
