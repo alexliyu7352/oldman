@@ -351,16 +351,6 @@ def add_head_and_options_routes(app: OldmanServer) -> None
 
 Answer HEAD wherever GET is routed and OPTIONS on every path, with no work per request.
 
-### `OldmanServer`
-
-re-export · defined in `oldman_server`
-
-```python
-from oldman_server import OldmanServer
-```
-
-Re-exported unchanged from `oldman_server`; see that library's documentation.
-
 ## Module `oldman.web.shortcuts`
 
 Shortcut for fetching an object or returning 404.

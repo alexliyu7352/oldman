@@ -60,11 +60,11 @@ SERVER_NAMES = {
     ),
     web_request: ("Request", "get_current_request", "client_ip"),
     web_exceptions: ("BadRequest", "Forbidden", "NotFound", "Unauthorized", "TooManyRequests"),
-    web_routing: ("WebApp",),
+    web_routing: ("WebApp", "OldmanServer"),
 }
 
 #: The deleted names that are the server's own spelling too, so a module can hold them by importing the server object.
-SERVER_OWN_SPELLINGS = {"Request", "BadRequest", "Forbidden", "NotFound", "Unauthorized", "TooManyRequests"}
+SERVER_OWN_SPELLINGS = {"OldmanServer", "Request", "BadRequest", "Forbidden", "NotFound", "Unauthorized", "TooManyRequests"}
 
 
 class OldmanWebServerBoundaryTest(unittest.TestCase):

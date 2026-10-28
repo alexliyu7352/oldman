@@ -277,4 +277,4 @@ def add_head_and_options_routes(app: OldmanServer) -> None:
         app.add_route(**addition)
 
 
-__all__ = ["Router", "OldmanServer", "add_head_and_options_routes", "autodiscover", "import_app_modules", "router"]
+__all__ = ["Router", "add_head_and_options_routes", "autodiscover", "import_app_modules", "router"]
