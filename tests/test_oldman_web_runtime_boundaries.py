@@ -23,9 +23,10 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from oldman_server import Request
 from oldman_server.response import text
+from pydantic import ValidationError
 
 import oldman.conf as conf
-from oldman.conf.schemas import DefaultSettings
+from oldman.conf.schemas import DefaultSettings, WebConfig
 
 # Web consumers intentionally require project settings before import. Preserve an
 # existing project instance, but provide the same bootstrap order in isolated tests.
@@ -496,6 +497,24 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             self.assertNotIn("add_cors_headers", names)
         finally:
             OldmanServer.unregister_app(web_app)
+
+    def test_worker_health_timeout_reaches_the_server(self) -> None:
+        """web.worker_health_timeout becomes WORKER_HEALTH_TIMEOUT: the server's worker manager restarts a worker whose loop is stuck."""
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        for timeout in (None, 30):
+            with self.subTest(timeout=timeout):
+                self.settings.web.worker_health_timeout = timeout
+                application = ConcreteWebApplication(f"runtime-worker-health-{timeout}")
+                with patch.object(application, "_setup_system_signals"):
+                    web_app = application.create_app()
+                try:
+                    self.assertEqual(timeout, web_app.config.WORKER_HEALTH_TIMEOUT)
+                finally:
+                    OldmanServer.unregister_app(web_app)
+        # The server refuses less than a second: the timeout must span at least two heartbeats.
+        with self.assertRaises(ValidationError):
+            WebConfig(worker_health_timeout=0.5)
 
     def test_create_app_registers_no_routes_for_head_and_options(self) -> None:
         """The server answers HEAD for GET routes and OPTIONS for every path; the route table is the service's own."""

@@ -25,7 +25,6 @@ from oldman.runtime.bootstrap import (
     bootstrap_service,
 )
 from oldman.runtime.discovery import get_service_definition, load_service_class
-from oldman.runtime.worker_health import install_worker_health
 from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
@@ -113,7 +112,6 @@ class WebApplication(BaseApplication):
         app_template_environment(self._app)
         # The primary runs init() too, so its reloader also restarts the workers when a template changes.
         self._app.state.reload_dirs.add(Path(settings.web.template.dir))
-        install_worker_health(self._app, settings.web.worker_health)
 
         self._app.update_config(
             {
@@ -128,6 +126,7 @@ class WebApplication(BaseApplication):
                 "WEBSOCKET_PING_INTERVAL": settings.web.websocket_ping_interval,
                 "WEBSOCKET_PING_TIMEOUT": settings.web.websocket_ping_timeout,
                 **_cors_settings(settings.web.cors),
+                "WORKER_HEALTH_TIMEOUT": settings.web.worker_health_timeout,
                 "NO_COLOR": True,
             }
         )

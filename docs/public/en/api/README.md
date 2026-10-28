@@ -32,7 +32,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.processes`](oldman.processes.md) | 12 | Process execution primitives with explicit lifecycle ownership. |
 | [`oldman.providers.nats`](oldman.providers.nats.md) | 6 | @author:alex |
 | [`oldman.providers.redis`](oldman.providers.redis.md) | 7 | Async Redis provider core. |
-| [`oldman.runtime`](oldman.runtime.md) | 18 | Lazy public exports for service discovery, bootstrap, and runtimes. |
+| [`oldman.runtime`](oldman.runtime.md) | 16 | Lazy public exports for service discovery, bootstrap, and runtimes. |
 | [`oldman.security`](oldman.security.md) | 6 | Framework-independent security primitives. |
 | [`oldman.security.rate_limiter`](oldman.security.rate_limiter.md) | 2 | Framework-independent rate-limiting policies. |
 | [`oldman.serializers`](oldman.serializers.md) | 9 | @author:alex |
