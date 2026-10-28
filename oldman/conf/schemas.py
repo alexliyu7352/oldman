@@ -71,7 +71,7 @@ class CoreConfig(ConfigModel):
     debug: bool = Field(
         default=False,
         description=(
-            "Debug mode for every service: Sanic debug and error details, DEBUG logging when logging.level is null, "
+            "Debug mode for every service: server debug and error details, DEBUG logging when logging.level is null, "
             "SQL echo when database.echo is null, full proxy tracebacks"
         ),
     )
@@ -1269,9 +1269,9 @@ class WebConfig(ConfigModel):
         description="Restart a worker whose event loop stops sending heartbeats",
     )
     access_log: bool = Field(default=False, description="Enable HTTP access logging")
-    response_timeout: int = Field(default=120, description="Sanic response timeout in seconds")
-    request_timeout: int = Field(default=120, description="Sanic request timeout in seconds")
-    keep_alive_timeout: int = Field(default=120, description="Sanic keep-alive timeout in seconds")
+    response_timeout: int = Field(default=120, description="Server response timeout in seconds")
+    request_timeout: int = Field(default=120, description="Server request timeout in seconds")
+    keep_alive_timeout: int = Field(default=120, description="Server keep-alive timeout in seconds")
     real_ip_header: str = Field(default="X-Real-IP", description="Header containing the client IP address")
     proxies_count: int | None = Field(
         default=None,
@@ -1283,7 +1283,7 @@ class WebConfig(ConfigModel):
     )
     fallback_error_format: Literal["auto", "html", "json", "text"] = Field(
         default="auto",
-        description="Sanic fallback error response format",
+        description="Server fallback error response format",
     )
     websocket_max_size: int = Field(default=2**20, description="Maximum WebSocket message size in bytes")
     websocket_ping_interval: int = Field(default=5, description="WebSocket ping interval in seconds")

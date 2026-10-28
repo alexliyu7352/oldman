@@ -104,7 +104,7 @@ def _username_subject(username: str) -> str:
 
 
 def form_value(request: Any, key: str, default: str = "") -> str:
-    """One scalar form field as text (Sanic form values arrive as lists).
+    """One scalar form field as text (server form values arrive as lists).
 
     提交上来的空串就是空串，不回退到 `default`：`default` 回答的是"表单里没有这个字段"，把两者混成
     一件事的话，用户清空一个字段等于恢复默认值。

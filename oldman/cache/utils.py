@@ -1,4 +1,4 @@
-"""High-level asynchronous Cache helpers and Sanic response caching."""
+"""High-level asynchronous Cache helpers and server response caching."""
 
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def _sha256(value: str) -> str:
 
 
 def _canonical_request_path(request: Request) -> str:
-    """Return the pre-i18n path when available, otherwise the active Sanic path."""
+    """Return the pre-i18n path when available, otherwise the active server path."""
     original_path = getattr(request.ctx, "original_path", None)
     return str(original_path if original_path is not None else request.path)
 
@@ -148,7 +148,7 @@ def _response_path_pattern(path: str, key_prefix: str) -> str:
 
 
 def _cacheable_response_attributes(response: Any) -> dict[str, Any] | None:
-    """Return safe serializable attributes for one eligible Sanic response."""
+    """Return safe serializable attributes for one eligible server response."""
     if not isinstance(response, BaseHTTPResponse) or response.status != 200:
         return None
     if "set-cookie" in response.headers:
@@ -164,7 +164,7 @@ def _cacheable_response_attributes(response: Any) -> dict[str, Any] | None:
 
 
 def _restore_response(attributes: Mapping[str, Any]) -> BaseHTTPResponse:
-    """Build a fresh Sanic response from cached plain attributes."""
+    """Build a fresh server response from cached plain attributes."""
     return raw(
         base64.b64decode(attributes["body"], validate=True),
         status=int(attributes["status"]),
@@ -174,7 +174,7 @@ def _restore_response(attributes: Mapping[str, Any]) -> BaseHTTPResponse:
 
 
 def _request_argument(func: Callable, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Request:
-    """Locate the Sanic request in a function or concrete HTTPMethodView handler call."""
+    """Locate the server request in a function or concrete HTTPMethodView handler call."""
     parameters = tuple(inspect.signature(func).parameters)
     request_index = 1 if parameters and parameters[0] in {"self", "cls"} else 0
     if len(args) > request_index:
@@ -190,16 +190,16 @@ def cache_response(
     vary_by: VaryBy | None = None,
     use_pickle: bool = True,
 ) -> Callable:
-    """Cache successful Sanic responses and invalidate path-scoped entries after writes.
+    """Cache successful server responses and invalidate path-scoped entries after writes.
 
     GET and HEAD share an automatic path/query/vary key. Only status-200,
-    non-streaming, cookie-free Sanic responses are stored as plain response
+    non-streaming, cookie-free server responses are stored as plain response
     attributes. Backend failures are fail-open. Mutation methods clear all
     query/vary variants for the current path and explicitly related paths.
     """
 
     def decorator(func: Callable) -> Callable:
-        """Bind response Cache behavior to one Sanic handler method."""
+        """Bind response Cache behavior to one server handler method."""
 
         @functools.wraps(func)
         async def wrapper(*args: Any, **kwargs: Any) -> Any:

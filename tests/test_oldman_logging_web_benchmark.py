@@ -163,7 +163,7 @@ def _normal_final_fixture_state() -> dict[str, Any]:
         ],
         "manager_kill_count": 0,
         "manager_kills": [],
-        "sanic_serve_returned": True,
+        "serve_returned": True,
         "main_returned": True,
         "unhandled_exception": None,
     }
@@ -359,7 +359,7 @@ class LoggingWebBenchmarkLifecycleTests(unittest.TestCase):
             {
                 "workers": [
                     {
-                        "name": "Sanic-Srv-0-0",
+                        "name": "Oldman-Server-0-0",
                         "pid": 1234,
                         "state": "TERMINATED",
                         "exit_code": None,
@@ -380,7 +380,7 @@ class LoggingWebBenchmarkLifecycleTests(unittest.TestCase):
 
     def test_unhandled_exception_without_returns_fails_closed(self) -> None:
         state = _normal_final_fixture_state()
-        state["sanic_serve_returned"] = False
+        state["serve_returned"] = False
         state["main_returned"] = False
         state["unhandled_exception"] = {
             "type": "RuntimeError",
@@ -390,7 +390,7 @@ class LoggingWebBenchmarkLifecycleTests(unittest.TestCase):
 
         errors = "\n".join(self._validation_errors(state))
 
-        self.assertIn("sanic_serve_returned must be true", errors)
+        self.assertIn("serve_returned must be true", errors)
         self.assertIn("main_returned must be true", errors)
         self.assertIn("unhandled_exception must be null", errors)
 

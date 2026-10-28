@@ -88,7 +88,7 @@ def _colorize(level: int, text: str) -> str:
 
 
 def _copy_access_record(record: logging.LogRecord) -> logging.LogRecord:
-    """Copy and stringify the Sanic fields that previously caused type mismatches."""
+    """Copy and stringify the server fields that previously caused type mismatches."""
     cloned = copy.copy(record)
     for field_name in _ACCESS_FIELDS:
         if not hasattr(record, field_name):
@@ -133,7 +133,7 @@ class PlainTextFormatter(logging.Formatter):
 
 
 class AccessConsoleFormatter(ConsoleFormatter):
-    """Render Sanic access fields safely and fall back to a generic console line."""
+    """Render server access fields safely and fall back to a generic console line."""
 
     def __init__(
         self,
@@ -167,7 +167,7 @@ class AccessConsoleFormatter(ConsoleFormatter):
         )
 
     def format(self, record: logging.LogRecord) -> str:
-        """Fall back instead of leaking a formatter exception into Sanic logging."""
+        """Fall back instead of leaking a formatter exception into server logging."""
         try:
             return super().format(_copy_access_record(record))
         except Exception:
@@ -175,7 +175,7 @@ class AccessConsoleFormatter(ConsoleFormatter):
 
 
 class PlainTextAccessFormatter(PlainTextFormatter):
-    """Render Sanic access fields as UTF-8-safe plain text for file handlers."""
+    """Render server access fields as UTF-8-safe plain text for file handlers."""
 
     def __init__(
         self,

@@ -69,7 +69,7 @@ class TranslationService:
         public_domain: str = "",
         static_url: str = "",
     ) -> None:
-        """Initialize the unique Sanic/Jinja environment exactly once."""
+        """Initialize the unique server/Jinja environment exactly once."""
         if self.is_initialized:
             return
 
@@ -209,7 +209,7 @@ def build_i18n_url(
 
 
 def build_i18n_url_with_request(route: str, **kwargs: Any) -> str:
-    """Build an i18n URL from the current Sanic request."""
+    """Build an i18n URL from the current server request."""
     request = Request.get_current()
     return translation.build_url(
         request.app,

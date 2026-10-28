@@ -48,7 +48,7 @@ class _AcceptingCSRF:
 
 
 class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
-    """Exercise real Sanic routes without replacing their auth decorators."""
+    """Exercise real server routes without replacing their auth decorators."""
 
     def setUp(self) -> None:
         self.settings = DefaultSettings.model_validate({"web": {"session": {"enabled": True}}})

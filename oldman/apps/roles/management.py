@@ -225,7 +225,7 @@ class RoleManagementFlow:
             return await access_denied_response(request, login_url=self.login_path)
 
         def unavailable(exc: ServiceUnavailable):
-            # Raised, the 503 would reach the browser as Sanic's own error body, without the
+            # Raised, the 503 would reach the browser as the server's own error body, without the
             # error_code the form needs to show the translated message.
             return form_error_response(str(exc), error_code=ApiErrorCode.SERVICE_UNAVAILABLE, status=503)
 

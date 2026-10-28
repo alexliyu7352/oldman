@@ -315,7 +315,7 @@ def _wait_for_manager_ack_complete(
     state_file: Path,
     timeout: float = 5.0,
 ) -> None:
-    """Wait until Sanic's primary has left its worker-ack startup loop."""
+    """Wait until the server's primary has left its worker-ack startup loop."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if process.poll() is not None:
@@ -334,7 +334,7 @@ class TtyRuntimeHelperTest(unittest.TestCase):
         self.assertEqual(2, _token_count("TOKEN TOKEN\n", "TOKEN"))
 
     def test_web_fixture_publishes_manager_ack_after_original_wait(self) -> None:
-        """The shutdown gate must follow Sanic's successful worker-ack wait."""
+        """The shutdown gate must follow the server's successful worker-ack wait."""
         source = WEB_FIXTURE.read_text(encoding="utf-8")
         original_call = source.find("_ORIGINAL_MANAGER_WAIT_FOR_ACK(self)")
         publish = source.find("manager_ack_complete=True", original_call)

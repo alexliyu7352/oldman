@@ -49,7 +49,7 @@ async def cleanup_i18n(request: Request, response: BaseHTTPResponse) -> None:
         if isinstance(response, ResponseStream):
             catalog = getattr(request.ctx, "translations", None)
             if catalog is not None:
-                # Sanic declares streaming_fn through __slots__ and an unannotated __init__ assignment, which Pyrefly reads as Never.
+                # The server declares streaming_fn through __slots__ and an unannotated __init__ assignment, which Pyrefly reads as Never.
                 response.streaming_fn = _stream_with_translations(  # pyrefly: ignore[bad-assignment]
                     response.streaming_fn,
                     cast(TranslationCatalog, catalog),

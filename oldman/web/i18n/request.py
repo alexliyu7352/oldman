@@ -1,24 +1,24 @@
-"""Sanic Request subclass for language-prefixed routes."""
+"""Request subclass for language-prefixed routes."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from httptools import parse_url
-from oldman_server import Request as SanicRequest
+from oldman_server import Request
 
 from oldman.i18n.utils import split_language_from_path
 from oldman.logging import logger
 
 
-class I18nRequest(SanicRequest):
-    """Strip a configured language prefix before Sanic route matching."""
+class I18nRequest(Request):
+    """Strip a configured language prefix before route matching."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """Initialize the native request and rewrite one recognized prefix."""
         super().__init__(*args, **kwargs)
 
-        # Sanic may reuse request context storage, so source behavior explicitly
+        # The server may reuse request context storage, so source behavior explicitly
         # clears the path metadata before parsing the next request.
         self.ctx.detected_lang = None
         self.ctx.clean_path = None

@@ -38,7 +38,7 @@ class IPAllowlistTestCase(unittest.TestCase):
         self.enterContext(patch.dict(conf.__dict__, {"settings": allowlist_settings(entries)}))
 
     def serve(self) -> OldmanServer:
-        """A Sanic app that believes X-Real-IP, as a service does with the default web.real_ip_header."""
+        """A server app that believes X-Real-IP, as a service does with the default web.real_ip_header."""
         app = OldmanServer(f"ip_allowlist_{self._testMethodName}")
         self.addCleanup(lambda: OldmanServer.unregister_app(app))
         app.config.REAL_IP_HEADER = "X-Real-IP"
@@ -76,7 +76,7 @@ class IPAllowlistAuthenticationTest(IPAllowlistTestCase):
         self.assertEqual(401, outside.status)
 
     def test_a_forwarded_address_alone_admits_no_one(self) -> None:
-        """Sanic believes X-Real-IP from any peer; one not on the list cannot claim an address that is."""
+        """The server believes X-Real-IP from any peer; one not on the list cannot claim an address that is."""
         self.use({"office": ["10.0.0.0/8"]})
 
         _, forged = self.serve().test_client.get("/internal", headers={"X-Real-IP": "10.1.2.3"})
@@ -84,11 +84,11 @@ class IPAllowlistAuthenticationTest(IPAllowlistTestCase):
         self.assertEqual(401, forged.status)
         self.assertIsNone(self.recognize("203.0.113.9", forwarded="10.1.2.3"))
 
-    def test_addresses_are_read_in_every_form_sanic_reports(self) -> None:
+    def test_addresses_are_read_in_every_form_server_reports(self) -> None:
         self.use({"local": LOCAL})
 
         self.assertEqual("local", getattr(self.recognize("::ffff:127.0.0.1"), "caller", None))  # dual-stack listener
-        self.assertEqual("local", getattr(self.recognize("::1", forwarded="[::1]"), "caller", None))  # bracketed by Sanic
+        self.assertEqual("local", getattr(self.recognize("::1", forwarded="[::1]"), "caller", None))  # bracketed by the server
         for peer, forwarded in (("127.0.0.1", "_hidden"), ("", ""), ("127.0.0.1", "127.0.0.1:8080")):
             with self.subTest(peer=peer, forwarded=forwarded):
                 self.assertIsNone(self.recognize(peer, forwarded))

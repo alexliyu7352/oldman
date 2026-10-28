@@ -362,7 +362,7 @@ class Field:
         """
         Return the values submitted for this field.
 
-        Oldman: SanicFormData keeps uploaded files apart from ordinary values,
+        Oldman: RequestFormData keeps uploaded files apart from ordinary values,
         and only a file field reads them (FileField overrides this). A file
         given to a field that expects text raised in int(), float() or a date
         parser while the form was being built, or passed a text field's

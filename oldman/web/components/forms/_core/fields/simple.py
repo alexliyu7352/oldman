@@ -98,8 +98,8 @@ class PasswordField(StringField):
 class FileField(Field):
     """Renders a file upload field.
 
-    Oldman: bound to a Sanic request, the value is the uploaded file
-    (Sanic's ``File``). The field reads only uploads, never an ordinary
+    Oldman: bound to a server request, the value is the uploaded file
+    (the server's ``File``). The field reads only uploads, never an ordinary
     value: given a text input instead of a file input it gets nothing, so
     text belongs in a StringField. For a model's file column use
     ``UploadField`` from ``oldman.web.components.forms``, which also leaves
@@ -113,8 +113,8 @@ class FileField(Field):
     def _formdata_values(self, formdata):
         # Oldman: a file field reads only the uploaded files. A text part under its name reached UploadField's
         # validators and ModelForm.save() as if it were an upload. The input is asked whether it keeps files apart
-        # (SanicFormData, or a Meta.wrap_formdata wrapper passing getlist_files on); a plain multidict mixes the
-        # two, as WTForms expects, and is read as before. A wrapper around a SanicFormData that passes on only
+        # (RequestFormData, or a Meta.wrap_formdata wrapper passing getlist_files on); a plain multidict mixes the
+        # two, as WTForms expects, and is read as before. A wrapper around a RequestFormData that passes on only
         # getlist gives this field ordinary values alone, so no upload: wrap_formdata's documentation says so.
         getlist_files = getattr(formdata, "getlist_files", None)
         if getlist_files is not None:

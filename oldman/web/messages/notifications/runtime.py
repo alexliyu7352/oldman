@@ -1,4 +1,4 @@
-"""Sanic HTTP runtime for persistent user notifications."""
+"""HTTP runtime for persistent user notifications."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def _normalize_prefix(value: str) -> str:
 
 
 def _route_name(prefix: str, action: str) -> str:
-    """Derive collision-free internal Sanic names from the normalized prefix."""
+    """Derive collision-free internal route names from the normalized prefix."""
     owner = "root" if not prefix else hashlib.sha256(prefix.encode()).hexdigest()[:12]
     return f"oldman_notifications_{owner}_{action}"
 

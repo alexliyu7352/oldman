@@ -12,7 +12,7 @@ IP_ALLOWLIST_METHOD = "ip_allowlist"
 
 
 def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    """An address as Sanic reports it, plain or IPv6 in brackets; a socket path or a proxy's obfuscated name is None."""
+    """An address as the server reports it, plain or IPv6 in brackets; a socket path or a proxy's obfuscated name is None."""
     if text.startswith("[") and text.endswith("]"):
         text = text[1:-1]
     try:
@@ -29,9 +29,9 @@ class IPAllowlistAuthentication:
     """A request whose addresses fall in one entry of ``web.auth.ip_allowlist``.
 
     Two addresses are checked, and both must be in the same entry: the socket peer
-    (``request.ip``) and the client address (``request.client_ip``, which Sanic takes from the
+    (``request.ip``) and the client address (``request.client_ip``, which the server takes from the
     proxy headers ``web.real_ip_header``, ``proxies_count`` and ``forwarded_secret`` describe).
-    Any client can send those headers, and Sanic believes them whoever sent them; requiring the
+    Any client can send those headers, and the server believes them whoever sent them; requiring the
     peer too means a forged header admits no one who could not already connect from the list.
     Behind a proxy the entry therefore lists the proxy's address beside the clients', and the peer is
     always the proxy: then a forged header is kept out only if the proxy overwrites

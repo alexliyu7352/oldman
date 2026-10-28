@@ -181,7 +181,7 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(event=event), self.assertRaises((TypeError, ValueError)):
                 encode_sse_event(event)
 
-    async def test_real_sanic_handler_drains_two_events_and_finishes(self) -> None:
+    async def test_real_server_handler_drains_two_events_and_finishes(self) -> None:
         @self.app.get("/events")
         @self.extension.streaming()
         async def events(_request: Any, stream: SSEStream) -> None:

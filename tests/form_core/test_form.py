@@ -8,7 +8,7 @@ from typing import Any, cast
 from oldman.web.components.forms._core.fields import IntegerField, StringField
 from oldman.web.components.forms._core.form import BaseForm, Form
 from oldman.web.components.forms._core.meta import DefaultMeta
-from oldman.web.components.forms._core.utils import SanicFormData
+from oldman.web.components.forms._core.utils import RequestFormData
 from oldman.web.components.forms._core.validators import DataRequired, ValidationError
 from tests.form_core.support import DummyPostData, UpstreamTestCase, raises
 
@@ -59,7 +59,7 @@ class TestForm(UpstreamTestCase):
     def test_baseform_data_proxy(self):
         # Oldman: `data` is the raw input, not the field values.
         form = get_form()
-        form.process(SanicFormData({"test": "foo"}))
+        form.process(RequestFormData({"test": "foo"}))
         assert form.data == {"test": "foo"}
 
     def test_baseform_errors_proxy(self):

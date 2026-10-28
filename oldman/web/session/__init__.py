@@ -35,7 +35,7 @@ class Session:
         app: OldmanServer | None = None,
         interface: DefaultSessionInterface | type[DefaultSessionInterface] | None = None,
     ) -> None:
-        """Optionally install the extension on an existing Sanic application."""
+        """Optionally install the extension on an existing server application."""
         self.interface: DefaultSessionInterface | None = None
         if app is not None:
             self.init_app(app, interface)
@@ -73,7 +73,7 @@ class Session:
                 logger.exception("Session Redis write failed")
                 return empty(status=503)
             except Exception:
-                # Sanic logs and suppresses ordinary response-middleware
+                # The server logs and suppresses ordinary response-middleware
                 # exceptions, so the extension must replace the successful
                 # handler response itself when persistence is invalid.
                 logger.exception("Session response persistence failed")

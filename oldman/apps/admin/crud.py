@@ -40,7 +40,7 @@ def coerce_value(column: Column[Any], value: Any) -> Any:
 
 
 def first_value(value: Any) -> Any:
-    """Return a scalar value from Sanic form mappings."""
+    """Return a scalar value from server form mappings."""
     if isinstance(value, (list, tuple)):
         return value[0] if value else None
     return value

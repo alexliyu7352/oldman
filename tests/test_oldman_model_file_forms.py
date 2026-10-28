@@ -31,7 +31,7 @@ from oldman.web.components.forms import (
     IntegerField,
     ModelForm,
     MultipleFileField,
-    SanicFormData,
+    RequestFormData,
     SelectField,
     StringField,
     UploadField,
@@ -130,7 +130,7 @@ class RecordingSession:
 
 
 def uploaded_file(name: str, body: bytes = b"content") -> File:
-    """构造 Sanic 已缓存到内存的上传文件。"""
+    """构造服务器已缓存到内存的上传文件。"""
     return File(type="application/octet-stream", body=body, name=name)
 
 
@@ -179,7 +179,7 @@ class ModelFileDeclarationTest(unittest.TestCase):
 
 
 class UploadFieldTest(unittest.IsolatedAsyncioTestCase):
-    """验证 Sanic 文件绑定、validator 和 multipart 输出。"""
+    """验证服务器文件绑定、validator 和 multipart 输出。"""
 
     async def test_request_files_bind_to_upload_field_and_cleaned_data(self) -> None:
         class UploadForm(Form):
@@ -280,7 +280,7 @@ class ModelFileFormTest(unittest.IsolatedAsyncioTestCase):
                 model = ModelFileAsset
                 fields = ("owner", "avatar")
 
-        create_form = ExplicitAssetForm(formdata=SanicFormData({"owner": ["alice"]}))
+        create_form = ExplicitAssetForm(formdata=RequestFormData({"owner": ["alice"]}))
 
         self.assertEqual("Custom avatar", create_form.avatar.label.text)
         self.assertEqual((), tuple(create_form.avatar.validators))
@@ -288,7 +288,7 @@ class ModelFileFormTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["This field is required."], create_form.errors["avatar"])
 
         edit_form = ExplicitAssetForm(
-            formdata=SanicFormData({"owner": ["alice"]}),
+            formdata=RequestFormData({"owner": ["alice"]}),
             instance=ModelFileAsset(owner="alice", avatar="owners/alice/avatar.png"),
         )
 

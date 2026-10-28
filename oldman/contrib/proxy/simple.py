@@ -20,7 +20,7 @@ from redis.exceptions import LockError
 
 from oldman.contrib.http import ReconnectStreamResponse
 from oldman.contrib.http.schemas import HttpMethod
-from oldman.contrib.proxy.base import BaseStreamProxy, _sanic_response_headers
+from oldman.contrib.proxy.base import BaseStreamProxy, _outgoing_headers
 from oldman.contrib.proxy.sealing import UrlSealingMixin
 from oldman.logging import logger
 from oldman.providers.redis import redis_key
@@ -50,8 +50,8 @@ class SimpleStreamProxy(BaseStreamProxy):
         这条路收的是 Content-Type 不是音视频 / octet-stream 的内容，其中也有二进制的（密钥被标成 text/plain、
         application/pgp-keys 或者干脆没有 Content-Type）：按 UTF-8 解读会丢掉解不了的字节，16 字节的密钥只剩 5 字节。
         """
-        response_headers = _sanic_response_headers(stream.response_headers, body_changed=True)
-        # 上游没写 Content-Type 时也不能省：Sanic 有正文就一定写这个头（传 None 会写出字符串 "None"）。
+        response_headers = _outgoing_headers(stream.response_headers, body_changed=True)
+        # 上游没写 Content-Type 时也不能省：服务器有正文就一定写这个头（传 None 会写出字符串 "None"）。
         # 用 RFC 9110 8.3 说的、没有类型时接收方可以假定的 application/octet-stream，不猜成文字。
         content_type = response_headers.pop("content-type", None) or "application/octet-stream"
         return HTTPResponse(body, status=stream.status_code or 200, headers=response_headers, content_type=content_type)
@@ -284,7 +284,7 @@ class SimpleStreamProxy(BaseStreamProxy):
         直接代理远程m3u8内容, 不进行任何缓存
         :param local_proxy: 本地代理路径或者代理地址
         :param channel_id: 频道ID
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param play_url: 播放URL
         :param direct: 是否直接请求
         :param proxy_url: 代理URL
@@ -377,7 +377,7 @@ class SimpleStreamProxy(BaseStreamProxy):
         :param user_headers:
         :param params_str:
         :param stream_url:
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :return: HTTP响应或None
         """
         local_proxy = local_proxy or self.local_proxy
@@ -411,7 +411,7 @@ class SimpleStreamProxy(BaseStreamProxy):
                 # 判断文件类型, 如果不是视频流, 那么就解析
                 content_type = stream.response_headers.get("Content-Type", "")
                 if stream.status_code not in [200, 206]:
-                    response_headers = _sanic_response_headers(stream.response_headers, body_changed=True)
+                    response_headers = _outgoing_headers(stream.response_headers, body_changed=True)
                     response_content_type = response_headers.pop("content-type", None) or content_type or None
                     last_response = HTTPResponse(
                         status=stream.status_code or 500,
@@ -445,7 +445,7 @@ class SimpleStreamProxy(BaseStreamProxy):
                         final_url = stream_url
                     base_url = final_url[: final_url.rfind("/") + 1]
                     content = await self.process_manifest(content, base_url, params_str, local_proxy)
-                    response_headers = _sanic_response_headers(stream.response_headers, body_changed=True)
+                    response_headers = _outgoing_headers(stream.response_headers, body_changed=True)
                     response_content_type = response_headers.pop("content-type", None) or content_type or "text/plain; charset=utf-8"
                     return text(
                         content,
@@ -594,7 +594,7 @@ class SimpleEncryptedStreamProxy(UrlSealingMixin, SimpleStreamProxy):
         :param user_headers:
         :param params_str:
         :param stream_url:
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :return: HTTP响应或None
         """
         local_proxy = local_proxy or self.local_proxy
@@ -633,7 +633,7 @@ class SimpleEncryptedStreamProxy(UrlSealingMixin, SimpleStreamProxy):
                 # 判断文件类型, 如果不是视频流, 那么就解析
                 content_type = stream.response_headers.get("Content-Type", "")
                 if stream.status_code not in [200, 206]:
-                    response_headers = _sanic_response_headers(stream.response_headers, body_changed=True)
+                    response_headers = _outgoing_headers(stream.response_headers, body_changed=True)
                     response_content_type = response_headers.pop("content-type", None) or content_type or None
                     last_response = HTTPResponse(
                         status=stream.status_code or 500,
@@ -667,7 +667,7 @@ class SimpleEncryptedStreamProxy(UrlSealingMixin, SimpleStreamProxy):
                         final_url = stream_url
                     base_url = final_url[: final_url.rfind("/") + 1]
                     content = self.process_m3u8_ts_path(content, base_url, params_str, local_proxy)
-                    response_headers = _sanic_response_headers(stream.response_headers, body_changed=True)
+                    response_headers = _outgoing_headers(stream.response_headers, body_changed=True)
                     response_content_type = response_headers.pop("content-type", None) or content_type or "text/plain; charset=utf-8"
                     return text(
                         content,

@@ -36,9 +36,9 @@ from oldman.web.components.forms import (
     ModelChoice,
     ModelChoiceField,
     RadioField,
+    RequestFormData,
     RichTextField,
     Row,
-    SanicFormData,
     SelectField,
     SelectMultipleField,
     SlugField,
@@ -153,7 +153,7 @@ class BackendFormComponentTest(unittest.TestCase):
         self.assertEqual(form.cleaned_data, {"name": "Alex"})
 
     def test_from_request_preserves_multivalue_form_data(self) -> None:
-        """from_request 应该把 Sanic 多值表单转成 WTForms 可消费 formdata。"""
+        """from_request 应该把服务器多值表单转成 WTForms 可消费 formdata。"""
 
         class MultiDict(dict):
             def getlist(self, key: str) -> list[str]:
@@ -575,15 +575,15 @@ class BackendFormComponentTest(unittest.TestCase):
         class PermissionForm(TailwindForm):
             permissions = CheckboxGroupField("Permissions", choices=[("reports.view", "View"), ("reports.export", "Export")])
 
-        checked = PermissionForm(formdata=SanicFormData({"permissions": ["reports.view", "reports.export"]}))
+        checked = PermissionForm(formdata=RequestFormData({"permissions": ["reports.view", "reports.export"]}))
         self.assertTrue(asyncio.run(checked.validate()))
         self.assertEqual(["reports.view", "reports.export"], checked.permissions.data)
 
-        none_checked = PermissionForm(formdata=SanicFormData({}))
+        none_checked = PermissionForm(formdata=RequestFormData({}))
         self.assertTrue(asyncio.run(none_checked.validate()))
         self.assertEqual([], none_checked.permissions.data)
 
-        forged = PermissionForm(formdata=SanicFormData({"permissions": ["auth.users.delete"]}))
+        forged = PermissionForm(formdata=RequestFormData({"permissions": ["auth.users.delete"]}))
         self.assertFalse(asyncio.run(forged.validate()))
 
     def test_render_keeps_message_and_transient_status_separate(self) -> None:
@@ -692,15 +692,15 @@ class BackendFormComponentTest(unittest.TestCase):
         self.assertIn(">Reset</a>", html)
         self.assertNotIn("/ignored", html)
 
-    def test_sanic_form_data_normalizes_single_and_multi_values(self) -> None:
-        """SanicFormData 应规范普通 mapping 和多值 mapping。"""
+    def test_request_form_data_normalizes_single_and_multi_values(self) -> None:
+        """RequestFormData 应规范普通 mapping 和多值 mapping。"""
 
         class MultiDict(dict):
             def getlist(self, key: str) -> list[str]:
                 value = self[key]
                 return value if isinstance(value, list) else [value]
 
-        formdata = SanicFormData(MultiDict({"name": ["alex"], "tag": ["a", "b"]}))
+        formdata = RequestFormData(MultiDict({"name": ["alex"], "tag": ["a", "b"]}))
 
         self.assertEqual(formdata.getlist("name"), ["alex"])
         self.assertEqual(formdata.getlist("tag"), ["a", "b"])
@@ -812,8 +812,8 @@ class BackendFormComponentTest(unittest.TestCase):
             tags = TagsField("Tags", delimiter="|")
 
         initial = TagsForm(data={"tags": " Python | sanic || Python | Redis "})
-        submitted = TagsForm(formdata=SanicFormData({"tags": " 中文标签 | internal space | 中文标签 "}))
-        case_sensitive = TagsForm(formdata=SanicFormData({"tags": "Python|python"}))
+        submitted = TagsForm(formdata=RequestFormData({"tags": " 中文标签 | internal space | 中文标签 "}))
+        case_sensitive = TagsForm(formdata=RequestFormData({"tags": "Python|python"}))
 
         self.assertEqual("Python|sanic|Redis", initial.tags.data)
         self.assertEqual("中文标签|internal space", submitted.tags.data)
@@ -860,7 +860,7 @@ class BackendFormComponentTest(unittest.TestCase):
                 widget=TagsSelectWidget(),
             )
 
-        form = TagsSelectForm(formdata=SanicFormData({"categories": ["api", "web"]}))
+        form = TagsSelectForm(formdata=RequestFormData({"categories": ["api", "web"]}))
         html = str(asyncio.run(form.render_field("categories")))
 
         self.assertEqual(["api", "web"], form.categories.data)
@@ -1008,7 +1008,7 @@ class FormLifecycleContractTest(unittest.TestCase):
             record_id = HiddenField("id")
             title = StringField("title")
 
-        form = RecordForm(formdata=SanicFormData({"record_id": ["42"], "title": ["hi"]}), request=self._request())
+        form = RecordForm(formdata=RequestFormData({"record_id": ["42"], "title": ["hi"]}), request=self._request())
         asyncio.run(form.validate())
 
         self.assertEqual("42", form.cleaned_data["record_id"])
@@ -1024,7 +1024,7 @@ class FormLifecycleContractTest(unittest.TestCase):
             async def clean(self) -> dict[str, Any] | None:
                 return {"extra": 1}
 
-        form = AddingForm(formdata=SanicFormData({"title": ["keep-me"]}), request=self._request())
+        form = AddingForm(formdata=RequestFormData({"title": ["keep-me"]}), request=self._request())
         asyncio.run(form.validate())
 
         self.assertEqual("keep-me", form.cleaned_data["title"], "the field data was discarded")
@@ -1040,7 +1040,7 @@ class FormLifecycleContractTest(unittest.TestCase):
             async def clean(self) -> dict[str, Any] | None:
                 return {"title": "overridden"}
 
-        form = OverridingForm(formdata=SanicFormData({"title": ["orig"]}), request=self._request())
+        form = OverridingForm(formdata=RequestFormData({"title": ["orig"]}), request=self._request())
         asyncio.run(form.validate())
 
         self.assertEqual("overridden", form.cleaned_data["title"])

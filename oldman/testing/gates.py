@@ -143,7 +143,7 @@ def use_owned_redis(payload: dict, redis_url: str) -> None:
 def _terminate_group(process: subprocess.Popen[Any], *, grace: float = 8, kill_wait: float = 5) -> None:
     """Signal the whole process group and wait for it, not only for its leader.
 
-    领导进程先退出、同组进程还活着是常见情况（Sanic 主进程异常退出，worker 还占着监听端口）：
+    领导进程先退出、同组进程还活着是常见情况（服务器主进程异常退出，worker 还占着监听端口）：
     只在 `poll() is None` 时发信号的话，这种情况一个信号都不发，端口和 worker 会一直留在机器上，
     事后只剩一句"进程组仍在"的报错。
     """

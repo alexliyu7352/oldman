@@ -61,7 +61,7 @@ class APIKeyTestCase(unittest.TestCase):
         self.enterContext(patch.dict(conf.__dict__, {"settings": api_key_settings()}))
 
     def serve(self, *routes: tuple[str, Any]) -> OldmanServer:
-        """A Sanic app running the pipeline (a user method, then API keys) and the given guarded routes."""
+        """A server app running the pipeline (a user method, then API keys) and the given guarded routes."""
         app = OldmanServer(f"api_key_{self._testMethodName}")
         self.addCleanup(lambda: OldmanServer.unregister_app(app))
         install_authentication(app, (UserHeaderAuthentication(), APIKeyAuthentication()))

@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from oldman_server import json, redirect
 from oldman_server.exceptions import Forbidden
-from oldman_server.views import HTTPMethodView as SanicHTTPMethodView
+from oldman_server.views import HTTPMethodView as ServerHTTPMethodView
 
 import oldman.conf as conf
 from oldman.i18n import gettext
@@ -105,24 +105,24 @@ async def access_denied_response(request: Any, *, login_url: str | None = None, 
     return authentication_required_response(request, resolved_mode, login_url=login_url)
 
 
-class HTTPMethodView(SanicHTTPMethodView):
-    """Sanic HTTPMethodView with Oldman sign-in protocols and permission hooks.
+class HTTPMethodView(ServerHTTPMethodView):
+    """The server's HTTPMethodView with Oldman sign-in protocols and permission hooks.
 
-    Sanic 的 HTTPMethodView 加上 Oldman 的登录协议与权限钩子。
+    服务器的 HTTPMethodView 加上 Oldman 的登录协议与权限钩子。
 
     分派时依次:``require_authenticated`` 为真而请求未登录时走登录协议(401 或跳登录页);
     ``check_permission`` 拒绝时 403;都通过才进入处理方法。``check_permission`` 在解析参数、
     打开数据库会话之前执行,放不查数据就能判断的整体拒绝(staff、角色权限、路由参数)。
-    ``require_authenticated`` 默认关闭,此时行为与 Sanic 的原类相同。
+    ``require_authenticated`` 默认关闭,此时行为与服务器的原类相同。
     """
 
     require_authenticated = False
     response_mode: ResponseMode = "auto"
 
     async def dispatch_request(self, request: Any, *args: object, **kwargs: object):
-        """Check authentication/permissions, then dispatch by Sanic HTTPMethodView rules.
+        """Check authentication/permissions, then dispatch by the server's HTTPMethodView rules.
 
-        执行认证/权限检查后按 Sanic HTTPMethodView 规则分派 method。
+        执行认证/权限检查后按服务器的 HTTPMethodView 规则分派 method。
         """
         self.request = request
         method_name = str(getattr(request, "method", "")).lower()

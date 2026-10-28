@@ -19,7 +19,7 @@ from oldman.web.components.forms import (
     AjaxSelectField,
     AjaxSelectMultipleField,
     AjaxSelectWidget,
-    SanicFormData,
+    RequestFormData,
     StringField,
     TailwindForm,
 )
@@ -128,8 +128,8 @@ class AjaxInitialChoiceTest(unittest.TestCase):
 
     def test_a_blank_multiple_submission_is_an_empty_list(self) -> None:
         """提交空字符串和完全不提交都表示"一个都没选"，调用方不该遇到两种结果。"""
-        blank = self.EditForm(formdata=SanicFormData({"channels": [""]}))
-        absent = self.EditForm(formdata=SanicFormData({"other": ["x"]}))
+        blank = self.EditForm(formdata=RequestFormData({"channels": [""]}))
+        absent = self.EditForm(formdata=RequestFormData({"other": ["x"]}))
 
         self.assertEqual([], blank.channels.data)
         self.assertEqual([], absent.channels.data)
@@ -137,7 +137,7 @@ class AjaxInitialChoiceTest(unittest.TestCase):
 
     def test_a_cleared_multiple_select_stays_cleared(self) -> None:
         """多选一个都不选时浏览器不提交这个 key，回显入口不能把旧值写回去。"""
-        cleared = self.EditForm(formdata=SanicFormData({"other": ["x"]}))
+        cleared = self.EditForm(formdata=RequestFormData({"other": ["x"]}))
         cleared.channels.initial_choices([(7, "CCTV 1"), (9, "CCTV 9")])
         cleared.channel.initial_choice(7, "CCTV 1")
         cleared.channel_lookup.initial_choice(7, "CCTV 1")
@@ -171,7 +171,7 @@ class AjaxInitialChoiceTest(unittest.TestCase):
         self.assertEqual([], empty.channels.choices)
         self.assertIsNone(empty.channel_lookup.data)
 
-        submitted = self.EditForm(formdata=SanicFormData({"channel": ["9"], "channel_lookup": ["9"]}))
+        submitted = self.EditForm(formdata=RequestFormData({"channel": ["9"], "channel_lookup": ["9"]}))
         submitted.channel.initial_choice(7, "CCTV 1")
         submitted.channel_lookup.initial_choice(7, "CCTV 1")
 
@@ -180,7 +180,7 @@ class AjaxInitialChoiceTest(unittest.TestCase):
         self.assertEqual("9", submitted.channel_lookup.data)
 
     def test_clearing_an_optional_remote_select_submits_none_instead_of_failing(self) -> None:
-        form = self.EditForm(formdata=SanicFormData({"channel": [""]}))
+        form = self.EditForm(formdata=RequestFormData({"channel": [""]}))
 
         self.assertIsNone(form.channel.data)
         self.assertEqual((), tuple(form.channel.errors))
@@ -606,7 +606,7 @@ def make_request(*, args: Mapping[str, object] | None = None):
     """构造 provider 单元测试需要的最小 request 对象。"""
 
     class Args(dict):
-        """模拟 Sanic request.args 的 get/getlist 行为。"""
+        """模拟服务器 request.args 的 get/getlist 行为。"""
 
         def get(self, key, default=None):
             """读取单值参数。"""
@@ -656,7 +656,7 @@ class RemoteSelectAllowedValuesTest(unittest.TestCase):
         class RemoteForm(TailwindForm):
             value = field
 
-        form = RemoteForm(formdata=SanicFormData({"value": [submitted]}), request=self._request(user_id))
+        form = RemoteForm(formdata=RequestFormData({"value": [submitted]}), request=self._request(user_id))
         valid = asyncio.run(form.validate())
         return valid, [str(message) for message in form.errors.get("value", [])]
 

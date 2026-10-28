@@ -103,7 +103,7 @@ def _wait_for_json(path: Path, timeout: float = 10.0) -> dict[str, Any]:
 
 
 def _reserve_port() -> int:
-    """Reserve and release one loopback port for the Sanic fixture."""
+    """Reserve and release one loopback port for the server fixture."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))
         return int(listener.getsockname()[1])
@@ -443,8 +443,8 @@ class ManagedSubprocessParentDeathTest(unittest.TestCase):
                 if state and _process_group_pids(int(state["process_group"])):
                     os.killpg(int(state["process_group"]), signal.SIGKILL)
 
-    def test_sanic_worker_sigkill_removes_command_and_descendant(self) -> None:
-        """The same parent-death contract must hold inside a real Sanic worker."""
+    def test_server_worker_sigkill_removes_command_and_descendant(self) -> None:
+        """The same parent-death contract must hold inside a real server worker."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             log_dir = root / "logs"

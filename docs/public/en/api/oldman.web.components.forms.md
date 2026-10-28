@@ -590,7 +590,7 @@ Base class for Oldman server-rendered forms.
 Constructor:
 
 ```python
-Form(*args: Any, request: Any=None, data: Mapping[str, Any] | SanicFormData | None=None, files: Mapping[str, Any] | None=None, obj: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', csrf_token: str='', select_secret_key: str='', **kwargs: Any) -> None
+Form(*args: Any, request: Any=None, data: Mapping[str, Any] | RequestFormData | None=None, files: Mapping[str, Any] | None=None, obj: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', csrf_token: str='', select_secret_key: str='', **kwargs: Any) -> None
 ```
 
 Members:
@@ -598,8 +598,8 @@ Members:
 - `field_layout: tuple[FieldLayout | str, ...] = ()`
 - `layout: FormLayout | None = None`
 - `def configure_remote_select_fields() -> None` — Configure field-validation boundaries for remote Select widgets.
-- `classmethod def from_request(request, *, obj: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', csrf_token: str='', select_secret_key: str='', **kwargs: Any) -> Self` — Create a form instance from a Sanic request.
-- `classmethod def from_query(request, *, obj: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', **kwargs: Any) -> Form` — Create a GET filter form from Sanic query parameters.
+- `classmethod def from_request(request, *, obj: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', csrf_token: str='', select_secret_key: str='', **kwargs: Any) -> Self` — Create a form instance from a server request.
+- `classmethod def from_query(request, *, obj: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', **kwargs: Any) -> Form` — Create a GET filter form from server query parameters.
 - `async def render(*, action: str='', method: str='post', form_mode: str='html', target: str | None=None, swap: str | None=None, submit_label: str | LazyTranslation=_SAVE_LABEL, cancel_url: str | None=None, cancel_label: str | LazyTranslation=_CANCEL_LABEL, extra_buttons: Markup | str='', form_class: str='', component_name: str | None='form', validate: bool=False, feedback_target: str | None=None) -> Markup` — Render complete form HTML.
 - `def get_renderer() -> FormRenderer` — Return the current form renderer instance.
 - `def get_field_renderer() -> FieldRenderer` — Return the current form's field renderer instance.
@@ -867,8 +867,8 @@ ModelForm(*args: Any, instance: Any=None, **kwargs: Any) -> None
 
 Members:
 
-- `classmethod def from_request(request, *, instance: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', csrf_token: str='', select_secret_key: str='', **kwargs: Any) -> Self` — Create a model form from a Sanic request.
-- `classmethod def from_query(request, *, instance: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', **kwargs: Any) -> Self` — Create a model filter form from Sanic query parameters.
+- `classmethod def from_request(request, *, instance: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', csrf_token: str='', select_secret_key: str='', **kwargs: Any) -> Self` — Create a model form from a server request.
+- `classmethod def from_query(request, *, instance: Any=None, session: Any=None, initial: dict[str, Any] | None=None, prefix: str='', **kwargs: Any) -> Self` — Create a model filter form from server query parameters.
 - `classmethod def get_model() -> type[Any]` — Return the model class declared by Meta.model.
 - `classmethod def get_model_fields() -> tuple[str, ...]` — Return editable fields declared by Meta.fields.
 - `classmethod def inject_model_fields() -> None` — Map SQLAlchemy model fields to form fields.
@@ -927,6 +927,30 @@ class RadioField(SelectField)
 
 Like a SelectField, except displays a list of radio buttons.
 
+## `RequestFormData`
+
+class · defined in `oldman.web.components.forms._core.utils`
+
+```python
+class RequestFormData
+```
+
+Adapt server form data to the form core's getlist protocol.
+
+Constructor:
+
+```python
+RequestFormData(data: Mapping[str, Any] | None, files: Mapping[str, Any] | None=None)
+```
+
+Members:
+
+- `def getlist(key: str) -> list[Any]` — Return the ordinary values submitted under ``key``, never an uploaded file.
+- `def getlist_files(key: str) -> list[Any]` — Return the files uploaded under ``key``.
+- `def get(key: str, default: Any=None) -> Any` — Return the first field value from ordinary mappings or server parameter objects.
+- `def items()` — Return original field items for debugging and tests.
+- `def to_dict() -> dict[str, Any]` — Convert raw input to an ordinary dict while preserving multi-value lists.
+
 ## `RichTextField`
 
 class · defined in `oldman.web.components.forms.fields`
@@ -984,30 +1008,6 @@ Members:
 - `as_range: bool = False`
 - `advanced: bool = False`
 - `label: str | LazyTranslation | None = None`
-
-## `SanicFormData`
-
-class · defined in `oldman.web.components.forms._core.utils`
-
-```python
-class SanicFormData
-```
-
-Adapt Sanic form data to the form core's getlist protocol.
-
-Constructor:
-
-```python
-SanicFormData(data: Mapping[str, Any] | None, files: Mapping[str, Any] | None=None)
-```
-
-Members:
-
-- `def getlist(key: str) -> list[Any]` — Return the ordinary values submitted under ``key``, never an uploaded file.
-- `def getlist_files(key: str) -> list[Any]` — Return the files uploaded under ``key``.
-- `def get(key: str, default: Any=None) -> Any` — Return the first field value from ordinary mappings or Sanic parameter objects.
-- `def items()` — Return original field items for debugging and tests.
-- `def to_dict() -> dict[str, Any]` — Convert raw input to an ordinary dict while preserving multi-value lists.
 
 ## `SearchField`
 
@@ -1316,7 +1316,7 @@ class · defined in `oldman.web.components.forms.fields`
 class UploadField(FileField)
 ```
 
-A form field binding one Sanic upload.
+A form field binding one server upload.
 
 Constructor:
 

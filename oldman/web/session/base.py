@@ -720,5 +720,5 @@ class DefaultSessionInterface:
 
     @staticmethod
     def _calculate_expires(expiry: int) -> datetime.datetime:
-        """Convert a relative expiry duration to Sanic's cookie datetime."""
+        """Convert a relative expiry duration to the server's cookie datetime."""
         return datetime.datetime.fromtimestamp(time.time() + expiry)

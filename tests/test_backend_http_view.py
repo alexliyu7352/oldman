@@ -126,7 +126,7 @@ class OldmanHTTPViewTest(unittest.TestCase):
         self.assertEqual(asyncio.run(DemoView().dispatch_request(make_request(method="POST"))).body, b"post-ok")
 
     def test_head_request_falls_back_to_get(self) -> None:
-        """只实现 get 时 HEAD 请求应沿用 Sanic 的 GET fallback。"""
+        """只实现 get 时 HEAD 请求应沿用服务器的 GET fallback。"""
         from oldman.web.http import HTTPMethodView
 
         class DemoView(HTTPMethodView):
@@ -302,7 +302,7 @@ def authenticated_session(*, is_staff: bool = False) -> SessionData:
 
 
 class Args(dict):
-    """Sanic request.args 兼容对象。"""
+    """Server request.args 兼容对象。"""
 
     def getlist(self, key: str):
         """返回参数列表。"""

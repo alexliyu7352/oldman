@@ -284,7 +284,7 @@ async def _run_subprocess_cleanup() -> dict[str, Any]:
 
 
 class ProcessPerformanceService(SimpleApplication):
-    """Run every supported non-Sanic process model through real application logging."""
+    """Run every supported non-server process model through real application logging."""
 
     def __init__(self, app_name: str) -> None:
         """Initialize the real SimpleApplication and retain structured evidence."""

@@ -281,7 +281,7 @@ class StatelessCSRFManager:
         if token:
             return token
 
-        # 3. JSON body. Sanic's request.json property eagerly parses the body,
+        # 3. JSON body. The server's request.json property eagerly parses the body,
         # so do not touch it for form submissions without a JSON content type.
         if request_sends_json(request):
             payload = request.json

@@ -1,4 +1,4 @@
-"""Redis publisher for browser events produced outside Sanic workers."""
+"""Redis publisher for browser events produced outside server workers."""
 
 from __future__ import annotations
 

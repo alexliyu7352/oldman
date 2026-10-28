@@ -94,7 +94,7 @@ class RequestUserTest(unittest.TestCase):
         self.assertEqual(RequestUser(id=3, username="alice", display_name="alice", is_staff=True), user)
 
     def test_without_a_pipeline_the_session_answers(self) -> None:
-        """Bare Sanic applications and hand-built test requests keep their old behavior."""
+        """Bare server applications and hand-built test requests keep their old behavior."""
         bare = SimpleNamespace(ctx=SimpleNamespace(session=signed_in_session()))
         self.assertEqual(3, request_user(bare).id)
         self.assertIs(ANONYMOUS_USER, request_user(SimpleNamespace(ctx=SimpleNamespace())))

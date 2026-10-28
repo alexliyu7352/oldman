@@ -97,7 +97,7 @@ _ORIGINAL_MANAGER_WAIT_FOR_ACK = WorkerManager.wait_for_ack
 
 
 def _wait_for_ack_and_publish(self: WorkerManager) -> Any:
-    """Publish only after Sanic's original worker-ack wait returns normally."""
+    """Publish only after the server's original worker-ack wait returns normally."""
     result = _ORIGINAL_MANAGER_WAIT_FOR_ACK(self)
     _write_state(
         main_process_ready=True,
@@ -111,7 +111,7 @@ WorkerManager.wait_for_ack = _wait_for_ack_and_publish
 
 
 async def _tty_route(request: Request, access_token: str) -> Any:
-    """Emit request-time tokens and let Sanic add the real access record."""
+    """Emit request-time tokens and let the server add the real access record."""
     del request, access_token
     logger.info(MAIN_TOKEN)
     logging.getLogger("oldman_server.error").error(ERROR_TOKEN)
@@ -120,10 +120,10 @@ async def _tty_route(request: Request, access_token: str) -> Any:
 
 
 class LoggingTtyWebService(WebApplication):
-    """Run Oldman's ordinary single-worker Sanic wiring without project apps."""
+    """Run Oldman's ordinary single-worker server wiring without project apps."""
 
     async def main_process_ready(self, app: Any) -> None:
-        """Publish Sanic's primary-ready happens-before boundary for shutdown."""
+        """Publish the server's primary-ready happens-before boundary for shutdown."""
         await super().main_process_ready(app)
         _write_state(
             main_process_ready=True,
@@ -145,7 +145,7 @@ class LoggingTtyWebService(WebApplication):
         )
 
     def prepare_server(self, app: OldmanServer) -> None:
-        """Prepare the normal Sanic topology with one worker and access logs."""
+        """Prepare the normal server topology with one worker and access logs."""
         settings = conf.settings.web
         app.prepare(
             host=settings.listen_host,
@@ -156,7 +156,7 @@ class LoggingTtyWebService(WebApplication):
         )
 
 
-def _create_fixture_sanic_app(
+def _create_fixture_app(
     service_module: str,
     config_file: str | Path,
     app_name: str,
@@ -179,7 +179,7 @@ def _create_fixture_sanic_app(
 
 def main() -> None:
     """Serve until SIGTERM and publish completion after normal shutdown."""
-    web_runtime._create_sanic_app_factory = _create_fixture_sanic_app
+    web_runtime._create_app_factory = _create_fixture_app
     application = LoggingTtyWebService(APP_NAME, config=BOOTSTRAP_CONTEXT)
     _write_state(
         main_process_ready=False,

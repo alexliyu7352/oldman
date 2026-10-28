@@ -1,4 +1,4 @@
-"""Signed-Cookie flash message protocol and real Sanic lifecycle tests."""
+"""Signed-Cookie flash message protocol and real server lifecycle tests."""
 
 from __future__ import annotations
 
@@ -302,7 +302,7 @@ class FlashCookieCodecTest(unittest.TestCase):
         self.assertEqual((), oversized.messages)
 
 
-class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
+class FlashServerLifecycleTest(unittest.IsolatedAsyncioTestCase):
     """Exercise middleware, Cookie policy, and Jinja proxy through real HTTP."""
 
     def setUp(self) -> None:

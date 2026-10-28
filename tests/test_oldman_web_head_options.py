@@ -1,4 +1,4 @@
-"""HEAD wherever GET is routed and OPTIONS on every path: added once, before Sanic fixes the route table."""
+"""HEAD wherever GET is routed and OPTIONS on every path: added once, before the server fixes the route table."""
 
 from __future__ import annotations
 

@@ -70,7 +70,7 @@ _ACTIVE_PROCESSES: list[ManagedSubprocess] = []
 
 
 async def _wait_for_text(path: Path, timeout: float = 5.0) -> str:
-    """Wait without blocking the Sanic worker event loop."""
+    """Wait without blocking the server worker event loop."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -115,7 +115,7 @@ async def _start_process(request: Request) -> Any:
 
 
 class ManagedSubprocessWebService(WebApplication):
-    """Run the ordinary Oldman/Sanic topology around one managed command."""
+    """Run the ordinary Oldman/server topology around one managed command."""
 
     def init(self) -> None:
         """Initialize the runtime and register the subprocess route."""
@@ -126,7 +126,7 @@ class ManagedSubprocessWebService(WebApplication):
         app.add_route(_start_process, "/start", methods={"GET"}, name="start")
 
     def prepare_server(self, app: OldmanServer) -> None:
-        """Prepare one real Sanic server worker."""
+        """Prepare one real server worker."""
         app.prepare(
             host="127.0.0.1",
             port=PORT,
@@ -136,7 +136,7 @@ class ManagedSubprocessWebService(WebApplication):
         )
 
 
-def _create_fixture_sanic_app(
+def _create_fixture_app(
     service_module: str,
     config_file: str | Path,
     app_name: str,
@@ -159,7 +159,7 @@ def _create_fixture_sanic_app(
 
 def main() -> None:
     """Serve until the test stops the primary process group."""
-    web_runtime._create_sanic_app_factory = _create_fixture_sanic_app
+    web_runtime._create_app_factory = _create_fixture_app
     ManagedSubprocessWebService(APP_NAME, config=BOOTSTRAP_CONTEXT).run()
 
 

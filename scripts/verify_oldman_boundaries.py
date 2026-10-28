@@ -113,7 +113,7 @@ IMPORT_SIDE_EFFECT_NAMES = {
     "Redis",
     "FastStream",
     "NatsBroker",
-    "Sanic",
+    "OldmanServer",
 }
 
 
@@ -226,8 +226,8 @@ def validate_boundaries() -> list[str]:
         errors.append("Web blueprint discovery must not be exposed by the public oldman.cli adapter")
 
     runtime_init = (OLDMAN_ROOT / "runtime" / "__init__.py").read_text(encoding="utf-8")
-    if '"Sanic' in runtime_init:
-        errors.append("oldman.runtime.__init__ must not expose Sanic-named classes")
+    if '"OldmanServer' in runtime_init:
+        errors.append("oldman.runtime.__init__ must not expose server-named classes")
 
     for python_file in iter_python_files():
         source = python_file.path.read_text(encoding="utf-8")

@@ -88,7 +88,7 @@ MCP_SERVICE_INIT = '''
         super().init()
         app = self.runtime_app
         if app is None:
-            raise RuntimeError("Sanic app was not initialized")
+            raise RuntimeError("Web app was not initialized")
         install_mcp(app)
 '''
 
@@ -1054,7 +1054,7 @@ def settle_http_probe_process(
     *,
     timeout: float = 0.25,
 ) -> str:
-    """Wait through Sanic's post-readiness worker-ACK window without hiding an early exit."""
+    """Wait through the server's post-readiness worker-ACK window without hiding an early exit."""
     try:
         returncode = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:

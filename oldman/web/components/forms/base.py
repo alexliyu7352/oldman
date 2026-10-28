@@ -19,7 +19,7 @@ from ._core import Form as CoreForm
 from ._core.form import BaseForm
 from ._core.i18n import DummyTranslations
 from ._core.meta import DefaultMeta
-from ._core.utils import SanicFormData
+from ._core.utils import RequestFormData
 from .layouts import Actions, FieldGroup, FieldLayout, FormLayout, FormStep, Row
 from .renderers import _FORM_INVALID_MESSAGE, FieldRenderer, FormRenderer
 
@@ -73,7 +73,7 @@ class Form(CoreForm):
         self,
         *args: Any,
         request: Any = None,
-        data: Mapping[str, Any] | SanicFormData | None = None,
+        data: Mapping[str, Any] | RequestFormData | None = None,
         files: Mapping[str, Any] | None = None,
         obj: Any = None,
         session: Any = None,
@@ -130,13 +130,13 @@ class Form(CoreForm):
         select_secret_key: str = "",
         **kwargs: Any,
     ) -> Self:
-        """Create a form instance from a Sanic request.
+        """Create a form instance from a server request.
 
-        从 Sanic 请求创建表单实例。
+        从服务器请求创建表单实例。
         """
         is_submission = request.method.upper() in {"POST", "PUT", "PATCH"}
         files = getattr(request, "files", None) if is_submission else None
-        formdata = SanicFormData(getattr(request, "form", None), files) if is_submission else None
+        formdata = RequestFormData(getattr(request, "form", None), files) if is_submission else None
         return cls(
             formdata=formdata,
             obj=obj,
@@ -154,12 +154,12 @@ class Form(CoreForm):
     def from_query(
         cls, request, *, obj: Any = None, session: Any = None, initial: dict[str, Any] | None = None, prefix: str = "", **kwargs: Any
     ) -> Form:
-        """Create a GET filter form from Sanic query parameters.
+        """Create a GET filter form from server query parameters.
 
-        从 Sanic 查询参数创建 GET 筛选表单实例。
+        从服务器查询参数创建 GET 筛选表单实例。
         """
         return cls(
-            formdata=SanicFormData(getattr(request, "args", None)),
+            formdata=RequestFormData(getattr(request, "args", None)),
             obj=obj,
             request=request,
             session=session,

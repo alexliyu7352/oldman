@@ -24,7 +24,7 @@ function · defined in `oldman.web.i18n.translation`
 def build_i18n_url_with_request(route: str, **kwargs: Any) -> str
 ```
 
-Build an i18n URL from the current Sanic request.
+Build an i18n URL from the current server request.
 
 ## `current_language`
 
@@ -103,7 +103,7 @@ TranslationService() -> None
 Members:
 
 - `property definitions: tuple[LanguageDefinition, ...]` — Return configured languages in stable project order.
-- `def initialize(app: OldmanServer, config: I18nSettings, *, catalog_roots: Sequence[str | Path], public_domain: str='', static_url: str='') -> None` — Initialize the unique Sanic/Jinja environment exactly once.
+- `def initialize(app: OldmanServer, config: I18nSettings, *, catalog_roots: Sequence[str | Path], public_domain: str='', static_url: str='') -> None` — Initialize the unique server/Jinja environment exactly once.
 - `def resolve_language(value: str | None) -> str` — Resolve a request value to a canonical configured code.
 - `def get_translations(language: str) -> Translations` — Return the lazily loaded catalog for a code, locale, or alias.
 - `def get_locale(request: Request, *, auto_detect: bool=True) -> str` — Select a canonical request language using the migrated priority order.
@@ -231,7 +231,7 @@ Write a manifest from the same validated settings snapshot as catalogs.
 
 ## Module `oldman.web.i18n.request`
 
-Sanic Request subclass for language-prefixed routes.
+Request subclass for language-prefixed routes.
 
 Import with `from oldman.web.i18n.request import <name>`.
 
@@ -240,10 +240,10 @@ Import with `from oldman.web.i18n.request import <name>`.
 class · defined in `oldman.web.i18n.request`
 
 ```python
-class I18nRequest(SanicRequest)
+class I18nRequest(Request)
 ```
 
-Strip a configured language prefix before Sanic route matching.
+Strip a configured language prefix before route matching.
 
 Constructor:
 

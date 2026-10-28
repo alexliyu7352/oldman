@@ -51,7 +51,7 @@ async def render_html_error_response(request: Any, exception: Exception):
 class ErrorPageHandler(ErrorHandler):
     """Render project-overridable HTML pages without changing API errors."""
 
-    # Asynchronous where Sanic's is synchronous: Sanic awaits whatever the error handler returns.
+    # Asynchronous where the server's is synchronous: the server awaits whatever the error handler returns.
     async def default(self, request: Any, exception: Exception):  # pyrefly: ignore[bad-override]
         """Use project-overridable templates for production HTML errors."""
         status = int(getattr(exception, "status_code", 500))

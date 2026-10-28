@@ -20,7 +20,7 @@ from oldman_server.compat import Header
 import oldman.conf as conf
 from oldman.cache import MemoryCache, redis_cache
 from oldman.contrib.http import ClientType, HttpHeaders, HttpMethod, MultiHttpClient
-from oldman.contrib.proxy.base import BaseStreamProxy, _sanic_response_headers
+from oldman.contrib.proxy.base import BaseStreamProxy, _outgoing_headers
 from oldman.contrib.proxy.encrypt import EncryptMixStreamProxy, EncryptStreamProxy
 from oldman.contrib.proxy.simple import SimpleEncryptedStreamProxy, SimpleStreamProxy
 from oldman.tasks.simple import BackgroundTaskManager
@@ -270,9 +270,9 @@ class ProxyConfigurationTest(unittest.IsolatedAsyncioTestCase):
 
 
 class ProxyResponseBoundaryTest(unittest.IsolatedAsyncioTestCase):
-    """Verify conversion between unified HTTP responses and Sanic responses."""
+    """Verify conversion between unified HTTP responses and server responses."""
 
-    def test_sanic_headers_preserve_duplicates_and_remove_transport_headers(self) -> None:
+    def test_server_headers_preserve_duplicates_and_remove_transport_headers(self) -> None:
         """Header conversion keeps repeated fields without forwarding connection metadata."""
 
         source = HttpHeaders(
@@ -287,8 +287,8 @@ class ProxyResponseBoundaryTest(unittest.IsolatedAsyncioTestCase):
             ]
         )
 
-        streaming = _sanic_response_headers(source)
-        rewritten = _sanic_response_headers(source, body_changed=True)
+        streaming = _outgoing_headers(source)
+        rewritten = _outgoing_headers(source, body_changed=True)
 
         self.assertIsInstance(streaming, Header)
         self.assertEqual(["first=1", "second=2"], streaming.getall("set-cookie"))
@@ -298,7 +298,7 @@ class ProxyResponseBoundaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("x-upstream-hop", streaming)
         self.assertNotIn("content-length", rewritten)
 
-    async def test_stream_response_uses_sanic_headers_without_reading_metadata_as_mutable(self) -> None:
+    async def test_stream_response_uses_server_headers_without_reading_metadata_as_mutable(self) -> None:
         """The stream bridge forwards duplicate headers and writes the body once."""
 
         class Upstream:
@@ -547,8 +547,8 @@ class ProxyHeaderOnlyIntegrationTest(unittest.IsolatedAsyncioTestCase):
 class ProxyDirectTcpIntegrationTest(unittest.IsolatedAsyncioTestCase):
     """Exercise the retained direct TCP streaming implementation against a local server."""
 
-    async def test_chunked_origin_is_forwarded_to_sanic_writer(self) -> None:
-        """The direct path removes HTTP chunk frames and completes the Sanic stream."""
+    async def test_chunked_origin_is_forwarded_to_server_writer(self) -> None:
+        """The direct path removes HTTP chunk frames and completes the server stream."""
 
         origin_finished = asyncio.Event()
 
@@ -576,8 +576,8 @@ class ProxyDirectTcpIntegrationTest(unittest.IsolatedAsyncioTestCase):
         server = await asyncio.start_server(serve_chunked, "127.0.0.1", 0)
         server_socket = (server.sockets or [])[0]
         port = int(server_socket.getsockname()[1])
-        sanic_writer = SimpleNamespace(send=AsyncMock(), eof=AsyncMock(), headers=None)
-        request = SimpleNamespace(headers={}, respond=AsyncMock(return_value=sanic_writer))
+        response_stream = SimpleNamespace(send=AsyncMock(), eof=AsyncMock(), headers=None)
+        request = SimpleNamespace(headers={}, respond=AsyncMock(return_value=response_stream))
 
         try:
             with patch.dict(conf.__dict__, {"settings": _settings()}):
@@ -591,11 +591,11 @@ class ProxyDirectTcpIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await server.wait_closed()
 
         self.assertIsNone(result)
-        self.assertEqual([b"hello", b"world"], [item.args[0] for item in sanic_writer.send.await_args_list])
-        sanic_writer.eof.assert_awaited_once_with()
+        self.assertEqual([b"hello", b"world"], [item.args[0] for item in response_stream.send.await_args_list])
+        response_stream.eof.assert_awaited_once_with()
         self.assertEqual("video/mp2t", request.respond.await_args.kwargs["content_type"])
-        self.assertNotIn("transfer-encoding", sanic_writer.headers)
-        self.assertNotIn("connection", sanic_writer.headers)
+        self.assertNotIn("transfer-encoding", response_stream.headers)
+        self.assertNotIn("connection", response_stream.headers)
         await asyncio.wait_for(origin_finished.wait(), timeout=1)
 
 
@@ -655,7 +655,7 @@ async def _relay(
     caught: list[tuple[str, str | None]] | None = None,
     entry: str = "get_ts_stream",
 ) -> AsyncIterator[tuple[str, int]]:
-    """Serve a real Sanic app whose route relays the origin through the proxy; yield its address.
+    """Serve a real server app whose route relays the origin through the proxy; yield its address.
 
     `stream_options` go to get_ts_stream as keyword arguments (BaseStreamProxy only). `server_config` updates the
     relay server's config (timeouts). `caught` collects (exception type, cause type) of every cancellation the route receives.
@@ -684,7 +684,7 @@ async def _relay_app(
     caught: list[tuple[str, str | None]] | None,
     entry: str,
 ) -> AsyncIterator[tuple[str, int]]:
-    """The Sanic side of _relay."""
+    """The server side of _relay."""
 
     with patch.dict(conf.__dict__, {"settings": _settings()}):
         proxy = proxy_class("relay")
@@ -748,7 +748,7 @@ async def _relay_app(
     try:
         assert server is not None
         await server.startup()
-        serving = server.start_serving()  # Sanic types these as maybe None: it returns None before the server exists.
+        serving = server.start_serving()  # The server types these as maybe None: it returns None before the server exists.
         assert serving is not None
         await serving
         yield sock.getsockname()
@@ -794,7 +794,7 @@ def _dechunk(body: bytes) -> tuple[bytes, bool]:
 
 
 class ProxyRelayFailureTest(unittest.IsolatedAsyncioTestCase):
-    """A real Sanic relay: what the requester gets when the upstream answers, or fails for good."""
+    """A real server relay: what the requester gets when the upstream answers, or fails for good."""
 
     async def test_the_upstream_status_reaches_the_requester(self) -> None:
         """200, 404 and a 206 for the requester's own Range keep their status and body."""
@@ -863,7 +863,7 @@ class ProxyRelayFailureTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((416, b""), (status, body))
 
     async def test_a_detached_upstream_is_released_even_while_the_task_manager_stops(self) -> None:
-        """The web runtime stops BackgroundTaskManager before Sanic's graceful shutdown ends: releases must not depend on it."""
+        """The web runtime stops BackgroundTaskManager before the server's graceful shutdown ends: releases must not depend on it."""
 
         released = asyncio.Event()
 
@@ -1029,7 +1029,7 @@ class ProxyRelayFailureTest(unittest.IsolatedAsyncioTestCase):
                     async with _relay(RawOrigin(serving(key, content_type)), proxy_class=proxy_class) as address:
                         status, headers, body = await _fetch(address)
                     self.assertEqual((200, key), (status, body))
-                    # No type upstream: Sanic always writes one, so the generic binary type, never a guessed text type.
+                    # No type upstream: the server always writes one, so the generic binary type, never a guessed text type.
                     self.assertEqual(content_type or "application/octet-stream", headers.get("content-type"))
             with self.subTest(proxy=proxy_class.__name__, content_type="playlist"):
                 async with _relay(RawOrigin(serving(playlist, "application/vnd.apple.mpegurl")), proxy_class=proxy_class) as address:

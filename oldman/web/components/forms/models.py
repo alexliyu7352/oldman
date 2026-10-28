@@ -23,7 +23,7 @@ from oldman.storage.registry import storages
 
 from ._core import BooleanField, DateField, DateTimeLocalField, IntegerField, StringField, TextAreaField
 from ._core.validators import InputRequired
-from .base import Form, SanicFormData
+from .base import Form, RequestFormData
 from .choices import ModelChoice
 from .fields import JSONListField, ModelChoiceField, UploadField
 
@@ -219,15 +219,15 @@ class ModelForm(Form):
         select_secret_key: str = "",
         **kwargs: Any,
     ) -> Self:
-        """Create a model form from a Sanic request.
+        """Create a model form from a server request.
 
-        从 Sanic 请求创建模型表单实例。
+        从服务器请求创建模型表单实例。
         """
         if "obj" in kwargs:
             raise TypeError("ModelForm uses instance=..., not obj=...")
         is_submission = request.method.upper() in {"POST", "PUT", "PATCH"}
         files = getattr(request, "files", None) if is_submission else None
-        formdata = SanicFormData(getattr(request, "form", None), files) if is_submission else None
+        formdata = RequestFormData(getattr(request, "form", None), files) if is_submission else None
         return cls(
             formdata=formdata,
             instance=instance,
@@ -252,14 +252,14 @@ class ModelForm(Form):
         prefix: str = "",
         **kwargs: Any,
     ) -> Self:
-        """Create a model filter form from Sanic query parameters.
+        """Create a model filter form from server query parameters.
 
-        从 Sanic 查询参数创建模型筛选表单实例。
+        从服务器查询参数创建模型筛选表单实例。
         """
         if "obj" in kwargs:
             raise TypeError("ModelForm uses instance=..., not obj=...")
         return cls(
-            formdata=SanicFormData(getattr(request, "args", None)),
+            formdata=RequestFormData(getattr(request, "args", None)),
             instance=instance,
             request=request,
             session=session,

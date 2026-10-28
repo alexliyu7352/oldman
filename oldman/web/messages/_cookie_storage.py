@@ -1,4 +1,4 @@
-"""Signed Cookie codec and Sanic lifecycle for one-time Web messages."""
+"""Signed Cookie codec and server lifecycle for one-time Web messages."""
 
 from __future__ import annotations
 
@@ -247,7 +247,7 @@ class _FlashCookiePolicy:
 
 
 class _CookieFlashRuntime:
-    """Open and persist one request-local flash storage per Sanic request."""
+    """Open and persist one request-local flash storage per server request."""
 
     def __init__(
         self,
@@ -333,7 +333,7 @@ class _CookieFlashRuntime:
 def init_app(app: OldmanServer) -> None:
     """Install signed Cookie flash storage and its Jinja global on one app."""
     if not isinstance(app, OldmanServer):
-        raise TypeError("app must be a Sanic application")
+        raise TypeError("app must be an OldmanServer application")
     if hasattr(app.ctx, _APP_RUNTIME_ATTRIBUTE):
         raise RuntimeError("Web messages are already initialized on this app")
 

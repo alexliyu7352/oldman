@@ -41,7 +41,7 @@ class DefaultMeta:
         :param formdata: Form data.
         :return: A form-input wrapper with the ``getlist`` interface fields read.
 
-        Oldman: a SanicFormData keeps uploads apart from ordinary values, and
+        Oldman: a RequestFormData keeps uploads apart from ordinary values, and
         file fields read them with ``getlist_files``. A wrapper around it must
         pass ``getlist_files`` on as well; one offering only ``getlist`` gives
         the file fields no upload at all.

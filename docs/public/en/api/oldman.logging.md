@@ -155,7 +155,7 @@ class · defined in `oldman.logging.formatters`
 class AccessConsoleFormatter(ConsoleFormatter)
 ```
 
-Render Sanic access fields safely and fall back to a generic console line.
+Render server access fields safely and fall back to a generic console line.
 
 Constructor:
 
@@ -165,7 +165,7 @@ AccessConsoleFormatter(fmt: str | None=None, datefmt: str | None=None, style: Li
 
 Members:
 
-- `def format(record: logging.LogRecord) -> str` — Fall back instead of leaking a formatter exception into Sanic logging.
+- `def format(record: logging.LogRecord) -> str` — Fall back instead of leaking a formatter exception into server logging.
 
 ### `ConsoleFormatter`
 
@@ -195,7 +195,7 @@ class · defined in `oldman.logging.formatters`
 class PlainTextAccessFormatter(PlainTextFormatter)
 ```
 
-Render Sanic access fields as UTF-8-safe plain text for file handlers.
+Render server access fields as UTF-8-safe plain text for file handlers.
 
 Constructor:
 

@@ -9,7 +9,7 @@ def safe_next_url(raw_next_url: object, fallback: str = "/") -> str:
     """Return `raw_next_url` when it is a plain same-site path, otherwise `fallback`.
 
     Rejected: schemes and hosts, protocol-relative `//host`, backslashes (browsers read `/\\host` as
-    `//host`) and control characters. A Sanic query value may arrive as a list; its first item counts.
+    `//host`) and control characters. A server query value may arrive as a list; its first item counts.
     """
     if isinstance(raw_next_url, list | tuple):
         raw_next_url = raw_next_url[0] if raw_next_url else None

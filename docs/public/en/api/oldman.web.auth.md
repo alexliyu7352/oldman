@@ -114,7 +114,7 @@ function · defined in `oldman.web.auth.login`
 def form_value(request: Any, key: str, default: str='') -> str
 ```
 
-One scalar form field as text (Sanic form values arrive as lists).
+One scalar form field as text (server form values arrive as lists).
 
 ## `has_perm`
 

@@ -78,9 +78,9 @@ class LoggingFormatterTest(unittest.TestCase):
 
 
 class LoggingAccessFormatterTest(unittest.TestCase):
-    """Verify Sanic access records use string-safe formatting and fallback."""
+    """Verify server access records use string-safe formatting and fallback."""
 
-    def test_access_formatter_accepts_sanic_byte_variants(self) -> None:
+    def test_access_formatter_accepts_server_byte_variants(self) -> None:
         """Numeric and sentinel byte values must render without numeric coercion."""
         formatter = PlainTextAccessFormatter()
         for byte_value in (123, "chunked", "DISCONNECTED"):

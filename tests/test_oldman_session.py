@@ -30,7 +30,7 @@ class OtherSessionData(SessionData, kw_only=True):
 
 
 class FakeApp:
-    """Record extension registrations without starting a Sanic server."""
+    """Record extension registrations without starting a server."""
 
     def __init__(self) -> None:
         self.ctx = SimpleNamespace()

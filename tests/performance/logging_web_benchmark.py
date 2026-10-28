@@ -1,4 +1,4 @@
-"""Benchmark real Sanic 1/2/4-worker logging against a timed-file reference.
+"""Benchmark real server 1/2/4-worker logging against a timed-file reference.
 
 Run the fixed Linux release gate with no arguments::
 
@@ -626,7 +626,7 @@ def _shutdown_process_group(process: subprocess.Popen[bytes]) -> JsonObject:
     action = "already_exited"
     if observed_pids:
         action = "sigterm"
-        # Sanic's primary owns coordinated worker shutdown.  Signalling every
+        # The server's primary owns coordinated worker shutdown.  Signalling every
         # worker directly makes WorkerManager classify normal teardown as a
         # worker failure; group-wide SIGKILL is reserved for bounded escalation.
         try:
@@ -838,8 +838,8 @@ def _final_fixture_state_errors(state: object) -> list[str]:
     elif manager_kills:
         errors.append(f"manager_kills must be empty, got {manager_kills!r}")
 
-    if state.get("sanic_serve_returned") is not True:
-        errors.append("sanic_serve_returned must be true")
+    if state.get("serve_returned") is not True:
+        errors.append("serve_returned must be true")
     if state.get("main_returned") is not True:
         errors.append("main_returned must be true")
     if state.get("unhandled_exception") is not None:
@@ -1359,7 +1359,7 @@ def _run_variant(
     variant: HandlerVariant,
     config: BenchmarkConfig,
 ) -> JsonObject:
-    """Run, measure, shut down, and validate one fresh real Sanic server."""
+    """Run, measure, shut down, and validate one fresh real server."""
     result = _base_run_result(workers, round_number, order_index, variant)
     run_id = uuid.uuid4().hex
     app_name = f"web_perf_{workers}_{round_number}_{order_index}_{run_id[:8]}"
@@ -1820,7 +1820,7 @@ def _machine_information(root: Path) -> JsonObject:
 def _base_report(config: BenchmarkConfig) -> JsonObject:
     """Create the full JSON report shell before environmental checks run."""
     return {
-        "benchmark": "oldman_real_sanic_logging",
+        "benchmark": "oldman_real_server_logging",
         "mode": config.mode,
         "config": {
             "workers": list(config.workers),
@@ -1852,7 +1852,7 @@ def _execute(config: BenchmarkConfig, report: JsonObject) -> None:
         report["failures"].append(f"aiohttp connection retry contract failed: {retry_contract}")
         return
     if platform.system() != "Linux" or not Path("/proc").is_dir():
-        report["failures"].append("real Sanic performance gate requires Linux /proc")
+        report["failures"].append("real server performance gate requires Linux /proc")
         return
     if not FIXTURE.is_file():
         report["failures"].append(f"fixture is missing: {FIXTURE}")

@@ -144,8 +144,8 @@ class OldmanI18nStreamingTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(cancelled.is_set())
         self.assertEqual(gettext("Save"), "Save")
 
-    async def test_real_sanic_stream_keeps_catalog_until_body_is_written(self) -> None:
-        """The registered Sanic middleware path must preserve stream translations."""
+    async def test_real_server_stream_keeps_catalog_until_body_is_written(self) -> None:
+        """The registered server middleware path must preserve stream translations."""
         app = OldmanServer(f"oldman-i18n-stream-{id(self)}")
         catalog = _Catalog("stream")
         service = SimpleNamespace(
@@ -172,7 +172,7 @@ class OldmanI18nStreamingTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.body, b"stream:Save")
         self.assertEqual(gettext("Save"), "Save")
 
-    async def test_real_sanic_response_continues_to_later_middleware(self) -> None:
+    async def test_real_server_response_continues_to_later_middleware(self) -> None:
         """i18n cleanup must not stop Session, Message, or other response middleware."""
         app = OldmanServer(f"oldman-i18n-response-chain-{id(self)}")
         catalog = _Catalog("request")

@@ -41,15 +41,15 @@ Read a single value from request args or a plain mapping.
 class · defined in `oldman.web.http`
 
 ```python
-class HTTPMethodView(SanicHTTPMethodView)
+class HTTPMethodView(ServerHTTPMethodView)
 ```
 
-Sanic HTTPMethodView with Oldman sign-in protocols and permission hooks.
+The server's HTTPMethodView with Oldman sign-in protocols and permission hooks.
 
 Members:
 
 - `response_mode: ResponseMode = 'auto'`
-- `async def dispatch_request(request: Any, *args: object, **kwargs: object)` — Check authentication/permissions, then dispatch by Sanic HTTPMethodView rules.
+- `async def dispatch_request(request: Any, *args: object, **kwargs: object)` — Check authentication/permissions, then dispatch by the server's HTTPMethodView rules.
 - `def is_authenticated(request: Any) -> bool` — Check whether a user is signed in, regardless of authentication method.
 - `async def check_permission(request: Any, *, method_name: str, route_kwargs: dict[str, object]) -> tuple[bool, str | None]` — Check endpoint permissions, allowing by default and returning an allowed flag and denial message.
 - `async def resolve_hook_response(response: Any) -> Any` — Support synchronous and asynchronous permission-response hooks.
@@ -313,7 +313,7 @@ function · defined in `oldman.web.request`
 def first_arg_value(value: object, default: object=None) -> object
 ```
 
-Reduce a Sanic multi-value parameter to its first value.
+Reduce a multi-value request parameter to its first value.
 
 ### `iter_args`
 

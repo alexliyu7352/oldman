@@ -79,7 +79,7 @@ class OldmanCliLocalizationTest(unittest.TestCase):
             self.assertTrue(_should_prompt(["startproject", "site"]))
 
     def test_public_package_import_is_cold(self) -> None:
-        """Importing oldman.cli must not import Typer, Sanic, or Web."""
+        """Importing oldman.cli must not import Typer, the server, or Web."""
         completed = subprocess.run(
             [
                 sys.executable,

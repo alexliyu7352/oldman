@@ -30,7 +30,7 @@ from oldman.conf.schemas import DatabaseConfig, DefaultSettings
 from oldman.db.session import DatabaseManager
 from oldman.providers.redis import RedisClientRegistry
 from oldman.web.auth.forms import user_edit_form_class
-from oldman.web.components.forms import SanicFormData
+from oldman.web.components.forms import RequestFormData
 from tests.redis_support import RedisProcess, owned_redis_config, require_redis_server
 from tests.test_oldman_admin_runtime import (
     USER_MANAGEMENT,
@@ -293,7 +293,7 @@ class RoleAdminTest(AdminWithRolesCase):
         self.assertEqual([role_admin.permission("view").name], await self.cached(1))
 
     async def test_a_role_saved_while_redis_is_down_is_kept_and_the_response_says_so(self) -> None:
-        """G6-7: the 503 was Sanic's own error body, without error_code, so the Admin could only say "Request failed"."""
+        """G6-7: the 503 was the server's own error body, without error_code, so the Admin could only say "Request failed"."""
         form_path = f"{ROLES_PATH}/new"
         with patch("oldman.apps.roles.store.publish_role", AsyncMock(side_effect=RedisConnectionError("down"))):
             response = await self.call(form_path, ("POST",), self.post(form_path, {"name": "Analysts", "permissions": ["role_admin_test.view"]}))
@@ -316,9 +316,9 @@ class RoleAdminTest(AdminWithRolesCase):
         page = self.post(delete_path, {})
         page.headers = {**page.headers, "accept": "text/html"}
         with patch("oldman.apps.roles.store.forget_role", AsyncMock(side_effect=RedisConnectionError("down"))):
-            # The row-menu modal submits JSON: the answer says why, in the framework's envelope, not Sanic's body.
+            # The row-menu modal submits JSON: the answer says why, in the framework's envelope, not the server's body.
             refused = await self.call(delete_path, ("POST",), self.post(delete_path, {}), object_id=str(role_id))
-            # A page request keeps Sanic's error page.
+            # A page request keeps the server's error page.
             with self.assertRaises(ServiceUnavailable):
                 await self.call(delete_path, ("POST",), page, object_id=str(role_id))
         payload = json.loads(refused.body)
@@ -356,7 +356,7 @@ class RoleAdminTest(AdminWithRolesCase):
             # A superuser: an operator who is not one adds only permissions they hold.
             request = SimpleNamespace(app=self.app, method="POST", ctx=SimpleNamespace(session=superuser_session()))
             form = RoleForm(
-                formdata=SanicFormData({"name": "  Analysts ", "permissions": ["role_admin_test.view", "role_admin_test.export"]}),
+                formdata=RequestFormData({"name": "  Analysts ", "permissions": ["role_admin_test.view", "role_admin_test.export"]}),
                 request=request,
                 session=session,
             )

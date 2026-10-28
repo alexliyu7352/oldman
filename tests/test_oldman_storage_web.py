@@ -1,4 +1,4 @@
-"""Private Sanic media publication contracts for async storages."""
+"""Private server media publication contracts for async storages."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from oldman.storage.streams import FileInfo, StoredFile
 
 
 class _RouteCapture:
-    """Capture the real handler installed at Oldman's Sanic boundary."""
+    """Capture the real handler installed at Oldman's server boundary."""
 
     def __init__(self) -> None:
         self.handler: Any = None
@@ -122,7 +122,7 @@ class _FailingReadStorage(_ObservedStorage):
 
 
 class InstallMediaTest(unittest.IsolatedAsyncioTestCase):
-    async def test_filesystem_media_uses_sanic_static_with_streaming_options(self) -> None:
+    async def test_filesystem_media_uses_server_static_with_streaming_options(self) -> None:
         from oldman.storage._web import install_media
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -344,7 +344,7 @@ class InstallMediaTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(response, ResponseStream)
         self.assertIsNone(storage.opened)
 
-    async def test_route_name_conflict_is_reported_by_sanic(self) -> None:
+    async def test_route_name_conflict_is_reported_by_server(self) -> None:
         from oldman.storage._web import install_media
 
         app = OldmanServer("storage-media-route-conflict")

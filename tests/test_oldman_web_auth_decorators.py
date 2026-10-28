@@ -137,7 +137,7 @@ class OldmanWebAuthDecoratorsTest(unittest.TestCase):
 
 
 class Args(dict[str, str]):
-    """Small Sanic request.args-compatible mapping."""
+    """Small server request.args-compatible mapping."""
 
     def getlist(self, key: str) -> list[str]:
         """Return all values for one test query parameter."""

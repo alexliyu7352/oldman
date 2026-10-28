@@ -188,7 +188,7 @@ class JWTAuthenticationTest(JWTSettingsTestCase):
 
 
 class AccessTokenRequestTest(JWTSettingsTestCase):
-    """Real Sanic requests through the pipeline, the permission layer and CSRF."""
+    """Real server requests through the pipeline, the permission layer and CSRF."""
 
     def build_app(self, name: str) -> OldmanServer:
         from oldman.web.auth import api_login_required, login_required

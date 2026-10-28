@@ -57,7 +57,7 @@ function · defined in `oldman.cache.utils`
 def cache_response(key_prefix: str='response', *, expiration: int=3600, invalidate_paths: tuple[str, ...]=(), vary_by: VaryBy | None=None, use_pickle: bool=True) -> Callable
 ```
 
-Cache successful Sanic responses and invalidate path-scoped entries after writes.
+Cache successful server responses and invalidate path-scoped entries after writes.
 
 ## `memory_cache`
 
@@ -156,7 +156,7 @@ SENTINEL = object()
 
 ## Module `oldman.cache.utils`
 
-High-level asynchronous Cache helpers and Sanic response caching.
+High-level asynchronous Cache helpers and server response caching.
 
 Import with `from oldman.cache.utils import <name>`.
 

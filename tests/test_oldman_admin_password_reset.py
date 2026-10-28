@@ -179,7 +179,7 @@ class AdminPasswordResetTest(unittest.TestCase):
     def test_the_ip_limit_keys_on_the_proxy_aware_client_address(self) -> None:
         handler = self.handler("/control/password-reset", "POST")
         request = self.post("/control/password-reset", {"email": "alice@example.test"})
-        request.client_ip = "198.51.100.7"  # what Sanic derives from X-Forwarded-For behind a trusted proxy
+        request.client_ip = "198.51.100.7"  # what the server derives from X-Forwarded-For behind a trusted proxy
         request.ip = "10.0.0.1"  # the proxy itself; every visitor would share this bucket
         with patch(f"{FLOW}.get_user_by_email", AsyncMock(return_value=None)):
             asyncio.run(handler(request))  # type: ignore[operator]

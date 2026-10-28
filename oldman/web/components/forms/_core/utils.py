@@ -108,10 +108,10 @@ class WebobInputWrapper:
         return self._wrapped.getall(name)
 
 
-class SanicFormData:
-    """Adapt Sanic form data to the form core's getlist protocol.
+class RequestFormData:
+    """Adapt server form data to the form core's getlist protocol.
 
-    把 Sanic 表单数据适配为表单核心需要的 `getlist` 协议。
+    把服务器表单数据适配为表单核心需要的 `getlist` 协议。
     """
 
     def __init__(self, data: Mapping[str, Any] | None, files: Mapping[str, Any] | None = None):
@@ -146,7 +146,7 @@ class SanicFormData:
 
     @staticmethod
     def _mapping_getlist(data: Mapping[str, Any], key: str) -> list[Any]:
-        """从普通 Mapping 或 Sanic 多值映射读取一个字段。"""
+        """从普通 Mapping 或服务器多值映射读取一个字段。"""
         native_getlist = getattr(data, "getlist", None)
         if callable(native_getlist):
             return list(cast(Iterable[Any], native_getlist(key)))
@@ -158,9 +158,9 @@ class SanicFormData:
         return [value]
 
     def get(self, key: str, default: Any = None) -> Any:
-        """Return the first field value from ordinary mappings or Sanic parameter objects.
+        """Return the first field value from ordinary mappings or server parameter objects.
 
-        返回字段的第一个值，兼容普通 mapping 和 Sanic 参数对象。
+        返回字段的第一个值，兼容普通 mapping 和服务器参数对象。
         """
         values = self.getlist(key)
         return values[0] if values else default

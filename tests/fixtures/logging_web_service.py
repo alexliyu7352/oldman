@@ -1,4 +1,4 @@
-"""Real Sanic service used by direct-writer logging integration tests."""
+"""Real server service used by direct-writer logging integration tests."""
 
 # ruff: noqa: E402 -- project settings must exist before importing runtime consumers.
 
@@ -39,7 +39,7 @@ WORKERS = int(_required_environment("OLDMAN_TEST_WORKERS"))
 PORT = int(_required_environment("OLDMAN_TEST_PORT"))
 AUTO_RELOAD = os.environ.get("OLDMAN_TEST_AUTO_RELOAD") == "1"
 
-# Every spawned Sanic process imports this module and must see settings first.
+# Every spawned server process imports this module and must see settings first.
 SETTINGS = DefaultSettings.model_validate(
     {
         "core": {"app_name": APP_NAME, "data_dir": LOG_DIR},
@@ -171,7 +171,7 @@ async def _wait_for_pipe_readers() -> list[str]:
 
 
 async def _matrix_async_route(request: Request) -> Any:
-    """Run all temporary-process outcomes inside one selected Sanic worker."""
+    """Run all temporary-process outcomes inside one selected server worker."""
     token, selected = _matrix_request(request)
     if not selected:
         return json_response({"executed": False, "worker": _runtime_probe()})
@@ -293,7 +293,7 @@ class LoggingWebService(WebApplication):
         *,
         config: ServiceBootstrapContext | None = None,
     ) -> None:
-        """Initialize the app and report a separately managed Sanic reloader."""
+        """Initialize the app and report a separately managed server reloader."""
         super().__init__(app_name, config=config)
         if os.environ.get("OLDMAN_SERVER_WORKER_NAME", "").startswith("Oldman-Reloader-"):
             logger.info("%s %s", RELOADER_TOKEN, json.dumps(_runtime_probe(), sort_keys=True))
@@ -342,7 +342,7 @@ class LoggingWebService(WebApplication):
         logger.info("%s %s", WORKER_TOKEN, json.dumps(_runtime_probe(), sort_keys=True))
 
     def prepare_server(self, app: OldmanServer) -> None:
-        """Prepare Sanic's normal primary-plus-server-worker topology."""
+        """Prepare the server's normal primary-plus-server-worker topology."""
         settings = conf.settings.web
         app.prepare(
             host=settings.listen_host,
@@ -353,7 +353,7 @@ class LoggingWebService(WebApplication):
         )
 
 
-def _create_fixture_sanic_app(
+def _create_fixture_app(
     service_module: str,
     config_file: str | Path,
     app_name: str,
@@ -376,7 +376,7 @@ def _create_fixture_sanic_app(
 
 def main() -> None:
     """Start the real service and publish primary state before serving."""
-    web_runtime._create_sanic_app_factory = _create_fixture_sanic_app
+    web_runtime._create_app_factory = _create_fixture_app
     application = LoggingWebService(APP_NAME, config=BOOTSTRAP_CONTEXT)
     probe = _runtime_probe()
     logger.info("%s %s", MAIN_TOKEN, json.dumps(probe, sort_keys=True))

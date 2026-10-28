@@ -16,9 +16,9 @@ from urllib.parse import urlencode
 
 from jinja2 import DictLoader, Environment
 from oldman_server import OldmanServer
-from oldman_server import json as sanic_json
+from oldman_server import json as json_response
 from oldman_server.exceptions import Forbidden, NotFound
-from oldman_server.response import html as sanic_html
+from oldman_server.response import html as html_response
 from sqlalchemy import Integer, String, Uuid
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
@@ -380,7 +380,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         self.assertEqual("/control", response.headers["location"])
 
     def test_lenient_slash_apps_do_not_register_a_second_index_route(self) -> None:
-        """Without strict slashes Sanic already serves both spellings from one route."""
+        """Without strict slashes the server already serves both spellings from one route."""
         app = OldmanServer("runtime_admin_prefix_lenient_slash")
         site = AdminSite("runtime_lenient_slash_admin")
         site.register_routes(
@@ -404,7 +404,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
 
         self.assertEqual("/control/users?page=2", safe_next_url("/control/users?page=2", "/control"))
 
-    def test_encoded_primary_keys_round_trip_through_real_sanic_routing(self) -> None:
+    def test_encoded_primary_keys_round_trip_through_real_server_routing(self) -> None:
         """Reserved characters, including slash, remain one reversible route segment."""
         app = OldmanServer("runtime_encoded_admin_primary_keys")
         admin = ModelAdmin(RuntimeNaturalKeyRecord)
@@ -430,7 +430,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         @app.get("/control/test_oldman_admin_runtime_natural_key_record/<object_id>/edit")
         async def edit_route(_request, object_id: str):
             instance = await admin.get_object(RouteSession(), object_id)  # type: ignore[arg-type]
-            return sanic_json({"slug": instance.slug if instance is not None else None})
+            return json_response({"slug": instance.slug if instance is not None else None})
 
         expected_segments = {slug: encode_admin_path_segment(slug) for slug in records}
         self.assertNotIn(expected_segments["."], {".", "%2E"})
@@ -552,7 +552,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         with (
             patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=None)) as authenticate,
             # The refusal renders the login page again; this unit test is about the decision, not the template.
-            patch("oldman.apps.admin.site.render_admin_template", AsyncMock(side_effect=lambda *_a, **_k: sanic_html("login"))),
+            patch("oldman.apps.admin.site.render_admin_template", AsyncMock(side_effect=lambda *_a, **_k: html_response("login"))),
         ):
             first = attempt()
             second = attempt()
@@ -1796,7 +1796,7 @@ async def render_with_request_environment(template_name: str = "", *, context=No
     request = resolved_context["request"]
     template = request.app.ctx.template_environment.get_template(template_name)
     content = await template.render_async(**resolved_context)
-    return sanic_html(content)
+    return html_response(content)
 
 
 def make_request(

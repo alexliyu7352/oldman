@@ -1,4 +1,4 @@
-"""Private Sanic integration for publishing the configured media storage."""
+"""Private server integration for publishing the configured media storage."""
 
 from __future__ import annotations
 
@@ -35,15 +35,15 @@ async def _empty_stream(response: Any) -> None:
 
 
 def install_media(app: object, *, storage: Storage, url: str) -> None:
-    """Install one read-only media publication route on a Sanic application."""
+    """Install one read-only media publication route on an OldmanServer application."""
     if not url:
         return
 
-    sanic_app = cast(Any, app)
-    if sanic_app.router.find_route_by_view_name("media") is not None:
+    web_app = cast(Any, app)
+    if web_app.router.find_route_by_view_name("media") is not None:
         raise OldmanServerException("media route name is already registered")
     if isinstance(storage, FileSystemStorage):
-        sanic_app.static(
+        web_app.static(
             url,
             storage.location,
             name="media",
@@ -78,7 +78,7 @@ def install_media(app: object, *, storage: Storage, url: str) -> None:
         )
 
     route = f"{url.rstrip('/')}/<name:path>"
-    sanic_app.add_route(
+    web_app.add_route(
         publish,
         route,
         methods={"GET", "HEAD"},

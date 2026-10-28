@@ -131,7 +131,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     @staticmethod
     def response() -> BaseHTTPResponse:
-        """Return a real Sanic response so cookie behavior uses production code."""
+        """Return a real server response so cookie behavior uses production code."""
         return empty()
 
     def state_sid(self, request: Request) -> str:
@@ -666,13 +666,13 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "anonymous session cannot contain privileges"):
             DefaultSessionInterface(session_model=RoleDefaultSessionData)
 
-    async def test_real_sanic_lifecycle_runs_typed_request_and_response_middleware(self) -> None:
-        """A real Sanic request initializes, mutates, and persists the configured model."""
+    async def test_real_server_lifecycle_runs_typed_request_and_response_middleware(self) -> None:
+        """A real server request initializes, mutates, and persists the configured model."""
         app = OldmanServer(f"typed-session-{time.time_ns()}")
         interface = DefaultSessionInterface(
-            prefix="sanic-session-test:",
-            user_prefix="sanic-user-session-test:",
-            cookie_name="sanic-session-id",
+            prefix="server-session-test:",
+            user_prefix="server-user-session-test:",
+            cookie_name="server-session-id",
             session_model=AdminSessionData,
         )
         Session(app, interface)
@@ -687,8 +687,8 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         _request, response = await app.async_test_client.get("/")
 
         self.assertEqual(200, response.status)
-        self.assertIn("sanic-session-id", response.cookies)
-        sid = str(response.cookies["sanic-session-id"])
+        self.assertIn("server-session-id", response.cookies)
+        sid = str(response.cookies["server-session-id"])
         self.assertEqual(1, await self.connection.exists(interface._get_session_key(sid)))
 
     async def test_a_cookie_sent_through_the_session_travels_like_the_session_cookie(self) -> None:
@@ -728,7 +728,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             manager.send_cookie(cast(Any, hand_built), "probe_id", "value-2", max_age=90)
 
-    async def test_real_sanic_replaces_a_success_response_when_session_validation_fails(self) -> None:
+    async def test_real_server_replaces_a_success_response_when_session_validation_fails(self) -> None:
         """A response-middleware error must not be logged and returned as HTTP 200."""
         app = OldmanServer(f"invalid-session-save-{time.time_ns()}")
         interface = DefaultSessionInterface(

@@ -1,4 +1,4 @@
-"""Sanic attachment, distributed subscriber, and browser connection routing."""
+"""Server attachment, distributed subscriber, and browser connection routing."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ _USER_TARGET_PATTERN: Final = re.compile(r"(?:0|[1-9][0-9]*|-[1-9][0-9]*)\Z")
 
 
 class SSEExtension:
-    """Bind one Sanic worker to browser streams and one Redis subscriber."""
+    """Bind one server worker to browser streams and one Redis subscriber."""
 
     def __init__(self) -> None:
         self._app: OldmanServer | None = None
@@ -73,7 +73,7 @@ class SSEExtension:
         if self._app is not None:
             raise RuntimeError("SSEExtension is already initialized")
         if not isinstance(app, OldmanServer):
-            raise TypeError("app must be a Sanic application")
+            raise TypeError("app must be an OldmanServer application")
 
         from oldman.conf import settings
 
@@ -212,7 +212,7 @@ class SSEExtension:
         if app is None or config is None:
             raise RuntimeError("SSEExtension is not initialized")
         if request.app is not app:
-            raise RuntimeError("SSE request belongs to a different Sanic application")
+            raise RuntimeError("SSE request belongs to a different server application")
         return app, config
 
     def _prepare_session_guard(

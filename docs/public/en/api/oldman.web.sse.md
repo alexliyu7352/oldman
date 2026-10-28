@@ -50,7 +50,7 @@ class · defined in `oldman.web.sse.extension`
 class SSEExtension
 ```
 
-Bind one Sanic worker to browser streams and one Redis subscriber.
+Bind one server worker to browser streams and one Redis subscriber.
 
 Constructor:
 
@@ -254,7 +254,7 @@ Members:
 
 ## Module `oldman.web.sse.publisher`
 
-Redis publisher for browser events produced outside Sanic workers.
+Redis publisher for browser events produced outside server workers.
 
 Import with `from oldman.web.sse.publisher import <name>`.
 

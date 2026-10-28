@@ -594,7 +594,7 @@ def encode_admin_path_segment(value: Any) -> str:
 
 
 def decode_admin_path_segment(value: Any) -> str:
-    """Decode the single percent-encoded segment supplied by Sanic routing."""
+    """Decode the single percent-encoded segment supplied by server routing."""
     encoded_value = str(value)
     if encoded_value.startswith(ENCODED_STRING_KEY_PREFIX):
         payload = encoded_value.removeprefix(ENCODED_STRING_KEY_PREFIX)

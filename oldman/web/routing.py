@@ -52,7 +52,7 @@ class Router:
     注册路由的入口。应用在 ``views.py`` 里用它,不接触底层服务器实例。
 
     这一层存在的理由是**边界**,不是便利。它取代的 ``get_app()`` 返回的是整个
-    Sanic 实例,于是三件事同时发生:``app`` 一词在项目里有了两个意思(``apps.py``
+    服务器实例,于是三件事同时发生:``app`` 一词在项目里有了两个意思(``apps.py``
     里的 ``app`` 是 :class:`~oldman.apps.config.AppConfig`,``views.py`` 里的
     ``app`` 是服务器)、底层服务器成为公开 API 的一部分、而使用者拿到的权限远超
     它真正需要的「注册一条路由」。
@@ -239,7 +239,7 @@ def add_head_and_options_routes(app: OldmanServer) -> None:
 
     每个有 GET 的路由组补一条 HEAD，每个路由组补一条 OPTIONS（204，``Allow`` 是这条路径的方法，按字母排）；
     应用自己登记过 HEAD 或 OPTIONS 的组不动。``WebApplication.create_app()`` 在服务的 ``init()`` 之后、
-    Sanic 定下路由表之前调用一次，所以覆盖框架、项目和静态目录的全部路由，之后的请求照常查表。
+    服务器定下路由表之前调用一次，所以覆盖框架、项目和静态目录的全部路由，之后的请求照常查表。
     类视图的 HEAD 由 ``dispatch_request`` 退回 ``get``。
     """
     additions: list[dict[str, Any]] = []

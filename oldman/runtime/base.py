@@ -629,7 +629,7 @@ class BaseApplication(ABC):
 
         It only looks the service up and never constructs one. Every process that runs a
         service constructs one instance of it before anything else: the command line does
-        for service and App commands, and each Sanic worker does for itself. A shell, a
+        for service and App commands, and each server worker does for itself. A shell, a
         script that only calls bootstrap_service(), and Taskiq worker processes construct
         none, so the answer there is None.
 
@@ -744,7 +744,7 @@ class BaseApplication(ABC):
         """Refuse to start while processes of the previous run are still alive.
 
         The PID file lock was free, so that run's main process is gone, but processes it started
-        (Sanic workers whose primary was killed) may still hold its port. A new identity record would
+        (server workers whose primary was killed) may still hold its port. A new identity record would
         put them out of stop's reach. A free lock with the main process alive means the running
         service's PID file was removed or replaced: that group is the service itself.
         """

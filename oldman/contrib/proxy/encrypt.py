@@ -476,7 +476,7 @@ class EncryptMixStreamProxy(UrlSealingMixin, BaseStreamProxy):
         获取子m3u8或ts文件 中转
         :param ttl: 缓存时间(秒)
         :param sub_url_ttl: 子资源缓存时间(秒)
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param channel_id: 频道ID
         :param hash_url: 哈希URL
         :return: HTTP响应或None

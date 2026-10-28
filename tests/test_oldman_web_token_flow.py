@@ -36,7 +36,7 @@ def token_settings() -> DefaultSettings:
 
 
 class TokenFlowTest(unittest.IsolatedAsyncioTestCase):
-    """A real Sanic application, a real user table and a test-owned redis-server."""
+    """A real server application, a real user table and a test-owned redis-server."""
 
     @classmethod
     def setUpClass(cls) -> None:

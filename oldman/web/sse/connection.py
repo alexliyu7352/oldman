@@ -29,7 +29,7 @@ class SSEBackpressureError(SSEConnectionClosedError):
 
 
 class SSEWriter(Protocol):
-    """Minimal native Sanic response methods owned by the connection writer."""
+    """Minimal native server response methods owned by the connection writer."""
 
     async def send(self, data: str, end_stream: bool | None = None) -> None:
         """Write one SSE frame."""

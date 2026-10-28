@@ -437,7 +437,7 @@ class ServicePidLifecycleTest(unittest.TestCase):
 
     def killed_run_with_a_survivor(self, project: ServiceProject, *, pid_file: bool) -> tuple[int, tuple[int, ...]]:
         """The records of a run whose main process is gone while a process it started lives on."""
-        # A primary killed with SIGKILL leaves its children (Sanic workers) in its group, on its port.
+        # A primary killed with SIGKILL leaves its children (server workers) in its group, on its port.
         leader = subprocess.Popen(
             [sys.executable, "-c", "import subprocess, sys; subprocess.Popen(['sleep', '60']); sys.stdin.readline()"],
             stdin=subprocess.PIPE,

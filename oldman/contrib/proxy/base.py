@@ -52,12 +52,12 @@ def _configured_settings() -> DefaultSettings:
     return settings
 
 
-def _sanic_response_headers(
+def _outgoing_headers(
     headers: HttpHeaders | Mapping[str, str] | None,
     *,
     body_changed: bool = False,
 ) -> Header:
-    """Convert unified headers once while preserving duplicates for Sanic."""
+    """Convert unified headers once while preserving duplicates for the server."""
 
     if isinstance(headers, HttpHeaders):
         response_headers = Header(headers.multi_items())
@@ -460,7 +460,7 @@ class BaseStreamProxy:
         """Fetch m3u8 content with nested-playlist support.
 
         获取m3u8内容,支持嵌套m3u8处理
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param m3u8_url: m3u8 URL
         :param user_agent: 用户代理
         :param proxy_url: 代理URL
@@ -518,7 +518,7 @@ class BaseStreamProxy:
         :param sub_ttl: 子资源缓存时间(秒),格式为(子m3u8, ts)
         :param is_sub_manifest:
         :param channel_id: 频道ID
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param play_url: 播放URL
         :param ttl: 缓存时间(秒)
         :param direct: 是否直接请求
@@ -612,7 +612,7 @@ class BaseStreamProxy:
         """Stream response content.
 
         流式返回响应内容
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param response: 代理响应对象
         :param content_type: 内容类型
 
@@ -621,12 +621,12 @@ class BaseStreamProxy:
         - 一个字节都还没发给请求方：异常原样抛给调用方，由调用方返回错误状态码（get_ts_stream 返回 500）；
         - 已经发出一部分正文：关掉请求方的连接（不发结束标记），把上游的响应交到后台放掉，立刻抛 RequestCancelled
           （原因在 __cause__）。请求方看到的是没有结束标记的断开，知道内容不完整、去重新请求。
-        请求被取消（请求方断开，或太久没读走数据、Sanic 的响应超时到了）同样不照常结束：已经发出一部分就关掉连接，
+        请求被取消（请求方断开，或太久没读走数据、服务器的响应超时到了）同样不照常结束：已经发出一部分就关掉连接，
         再把取消原样抛出。
-        调用方要知道的：这里一关请求方的连接，Sanic 就会取消这个处理任务，调用方在这次调用之后遇到的第一个 await
+        调用方要知道的：这里一关请求方的连接，服务器就会取消这个处理任务，调用方在这次调用之后遇到的第一个 await
         会被取消。流式调用之后还有收尾工作（写 Redis、释放并发额度等）的，要放在它之前做，或者接住 CancelledError。
         """
-        response_headers = _sanic_response_headers(response.response_headers)
+        response_headers = _outgoing_headers(response.response_headers)
 
         # 处理content-type
         raw_content_type = response_headers.pop("content-type", "").strip()
@@ -703,7 +703,7 @@ class BaseStreamProxy:
         """最终失败后把上游的响应交到后台去放掉，不在处理请求的任务里等（原因见 stream_response）。
 
         从 response 上把底层响应拿走（之后调用方退出流式上下文时已经没有东西要等），另起一个任务退出它，任务由这个类持有。
-        不交给 BackgroundTaskManager：Web 运行时在 Sanic 优雅关闭之前就停了它，那段时间里还有请求在中转，
+        不交给 BackgroundTaskManager：Web 运行时在服务器优雅关闭之前就停了它，那段时间里还有请求在中转，
         交不出去的上游只能等垃圾回收才放掉。拿不到的（测试替身）不处理，仍由调用方退出时释放。
         """
         detach = getattr(response, "detach_response", None)
@@ -755,7 +755,7 @@ class BaseStreamProxy:
         获取TS流内容
         :param kwargs: 原样交给 MultiHttpClient.reconnect_stream 的选项（retries、retry_backoff、no_retry_statuses 等）
         :param live_stream: 是否是直播流
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param ts_url: TS URL
         :param proxy_url: 代理URL
         :param user_agent: 用户代理
@@ -797,7 +797,7 @@ class BaseStreamProxy:
         """Fetch TS content over direct TCP with optimized CPU use and chunked-encoding handling.
 
         使用直接TCP连接获取TS流内容，优化CPU使用率并处理chunked编码
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param ts_url: TS URL
         :param proxy_url: 代理URL
         :param user_agent: 用户代理
@@ -902,7 +902,7 @@ class BaseStreamProxy:
                 raise RuntimeError("The server did not create a streaming response")
 
             # 直连路径已经移除 HTTP chunk frame，不能再向下游传递连接级响应头。
-            response_stream.headers = _sanic_response_headers(headers)
+            response_stream.headers = _outgoing_headers(headers)
 
             # TS流最佳读取参数
             buffer_size = 1024 * 1024  # 1MB缓冲区
@@ -997,7 +997,7 @@ class BaseStreamProxy:
         """Process a child m3u8 playlist, allowing subclass-specific behavior.
 
         处理子m3u8的逻辑，子类可重载此方法以实现特定逻辑
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param channel_id: 频道ID
         :param ts_context: TS上下文信息
         :param ttl: 缓存时间(秒)
@@ -1052,7 +1052,7 @@ class BaseStreamProxy:
         获取子m3u8或ts文件 中转
         :param ttl: 缓存时间(秒)
         :param sub_url_ttl: 子资源缓存时间(秒)
-        :param request: Sanic请求对象
+        :param request: 请求对象
         :param channel_id: 频道ID
         :param hash_url: 哈希URL
         :return: HTTP响应或None
@@ -1109,7 +1109,7 @@ class BaseStreamProxy:
         except asyncio.CancelledError as e:
             if not self._is_upstream_failure(e):
                 logger.warning(f"Coroutine cancelled: play_url={play_url}")
-            # 客户端断开时返回None，避免Sanic尝试发送响应
+            # 客户端断开时返回None，避免服务器尝试发送响应
             return None
         except Exception as e:
             logger.error(f"Fetching stream failed: {repr(e)}")

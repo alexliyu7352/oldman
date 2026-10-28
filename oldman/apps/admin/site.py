@@ -237,7 +237,7 @@ class AdminSite:
         password_reset_rate_limiter: RateLimiter | None = None,
         login_rate_limit: LoginRateLimit | None = None,
     ) -> str | None:
-        """Install neutral Admin CRUD routes into a Sanic app, under `admin_settings.prefix`."""
+        """Install neutral Admin CRUD routes into an OldmanServer app, under `admin_settings.prefix`."""
         for registered in self.each_model_admin():
             registered.admin._check_permission_names()
             self._check_menu_group(registered.admin)
@@ -259,10 +259,10 @@ class AdminSite:
         def store_unavailable(request: Request, exc: ServiceUnavailable) -> Any:
             """The framework's 503 envelope when a store a model hook needs is down; None for a page request.
 
-            Raised, the 503 reaches the browser as Sanic's own error body, which has no error_code,
+            Raised, the 503 reaches the browser as the server's own error body, which has no error_code,
             so the Admin could only say "Request failed" (a role saved or deleted while the
             permission store was down, say). The envelope carries the translated message instead.
-            A page request keeps Sanic's error page: on None the caller raises again.
+            A page request keeps the server's error page: on None the caller raises again.
             """
             if resolve_response_mode(request) != "json":
                 return None

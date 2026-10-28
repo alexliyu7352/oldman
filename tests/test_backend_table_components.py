@@ -238,9 +238,9 @@ class TableStructuredDataTest(unittest.TestCase):
 
         self.assertEqual([row.id for row in result.rows], [1, 3, 2])
 
-    def test_table_request_normalizes_sanic_multivalue_filter_args(self) -> None:
+    def test_table_request_normalizes_server_multivalue_filter_args(self) -> None:
         request = DemoProgramTable().build_table_request(
-            make_sanic_args_request(args={"filter.channel": ["BBC"], "page_size": ["1"]}),
+            make_args_request(args={"filter.channel": ["BBC"], "page_size": ["1"]}),
             route_kwargs={},
         )
 
@@ -884,7 +884,7 @@ def make_request(*, args: dict[str, str] | None = None, headers: dict[str, str] 
     )()
 
 
-def make_sanic_args_request(*, args: dict[str, list[str]], headers: dict[str, str] | None = None):
+def make_args_request(*, args: dict[str, list[str]], headers: dict[str, str] | None = None):
     class Args(dict):
         def get(self, key, default=None):
             value = super().get(key, default)

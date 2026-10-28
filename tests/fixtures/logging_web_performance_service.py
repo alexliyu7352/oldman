@@ -1,4 +1,4 @@
-"""Real Sanic service for the fixed 1/2/4-worker logging performance gate."""
+"""Real server service for the fixed 1/2/4-worker logging performance gate."""
 
 # ruff: noqa: E402 -- settings and the reference class must precede runtime imports.
 
@@ -28,7 +28,7 @@ type HandlerVariant = Literal["current", "timed_reference", "no_logging"]
 REFERENCE_ROLLOVER_AT = 2**63 - 1
 FUTURE_ROTATION_WHEN = "S"
 FUTURE_ROTATION_INTERVAL = 2**31 - 1
-RESPONSE_BODY = b"oldman-sanic-logging-benchmark-response-v1:" + (b"x" * 86)
+RESPONSE_BODY = b"oldman-web-logging-benchmark-response-v1:" + (b"x" * 88)
 FILE_HANDLER_NAMES = ("file", "access_file", "database_file")
 CONSOLE_HANDLER_NAMES = ("console", "error_console", "access_console")
 BENCHMARK_HTTP_METHOD = "POST"
@@ -64,12 +64,12 @@ if FAULT not in {"none", "skip_database"}:
     raise RuntimeError(f"unsupported logging benchmark fault: {FAULT!r}")
 
 # The baseline keeps the same route and logger calls but disables record creation
-# before Oldman or Sanic initializes logging.  This measures server work with the
+# before Oldman or the server initializes logging.  This measures server work with the
 # logging path switched off instead of comparing against a different application.
 if VARIANT == "no_logging":
     logging.disable(logging.CRITICAL)
 
-# Every Sanic process imports runtime consumers only after receiving the same
+# Every server process imports runtime consumers only after receiving the same
 # settings.  This preserves normal production configuration on the benchmark's
 # current side and keeps both variants on the same directory, levels, and routes.
 SETTINGS = DefaultSettings.model_validate(
@@ -243,7 +243,7 @@ def _merge_primary_state(updates: dict[str, Any]) -> None:
 
 
 def _safe_merge_primary_state(updates: dict[str, Any]) -> None:
-    """Keep diagnostic I/O from changing Sanic's return or exception path."""
+    """Keep diagnostic I/O from changing the server's return or exception path."""
     try:
         _merge_primary_state(updates)
     except BaseException:
@@ -263,7 +263,7 @@ def _begin_shutdown_signal(
     manager: WorkerManager,
     signal_number: int,
 ) -> dict[str, Any] | None:
-    """Record one signal before delegating to Sanic's current implementation."""
+    """Record one signal before delegating to the server's current implementation."""
     try:
         try:
             signal_name = Signals(signal_number).name
@@ -312,7 +312,7 @@ def _finish_event(
 
 
 def _worker_state_summary(manager: WorkerManager) -> list[dict[str, Any]]:
-    """Snapshot Sanic worker objects immediately before manager kill."""
+    """Snapshot server worker objects immediately before manager kill."""
     workers: list[dict[str, Any]] = []
     for process in manager.processes:
         try:
@@ -360,7 +360,7 @@ _ORIGINAL_MANAGER_KILL = WorkerManager.kill
 
 
 def _wait_for_ack_and_publish(self: WorkerManager) -> Any:
-    """Publish only after Sanic's original worker-ack wait returns normally."""
+    """Publish only after the server's original worker-ack wait returns normally."""
     result = _ORIGINAL_MANAGER_WAIT_FOR_ACK(self)
     _safe_merge_primary_state({"manager_ack_complete": True})
     return result
@@ -371,7 +371,7 @@ def _shutdown_signal_and_publish(
     signal: int,
     frame: Any,
 ) -> Any:
-    """Record signal entry/exit without changing Sanic's behavior."""
+    """Record signal entry/exit without changing the server's behavior."""
     event = _begin_shutdown_signal(self, signal)
     try:
         result = _ORIGINAL_MANAGER_SHUTDOWN_SIGNAL(self, signal, frame)
@@ -391,7 +391,7 @@ def _shutdown_signal_and_publish(
 
 
 def _kill_and_publish(self: WorkerManager) -> Any:
-    """Record manager kill entry/exit without changing Sanic's behavior."""
+    """Record manager kill entry/exit without changing the server's behavior."""
     event = _begin_manager_kill(self)
     try:
         result = _ORIGINAL_MANAGER_KILL(self)
@@ -422,7 +422,7 @@ async def _ready_route(request: Request) -> Any:
 
 
 async def _benchmark_route(request: Request, token: str) -> Any:
-    """Emit one main and database record before Sanic emits one access record."""
+    """Emit one main and database record before the server emits one access record."""
     del request
     logger.info(
         "WEB_BENCH_MAIN token=%s payload=Oldman-中文-café-fixed-v1",
@@ -483,7 +483,7 @@ def _process_group_pids(process_group: int) -> list[int]:
 
 
 async def _nested_subprocess_output(byte_count: int) -> dict[str, Any]:
-    """Measure inherited and PIPE output inside a real Sanic server worker."""
+    """Measure inherited and PIPE output inside a real server worker."""
     source = "import os,sys; n=int(sys.argv[1]); data=b'x'*n; os.write(1,data); os.write(2,data)"
     children_before = _usage_snapshot(resource.RUSAGE_CHILDREN)
     inherited_started = time.perf_counter()
@@ -655,7 +655,7 @@ async def _nested_process_route(request: Request, token: str) -> Any:
 
 
 class LoggingWebPerformanceService(WebApplication):
-    """Run Oldman's real Sanic topology with a benchmark-only route set."""
+    """Run Oldman's real server topology with a benchmark-only route set."""
 
     def __init__(
         self,
@@ -688,7 +688,7 @@ class LoggingWebPerformanceService(WebApplication):
         )
 
     def prepare_server(self, app: OldmanServer) -> None:
-        """Prepare the requested real primary-plus-worker Sanic topology."""
+        """Prepare the requested real primary-plus-worker server topology."""
         settings = conf.settings.web
         app.prepare(
             host=settings.listen_host,
@@ -699,7 +699,7 @@ class LoggingWebPerformanceService(WebApplication):
         )
 
 
-def _create_fixture_sanic_app(
+def _create_fixture_app(
     service_module: str,
     config_file: str | Path,
     app_name: str,
@@ -724,7 +724,7 @@ def main() -> None:
     """Publish primary wiring, then serve until the runner sends SIGTERM."""
     global _PRIMARY_HANDLER_STATE, _PRIMARY_STATE, _PRIMARY_STATE_VERSION
 
-    web_runtime._create_sanic_app_factory = _create_fixture_sanic_app
+    web_runtime._create_app_factory = _create_fixture_app
     application = LoggingWebPerformanceService(
         APP_NAME,
         config=BOOTSTRAP_CONTEXT,
@@ -749,7 +749,7 @@ def main() -> None:
         "shutdown_signals": [],
         "manager_kill_count": 0,
         "manager_kills": [],
-        "sanic_serve_returned": False,
+        "serve_returned": False,
         "main_returned": False,
         "unhandled_exception": None,
     }
@@ -764,7 +764,7 @@ def main() -> None:
         raise
     else:
         serve_returned = True
-        _safe_merge_primary_state({"sanic_serve_returned": True})
+        _safe_merge_primary_state({"serve_returned": True})
     finally:
         if serve_returned:
             _safe_merge_primary_state({"main_returned": True})

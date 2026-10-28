@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from jinja2 import DictLoader, Environment
 from markupsafe import Markup
-from oldman_server.response import html as sanic_html
+from oldman_server.response import html as html_response
 
 import oldman.conf as conf
 from oldman.auth import AuthSettings
@@ -125,7 +125,7 @@ class LoginFlowRoutesTest(unittest.TestCase):
     def test_without_a_rule_every_active_account_signs_in(self) -> None:
         """A dashboard's default: no staff needed; being active is checked by authenticate_credentials."""
         make_flow().register_routes(cast(Any, self.app), template_prefix="account")
-        signed_in = sanic_html("signed in")
+        signed_in = html_response("signed in")
         with (
             patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=member())),
             patch("oldman.web.auth.login.login_user", AsyncMock(return_value=signed_in)) as login_user,

@@ -27,8 +27,8 @@ class OldmanPackageBoundariesTest(unittest.TestCase):
         """当前包骨架必须满足任务 2 的边界规则。"""
         self.assertEqual([], verify_oldman_boundaries.validate_boundaries())
 
-    def test_public_runtime_exports_cover_bootstrap_without_sanic_names(self) -> None:
-        """Runtime 入口同时提供生命周期与服务启动能力，但不泄漏 Sanic 命名。"""
+    def test_public_runtime_exports_cover_bootstrap_without_server_names(self) -> None:
+        """Runtime 入口同时提供生命周期与服务启动能力，但不泄漏服务器命名。"""
         from oldman.runtime import __all__ as runtime_exports
 
         self.assertEqual(
@@ -47,7 +47,7 @@ class OldmanPackageBoundariesTest(unittest.TestCase):
             ],
             runtime_exports,
         )
-        self.assertFalse(any("Sanic" in name for name in runtime_exports))
+        self.assertFalse(any("OldmanServer" in name for name in runtime_exports))
 
     def test_simple_application_preserves_cache_lifecycle(self) -> None:
         """服务和命令的钩子不关资源；框架自己的收尾按所有权顺序关闭 Cache 资源（先内存缓存，后 Redis）。"""
@@ -119,7 +119,7 @@ class OldmanPackageBoundariesTest(unittest.TestCase):
         self.assertEqual("StaticBundle", StaticBundle.__name__)
         self.assertEqual("StaticBundleRegistry", StaticBundleRegistry.__name__)
 
-    def test_storage_core_does_not_depend_on_sanic_or_oldman_web(self) -> None:
+    def test_storage_core_does_not_depend_on_server_or_oldman_web(self) -> None:
         """Only the private media installer may cross into the Web framework."""
         storage_root = verify_oldman_boundaries.OLDMAN_ROOT / "storage"
         violations: list[str] = []

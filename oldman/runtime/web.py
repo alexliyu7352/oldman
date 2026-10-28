@@ -1,4 +1,4 @@
-"""Sanic-backed Oldman Web application runtime."""
+"""Oldman Web application runtime on oldman-server."""
 
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from oldman_server import OldmanServer
-from oldman_server import Request as SanicRequest
+from oldman_server import OldmanServer, Request
 from oldman_server.mixins.listeners import ListenerEvent
 from oldman_server.worker.loader import AppLoader
 
@@ -39,14 +38,14 @@ from oldman.web.template_globals import template_globals
 
 
 def prepare_process_context() -> None:
-    """Let Sanic establish its multiprocessing method before logging starts."""
+    """Let the server establish its multiprocessing method before logging starts."""
     if OldmanServer.START_METHOD_SET:
         return
 
     expected = OldmanServer._get_startup_method()
     actual = multiprocessing.get_start_method(allow_none=True)
     if actual is None:
-        # Sanic must create the global context before application initialization
+        # The server must create the global context before application initialization
         # can construct any other multiprocessing primitives.
         OldmanServer._set_startup_method()
         return
@@ -60,7 +59,7 @@ def _translation_catalog_roots(application: WebApplication) -> tuple[Path, ...]:
 
 
 class WebApplication(BaseApplication):
-    """Base application for Oldman services served by Sanic."""
+    """Base application for Oldman services served by the server."""
 
     name = "web"
     SESSION_MODEL: ClassVar[type[SessionData]] = SessionData
@@ -72,7 +71,7 @@ class WebApplication(BaseApplication):
         log_file_path: str | None = None,
         config: ServiceBootstrapContext | None = None,
     ) -> None:
-        """Initialize the Sanic primary as the sole rotation coordinator owner."""
+        """Initialize the server primary as the sole rotation coordinator owner."""
         prepare_process_context()
         super().__init__(
             app_name,
@@ -85,16 +84,16 @@ class WebApplication(BaseApplication):
 
     @property
     def runtime_app(self) -> OldmanServer | None:
-        """Return the initialized Web application without requiring a Sanic import."""
+        """Return the initialized Web application without requiring a server import."""
         return self._app
 
     def get_runtime_config(self) -> dict[str, Any] | None:
-        """Return low-level Sanic configuration overrides."""
+        """Return low-level server configuration overrides."""
         return None
 
     def init(self) -> None:
-        """Create and configure the Sanic application owned by this service."""
-        request_class: type[SanicRequest] | None = None
+        """Create and configure the OldmanServer application owned by this service."""
+        request_class: type[Request] | None = None
         settings = self.bootstrap_context.settings
         if settings.i18n.use_i18n_path:
             from oldman.web.i18n.request import I18nRequest
@@ -119,7 +118,7 @@ class WebApplication(BaseApplication):
         app_template_environment(self._app)
         # The primary runs init() too, so its reloader also restarts the workers when a template changes.
         self._app.state.reload_dirs.add(Path(settings.web.template.dir))
-        # Registered before the other response middleware, so it runs after them (Sanic runs those in reverse).
+        # Registered before the other response middleware, so it runs after them (the server runs those in reverse).
         install_cors(self._app, settings.web.cors)
         install_worker_health(self._app, settings.web.worker_health)
 
@@ -141,7 +140,7 @@ class WebApplication(BaseApplication):
         runtime_config = self.get_runtime_config()
         if runtime_config:
             self._app.update_config(runtime_config)
-        # Sanic must not pre-color records that may also reach plain file sinks.
+        # The server must not pre-color records that may also reach plain file sinks.
         self._app.update_config({"NO_COLOR": True})
 
         if settings.i18n.use_i18n:
@@ -218,7 +217,7 @@ class WebApplication(BaseApplication):
         self._setup_system_signals()
 
     async def main_process_ready(self, app: OldmanServer) -> None:
-        """Run after the Sanic primary process is ready."""
+        """Run after the server primary process is ready."""
         return None
 
     async def before_server_start(self, app: OldmanServer) -> None:
@@ -243,7 +242,7 @@ class WebApplication(BaseApplication):
                 template_globals(app_template_environment(app))["url_for"] = build_i18n_url_with_request
 
     async def after_server_start(self, app: OldmanServer) -> None:
-        """Run after one Sanic server worker starts."""
+        """Run after one server worker starts."""
         return None
 
     async def _services_before_server_start(self, app: OldmanServer) -> None:
@@ -298,21 +297,21 @@ class WebApplication(BaseApplication):
         return None
 
     def create_app(self) -> OldmanServer:
-        """Initialize and return this service's Sanic application."""
+        """Initialize and return this service's server application."""
         self.init()
         if self._app is None:
             raise RuntimeError("Failed to create app")
         self._app.name = self.app_name
-        # After the service's own init(), so every route it registered gets them; Sanic fixes the route table later.
+        # After the service's own init(), so every route it registered gets them; the server fixes the route table later.
         add_head_and_options_routes(self._app)
         return self._app
 
     def prepare_server(self, app: OldmanServer) -> None:
-        """Configure Sanic's listener from the `web` settings.
+        """Configure the server's listener from the `web` settings.
 
         `single_process` 是**推导**出来的而不是写死的：写死 True 的话，配了多 worker 或 auto_reload
-        的服务会被 Sanic 在 `prepare()` 里直接拒绝（RuntimeError）。要注意它到这里也只参与那条校验——
-        真正据此选 `serve_single` 的是 `app.run()`，而这里走的是 `Sanic.serve()`，进程模型始终由
+        的服务会被服务器在 `prepare()` 里直接拒绝（RuntimeError）。要注意它到这里也只参与那条校验——
+        真正据此选 `serve_single` 的是 `app.run()`，而这里走的是 `OldmanServer.serve()`，进程模型始终由
         WorkerManager 决定。想要别的接法就覆盖这个方法，仍然可以调 `super().prepare_server(app)`。
         """
         web = conf.settings.web
@@ -327,12 +326,12 @@ class WebApplication(BaseApplication):
         )
 
     def run(self, *args: Any, **kwargs: Any) -> None:
-        """Create the primary app and enter Sanic's server lifecycle."""
+        """Create the primary app and enter the server's lifecycle."""
         del args, kwargs
         try:
             primary = self.create_app()
             factory = partial(
-                _create_sanic_app_factory,
+                _create_app_factory,
                 self.bootstrap_context.service_module,
                 self.bootstrap_context.config_file,
                 self.app_name,
@@ -353,11 +352,11 @@ class WebApplication(BaseApplication):
             logger.exception("Error while running the server")
             raise
         finally:
-            # Sanic.serve returns only after its WorkerManager joined workers.
+            # OldmanServer.serve returns only after its WorkerManager joined workers.
             self._close_logging()
 
 
-def _create_sanic_app_factory(
+def _create_app_factory(
     service_module: str,
     config_file: str | Path,
     app_name: str,
@@ -377,7 +376,7 @@ def _create_sanic_app_factory(
         cls = cast(type[WebApplication], load_service_class(definition))
         instance = cls(app_name, config=bootstrap_context)
         app = instance.create_app()
-        # Sanic writes its final worker record after after_server_stop, so the
+        # The server writes its final worker record after after_server_stop, so the
         # process finalizer owns the writer shutdown.
         Finalize(None, worker_runtime.close, exitpriority=100)
         return app

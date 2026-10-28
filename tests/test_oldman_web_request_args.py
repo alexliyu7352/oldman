@@ -11,7 +11,7 @@ from oldman.web.request import first_arg_value, get_arg, iter_args
 
 
 class MultiValueArgs(dict):
-    """Stand in for Sanic's RequestParameters: values are lists, with a getlist()."""
+    """Stand in for the server's RequestParameters: values are lists, with a getlist()."""
 
     def getlist(self, key: str) -> list[object]:
         """Return the stored list for one key."""
@@ -35,7 +35,7 @@ class RequestArgumentHelpersTest(unittest.TestCase):
         self.assertIsNone(get_arg({"q": []}, "q"))
 
     def test_tuples_are_reduced_like_lists(self) -> None:
-        """Only one of the old copies handled tuples; both shapes reach here from Sanic."""
+        """Only one of the old copies handled tuples; both shapes reach here from the server."""
         self.assertEqual("first", get_arg({"q": ("first", "second")}, "q"))
         self.assertEqual("fallback", get_arg({"q": ()}, "q", "fallback"))
 

@@ -18,7 +18,7 @@ from oldman.i18n import LazyTranslation
 from .fields.form import FormField
 from .fields.list import FieldList
 from .meta import DefaultMeta
-from .utils import SanicFormData, comes_from_wtforms, unset_value
+from .utils import RequestFormData, comes_from_wtforms, unset_value
 from .validators import ValidationError
 
 __all__ = ("BaseForm", "Form")
@@ -120,7 +120,7 @@ class BaseForm:
         # The input a form validates is the one it processed last: calling process() again re-binds
         # it, or, without formdata, unbinds it. The framework never re-processes a whole form.
         self.is_bound = formdata is not None
-        self._input_data = formdata.to_dict() if isinstance(formdata, SanicFormData) else {}
+        self._input_data = formdata.to_dict() if isinstance(formdata, RequestFormData) else {}
 
         if data is not None:
             kwargs = dict(data, **kwargs)
@@ -449,7 +449,7 @@ class Form(BaseForm, metaclass=FormMeta):
             forms on a single page. This only affects the HTML name for
             matching input data, not the Python name for matching
             existing data.
-        :param data: Submitted input as a plain mapping (wrapped like Sanic's); pass either this
+        :param data: Submitted input as a plain mapping (wrapped like the server's); pass either this
             or ``formdata``, not both.
         :param meta: A dict of attributes to override on this form's
             :attr:`meta` instance.
@@ -460,14 +460,14 @@ class Form(BaseForm, metaclass=FormMeta):
         """
         if data is not None and formdata is not None:
             raise TypeError("Form accepts either data= or formdata=, not both")
-        if isinstance(data, SanicFormData):
+        if isinstance(data, RequestFormData):
             bound_formdata = data
         elif data is not None:
-            bound_formdata = SanicFormData(data, files)
+            bound_formdata = RequestFormData(data, files)
         elif formdata is not None:
             bound_formdata = formdata
         elif files is not None:
-            bound_formdata = SanicFormData(None, files)
+            bound_formdata = RequestFormData(None, files)
         else:
             bound_formdata = None
         self.initial = dict(initial or {})

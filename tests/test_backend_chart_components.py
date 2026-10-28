@@ -81,7 +81,7 @@ class FakeDbManager:
 
 
 class ChartRequestResultTest(unittest.TestCase):
-    def test_chart_request_normalizes_sanic_multivalue_args(self) -> None:
+    def test_chart_request_normalizes_server_multivalue_args(self) -> None:
         request = make_chart_request(
             args={
                 "range": ["30d"],

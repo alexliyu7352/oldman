@@ -267,7 +267,7 @@ if __name__ == "__main__":
 
 
 class SessionBoundTokenTest(unittest.IsolatedAsyncioTestCase):
-    """What a token is bound to, through a real Sanic app, the Session middleware and an owned redis-server."""
+    """What a token is bound to, through a real server app, the Session middleware and an owned redis-server."""
 
     @classmethod
     def setUpClass(cls) -> None:

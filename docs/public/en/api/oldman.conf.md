@@ -361,7 +361,7 @@ Members:
 - `data_dir: Path = Field(default=PROJECT_ROOT / 'data', description='Application data directory')`
 - `time_zone: str = Field(default='Asia/Singapore', description='Application time zone')`
 - `id_alphabet: str | None = Field(default=None, description='Alphabet that encodes public ids (oldman.utils.hash_ids). Settings…`
-- `debug: bool = Field(default=False, description='Debug mode for every service: Sanic debug and error details, DEBU…`
+- `debug: bool = Field(default=False, description='Debug mode for every service: server debug and error details, DEB…`
 - `classmethod def validate_id_alphabet(value: object) -> str | None` — Blank means not generated yet; a set alphabet must be one Sqids accepts.
 - `classmethod def validate_namespace(value: object) -> str | None` — The namespace is the first segment of every key, so it may not contain the separator.
 - `def resolved_site_name() -> str` — The name shown to people: `site_name`, or `app_name` when it is unset.
@@ -994,13 +994,13 @@ Members:
 - `workers: int = Field(default=1, description='Web server worker count')`
 - `worker_health: WorkerHealthConfig = Field(default_factory=WorkerHealthConfig, description='Restart a worker whose event loop stops send…`
 - `access_log: bool = Field(default=False, description='Enable HTTP access logging')`
-- `response_timeout: int = Field(default=120, description='Sanic response timeout in seconds')`
-- `request_timeout: int = Field(default=120, description='Sanic request timeout in seconds')`
-- `keep_alive_timeout: int = Field(default=120, description='Sanic keep-alive timeout in seconds')`
+- `response_timeout: int = Field(default=120, description='Server response timeout in seconds')`
+- `request_timeout: int = Field(default=120, description='Server request timeout in seconds')`
+- `keep_alive_timeout: int = Field(default=120, description='Server keep-alive timeout in seconds')`
 - `real_ip_header: str = Field(default='X-Real-IP', description='Header containing the client IP address')`
 - `proxies_count: int | None = Field(default=None, description='Number of trusted proxies that append to X-Forwarded-For; unset ig…`
 - `forwarded_secret: OptionalSecret = Field(default=None, description='Secret a trusted proxy places in the RFC 7239 Forwarded header; un…`
-- `fallback_error_format: Literal['auto', 'html', 'json', 'text'] = Field(default='auto', description='Sanic fallback error response format')`
+- `fallback_error_format: Literal['auto', 'html', 'json', 'text'] = Field(default='auto', description='Server fallback error response format')`
 - `websocket_max_size: int = Field(default=2 ** 20, description='Maximum WebSocket message size in bytes')`
 - `websocket_ping_interval: int = Field(default=5, description='WebSocket ping interval in seconds')`
 - `websocket_ping_timeout: int = Field(default=20, description='WebSocket ping timeout in seconds')`

@@ -10,7 +10,7 @@ from oldman_server import Request
 
 
 def first_arg_value(value: object, default: object = None) -> object:
-    """Reduce a Sanic multi-value parameter to its first value.
+    """Reduce a multi-value request parameter to its first value.
 
     An empty sequence means the parameter was not supplied, so it yields the default
     rather than None - the two spellings of this helper used to disagree on that.
@@ -39,7 +39,7 @@ def iter_args(args: object) -> list[tuple[str, object]]:
 def bearer_credential(request: Any) -> str | None:
     """The token of an ``Authorization: Bearer`` header, or None.
 
-    The scheme is matched case-insensitively, as RFC 7235 requires. Sanic's
+    The scheme is matched case-insensitively, as RFC 7235 requires. The server's
     ``request.token`` is not used: it also takes a ``Token`` scheme, and hands back the
     whole header when no scheme matches.
     """

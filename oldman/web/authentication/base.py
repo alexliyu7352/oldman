@@ -118,7 +118,7 @@ def request_user(request: Any) -> RequestUser | AnonymousUser:
 
     Applications use ``request.ctx.user`` directly; every WebApplication records one. The
     framework's own permission checks go through here so that they still work where no
-    pipeline runs — a bare Sanic application with only the Session extension, a test that
+    pipeline runs — a bare server application with only the Session extension, a test that
     builds a request by hand. There the session answers, as it did before the pipeline.
     """
     ctx = getattr(request, "ctx", None)

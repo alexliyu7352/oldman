@@ -36,7 +36,7 @@ def _request(
     original_path: str | None = None,
     query: dict[str, list[str]] | None = None,
 ) -> Any:
-    """Build the minimal Sanic request surface used by the decorator."""
+    """Build the minimal server request surface used by the decorator."""
     ctx = SimpleNamespace()
     if original_path is not None:
         ctx.original_path = original_path
@@ -55,7 +55,7 @@ def _path_pattern(prefix: str, path: str) -> str:
 
 
 class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
-    """Verify the Sanic-native response Cache contract."""
+    """Verify the server-native response Cache contract."""
 
     async def test_miss_writes_plain_response_attributes_with_pickle(self) -> None:
         """A GET miss must execute once and store serializable response attributes."""
@@ -65,7 +65,7 @@ class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
 
         @cache_response("items", expiration=30, vary_by=lambda request: "tenant-9")
         async def item(request: Any, item_id: int) -> Any:
-            """Return one cacheable Sanic response."""
+            """Return one cacheable server response."""
             calls.append(item_id)
             return raw_response(
                 b"payload",
@@ -105,7 +105,7 @@ class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(30, set_call.kwargs["ttl"])
         self.assertIs(pickle.dumps, set_call.kwargs["dumps_fn"])
 
-    async def test_hit_rebuilds_a_fresh_sanic_response(self) -> None:
+    async def test_hit_rebuilds_a_fresh_server_response(self) -> None:
         """A decoded hit must not execute the handler or reuse a live response object."""
         attributes = {
             "body": "cGF5bG9hZA==",
@@ -195,8 +195,8 @@ class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
         backend.get.assert_awaited_once()
         backend.set.assert_awaited_once()
 
-    async def test_real_sanic_routes_reuse_function_and_method_responses(self) -> None:
-        """Real Sanic routing must exercise one handler call across two requests."""
+    async def test_real_server_routes_reuse_function_and_method_responses(self) -> None:
+        """Real server routing must exercise one handler call across two requests."""
         app = OldmanServer(f"cache-response-{id(self)}")
         backend = MemoryCache()
         calls: list[tuple[str, int]] = []
@@ -209,7 +209,7 @@ class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
             return raw_response(b"function", headers={"X-Source": "handler"})
 
         class ItemView(HTTPMethodView):
-            """Expose one cached method route through Sanic dispatch."""
+            """Expose one cached method route through the server dispatch."""
 
             @cache_response("method", use_pickle=False)
             async def get(self, request: Request, item_id: int) -> Any:

@@ -12,7 +12,7 @@ from oldman.utils.http import FORWARDED_CLIENT_IP_HEADERS, append_query, first_p
 
 
 def request_with(headers: list[tuple[str, str]] | None = None, ip: str | None = "10.0.0.5") -> SimpleNamespace:
-    """Build the minimal request shape the helper reads: a Sanic header multi-dict and a peer address."""
+    """Build the minimal request shape the helper reads: a server header multi-dict and a peer address."""
     return SimpleNamespace(headers=Header(headers or []), ip=ip)
 
 

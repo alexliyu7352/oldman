@@ -39,7 +39,7 @@ from ._core import (
     ValidationError,
     WeekField,
 )
-from .base import Form, SanicFormData, TableFilterForm
+from .base import Form, RequestFormData, TableFilterForm
 from .choices import ModelChoice
 from .fields import (
     AjaxAutocompleteField,
@@ -141,7 +141,7 @@ __all__ = [
     "RichTextField",
     "RichTextWidget",
     "Row",
-    "SanicFormData",
+    "RequestFormData",
     "SlugField",
     "TagsField",
     "TagsInputWidget",

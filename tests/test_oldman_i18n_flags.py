@@ -41,7 +41,7 @@ class OldmanI18nFlagsTest(unittest.IsolatedAsyncioTestCase):
             direct_flag_url("../secret", static_url="/assets")
 
     async def test_collected_flags_are_served_without_python_files(self) -> None:
-        """Sanic exposes only collected data, never the package source directory."""
+        """The server exposes only collected data, never the package source directory."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             project_static = root / "source"

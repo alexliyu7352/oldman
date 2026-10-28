@@ -593,7 +593,7 @@ class NatsRuntimeTest(unittest.IsolatedAsyncioTestCase):
         trace = self.root / mode / "trace.txt"
         self.assertTrue(trace.exists(), output)
         lines = trace.read_text().splitlines()
-        # Sanic's manager uses os._exit on worker failure, bypassing primary finally.
+        # The server's manager uses os._exit on worker failure, bypassing primary finally.
         if not web or process.returncode == 0:
             self.assertEqual(lines[-1], "logging-close", output)
             self.assertEqual(lines.count("logging-close"), 1, output)
@@ -665,7 +665,7 @@ class NatsRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(lines, ["before-command", "command", "after-command", "logging-close"])
 
     async def test_web_worker_hooks_and_handler_drain(self) -> None:
-        """A real spawned Sanic worker owns Core; hooks deliberately do not call super."""
+        """A real spawned server worker owns Core; hooks deliberately do not call super."""
         process = self.launch("web-normal", web=True)
         lines = await self.wait_trace("web-normal", "web-ready", process)
         await self.wait_trace("web-normal", "manager-ready", process)
@@ -705,7 +705,7 @@ class NatsRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 # The server pairs its listeners: after_server_stop runs after a failed start or a failed
                 # before_server_stop too. Only peer-fail never connected NATS, so its probe there cannot answer.
                 self.assertEqual("after-stop" in lines, mode != "peer-fail")
-                # Checked before the worker acknowledges, so Sanic's startup wait ends the service.
+                # Checked before the worker acknowledges, so the server's startup wait ends the service.
                 self.assertEqual("before-start" in lines, mode != "peer-fail")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))

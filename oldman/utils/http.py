@@ -115,7 +115,7 @@ def first_public_ip(request: Any) -> str | None:
 
 
 def _header_values(headers: Any, name: str) -> list[str]:
-    """Read every value of a header from Sanic's multi-dict or a plain mapping."""
+    """Read every value of a header from the server's multi-dict or a plain mapping."""
     getall = getattr(headers, "getall", None)
     if callable(getall):
         return [str(value) for value in cast("Iterable[object]", getall(name, []))]

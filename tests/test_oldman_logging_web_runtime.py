@@ -1,4 +1,4 @@
-"""Real-process acceptance tests for Sanic direct logging ownership and shutdown."""
+"""Real-process acceptance tests for the server direct logging ownership and shutdown."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class ServiceResult:
 
 
 def _reserve_port() -> int:
-    """Reserve and release one local TCP port for an isolated Sanic fixture."""
+    """Reserve and release one local TCP port for an isolated server fixture."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))
         return int(listener.getsockname()[1])
@@ -94,7 +94,7 @@ def _run_on_worker(
     token: str,
     timeout: float = 15.0,
 ) -> dict[str, Any]:
-    """Retry a fixture route until Sanic dispatches it to one selected worker."""
+    """Retry a fixture route until the server dispatches it to one selected worker."""
     deadline = time.monotonic() + timeout
     headers = {
         "X-Matrix-Target-Pid": str(worker_pid),
@@ -175,7 +175,7 @@ def _terminate_service(
     diagnostic_paths: tuple[Path, ...] = (),
     known_pids: set[int] | None = None,
 ) -> tuple[str, str]:
-    """Stop the Sanic primary and forcibly clean its process group on timeout."""
+    """Stop the server primary and forcibly clean its process group on timeout."""
     if process.poll() is None:
         process.send_signal(signal.SIGTERM)
     try:
@@ -244,7 +244,7 @@ class RunOnWorkerTest(unittest.TestCase):
 
 
 class OldmanLoggingWebRuntimeTest(unittest.TestCase):
-    """Exercise the single direct topology through real Sanic workers."""
+    """Exercise the single direct topology through real server workers."""
 
     maxDiff = None
 
@@ -654,7 +654,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                         self.assertEqual(1, result.log_text.count(token))
 
     def test_auto_reloader_uses_the_same_writer_only_context(self) -> None:
-        """The Sanic reloader writes directly but never owns another coordinator."""
+        """The server reloader writes directly but never owns another coordinator."""
         result = self._run_service(1, auto_reload=True)
 
         self.assertEqual(1, len(result.reloader_states))

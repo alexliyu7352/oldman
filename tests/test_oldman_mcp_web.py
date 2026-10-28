@@ -1,4 +1,4 @@
-"""``install_mcp``: the MCP endpoint on a real Sanic server, behind Oldman's authentication pipeline.
+"""``install_mcp``: the MCP endpoint on a real server, behind Oldman's authentication pipeline.
 
 The official SDK client connects in its three modes; raw HTTP requests cover what a lenient client never
 sends — an Origin from elsewhere, a browser credential, an oversized body, the GET stream. Redis is a
@@ -215,7 +215,7 @@ class EndpointTestCase(unittest.IsolatedAsyncioTestCase):
         server = await app.create_server(sock=sock, access_log=False, return_asyncio_server=True)
         assert server is not None
         await server.startup()
-        serving = server.start_serving()  # Sanic types these as maybe None: it returns None before the server exists.
+        serving = server.start_serving()  # The server types these as maybe None: it returns None before the server exists.
         assert serving is not None
         await serving
         self.servers.append((server, app))
@@ -391,7 +391,7 @@ class TransportTest(EndpointTestCase):
 
 class CancellationTest(EndpointTestCase):
     async def test_a_client_that_disconnects_cancels_the_running_tool_in_both_eras(self) -> None:
-        """What developers/mcp.md says: Sanic cancels the handler, and nothing here could resume the request anyway."""
+        """What developers/mcp.md says: the server cancels the handler, and nothing here could resume the request anyway."""
         events: list[str] = importlib.import_module("mcp_web_app").events  # the fixture App, written at setUpModule
         url = await self.serve(settings_for())
         port = int(url.rsplit(":", 1)[1].split("/", 1)[0])

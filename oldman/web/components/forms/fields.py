@@ -339,7 +339,7 @@ class JSONListField(FieldList):
 
 
 class UploadField(FileField):
-    """A form field binding one Sanic upload.
+    """A form field binding one server upload.
 
     The form renders it as a drop zone: ``prompt`` is the line inviting a file and ``hint`` the line
     under it, which by default lists the types and size its FileExtension and FileSize validators
@@ -347,7 +347,7 @@ class UploadField(FileField):
     above the drop zone, and a model's nullable file column gets a checkbox to clear it
     (``clear_requested``) unless the field is required.
 
-    绑定 Sanic 单个上传文件的表单字段。
+    绑定服务器单个上传文件的表单字段。
     """
 
     def __init__(

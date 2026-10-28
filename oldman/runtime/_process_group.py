@@ -71,7 +71,7 @@ class GroupIdentity:
 def group_members(identity: GroupIdentity) -> tuple[int, ...]:
     """The live processes still in the group `identity` records, this boot; empty once it is gone.
 
-    A group can outlive its leader (Sanic workers whose primary was killed). The kernel does not
+    A group can outlive its leader (server workers whose primary was killed). The kernel does not
     reuse a PID while it still names a live process group, so live members under the recorded group
     id belong to that run; a leader PID now held by another process means the group is gone.
     """
