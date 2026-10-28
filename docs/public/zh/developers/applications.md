@@ -1,6 +1,6 @@
 # 应用与生命周期
 
-Oldman 区分两种对象：**Application 是启动一个服务的运行时；App 是被该服务安装的可复用功能包。** App 的 `apps.py` 导出的 `app` 是 AppConfig 实例，不是 Sanic 应用；视图中 `from oldman.web import router` 得到的是路由注册入口，不是 AppConfig。
+Oldman 区分两种对象：**Application 是启动一个服务的运行时；App 是被该服务安装的可复用功能包。** App 的 `apps.py` 导出的 `app` 是 AppConfig 实例，不是服务器应用；视图中 `from oldman.web import router` 得到的是路由注册入口，不是 AppConfig。
 
 Agent 写代码前先读[创建服务指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/create-service.md)（`docs/public/en/agents/create-service.md`），它按任务给出该用的接口、接线步骤和完成标准。
 
@@ -36,7 +36,7 @@ from oldman_server.response import BaseHTTPResponse
 
 不同命令只加载需要的阶段，不为配置检查启动 Web：
 
-| 入口 | 读取配置和 App 元数据 | 加载模型 | 加载 App 命令 | 创建 Sanic / 加载 views |
+| 入口 | 读取配置和 App 元数据 | 加载模型 | 加载 App 命令 | 创建服务器应用 / 加载 views |
 | --- | --- | --- | --- | --- |
 | `settings init/sync/check` | 是 | 否 | 否 | 否 |
 | `bootstrap_service()` / `shell` | 是 | 是 | 否 | 否 |
@@ -58,9 +58,9 @@ from oldman_server.response import BaseHTTPResponse
 → 加载配置选定的 User 和所有 App 模型
 → CLI 加载 App commands，导入选中的服务类
 → 构造并启动 Application
-→ WebApplication 创建 Sanic、安装启用的基础扩展
+→ WebApplication 创建服务器应用（OldmanServer）、安装启用的基础扩展
 → 导入各 App 的 views
-→ 进入 Sanic 运行生命周期
+→ 进入服务器的运行生命周期
 ```
 
 先模型、后 views 是为了让所有模型已有统一归属，让无 Web 的命令也能使用数据库；不是重新扫描项目目录。Registry 保存显式 App 清单，并记录各阶段是否已经完成。
@@ -154,7 +154,7 @@ App 包根、`apps.py` 和配置模型模块应保持轻量：不读取尚未绑
 
 Demo 的服务类是 `WebService(WebApplication)`；文件名为 `web.py`，所以命令为 `./run.sh web start`。
 
-监听参数由基类的 `prepare_server()` 按 `web` 配置准备：host、port、debug、auto_reload、workers、access_log 都来自 YAML，`single_process` 由“没有多 worker 且没有 auto_reload”推导（Sanic 拒绝这两种组合同时出现）。把 YAML 的 `workers` 改大即可切换到多进程，不需要改代码。
+监听参数由基类的 `prepare_server()` 按 `web` 配置准备：host、port、debug、auto_reload、workers、access_log 都来自 YAML，`single_process` 由“没有多 worker 且没有 auto_reload”推导（服务器拒绝这两种组合同时出现）。进程模型与多个 worker 的行为见服务器一章的[进程模型](../oldman-server/getting-started.md#进程模型)与[多个 worker](../oldman-server/getting-started.md#多个-worker)。把 YAML 的 `workers` 改大即可切换到多进程，不需要改代码。
 
 worker 进程退出由服务器的 worker manager 重启；进程还在、事件循环却卡住（例如一个 handler 做了长时间的同步计算）时，设 `web.worker_health_timeout`（秒，至少 1）：每个 worker 在自己的事件循环上每 timeout/4 秒（至少 0.5 秒）把一个时间写进主进程给的共享内存，manager 发现已经启动的 worker 超过这么久没写，就在 `oldman_server.root` 记一条 WARNING，让它把各线程的调用栈写到 stderr，然后结束它、启动替代进程。扩容和重启后的新 worker 自动纳入，停止开始后不再重启。只在有 worker manager 时生效（多个 worker，或开了 auto_reload）；单进程运行没有 manager，不监视。不设时不监视。
 
@@ -184,7 +184,7 @@ def init(self) -> None:
     super().init()
     app = self.runtime_app
     if app is None:
-        raise RuntimeError("Sanic app was not initialized")
+        raise RuntimeError("Web app was not initialized")
     StatelessCSRFManager(app)
     notification_routes = install_notifications(app)
     install_dashboard_templates(app)
@@ -202,7 +202,7 @@ def init(self) -> None:
 - `install_account_pages()`（apps/accounts/routes.py）装框架的登录、个人页、通知中心、用户管理、角色管理和找回密码流程，地址来自 `web.account`；`/user-events` 也由它装，SSE 关闭时不装。
 - `install_token_routes()`（apps/accounts/tokens.py）装令牌接口，骨架没有这一项；`install_admin()` 装内置 Admin。
 
-父类 `init()` 创建 Sanic 和 app 的模板环境，按开关安装 messages、Session，初始化 Storage 与 SSE 输出扩展，再让 Registry 加载 models/views。模型阶段在 bootstrap 已完成，再调用不会重复加载。Demo 的上述覆盖随后才安装自己的附加能力；最终开始处理请求时，这些接线都已完成。不能在 `apps.py`、models 或 views 的导入阶段就假定项目的模板 globals/CSRF 助手已经可用。项目注册自己的模板全局时写 `template_globals(environment)["name"] = value`（`from oldman.web.template import template_globals`）：Jinja 没给 `environment.globals` 标类型，类型检查器按它的默认值推断出一个很窄的字典，直接写 `environment.globals[...]` 会被 Pyrefly 报错，运行结果两者相同。
+父类 `init()` 创建服务器应用和 app 的模板环境，按开关安装 messages、Session，初始化 Storage 与 SSE 输出扩展，再让 Registry 加载 models/views。模型阶段在 bootstrap 已完成，再调用不会重复加载。Demo 的上述覆盖随后才安装自己的附加能力；最终开始处理请求时，这些接线都已完成。不能在 `apps.py`、models 或 views 的导入阶段就假定项目的模板 globals/CSRF 助手已经可用。项目注册自己的模板全局时写 `template_globals(environment)["name"] = value`（`from oldman.web.template import template_globals`）：Jinja 没给 `environment.globals` 标类型，类型检查器按它的默认值推断出一个很窄的字典，直接写 `environment.globals[...]` 会被 Pyrefly 报错，运行结果两者相同。
 
 项目自己的请求/响应中间件也在这个 `init()` 覆盖里注册，签名、短路规则和与基类中间件的先后顺序见[自定义中间件](web.md#自定义中间件)。
 
@@ -212,9 +212,9 @@ def init(self) -> None:
 
 | 方法 | 时机 / 要求 |
 | --- | --- |
-| `get_runtime_config()` | 可选的低层 Sanic 配置覆盖；常规设置优先用 `settings.web` |
-| `init()` | 创建 Sanic、配置基础扩展并加载 views；覆盖时先调用 `super().init()` |
-| `async main_process_ready(app)` | Sanic 主进程 ready 后 |
+| `get_runtime_config()` | 可选的低层服务器配置覆盖（`app.config` 的键，见[常用设置](../oldman-server/application.md#常用设置)）；常规设置优先用 `settings.web` |
+| `init()` | 创建服务器应用、配置基础扩展并加载 views；覆盖时先调用 `super().init()` |
+| `async main_process_ready(app)` | 服务器主进程 ready 后 |
 | `async before_server_start(app)` | worker 启动前；基类在这里初始化 Web i18n |
 | `async after_server_start(app)` | worker 已启动后 |
 | `async before_server_stop(app)` | 停止前；基类取消已登记后台任务 |
@@ -222,11 +222,11 @@ def init(self) -> None:
 
 监听方法只接收 `app`，不增加 `loop` 参数。覆盖已有生命周期时保留需要的 `super()` 调用。需要事件循环的资源放在异步生命周期里，不放到 import 或构造函数中。
 
-启动出错时服务退出（非 0），进程管理器能据此重启它。Sanic 的 worker 在 before_server_start 完成后就向主进程报告已启动，after_server_start 在那之后才运行；Sanic 25.12.1 的主进程这时再收到"启动失败"会把它当成重启请求、一直空转不退出，框架为此修补了 Sanic 的 `WorkerManager`（Sanic 修好后去掉）。连接、配置检查这类能在 before_server_start 做完的事放在那里，失败得最早。
+启动出错时服务退出（非 0），进程管理器能据此重启它。worker 在 before_server_start 完成后就向主进程报告已启动，after_server_start 在那之后才运行；这时失败同样结束整个服务（见服务器一章的[监听器失败时](../oldman-server/middleware-and-listeners.md#监听器失败时)）。连接、配置检查这类能在 before_server_start 做完的事放在那里，失败得最早。
 
-启用 nats_bus 后，框架在**实际 Sanic worker** 中先打开 Core，再打开启用的 Taskiq 发布连接，随后执行用户 before_server_start；用户 after_server_start 完成后才开始 Core 接收。停止先结束接收、等待 handler 的 finally，再调用用户 before_server_stop/after_server_stop，然后关闭 Taskiq 与 Core，最后关闭缓存、Redis 和数据库引擎。业务钩子失败也会做完这些清理；before_server_stop 失败时 Sanic 不再调用 after_server_stop，清理在那一步完成。主进程只加载声明，不提前创建跨进程共享 Client；不要在子类钩子里重复 start/stop bus。完整预算、异常与独立资源责任见 [NATS 生命周期](providers.md#app-与运行生命周期)。
+启用 nats_bus 后，框架在**实际的 Web worker** 中先打开 Core，再打开启用的 Taskiq 发布连接，随后执行用户 before_server_start；用户 after_server_start 完成后才开始 Core 接收。停止先结束接收、等待 handler 的 finally，再调用用户 before_server_stop/after_server_stop，然后关闭 Taskiq 与 Core，最后关闭缓存、Redis 和数据库引擎。业务钩子失败也会做完这些清理：服务器成对执行监听器，before_server_start、after_server_start 或 before_server_stop 失败时照样执行 after_server_stop，清理就在那一步。主进程只加载声明，不提前创建跨进程共享 Client；不要在子类钩子里重复 start/stop bus。完整预算、异常与独立资源责任见 [NATS 生命周期](providers.md#app-与运行生命周期)。
 
-`runtime_app` 在初始化前是 `None`，初始化后是 Sanic 实例。不创建 Web 服务器的服务（SimpleApplication、Taskiq 服务）上它始终是 `None`。仅有 AppConfig 注册不意味着某个内置应用已经完成全部路由安装；例如 `install_admin(...)` 是额外的 Admin 接线步骤，不要把包列表当作其替代。
+`runtime_app` 在初始化前是 `None`，初始化后是服务器应用（`OldmanServer`）。不创建 Web 服务器的服务（SimpleApplication、Taskiq 服务）上它始终是 `None`。仅有 AppConfig 注册不意味着某个内置应用已经完成全部路由安装；例如 `install_admin(...)` 是额外的 Admin 接线步骤，不要把包列表当作其替代。
 
 自建连接池或 Client 由服务负责关闭。不要假定基类会自动发现并关闭任意业务资源。关闭数据库的实际例子见教程；请求内 Session 则使用上下文管理器关闭，不逐请求销毁共享连接池。
 
@@ -234,7 +234,7 @@ def init(self) -> None:
 
 以下是普通 SimpleApplication 的接口参考，来源于 [oldman/runtime/simple.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/runtime/simple.py)。真实例子是 Demo 的 services/nats_a.py、nats_b.py：两个独立 Core 接收服务，见[通信教程](../users/service-communication.md)。它们使用同一个接收 App，不复制 broker 或采集调度循环。
 
-它不创建 Sanic，也不加载 App 的 views。必须实现：
+它不创建服务器应用，也不加载 App 的 views。必须实现：
 
 ```python
 def prepare(self) -> None:
@@ -260,7 +260,7 @@ Demo 已有 task_worker 和 task_scheduler。前者继承 TaskiqWorkerApplicatio
 
 ## 在服务类之外取得服务
 
-服务类自己的方法里用 `self`。视图、后台任务、App 命令这些不在服务类里的代码，用服务类上的 `current()` 取得本进程正在运行的服务对象。它对应 Sanic 的 `get_app()`：拿到的是整个服务，而不只是其中某一部分。
+服务类自己的方法里用 `self`。视图、后台任务、App 命令这些不在服务类里的代码，用服务类上的 `current()` 取得本进程正在运行的服务对象。它对应服务器的 `OldmanServer.get_app()`：拿到的是整个服务，而不只是其中某一部分。
 
 `current()` 只取不造：本进程运行的服务是这个类（或其子类）的实例就返回它，否则返回 `None`。拿到的是真实对象，IDE 能补全子类自己定义的属性。
 
@@ -280,13 +280,13 @@ def cache_page_path() -> str:
 
 可复用的 App 不知道项目的服务类叫什么，问基类即可：`BaseApplication.current()` 返回任何服务，`WebApplication.current()` 只在运行的是 Web 服务时返回。两者都从 `oldman.runtime` 导入。
 
-`runtime_app` 每个服务都有，以下情况是 `None`：服务不创建 Web 服务器；Web 服务还没有初始化——App 命令会构造服务对象，但不创建 Sanic。
+`runtime_app` 每个服务都有，以下情况是 `None`：服务不创建 Web 服务器；Web 服务还没有初始化——App 命令会构造服务对象，但不创建服务器应用。
 
-**`current()` 在哪里是 `None`。** 服务对象由命令行在运行服务或 App 命令之前构造，每个 Sanic worker 也各自构造一个。Taskiq worker 执行任务的子进程、只调用了 `bootstrap_service()` 的 Shell 和脚本都不构造服务，在那里 `current()` 返回 `None`、不报错，所以这些地方导入用到它的模块也不会失败。需要配置时用 `oldman.conf.settings` 与 `bootstrap_service()` 返回的上下文。
+**`current()` 在哪里是 `None`。** 服务对象由命令行在运行服务或 App 命令之前构造，每个 Web worker 也各自构造一个。Taskiq worker 执行任务的子进程、只调用了 `bootstrap_service()` 的 Shell 和脚本都不构造服务，在那里 `current()` 返回 `None`、不报错，所以这些地方导入用到它的模块也不会失败。需要配置时用 `oldman.conf.settings` 与 `bootstrap_service()` 返回的上下文。
 
 **要在函数里调用。** 写在模块顶层的 `svc = WebService.current()`，值在模块被导入的那一刻就定了。视图模块在服务构造之后才导入，能拿到服务；而 App 命令模块、服务模块自己导入的模块，都在服务构造之前就被导入，它们拿到的 `None` 在服务运行之后也不会变。模块顶层只适合「拿到 `None` 也可以」的场合。调用一次 `current()` 约 75 ns，不必为了省这一步缓存它。
 
-**每个进程各有一份。** 每个 Sanic worker 进程各自构造服务、各自创建应用，worker 里取到的就是处理当前请求的那个应用，`runtime_app.ctx` 与请求里的 `request.app.ctx` 是同一个对象。多 worker 时主进程也有自己的服务和应用，但它们不处理请求：在 `main_process_ready` 里往 `ctx` 上挂的东西，worker 看不到。
+**每个进程各有一份。** 每个 Web worker 进程各自构造服务、各自创建应用，worker 里取到的就是处理当前请求的那个应用，`runtime_app.ctx` 与请求里的 `request.app.ctx` 是同一个对象。多 worker 时主进程也有自己的服务和应用，但它们不处理请求：在 `main_process_ready` 里往 `ctx` 上挂的东西，worker 看不到。
 
 `runtime_app` 是底层服务器对象本身，不属于 Oldman 自己的接口。Oldman 已经提供的能力（路由用 `router`，后台任务用 `BackgroundTaskManager()`）优先用 Oldman 的入口。
 
@@ -306,7 +306,7 @@ def cache_page_path() -> str:
 ./run.sh web shell
 ```
 
-Shell 已提供 `context`、`settings` 和 `apps`，可以直接导入本服务模型。它不会创建 Sanic、加载 views 或启动业务后台任务。
+Shell 已提供 `context`、`settings` 和 `apps`，可以直接导入本服务模型。它不会创建服务器应用、加载 views 或启动业务后台任务。
 
 IDE 的 Python Shell 使用同一公开入口。下面是交互操作说明，引用 Demo 已有的配置与模型，不是 Demo 中另一个脚本文件；先将工作目录及导入路径设为应用项目根目录：
 

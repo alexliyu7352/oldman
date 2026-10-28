@@ -6,7 +6,7 @@ Agent 写代码前先读对应的任务指南：接口与路由读[创建服务�
 
 ## 路由和请求对象
 
-内部直接使用 Sanic。常用公开入口：
+服务器是 [oldman-server](../oldman-server/README.md)：路由、请求与响应本身怎样写见那一章的[路由](../oldman-server/routing.md)、[请求](../oldman-server/request.md)、[响应](../oldman-server/response.md)，这里只写 oldman 加在上面的部分。常用公开入口：
 
 ```python
 from oldman.web import api_response, render_template, replace_html_response, router
@@ -16,35 +16,34 @@ from oldman_server.response import BaseHTTPResponse
 
 `oldman.web` 只放 oldman 加在服务器之上的东西；请求、应用、响应函数和 HTTP 异常（`NotFound`、`Forbidden`……）都直接从 `oldman_server` 导入。
 
-在已安装 App 的 `views.py` 中 `from oldman.web import router`，再使用 `@router.get()`、`@router.post()` 等装饰器。Registry 在 Web 运行时存在后加载这些视图；不要在 `apps.py`、模型或配置模块中导入视图，也不要创建第二个 Sanic 实例。
+在已安装 App 的 `views.py` 中 `from oldman.web import router`，再使用 `@router.get()`、`@router.post()` 等装饰器。Registry 在 Web 运行时存在后加载这些视图；不要在 `apps.py`、模型或配置模块中导入视图，也不要另建一个 `OldmanServer`。
 
 导入视图模块不会因为还没有 Web 服务器而失败。本进程的 Web 服务已经建好应用时，登记立即生效；还没有时——Shell、只调用了 `bootstrap_service()` 的脚本、App 命令，以及在服务构造之前就被导入的模块——登记先记下，Web 服务建好应用后、加载视图之前一次补上。没有 Web 服务的进程里，这些登记不会生效。路由名重复这类错误因此在建应用时报出，仍在启动阶段。
 
-每个有 GET 的路径同时回答 HEAD（执行 GET 的那条路由本身，中间件——包括蓝图的——、装饰器和类视图都与 GET 相同，只送状态和响应头；类视图没有 `head` 方法时用 `get`），每个有路由的路径都回答 OPTIONS（204，`Allow` 按字母列出这条路径的方法；像 405 一样执行应用级的请求、响应中间件，不经 handler）。这两样由服务器自己回答，不另登记路由，路由名不变；应用自己登记过 HEAD 或 OPTIONS 的路由优先。什么时候登记的路由都一样，包括监听器里才加的。
+每个有 GET 的路径同时回答 HEAD，每个有路由的路径都回答 OPTIONS：由服务器自己回答，不另登记路由，见[注册路由](../oldman-server/routing.md#注册路由)。
 
 `request.args` 是查询参数，`request.form` 是表单数据，`request.files` 是上传文件；它们不是同一种输入。`TailwindForm.from_request()` 读取表单及文件，不把任意 JSON 请求体自动转换成表单字段。JSON API 可用 `msgspec.json.decode(request.body, type=...)` 验证专用输入模型。
 
 ## 客户端地址与代理
 
-`request.ip` 是 TCP 对端地址；`request.client_ip` 是 Sanic 按代理配置解析出的客户端地址，没有可信代理头时等于 `request.ip`。[IP 白名单](#ip-白名单)要求这两个地址落在同一个条目里；登录记录的 IP、登录与找回密码的限流取 `request.client_ip`。安全相关判断只应使用这两个属性。
+`request.ip` 是 TCP 对端地址，`request.client_ip` 是按代理设置解析出的客户端地址，没有可信的代理头时等于 `request.ip`；两者的含义见服务器一章的[客户端与服务器地址](../oldman-server/request.md#客户端与服务器地址)。oldman 里用到它们的地方：[IP 白名单](#ip-白名单)要求这两个地址落在同一个条目里；登录记录的 IP、登录与找回密码的限流取 `request.client_ip`。安全相关判断只应使用这两个属性。
 
-Sanic 只信任你声明过的代理拓扑，三项配置都来自 `settings.web`，由 WebApplication 在 `init()` 中写入 Sanic config：
+代理设置都来自 `settings.web`，由 WebApplication 在 `init()` 中交给服务器：
 
-| 字段 | Sanic 行为 |
+| oldman 设置 | 服务器设置 |
 | --- | --- |
-| `real_ip_header`（默认 `X-Real-IP`） | 直接采用该头的值，不管是谁发来的。反向代理必须覆盖而不是透传客户端发来的同名头；服务端口能被直接访问时，任何客户端都能用它冒充地址 |
-| `proxies_count` | 取 `X-Forwarded-For` 从右数第 N 段，即最后 N 个可信代理追加的部分。未设置时忽略该头 |
-| `forwarded_secret` | 只接受 `by=`/`secret=` 与之匹配的 RFC 7239 `Forwarded` 头 |
+| `real_ip_header`（默认 `X-Real-IP`） | `REAL_IP_HEADER` |
+| `proxies_count` | `PROXIES_COUNT` |
+| `forwarded_secret` | `FORWARDED_SECRET` |
+| `trusted_proxies`（默认空） | `TRUSTED_PROXIES` |
 
-`X-Forwarded-For` 最左一段由客户端控制，可以伪造；这三项都不做"过滤内网、保留公网"的猜测。
-
-这三项默认对每个连接都生效：服务端口能被直接访问时，任何客户端都能带上这些头。`web.trusted_proxies` 列出前面代理的地址或网段（经 unix socket 连接的写 `"unix"`）后，只有来自它们的连接按这三项解析，其他连接的 `request.client_ip`、协议和主机都取实际连接。
+它们怎样解析代理头、为什么要配 `trusted_proxies`，见[代理头与客户端地址](../oldman-server/deployment.md#代理头与客户端地址)。要注意 oldman 的 `real_ip_header` 默认是 `X-Real-IP`（服务器本身默认不设），`trusted_proxies` 又默认为空：服务端口能被直接访问时，任何客户端都能用这个头冒充地址。服务在反向代理后面时，把代理的地址写进 `trusted_proxies`，并让代理覆盖而不是透传客户端发来的同名头。`X-Forwarded-For` 最左一段由客户端控制，可以伪造；这几项都不做"过滤内网、保留公网"的猜测。
 
 `oldman.utils.http.first_public_ip(request)` 提供这种猜测：按 `FORWARDED_CLIENT_IP_HEADERS` 的顺序读取代理头，返回第一个全球可路由地址（`ipaddress.is_global`，同时支持 IPv4 和 IPv6），头里没有时返回公网的对端地址，否则 `None`。它适合日志、统计等接受误差的用途，不能用于鉴权或访问控制，也不会覆盖 `request.client_ip`。
 
 ## 自定义中间件
 
-内部直接使用 Sanic 中间件，没有另一套注册接口。请求中间件签名为 `async def fn(request)`：返回 `None` 继续，返回响应则跳过视图直接回复。响应中间件签名为 `async def fn(request, response)`：可以修改或替换响应，请求被短路时同样会执行；它抛出的异常交给错误处理器，原响应不会发出，错误处理器给出的响应也不再经过其余响应中间件。下面两个函数已在 Sanic 25.12 中实际请求验证：
+中间件就是服务器的中间件，没有另一套注册接口：签名、提前回应、执行顺序和中间件里的异常见服务器一章的[中间件](../oldman-server/middleware-and-listeners.md#中间件)。请求中间件 `async def fn(request)` 返回响应就跳过视图；响应中间件 `async def fn(request, response)` 可以修改或替换响应。这里只说在 oldman 服务里注册在哪里、与框架自己的中间件谁先谁后：
 
 ```python
 from oldman_server import Request, json
@@ -63,7 +62,7 @@ async def add_no_store(request: Request, response: BaseHTTPResponse) -> None:
     response.headers.setdefault("Cache-Control", "no-store")
 ```
 
-注册位置是服务类覆盖的 `init()`：先调用 `super().init()`，再通过 `self.runtime_app` 取得 Sanic 实例。[应用生命周期](applications.md#模板和基础能力接线)中 Demo 安装 CSRF 和通知路由的 `init()` 覆盖就是这个位置：
+注册位置是服务类覆盖的 `init()`：先调用 `super().init()`，再通过 `self.runtime_app` 取得服务器应用（`OldmanServer`）。[应用生命周期](applications.md#模板和基础能力接线)中 Demo 安装 CSRF 和通知路由的 `init()` 覆盖就是这个位置：
 
 ```python
 from oldman.runtime import WebApplication
@@ -74,14 +73,14 @@ class WebService(WebApplication):
         super().init()
         app = self.runtime_app
         if app is None:
-            raise RuntimeError("Sanic app was not initialized")
+            raise RuntimeError("Web app was not initialized")
         app.register_middleware(block_legacy_api, "request")
         app.register_middleware(add_no_store, "response")
 ```
 
-`super().init()` 返回时，基类已按开关安装 messages、Session、Storage、SSE 和 i18n 中间件并加载完 views。之后注册的请求中间件排在它们后面，可以读取 `request.ctx.locale`、`request.ctx.translations` 和已打开的 Session。不要在 `apps.py`、models 或 views 的导入阶段注册：那时 Sanic 实例可能还不存在，views 也不该依赖导入顺序产生副作用。
+`super().init()` 返回时，基类已按开关安装 messages、Session、Storage、SSE 和 i18n 中间件并加载完 views。之后注册的请求中间件排在它们后面，可以读取 `request.ctx.locale`、`request.ctx.translations` 和已打开的 Session。不要在 `apps.py`、models 或 views 的导入阶段注册：那时服务器应用可能还不存在，views 也不该依赖导入顺序产生副作用。
 
-同一位置有多个中间件时的顺序：`priority` 高的先执行；priority 相同，请求中间件按注册顺序执行，响应中间件按注册顺序倒序执行。基类安装的 Session、messages 和 i18n 中间件都使用默认 `priority=0`，所以你在 `init()` 里注册的请求中间件默认排在它们之后；需要在 Session 打开之前运行时，显式传更高的 `priority`。实测：注册 `first`、`second`、`high(priority=10)` 三个请求中间件的执行顺序是 `high, first, second`；响应中间件 `resp_a`、`resp_b` 的执行顺序是 `resp_b, resp_a`。
+同一位置有多个中间件时按服务器的[执行顺序](../oldman-server/middleware-and-listeners.md#执行顺序)：`priority` 大的在外层，priority 相同时请求中间件按注册顺序、响应中间件按注册的倒序。基类安装的 Session、messages 和 i18n 中间件都用默认 `priority=0`，所以你在 `init()` 里注册的请求中间件默认排在它们之后；需要在 Session 打开之前运行时，显式传更高的 `priority`。
 
 框架自己的中间件是这套机制的实际样例：Session 在 `oldman/web/session/__init__.py` 注册打开/保存两个中间件，Redis 失败时请求中间件直接返回 503；i18n 在 `WebApplication.init()` 里最先注册 `install_i18n` 和 `cleanup_i18n`，排在 Session、messages 和认证之前：这些中间件拒绝请求时（例如存储不可用的 503）用的就是请求的语言；语言只从路径、查询参数、cookie 和 Accept-Language 取，不依赖登录，取法见[请求用哪种语言](assets.md#请求用哪种语言)。按上面的倒序规则，`cleanup_i18n` 在响应中间件里最后执行，其他响应中间件运行时翻译仍然绑定着。它们由配置开关控制安装，不需要也不应该在服务类里再注册一次。
 
@@ -368,7 +367,7 @@ web:
 - 按请求来自哪个网段认出调用方，条目名即 `request.ctx.auth.caller`。每个条目写单个地址或 CIDR 网段；网段带主机位（如 `10.0.0.1/8`）、
   写错的地址或空条目在加载配置时报错，不会被悄悄放宽；列了 `ip_allowlist` 却没有条目时启动报错。
 - 同时检查两个地址，两个都落在**同一个条目**里才算：TCP 对端地址 `request.ip`，和按代理配置解析出的 `request.client_ip`。
-  代理头任何客户端都能发，Sanic 对 `real_ip_header` 又不看是谁发的（见[客户端地址与代理](#客户端地址与代理)）；要求对端地址也在名单里，
+  代理头任何客户端都能发，没设 `trusted_proxies` 时服务器对 `real_ip_header` 又不看是谁发的（见[客户端地址与代理](#客户端地址与代理)）；要求对端地址也在名单里，
   能直连服务端口的人伪造代理头也进不来。服务在反向代理后面时，条目里要把代理自己的地址和放行的客户端网段写在一起；这时对端地址总是代理，
   挡不挡得住伪造全看代理：它必须用真实地址覆盖 `real_ip_header`（或者配了 `proxies_count` 时只往 `X-Forwarded-For` 后面追加），
   不能把客户端发来的同名头原样转发，否则名单外的人写上一个名单内的地址就能进来。这是部署前提，框架检查不了。
@@ -414,7 +413,7 @@ async def internal_metrics(request: Request):
 
 对象级权限仍由业务查询保证。不能因为用户已登录，就信任 URL 中任何记录 ID。ExampleProject 教程采用所有登录用户共用的项目数据，不暗示已实现个人或租户隔离；添加私有业务时，应在列表和保存/删除对象查询中同时限定访问范围，而不是只隐藏操作按钮。
 
-`HTTPMethodView` 从 `oldman.web` 导入，是 Sanic 同名类的子类，加了登录协议与权限钩子：`require_authenticated` 为真时未登录走登录协议（401 或跳登录页），之后异步 `check_permission(request, *, method_name, route_kwargs)` 返回 `(allowed, message)`，拒绝时 403；`require_authenticated` 默认关闭、`check_permission` 默认允许，此时行为与 Sanic 原类相同。可使用 `as_view()` 注册。`check_permission` 在解析参数、打开数据库会话之前执行，放不查数据就能判断的规则：要 staff 就看 `request_user(request).is_staff`，要权限就 `await has_perm(...)`。Table、Chart 与 Select 的基类默认只要求登录，staff 或权限由端点自己加，组件里还有哪几层见[数据组件的权限分层](permissions.md#数据组件的权限分层)；内置 Admin 的表格把它的准入与模型权限写在 `check_permission`。直接调用实例 `get()` 不经过 `dispatch_request()` 的登录与 `check_permission` 检查，因此应用应使用 `as_view()`，或像内置 Admin 那样调用 `dispatch_request()`。
+`HTTPMethodView` 从 `oldman.web` 导入，是服务器同名类（见[类视图](../oldman-server/blueprints-and-views.md#类视图)）的子类，在 `before_dispatch` 里加了登录协议与权限钩子：`require_authenticated` 为真时未登录走登录协议（401 或跳登录页），之后异步 `check_permission(request, *, method_name, route_kwargs)` 返回 `(allowed, message)`，拒绝时 403；`require_authenticated` 默认关闭、`check_permission` 默认允许，此时行为与服务器的原类相同。可使用 `as_view()` 注册。`check_permission` 在解析参数、打开数据库会话之前执行，放不查数据就能判断的规则：要 staff 就看 `request_user(request).is_staff`，要权限就 `await has_perm(...)`。Table、Chart 与 Select 的基类默认只要求登录，staff 或权限由端点自己加，组件里还有哪几层见[数据组件的权限分层](permissions.md#数据组件的权限分层)；内置 Admin 的表格把它的准入与模型权限写在 `check_permission`。直接调用实例 `get()` 不经过 `dispatch_request()` 的登录与 `check_permission` 检查，因此应用应使用 `as_view()`，或像内置 Admin 那样调用 `dispatch_request()`。
 
 ## CSRF
 
@@ -451,14 +450,7 @@ from oldman.web.security.csrf import (
 
 ## 跨域（CORS）
 
-别的来源的页面要用脚本读本站的响应（例如前端单独部署在 `https://app.example.com`、调本站的令牌接口），在 `web.cors.origins` 列出那些来源；列表为空时（默认）关闭。字段见[配置](configuration.md#跨域webcors)，与服务器的 CORS 设置一一对应，由 WebApplication 原样交给服务器；oldman 不注册任何中间件，策略在启动时编好，每个请求不在 Python 里多做事。
-
-开启后：
-
-- 来源在列表里，原样写回 `Access-Control-Allow-Origin`；`https://*.example.com` 匹配 example.com 的任何子域名；`*` 表示任何来源，此时回 `*`。不在列表里不加 CORS 头，浏览器因此不让那个页面读响应。每个响应的 `Vary` 都带上 `Origin`（来源是 `*` 时除外），缓存不会把一个来源的回答给另一个。
-- 所有响应都带这些头，包括错误页面：页面读到的是 404 或 500 本身，而不是一个 CORS 失败。
-- 预检（OPTIONS，带 `Origin` 和 `Access-Control-Request-Method`）来自允许的来源时，在路由之前就回答（204），不经中间件和 handler：`Access-Control-Allow-Methods` 是 `allow_methods`，`Access-Control-Allow-Headers` 是 `allow_headers`（不设时照抄预检申请的请求头），`Access-Control-Max-Age` 是 `max_age`。
-- `allow_credentials` 为 true 时任何 CORS 头都不发 `*`：浏览器发预检时不带凭据，回答里的 `*` 会被随后带凭据的真正请求当成字面值。所以这时 `allow_headers` 里的 `*` 也是照抄申请的请求头，`allow_methods`、`expose_headers` 要列出名字（写 `*` 启动时报错）。
+别的来源的页面要用脚本读本站的响应（例如前端单独部署在 `https://app.example.com`、调本站的令牌接口），在 `web.cors.origins` 列出那些来源；列表为空时（默认）关闭。字段与服务器的 CORS 设置一一对应（见[配置](configuration.md#跨域webcors)），由 WebApplication 原样交给服务器；oldman 不注册任何中间件，策略在启动时编好，每个请求不在 Python 里多做事。规则——来源的写法与子域名通配、每个响应的 `Vary`、错误页也带这些头、预检在路由之前回答、带凭据时任何头都不发 `*`——见服务器一章的[跨域（CORS）](../oldman-server/cors.md)。
 
 `allow_credentials` 让列出的来源带着用户的 Cookie 读响应，等于把登录后的数据交给那些页面，所以不能和来源 `*` 一起用（加载配置时报错），只列自己信任的来源。CSRF 校验照常进行，跨域的表单提交仍要带令牌。
 
@@ -479,7 +471,7 @@ WebApplication 已安装 `ErrorPageHandler`，默认 `settings.web.fallback_erro
 
 异常处理器与公共权限拒绝辅助函数共用上述模板流程。`await permission_denied_response(request, response_mode)` 按已解析的模式返回 HTML 403 页面或标准 JSON 403；明确指定的模式不会再次被 Accept 覆盖。HTTPMethodView、staff/superuser 装饰器与 Admin 已接入，调用方需等待异步模板渲染。
 
-视图自己 `return text(..., status=403)` 仍不会被全局改写成错误页面。API 错误保持 JSON/其内容协商格式；debug 模式的 500 保留 Sanic 调试行为。模板环境缺失或错误模板自身失败时会记录异常并退回 Sanic HTML，不能据此声称任何情况下都必定显示自定义模板。
+视图自己 `return text(..., status=403)` 仍不会被全局改写成错误页面。API 错误保持 JSON/其内容协商格式；debug 模式的 500 保留服务器的调试行为。模板环境缺失或错误模板自身失败时会记录异常并退回服务器自己的错误页，不能据此声称任何情况下都必定显示自定义模板。
 
 ## HTML 的信任边界
 

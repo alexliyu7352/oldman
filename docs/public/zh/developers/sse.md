@@ -54,7 +54,7 @@ web:
 
 合并到服务现有 YAML，再执行服务的 `settings sync/check`。SimpleApplication 的配置工具不会主动补齐 Web 子树；后台发布需要它时，显式写入所需节点。Redis Pub/Sub 不按 Redis DB 数字隔离：频道是 `<core.namespace>:events:v1`，隔离靠服务的命名空间。发布事件的后台服务和提供 SSE 的 Web 服务要设成同一个 `core.namespace`；不同项目、不同环境用不同的命名空间。
 
-Web 初始化只检查本地配置。服务器启动后，每个 Sanic worker 启动一个订阅协程，第一次访问 Redis 才连接。Redis 失败记录 ERROR 并按退避重连，不关闭整个 Web 服务；恢复时记录日志。订阅建立前及断线期间的消息可能丢失。
+Web 初始化只检查本地配置。服务器启动后，每个 Web worker 启动一个订阅协程，第一次访问 Redis 才连接。Redis 失败记录 ERROR 并按退避重连，不关闭整个 Web 服务；恢复时记录日志。订阅建立前及断线期间的消息可能丢失。
 
 ## 发布对象从哪里来
 
@@ -96,7 +96,7 @@ async def example_realtime_chart_publish(request: Request):
 
 这里先退出数据库上下文完成提交，再发布；失败不能声称数据库没有写入，也不回滚已提交样本。浏览器在同文件的 `example_realtime_chart_events()` 先收到最近最多6条历史样本，再 `await stream.subscribe(services.realtime_chart_stream(server_id))` 接收新指标。页面按钮就是这个真实 POST，不是浏览器自行模拟计数。
 
-发布对象没有独立连接池；Demo每次请求调用 `from_settings()` 创建轻量对象，底层连接仍复用 Redis provider。普通后台进程在完成 `bootstrap_service()`/Application 初始化后也可创建并复用一次。API参考还支持显式 `SSEPublisher(config: SSEConfig, *, registry=None)`，默认使用全局 provider。它不是 Sanic extension，不需要 request 或 `app.ctx.sse`；没有另一套 close API，连接由 provider/Application 生命周期关闭。
+发布对象没有独立连接池；Demo每次请求调用 `from_settings()` 创建轻量对象，底层连接仍复用 Redis provider。普通后台进程在完成 `bootstrap_service()`/Application 初始化后也可创建并复用一次。API参考还支持显式 `SSEPublisher(config: SSEConfig, *, registry=None)`，默认使用全局 provider。它不是服务器的扩展，不需要 request 或 `app.ctx.sse`；没有另一套 close API，连接由 provider/Application 生命周期关闭。
 
 - `publish_stream(*, stream, event, payload) -> bool` 发到已授权订阅某业务流的连接。
 - `publish_user(*, user_id: int, event, payload) -> bool` 发到该用户已订阅的所有在线标签页/设备。
@@ -186,4 +186,4 @@ async def echo(request: Request, ws: WebSocket) -> None:
         await ws.send(message)
 ```
 
-在 App views 加载时注册。`websocket(path, *, name=None, subprotocols=None, strict_slashes=None)` 转交 Sanic；连接支持 recv/send/close、异步迭代及 ping/pong。WebSocket 大小与 ping 参数在 `settings.web`。上例仅为 echo，不包含业务权限；真实入口在握手前验证身份、Origin 和资源权限，输入仍须校验。它没有内置 Redis 路由、可靠离线投递或 SSE 的 Session 定时检查。
+在 App views 加载时注册。`websocket(path, *, name=None, subprotocols=None, strict_slashes=None)` 转交服务器（见服务器一章的 [WebSocket](../oldman-server/websockets.md)）；连接支持 recv/send/close、异步迭代及 ping/pong。WebSocket 大小与 ping 参数在 `settings.web`。上例仅为 echo，不包含业务权限；真实入口在握手前验证身份、Origin 和资源权限，输入仍须校验。它没有内置 Redis 路由、可靠离线投递或 SSE 的 Session 定时检查。

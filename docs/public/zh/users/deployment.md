@@ -63,7 +63,7 @@ web:
 ./run.sh db status
 ```
 
-部署进程必须携带全部已注册 App 的迁移文件，不能只复制 models.py。禁止在每个 Sanic worker 启动时各自迁移。fixture 仅用于预设数据，不是数据库备份；业务数据恢复不能依赖 dumpdata 替代完整备份。
+部署进程必须携带全部已注册 App 的迁移文件，不能只复制 models.py。禁止在每个 Web worker 启动时各自迁移。fixture 仅用于预设数据，不是数据库备份；业务数据恢复不能依赖 dumpdata 替代完整备份。
 
 业务 Dashboard 在应用前端工程执行自己的安装与构建，再从应用根收集资源。例如使用教程脚本时：
 
@@ -84,15 +84,15 @@ pnpm -C frontend build
 
 这是前台进程。`run.sh` 只是选择项目环境并原样传参数，不自动拉起其他服务、Redis、数据库或前端构建。
 
-普通终端可 Ctrl+C（由脚本启动时，服务只在标准输入是终端时接管终端前台，Ctrl-C 才送到它：脚本直接运行它、没有重定向输入就是这样。脚本用 `&` 放到后台，或把输入重定向（`< /dev/null`、管道、`nohup`）时，服务不接管，终端仍归脚本，要停它用 `stop`）；另一个终端的 `./run.sh web stop` 先核实 `pids/web.pid` 旁的身份记录 `pids/web.identity.json`，给主进程发终止信号，等整个进程组（包括 Sanic worker，以及服务在停止过程中新启动的进程）退出后才返回，并打印主进程 pid；超过 `process.stop_timeout`（默认 60 秒）还没退出，就对整组 SIGKILL。`restart` 先这样停，再启动。
+普通终端可 Ctrl+C（由脚本启动时，服务只在标准输入是终端时接管终端前台，Ctrl-C 才送到它：脚本直接运行它、没有重定向输入就是这样。脚本用 `&` 放到后台，或把输入重定向（`< /dev/null`、管道、`nohup`）时，服务不接管，终端仍归脚本，要停它用 `stop`）；另一个终端的 `./run.sh web stop` 先核实 `pids/web.pid` 旁的身份记录 `pids/web.identity.json`，给主进程发终止信号，等整个进程组（包括 Web worker，以及服务在停止过程中新启动的进程）退出后才返回，并打印主进程 pid；超过 `process.stop_timeout`（默认 60 秒）还没退出，就对整组 SIGKILL。`restart` 先这样停，再启动。
 
 服务是否在运行看 pid 文件的锁：进程无论怎样结束（包括 `kill -9`、断电），锁都会释放，留下的 pid 文件不会挡住下一次启动，文件里的号被别的进程复用也不会被误停。身份记录整份替换写入；万一读不出来（例如被手工改坏，或磁盘出错），没有实例持锁时 `stop` 把它当作残留删掉、按没在运行处理，服务在运行时 `stop` 不发信号并报错，给出主进程 pid，由你手动结束。fork 出的子进程会关掉继承来的锁（框架自己的子进程本来就以 spawn 方式启动），所以主进程退出后锁一定释放。主进程被强杀、它启动的进程还活着时，`start` 和 `stop` 都会列出这些进程并拒绝处理，要先用 `kill -TERM -<进程组号>` 结束它们。业务代码用 `setsid`、`setpgid` 让子进程另起进程组时，这些子进程不在服务的进程组里，`stop` 不会等它们，也不会结束它们，要由服务自己在退出时处理。不要删除真实运行进程的 PID 文件来“强制修好”：删了之后 `start` 会报服务仍在运行并拒绝启动，停止它照常用 `stop`（按身份记录找到它）。
 
 在容器里以服务为入口进程（PID 1）运行时，停止和重启交给容器（`docker stop`、`docker restart` 给它发 SIGTERM，服务照常退出）；在容器内执行 `stop`/`restart` 会被拒绝、不发任何信号，因为对进程组 1 发信号会波及容器里所有进程。
 
-生产可用系统进程管理器托管同一个前台命令，明确配置：工作目录为应用根、运行用户有数据目录权限、启动命令为项目 `.venv/bin/oldman web start`、退出信号及合理的停止超时。托管器负责重启服务主进程；不要再套另一套主进程守护。Taskiq内部监督它自己的执行子进程是另一层职责，不因此删除它的保活机制。
+生产可用系统进程管理器托管同一个前台命令，明确配置：工作目录为应用根、运行用户有数据目录权限、启动命令为项目 `.venv/bin/oldman web start`、退出信号及合理的停止超时（systemd 单元的写法见服务器一章的[用 systemd 管理](../oldman-server/deployment.md#用-systemd-管理)）。托管器负责重启服务主进程；不要再套另一套主进程守护。Taskiq内部监督它自己的执行子进程是另一层职责，不因此删除它的保活机制。
 
-`prepare_server()` 决定如何把 workers 等设置交给 Sanic。增加 worker 前检查数据库池、每 worker 的后台任务、内存缓存和 SSE 订阅数；不要以为进程内对象自动共享。
+`prepare_server()` 决定如何把 workers 等设置交给服务器。增加 worker 前检查数据库池、每 worker 的后台任务、内存缓存和 SSE 订阅数；不要以为进程内对象自动共享。
 
 ## 分布式任务服务
 
@@ -100,7 +100,7 @@ Taskiq Worker/Scheduler 另见[任务部署与停止](distributed-tasks.md#7-停
 
 ## 反向代理与长连接
 
-- 只允许可信代理访问内部监听端口。代理覆盖客户端传入的真实 IP header，不能直接相信互联网请求自带的 X-Real-IP。
+- 只允许可信代理访问内部监听端口，并把代理的地址写进 `web.trusted_proxies`。代理覆盖客户端传入的真实 IP header，不能直接相信互联网请求自带的 X-Real-IP。nginx 的配置、每个 worker 一个地址（`web.native.worker_listen`）、unix socket 的权限（`web.listen_unix`、`web.unix_socket_mode`）见服务器一章的[放在 nginx 之后](../oldman-server/deployment.md#放在-nginx-之后)。
 - TLS、可信转发头和公开域名须一致，否则安全 Cookie、重定向和 CSRF 来源检查可能出错。
 - SSE 路径需要持续转发、不缓冲事件，并给连接留出足够空闲超时；心跳不能穿过一个一直缓存响应的代理。
 - WebSocket 路径还要正确转发 Upgrade。SSE 与 WebSocket 不是同一种代理协议。

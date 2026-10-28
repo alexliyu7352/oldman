@@ -243,7 +243,7 @@ Auth 的 `user_model` 和找回密码的 `password_reset`（`expiry` 24 小时�
 | `core.namespace` | 未设置时等于 `core.app_name`。本服务所有 Redis 键和频道的第一段（session、令牌撤销、缓存、限流、SSE 频道、锁……）。共用 session、令牌或缓存的相关服务（例如前台网站和后台 dashboard）设成相同的值；需要独立的服务设成自己的值，互不干扰。都没设这一项的几个服务，只有 `app_name` 相同才共用：`app_name` 不同时，在一个服务上改密码结束不了另一个服务的 session 和令牌，另一个服务的缓存也不会失效。不能含冒号或空白；未设置时这条规则同样适用于 `core.app_name`，不符合时启动报错，提示设置 `core.namespace`。`startproject` 生成的项目在 `config/schemas.py` 里把它的默认值设为项目名（`CoreSettings`），项目里的每个服务、包括之后加的服务都用这一个值，同一台 Redis 上的另一个项目则互不干扰 |
 | `core.data_dir` | 项目根下 `data` |
 | `core.time_zone` | `Asia/Singapore` |
-| `core.debug` | `False`。所有服务共用的调试开关：Web 服务把它交给 Sanic（调试模式、错误页显示详情）；`logging.level` 未设置时打开它就是 DEBUG 日志；`database.echo` 未设置时 SQL 日志跟随它；流代理出错时打完整堆栈 |
+| `core.debug` | `False`。所有服务共用的调试开关：Web 服务把它交给服务器（调试模式、错误页显示详情）；`logging.level` 未设置时打开它就是 DEBUG 日志；`database.echo` 未设置时 SQL 日志跟随它；流代理出错时打完整堆栈 |
 | `core.id_alphabet` | 未设置。公开 id（`oldman.utils.hash_ids` 的 `encode_id` / `decode_id`）用的字母表，每个部署一张：**只有 Web 服务**在 `init/sync/write` 时自动生成，同一项目里其他要编码或解码 id 的服务（如 Worker）复制同一个值——各自生成会让它们编出的 id 在 Web 里解错。未设置时 `encode_id` / `decode_id` 报错并说明如何补上。已有值不自动轮换，换字母表会让已经发出去的 id 全部失效 |
 | `logging.level` | 未设置：`core.debug` 打开时为 DEBUG，否则 INFO。写了就以写的为准，也接受等级名如 `INFO` |
 | `logging.dir` | 项目根下 `logs` |
@@ -277,6 +277,8 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 ## Web 默认值与开关
 
+这些字段多数原样交给服务器；超时、原生主机、代理头和 worker 的含义见服务器一章的[常用设置](../oldman-server/application.md#常用设置)、[原生主机](../oldman-server/native-host.md)和[部署](../oldman-server/deployment.md)，下表只列 oldman 的设置名、默认值和它替你定的部分。
+
 | 字段 | 默认 |
 | --- | --- |
 | `web.listen_host` / `listen_port` | `::` / `17998` |
@@ -302,7 +304,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.media.storage` / `url` | `default` / `/media/` |
 | `web.frontend.vite_dev_server_url` | `http://localhost:5173` |
 
-这些字段由 Web 运行时或具体服务消费。`prepare_server()` 仍决定传给 Sanic 的 worker 参数组合；`web.template.dir` 决定 app 模板环境里项目模板的目录。配置不是绕过运行时接线的全自动安装清单。
+这些字段由 Web 运行时或具体服务消费。`prepare_server()` 仍决定传给服务器的 worker 参数组合；`web.template.dir` 决定 app 模板环境里项目模板的目录。配置不是绕过运行时接线的全自动安装清单。
 
 设置真实 IP header 不表示所有请求都可信。生产反向代理应覆盖该 header，并限制直接绕过代理访问服务的路径。
 
@@ -324,7 +326,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 打开后，`install_mcp` 在启动时检查：`web.auth.authenticators` 没有 `jwt`、`callers` 为空、又没打开 `allow_anonymous`（谁都连不上）时报错。
 
-`core.debug` 为 true 时，Web 服务的 Sanic 会对事件循环调用 `set_debug(True)`。在这个模式下，uvloop 回收没有关闭的 async generator 时可能报 `AttributeError`，也可能直接段错误（[uvloop#699](https://github.com/MagicStack/uvloop/issues/699)、[uvloop#715](https://github.com/MagicStack/uvloop/issues/715)；到 2026-10-01 为止，0.22.1 与 0.23.0 都没有修复）。两个条件同时满足才会出现：打开了调试模式，并且代码里有 async generator 没有关闭（`break` 跳出 `async for` 之类）、留给垃圾回收。换 Python 版本避不开：用上游 #715 的复现脚本实测，3.12 的各补丁版和 3.13.11、3.13.15、3.14.2 在调试模式下都会出现（段错误，或者只打印一条 `AttributeError` 的 "Exception ignored"），3.14.7 上这个脚本不出错、框架自己的测试却会崩；关掉调试就都正常。框架自己的测试在 3.13.11、3.14.2 上不触发，CI 因此固定这两个版本。默认关闭调试的生产运行不受影响。调试时遇到回收 async generator 的报错或段错误就是这个问题；把自己代码里的 async generator 显式关闭（`contextlib.aclosing`），不留给垃圾回收，就不会触发。
+`core.debug` 为 true 时，服务器会对事件循环调用 `set_debug(True)`。在这个模式下，uvloop 回收没有关闭的 async generator 时可能报 `AttributeError`，也可能直接段错误（[uvloop#699](https://github.com/MagicStack/uvloop/issues/699)、[uvloop#715](https://github.com/MagicStack/uvloop/issues/715)；到 2026-10-01 为止，0.22.1 与 0.23.0 都没有修复）。两个条件同时满足才会出现：打开了调试模式，并且代码里有 async generator 没有关闭（`break` 跳出 `async for` 之类）、留给垃圾回收。换 Python 版本避不开：用上游 #715 的复现脚本实测，3.12 的各补丁版和 3.13.11、3.13.15、3.14.2 在调试模式下都会出现（段错误，或者只打印一条 `AttributeError` 的 "Exception ignored"），3.14.7 上这个脚本不出错、框架自己的测试却会崩；关掉调试就都正常。框架自己的测试在 3.13.11、3.14.2 上不触发，CI 因此固定这两个版本。默认关闭调试的生产运行不受影响。调试时遇到回收 async generator 的报错或段错误就是这个问题；把自己代码里的 async generator 显式关闭（`contextlib.aclosing`），不留给垃圾回收，就不会触发。
 
 ### 跨域（web.cors）
 

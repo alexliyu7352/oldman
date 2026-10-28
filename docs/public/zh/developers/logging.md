@@ -46,7 +46,7 @@ finally:
 默认同时输出终端和文件，文件名以应用名小写、空格转下划线形成前缀：
 
 - `<prefix>.log`：普通与错误日志。
-- `<prefix>_access.log`：Sanic 访问日志。
+- `<prefix>_access.log`：服务器的访问日志（日志器名与格式见服务器一章的[日志](../oldman-server/errors-and-logging.md#日志)）。
 - `<prefix>_database.log`：SQLAlchemy 日志。
 
 默认文件按天轮转，保留三份备份。一般 INFO 级别下，SQLAlchemy engine/pool/orm 的阈值提升到 WARNING；DEBUG 才显示详细 SQL 内部日志。终端可着色，文件输出去除颜色控制序列。
@@ -57,7 +57,7 @@ Linux 文件 handler 使用 `O_APPEND` 直接写入；各进程拥有自己的�
 
 ## 子进程
 
-`runtime.child_context` 是可序列化的 `ChildLoggingContext`。框架的 Sanic worker、`AsyncProcessManager` 和 `BaseManager` 已传递并安装它，应用无需重复接线。
+`runtime.child_context` 是可序列化的 `ChildLoggingContext`。框架的 Web worker、`AsyncProcessManager` 和 `BaseManager` 已传递并安装它，应用无需重复接线。
 
 自己使用 multiprocessing 时，显式传给顶层子进程函数，在子进程最初调用 `context.install()`，退出前关闭返回的 runtime；子进程不取得轮转所有权。不要传父进程 Logger handler、文件描述符或线程对象作为日志配置。
 
