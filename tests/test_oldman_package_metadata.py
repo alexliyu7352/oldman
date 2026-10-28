@@ -32,7 +32,6 @@ REQUIRED_DEFAULT_DEPENDENCIES = {
     "redis",
     "ruamel-yaml",
     "sanic",
-    "sanic-ext",
     "sqlalchemy",
     "typer",
     "uuid6",

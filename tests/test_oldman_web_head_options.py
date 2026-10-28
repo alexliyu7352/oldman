@@ -32,8 +32,6 @@ class OwnHeadView(HTTPMethodView):
 class HeadAndOptionsTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.app = Sanic(f"oldman-head-options-{uuid4().hex}", configure_logging=False)
-        # Sanic would otherwise start Sanic-Ext on its own, which answers HEAD and OPTIONS by itself.
-        self.app.config.AUTO_EXTEND = False
         self.addCleanup(Sanic.unregister_app, self.app)
         self.calls: list[str] = []
         static_root = Path(self.enterContext(tempfile.TemporaryDirectory()))

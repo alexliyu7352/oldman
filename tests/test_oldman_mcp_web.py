@@ -200,7 +200,6 @@ class EndpointTestCase(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
         app = Sanic(f"mcp_endpoint_{len(self.servers)}_{id(self)}")
         app.config.TOUCHUP = False
-        app.config.AUTO_EXTEND = False
         app.config.ACCESS_LOG = False
         app.ctx.app_registry = self.app_registry
         install_authentication(app, (*extra_authenticators, JWTAuthentication(), APIKeyAuthentication()))

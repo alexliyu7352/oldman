@@ -194,8 +194,6 @@ Members:
 
 - `SESSION_MODEL: ClassVar[type[SessionData]] = SessionData`
 - `property runtime_app: WebApp | None` — Return the initialized Web application without requiring a Sanic import.
-- `def get_ext_config() -> Mapping[str, Any] | None` — Return Sanic-Ext configuration supplied by a concrete service.
-- `def get_extension() -> list[Extension | type[Extension]] | None` — Return the default Sanic-Ext extension set.
 - `def get_runtime_config() -> dict[str, Any] | None` — Return low-level Sanic configuration overrides.
 - `def init() -> None` — Create and configure the Sanic application owned by this service.
 - `async def main_process_ready(app: WebApp) -> None` — Run after the Sanic primary process is ready.

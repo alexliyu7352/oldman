@@ -580,25 +580,6 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "requires multiprocessing start method 'spawn'.*'fork'"):
                 prepare_process_context()
 
-    def test_sanic_ext_cannot_install_a_competing_logging_runtime(self) -> None:
-        """Reject Sanic-Ext logging instead of adding competing handlers."""
-        application = ConcreteWebApplication("sanic-ext-logging")
-        extensions = application.get_extension() or []
-        self.assertNotIn(
-            "LoggingExtension",
-            {extension.__name__ if isinstance(extension, type) else type(extension).__name__ for extension in extensions},
-        )
-        application.get_ext_config = Mock(return_value={"logging": True})  # type: ignore[method-assign]
-        sanic_app = Mock()
-        sanic_app.ctx = SimpleNamespace()
-        sanic_app.router.routes_all = {}
-
-        with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
-            self.assertRaisesRegex(ValueError, "Sanic-Ext logging"),
-        ):
-            application.init()
-
     def test_runtime_config_cannot_reenable_sanic_message_colors(self) -> None:
         """Force Sanic's producer messages plain after applying project overrides."""
         application = ConcreteWebApplication("sanic-no-color")

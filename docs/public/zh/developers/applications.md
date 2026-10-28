@@ -210,8 +210,6 @@ def init(self) -> None:
 
 | 方法 | 时机 / 要求 |
 | --- | --- |
-| `get_ext_config()` | 返回 Sanic-Ext 配置 mapping，默认 `None`；`logging` 保持 false。模板不经过它 |
-| `get_extension()` | 提供 Sanic-Ext 扩展集合；默认包含 injection 和 OpenAPI 扩展 |
 | `get_runtime_config()` | 可选的低层 Sanic 配置覆盖；常规设置优先用 `settings.web` |
 | `init()` | 创建 Sanic、配置基础扩展并加载 views；覆盖时先调用 `super().init()` |
 | `async main_process_ready(app)` | Sanic 主进程 ready 后 |

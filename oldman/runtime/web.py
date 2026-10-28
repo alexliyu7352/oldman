@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import multiprocessing
-from collections.abc import Mapping
 from functools import partial
 from multiprocessing.util import Finalize
 from pathlib import Path
@@ -15,10 +14,6 @@ from sanic.log import error_logger
 from sanic.mixins.listeners import ListenerEvent
 from sanic.worker.loader import AppLoader
 from sanic.worker.manager import MonitorCycle, WorkerManager
-from sanic_ext import Config, Extend
-from sanic_ext.extensions.base import Extension
-from sanic_ext.extensions.injection.extension import InjectionExtension
-from sanic_ext.extensions.openapi.extension import OpenAPIExtension
 
 import oldman.conf as conf
 import oldman.web.messages as messages
@@ -183,17 +178,6 @@ class WebApplication(BaseApplication):
         """Return the initialized Web application without requiring a Sanic import."""
         return self._app
 
-    def get_ext_config(self) -> Mapping[str, Any] | None:
-        """Return Sanic-Ext configuration supplied by a concrete service."""
-        return None
-
-    def get_extension(self) -> list[Extension | type[Extension]] | None:
-        """Return the default Sanic-Ext extension set."""
-        return [
-            InjectionExtension,
-            OpenAPIExtension,
-        ]
-
     def get_runtime_config(self) -> dict[str, Any] | None:
         """Return low-level Sanic configuration overrides."""
         return None
@@ -229,18 +213,6 @@ class WebApplication(BaseApplication):
         install_cors(self._app, settings.web.cors)
         install_worker_health(self._app, settings.web.worker_health)
 
-        ext_config = self.get_ext_config()
-        if ext_config is not None:
-            runtime_ext_config = ext_config if isinstance(ext_config, Config) else Config(**dict(ext_config))
-            if runtime_ext_config.LOGGING:
-                raise ValueError("Sanic-Ext logging conflicts with Oldman's logging runtime")
-            Extend(
-                self._app,
-                config=runtime_ext_config,
-                extensions=self.get_extension(),
-                built_in_extensions=False,
-            )
-
         self._app.update_config(
             {
                 "RESPONSE_TIMEOUT": settings.web.response_timeout,
@@ -253,6 +225,8 @@ class WebApplication(BaseApplication):
                 "WEBSOCKET_MAX_SIZE": settings.web.websocket_max_size,
                 "WEBSOCKET_PING_INTERVAL": settings.web.websocket_ping_interval,
                 "WEBSOCKET_PING_TIMEOUT": settings.web.websocket_ping_timeout,
+                # Sanic extends an app with Sanic-Ext on its own whenever that package is installed.
+                # oldman 不再用它；别的依赖装上了 sanic-ext 时，不关掉这项，Sanic 会自己给应用套上它的 CORS 中间件和注入信号。
                 "AUTO_EXTEND": False,
                 "NO_COLOR": True,
             }

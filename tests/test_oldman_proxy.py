@@ -697,8 +697,6 @@ async def _relay_app(
     app.config.ACCESS_LOG = False
     # TOUCHUP rewrites class methods; several apps started in one process would interfere.
     app.config.TOUCHUP = False
-    # A bare server: sanic-ext's CORS middleware expects route setup this test does not run.
-    app.config.AUTO_EXTEND = False
     if response_timeout is not None:
         app.config.update({"RESPONSE_TIMEOUT": response_timeout})
 

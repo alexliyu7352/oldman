@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -85,14 +85,6 @@ class {{ service_class }}(WebApplication):
         """Start the service in Vite development mode."""
         os.environ[DEV_MODE_ENV] = "1"
         self.start(*args, **kwargs)
-
-    def get_ext_config(self) -> Mapping[str, Any]:
-        """Sanic-Ext without its API docs; logging stays with oldman."""
-        return {
-            "oas": False,
-            "oas_autodoc": False,
-            "logging": False,
-        }
 
     def init(self) -> None:
         """Install CSRF, notifications, the templates and bundle, then the account pages."""

@@ -19,8 +19,6 @@ PAGE = "https://app.example.com"
 
 def make_app(config: CORSConfig) -> Sanic:
     app = Sanic(f"oldman-cors-{uuid4().hex}", configure_logging=False)
-    # Sanic would otherwise start Sanic-Ext on its own, which has a CORS of its own.
-    app.config.AUTO_EXTEND = False
 
     @app.route("/items", methods=["GET", "POST"])
     async def items(_request):
