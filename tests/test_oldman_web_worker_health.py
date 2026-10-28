@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock, patch
 
-from sanic.exceptions import SanicException
+from oldman_server.exceptions import OldmanServerException
 
 from oldman.conf.schemas import WorkerHealthConfig
 from oldman.runtime.worker_health import WorkerHealthMonitor, _Stale, _WorkerState, install_worker_health
@@ -48,7 +48,7 @@ class WorkerHealthTest(unittest.IsolatedAsyncioTestCase):
         class SingleProcess(ListenerRecorder):
             @property
             def manager(self) -> Any:
-                raise SanicException("Can only access the manager from the main process")
+                raise OldmanServerException("Can only access the manager from the main process")
 
         app = SingleProcess()
         install_worker_health(app, WorkerHealthConfig(enabled=True))  # type: ignore[arg-type]

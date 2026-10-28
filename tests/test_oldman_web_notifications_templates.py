@@ -10,8 +10,8 @@ from typing import Any
 from unittest.mock import AsyncMock, call, patch
 
 from markupsafe import Markup
-from sanic import Sanic
-from sanic.exceptions import BadRequest
+from oldman_server import OldmanServer
+from oldman_server.exceptions import BadRequest
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -88,7 +88,7 @@ class NotificationTemplateTest(unittest.IsolatedAsyncioTestCase):
         self.settings = DefaultSettings.model_validate({"web": {"session": {"enabled": True}}})
         self.settings_patch = patch.dict(conf.__dict__, {"settings": self.settings})
         self.settings_patch.start()
-        self.app = Sanic(
+        self.app = OldmanServer(
             f"oldman-notification-templates-{time.time_ns()}",
             configure_logging=False,
         )
@@ -98,7 +98,7 @@ class NotificationTemplateTest(unittest.IsolatedAsyncioTestCase):
         init_app(self.app, url_prefix="/admin")
 
     def tearDown(self) -> None:
-        Sanic.unregister_app(self.app)
+        OldmanServer.unregister_app(self.app)
         self.settings_patch.stop()
 
     def request(

@@ -211,7 +211,7 @@ class DirectLoggingRuntimeTest(unittest.TestCase):
                 color="auto",
             )
             try:
-                logging.getLogger("sanic.error").error("stderr-color-token")
+                logging.getLogger("oldman_server.error").error("stderr-color-token")
             finally:
                 runtime.close()
 

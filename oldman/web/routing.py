@@ -15,9 +15,9 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from sanic import Sanic as WebApp
-from sanic.blueprints import Blueprint
-from sanic.response import empty
+from oldman_server import OldmanServer as WebApp
+from oldman_server.blueprints import Blueprint
+from oldman_server.response import empty
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

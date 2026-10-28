@@ -85,19 +85,19 @@ FORBIDDEN_CONSUMER_PREFIXES = ("apps", "services", "config")
 LAYER_IMPORT_RULES = (
     (
         "oldman/core/",
-        ("aiocache", "oldman.admin", "oldman.cache", "oldman.web", "redis", "sanic"),
+        ("aiocache", "oldman.admin", "oldman.cache", "oldman.web", "redis", "oldman_server"),
     ),
     (
         "oldman/conf/",
-        ("aiocache", "oldman.admin", "oldman.cache", "oldman.web", "redis", "sanic"),
+        ("aiocache", "oldman.admin", "oldman.cache", "oldman.web", "redis", "oldman_server"),
     ),
     (
         "oldman/i18n/",
-        ("aiocache", "oldman.admin", "oldman.cache", "oldman.web", "redis", "sanic"),
+        ("aiocache", "oldman.admin", "oldman.cache", "oldman.web", "redis", "oldman_server"),
     ),
     (
         "oldman/utils/",
-        ("PIL", "aiocache", "oldman.admin", "oldman.cache", "oldman.media", "oldman.web", "redis", "sanic"),
+        ("PIL", "aiocache", "oldman.admin", "oldman.cache", "oldman.media", "oldman.web", "redis", "oldman_server"),
     ),
 )
 IMPORT_SIDE_EFFECT_CALLS = {

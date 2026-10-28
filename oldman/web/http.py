@@ -9,8 +9,8 @@ import inspect
 from typing import Any, Literal
 from urllib.parse import quote
 
-from sanic.exceptions import Forbidden
-from sanic.views import HTTPMethodView as SanicHTTPMethodView
+from oldman_server.exceptions import Forbidden
+from oldman_server.views import HTTPMethodView as SanicHTTPMethodView
 
 import oldman.conf as conf
 from oldman.i18n import gettext

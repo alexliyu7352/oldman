@@ -15,10 +15,10 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from urllib.parse import urlencode
 
 from jinja2 import DictLoader, Environment
-from sanic import Sanic
-from sanic import json as sanic_json
-from sanic.exceptions import Forbidden, NotFound
-from sanic.response import html as sanic_html
+from oldman_server import OldmanServer
+from oldman_server import json as sanic_json
+from oldman_server.exceptions import Forbidden, NotFound
+from oldman_server.response import html as sanic_html
 from sqlalchemy import Integer, String, Uuid
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
@@ -363,7 +363,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
 
     def test_admin_prefix_with_trailing_slash_redirects_to_the_index(self) -> None:
         """Strict-slash apps must not answer 404 for the prefix typed with a trailing slash."""
-        app = Sanic("runtime_admin_prefix_trailing_slash", strict_slashes=True)
+        app = OldmanServer("runtime_admin_prefix_trailing_slash", strict_slashes=True)
         site = AdminSite("runtime_trailing_slash_admin")
         site.register_routes(
             app,
@@ -372,16 +372,16 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
             admin_settings=AdminSettings(prefix="/control/"),
         )
 
-        _request, response = asyncio.run(app.asgi_client.get("/control/?page=2"))
+        _request, response = asyncio.run(app.async_test_client.get("/control/?page=2", follow_redirects=False))
         self.assertEqual(301, response.status)
         self.assertEqual("/control?page=2", response.headers["location"])
 
-        _request, response = asyncio.run(app.asgi_client.get("/control/"))
+        _request, response = asyncio.run(app.async_test_client.get("/control/", follow_redirects=False))
         self.assertEqual("/control", response.headers["location"])
 
     def test_lenient_slash_apps_do_not_register_a_second_index_route(self) -> None:
         """Without strict slashes Sanic already serves both spellings from one route."""
-        app = Sanic("runtime_admin_prefix_lenient_slash")
+        app = OldmanServer("runtime_admin_prefix_lenient_slash")
         site = AdminSite("runtime_lenient_slash_admin")
         site.register_routes(
             app,
@@ -406,7 +406,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
 
     def test_encoded_primary_keys_round_trip_through_real_sanic_routing(self) -> None:
         """Reserved characters, including slash, remain one reversible route segment."""
-        app = Sanic("runtime_encoded_admin_primary_keys")
+        app = OldmanServer("runtime_encoded_admin_primary_keys")
         admin = ModelAdmin(RuntimeNaturalKeyRecord)
         records = {
             slug: RuntimeNaturalKeyRecord(slug=slug)

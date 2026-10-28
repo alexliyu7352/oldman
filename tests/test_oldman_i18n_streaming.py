@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
-from sanic import Sanic
-from sanic.response import BaseHTTPResponse, ResponseStream, text
+from oldman_server import OldmanServer
+from oldman_server.response import BaseHTTPResponse, ResponseStream, text
 
 from oldman.i18n import (
     bind_translations,
@@ -146,7 +146,7 @@ class OldmanI18nStreamingTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_sanic_stream_keeps_catalog_until_body_is_written(self) -> None:
         """The registered Sanic middleware path must preserve stream translations."""
-        app = Sanic(f"oldman-i18n-stream-{id(self)}")
+        app = OldmanServer(f"oldman-i18n-stream-{id(self)}")
         catalog = _Catalog("stream")
         service = SimpleNamespace(
             use_i18n_path=False,
@@ -167,14 +167,14 @@ class OldmanI18nStreamingTest(unittest.IsolatedAsyncioTestCase):
         app.register_middleware(cast(Any, cleanup_i18n), "response")
 
         with patch("oldman.web.middlewares.i18n.translation", service):
-            _request, response = await app.asgi_client.get("/stream")
+            _request, response = await app.async_test_client.get("/stream")
 
         self.assertEqual(response.body, b"stream:Save")
         self.assertEqual(gettext("Save"), "Save")
 
     async def test_real_sanic_response_continues_to_later_middleware(self) -> None:
         """i18n cleanup must not stop Session, Message, or other response middleware."""
-        app = Sanic(f"oldman-i18n-response-chain-{id(self)}")
+        app = OldmanServer(f"oldman-i18n-response-chain-{id(self)}")
         catalog = _Catalog("request")
         calls: list[str] = []
         service = SimpleNamespace(
@@ -195,7 +195,7 @@ class OldmanI18nStreamingTest(unittest.IsolatedAsyncioTestCase):
         app.register_middleware(cast(Any, cleanup_i18n), "response")
 
         with patch("oldman.web.middlewares.i18n.translation", service):
-            await app.asgi_client.get("/")
+            await app.async_test_client.get("/")
 
         self.assertEqual(calls, ["later"])
 

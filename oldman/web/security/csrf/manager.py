@@ -305,7 +305,7 @@ class StatelessCSRFManager:
         API and webhook endpoints that authenticate by token rather than by session, so a
         deployment has to mark those `csrf_exempt` first.
         """
-        from sanic.middleware import MiddlewareLocation
+        from oldman_server.middleware import MiddlewareLocation
 
         from oldman.web.security.csrf.decorators import enforce_csrf
 

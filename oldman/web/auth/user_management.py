@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from markupsafe import escape
-from sanic import Sanic
+from oldman_server import OldmanServer
 
 from oldman.auth import (
     UserManagementError,
@@ -145,7 +145,7 @@ class UserManagementFlow:
 
     def register_routes(
         self,
-        app: Sanic | Router | None = None,
+        app: OldmanServer | Router | None = None,
         *,
         render: PageRenderer | None = None,
         template_prefix: str | None = None,

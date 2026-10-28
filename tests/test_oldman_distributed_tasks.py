@@ -1116,13 +1116,13 @@ def exercise_publishers(nats_port: int, redis_port: int, root: Path) -> None:
                     record_close('web')
                 def prepare_server(self, app):
                     app.prepare(host='127.0.0.1', port=int(os.environ['TASKIQ_PROBE_WEB_PORT']),
-                                motd=False, access_log=False, single_process=True)
+                                access_log=False, single_process=True)
         """,
         "job_app/__init__.py": "",
         "job_app/apps.py": "from oldman.apps import AppConfig\nclass Config(AppConfig):\n    label='jobs'\n    display_name='Jobs'\napp=Config()\n",
         "job_app/tasks.py": "raise RuntimeError('Publishers must not automatically import every App task module')\n",
         "job_app/views.py": """
-            from sanic.response import json
+            from oldman_server.response import json
             from oldman.web.routing import router
             from job_app.work import emit
             @router.get('/publish')

@@ -13,8 +13,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import RedisError
-from sanic.exceptions import ServiceUnavailable
 
 import oldman.conf as conf
 from oldman.i18n import gettext

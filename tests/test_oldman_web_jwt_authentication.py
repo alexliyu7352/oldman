@@ -6,8 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from sanic import Sanic
-from sanic.response import json, text
+from oldman_server import OldmanServer
+from oldman_server.response import json, text
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -190,11 +190,11 @@ class JWTAuthenticationTest(JWTSettingsTestCase):
 class AccessTokenRequestTest(JWTSettingsTestCase):
     """Real Sanic requests through the pipeline, the permission layer and CSRF."""
 
-    def build_app(self, name: str) -> Sanic:
+    def build_app(self, name: str) -> OldmanServer:
         from oldman.web.auth import api_login_required, login_required
         from oldman.web.security.csrf import StatelessCSRFManager, csrf_protect
 
-        app = Sanic(name)
+        app = OldmanServer(name)
         install_authentication(app, (JWTAuthentication(),))
         # A manager with no key: requests exempt from CSRF never reach it, others fail on the missing token.
         app.ctx.csrf = StatelessCSRFManager()
@@ -229,7 +229,7 @@ class AccessTokenRequestTest(JWTSettingsTestCase):
             _, written = app.test_client.post("/write", headers={"authorization": f"Bearer {token}"})
             _, forged = app.test_client.post("/write")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
         self.assertEqual((200, {"id": 7, "method": "jwt"}), (me.status, me.json))
         self.assertEqual(401, other_scheme.status)
@@ -242,7 +242,7 @@ class AccessTokenRequestTest(JWTSettingsTestCase):
     def test_global_csrf_enforcement_lets_token_requests_through(self) -> None:
         from oldman.web.security.csrf import StatelessCSRFManager
 
-        app = Sanic("access_token_global_csrf")
+        app = OldmanServer("access_token_global_csrf")
         install_authentication(app, (JWTAuthentication(),))
         manager = StatelessCSRFManager()
         app.ctx.csrf = manager
@@ -257,7 +257,7 @@ class AccessTokenRequestTest(JWTSettingsTestCase):
             _, with_token = app.test_client.post("/hook", headers={"authorization": f"Bearer {token}"})
             _, without = app.test_client.post("/hook")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
         self.assertEqual(200, with_token.status)
         self.assertEqual(403, without.status)
@@ -302,8 +302,8 @@ class RevocationTest(JWTSettingsTestCase):
     def test_an_unreachable_revocation_store_is_not_read_as_not_revoked(self) -> None:
         import asyncio
 
+        from oldman_server.exceptions import ServiceUnavailable
         from redis.exceptions import ConnectionError as RedisConnectionError
-        from sanic.exceptions import ServiceUnavailable
 
         token = issue_access_token(a_user()).token
         broken = AsyncMock(side_effect=RedisConnectionError("down"))

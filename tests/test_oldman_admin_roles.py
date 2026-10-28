@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
+from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sanic.exceptions import ServiceUnavailable
 from sqlalchemy import select
 from sqlalchemy.schema import Table
 

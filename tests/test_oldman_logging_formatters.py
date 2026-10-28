@@ -87,7 +87,7 @@ class LoggingAccessFormatterTest(unittest.TestCase):
             with self.subTest(byte_value=byte_value):
                 record = logging.makeLogRecord(
                     {
-                        "name": "sanic.access",
+                        "name": "oldman_server.access",
                         "levelno": logging.INFO,
                         "levelname": "INFO",
                         "msg": "",
@@ -106,7 +106,7 @@ class LoggingAccessFormatterTest(unittest.TestCase):
 
     def test_missing_access_fields_fall_back_to_generic_message(self) -> None:
         """A non-access record sent through the access logger must not raise."""
-        record = logging.LogRecord("sanic.access", logging.INFO, __file__, 1, "plain", (), None)
+        record = logging.LogRecord("oldman_server.access", logging.INFO, __file__, 1, "plain", (), None)
 
         rendered = PlainTextAccessFormatter().format(record)
 
@@ -116,7 +116,7 @@ class LoggingAccessFormatterTest(unittest.TestCase):
         """Access color applies after copying and normalizing the record."""
         record = logging.makeLogRecord(
             {
-                "name": "sanic.access",
+                "name": "oldman_server.access",
                 "levelno": logging.INFO,
                 "levelname": "INFO",
                 "msg": "",

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from typing import Any, Protocol
 
-from sanic.response import HTTPResponse
+from oldman_server.response import HTTPResponse
 
 from oldman.web.session import SessionData
 from oldman.web.template import render_template

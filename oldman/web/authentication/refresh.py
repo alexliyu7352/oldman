@@ -21,8 +21,8 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import RedisError
-from sanic.exceptions import ServiceUnavailable
 
 from oldman.i18n import gettext
 from oldman.logging import get_logger

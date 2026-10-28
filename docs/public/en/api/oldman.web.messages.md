@@ -76,7 +76,7 @@ Add an escaped informational message.
 function · defined in `oldman.web.messages._cookie_storage`
 
 ```python
-def init_app(app: Sanic) -> None
+def init_app(app: OldmanServer) -> None
 ```
 
 Install signed Cookie flash storage and its Jinja global on one app.

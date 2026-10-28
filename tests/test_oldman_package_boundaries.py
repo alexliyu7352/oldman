@@ -137,7 +137,10 @@ class OldmanPackageBoundariesTest(unittest.TestCase):
             forbidden = sorted(
                 dependency
                 for dependency in imports
-                if dependency == "sanic" or dependency.startswith("sanic.") or dependency == "oldman.web" or dependency.startswith("oldman.web.")
+                if dependency == "oldman_server"
+                or dependency.startswith("oldman_server.")
+                or dependency == "oldman.web"
+                or dependency.startswith("oldman.web.")
             )
             if forbidden:
                 violations.append(f"{relative}: {', '.join(forbidden)}")

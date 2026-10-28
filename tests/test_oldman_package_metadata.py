@@ -31,7 +31,7 @@ REQUIRED_DEFAULT_DEPENDENCIES = {
     "pydantic",
     "redis",
     "ruamel-yaml",
-    "sanic",
+    "oldman-server",
     "sqlalchemy",
     "typer",
     "uuid6",

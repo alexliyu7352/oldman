@@ -72,8 +72,8 @@ BOOTSTRAP_CONTEXT = ServiceBootstrapContext(
     apps=AppRegistry(),
 )
 
-from sanic.request import Request
-from sanic.response import json as json_response
+from oldman_server.request import Request
+from oldman_server.response import json as json_response
 
 import oldman.runtime.web as web_runtime
 from oldman.logging import get_active_runtime, logger
@@ -295,7 +295,7 @@ class LoggingWebService(WebApplication):
     ) -> None:
         """Initialize the app and report a separately managed Sanic reloader."""
         super().__init__(app_name, config=config)
-        if os.environ.get("SANIC_WORKER_NAME", "").startswith("Sanic-Reloader-"):
+        if os.environ.get("OLDMAN_SERVER_WORKER_NAME", "").startswith("Oldman-Reloader-"):
             logger.info("%s %s", RELOADER_TOKEN, json.dumps(_runtime_probe(), sort_keys=True))
 
     def init(self) -> None:
@@ -350,7 +350,6 @@ class LoggingWebService(WebApplication):
             workers=settings.workers,
             access_log=settings.access_log,
             auto_reload=settings.auto_reload,
-            motd=False,
         )
 
 

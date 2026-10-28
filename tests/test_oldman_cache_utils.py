@@ -9,11 +9,11 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock, call, patch
 
-from sanic import Request, Sanic
-from sanic.request import RequestParameters
-from sanic.response import ResponseStream
-from sanic.response import raw as raw_response
-from sanic.views import HTTPMethodView
+from oldman_server import OldmanServer, Request
+from oldman_server.request import RequestParameters
+from oldman_server.response import ResponseStream
+from oldman_server.response import raw as raw_response
+from oldman_server.views import HTTPMethodView
 
 import oldman.cache.utils as cache_utils
 from oldman.cache.backends.memory import MemoryCache
@@ -197,7 +197,7 @@ class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_sanic_routes_reuse_function_and_method_responses(self) -> None:
         """Real Sanic routing must exercise one handler call across two requests."""
-        app = Sanic(f"cache-response-{id(self)}")
+        app = OldmanServer(f"cache-response-{id(self)}")
         backend = MemoryCache()
         calls: list[tuple[str, int]] = []
 
@@ -220,10 +220,10 @@ class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
         app.add_route(ItemView.as_view(), "/method/<item_id:int>")
         try:
             with patch("oldman.cache.utils.redis_cache", backend):
-                _, first_function = await app.asgi_client.get("/function/7?a=1")
-                _, second_function = await app.asgi_client.get("/function/7?a=1")
-                _, first_method = await app.asgi_client.get("/method/8")
-                _, second_method = await app.asgi_client.get("/method/8")
+                _, first_function = await app.async_test_client.get("/function/7?a=1")
+                _, second_function = await app.async_test_client.get("/function/7?a=1")
+                _, first_method = await app.async_test_client.get("/method/8")
+                _, second_method = await app.async_test_client.get("/method/8")
         finally:
             await backend.close()
 

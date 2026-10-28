@@ -11,8 +11,8 @@ from __future__ import annotations
 import tomllib
 from typing import Any
 
-from sanic.response import HTTPResponse
-from sanic.response import json as json_response
+from oldman_server.response import HTTPResponse
+from oldman_server.response import json as json_response
 
 import oldman.conf as conf
 from oldman.conf.constants import PROJECT_ROOT

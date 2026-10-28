@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from jinja2 import DictLoader, Environment
 from markupsafe import Markup
-from sanic.response import html as sanic_html
+from oldman_server.response import html as sanic_html
 
 import oldman.conf as conf
 from oldman.auth import AuthSettings

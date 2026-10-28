@@ -6,9 +6,9 @@ import mimetypes
 from email.utils import format_datetime
 from typing import Any, cast
 
-from sanic import Request
-from sanic.exceptions import SanicException
-from sanic.response import ResponseStream
+from oldman_server import Request
+from oldman_server.exceptions import OldmanServerException
+from oldman_server.response import ResponseStream
 
 from oldman.storage.backends.filesystem import FileSystemStorage
 from oldman.storage.base import Storage
@@ -41,7 +41,7 @@ def install_media(app: object, *, storage: Storage, url: str) -> None:
 
     sanic_app = cast(Any, app)
     if sanic_app.router.find_route_by_view_name("media") is not None:
-        raise SanicException("media route name is already registered")
+        raise OldmanServerException("media route name is already registered")
     if isinstance(storage, FileSystemStorage):
         sanic_app.static(
             url,

@@ -12,8 +12,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sanic import Sanic
-from sanic.response import HTTPResponse
+from oldman_server import OldmanServer
+from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
 from oldman.auth import (
@@ -200,7 +200,7 @@ class PasswordResetFlow:
 
     def register_routes(
         self,
-        app: Sanic | Router | None = None,
+        app: OldmanServer | Router | None = None,
         *,
         render: PageRenderer | None = None,
         template_prefix: str | None = None,

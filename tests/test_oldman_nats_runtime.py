@@ -188,7 +188,7 @@ def _write_project(root: Path, url: str, mode: str, *, enabled: bool = True, web
                     assert bus.broker._connection is None
                     record("primary:" + str(os.getpid()))
                     app.prepare(host="127.0.0.1", port=settings.web.listen_port,
-                                workers=1, motd=False, access_log=False)
+                                workers=1, access_log=False)
                 async def main_process_ready(self, app):
                     assert bus.broker._connection is None
                     record("primary-offline")
@@ -235,7 +235,7 @@ def _write_project(root: Path, url: str, mode: str, *, enabled: bool = True, web
                     super()._close_logging()
         """
         files["example/views.py"] = """
-            from sanic.response import text
+            from oldman_server.response import text
             from oldman.web.routing import router
             @router.get("/probe")
             async def probe(request):
@@ -702,7 +702,9 @@ class NatsRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 # cache's invalidations; with the bus disabled its NATS close returns at once.
                 self.assertEqual(lines.count("nats-closed"), 1)
                 self.assertEqual("events-import" in lines, enabled)
-                self.assertEqual("after-stop" in lines, mode in ("after-stop-fail", "web-disabled"))
+                # The server pairs its listeners: after_server_stop runs after a failed start or a failed
+                # before_server_stop too. Only peer-fail never connected NATS, so its probe there cannot answer.
+                self.assertEqual("after-stop" in lines, mode != "peer-fail")
                 # Checked before the worker acknowledges, so Sanic's startup wait ends the service.
                 self.assertEqual("before-start" in lines, mode != "peer-fail")
         with socket.socket() as sock:

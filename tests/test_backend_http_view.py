@@ -8,7 +8,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sanic.response import text
+from oldman_server.response import text
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -399,8 +399,8 @@ class DenialMessageTranslationTest(unittest.TestCase):
     def test_the_other_errors_the_framework_writes_are_translated(self) -> None:
         from unittest.mock import AsyncMock, patch
 
+        from oldman_server.exceptions import NotFound, ServiceUnavailable
         from redis.exceptions import ConnectionError as RedisConnectionError
-        from sanic.exceptions import NotFound, ServiceUnavailable
 
         from oldman.apps.admin.model_admin import InvalidAdminObjectId
         from oldman.apps.admin.site import load_admin_object

@@ -11,9 +11,9 @@ from functools import wraps
 from typing import Any, Final, cast
 
 import msgspec
-from sanic import Request, Sanic
-from sanic.exceptions import Unauthorized
-from sanic.response import HTTPResponse
+from oldman_server import OldmanServer, Request
+from oldman_server.exceptions import Unauthorized
+from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
 from oldman.conf.schemas import SSEConfig
@@ -57,7 +57,7 @@ class SSEExtension:
     """Bind one Sanic worker to browser streams and one Redis subscriber."""
 
     def __init__(self) -> None:
-        self._app: Sanic | None = None
+        self._app: OldmanServer | None = None
         self._config: SSEConfig | None = None
         self._pool = SSEConnectionPool()
         self._redis: RedisAliasClient | None = None
@@ -68,11 +68,11 @@ class SSEExtension:
         self._logger = get_logger("default.sse")
         self._retry_delays: tuple[float, ...] = _SUBSCRIBER_RETRY_DELAYS
 
-    def init_app(self, app: Sanic) -> None:
+    def init_app(self, app: OldmanServer) -> None:
         """Attach once and validate local configuration without opening Redis."""
         if self._app is not None:
             raise RuntimeError("SSEExtension is already initialized")
-        if not isinstance(app, Sanic):
+        if not isinstance(app, OldmanServer):
             raise TypeError("app must be a Sanic application")
 
         from oldman.conf import settings
@@ -92,7 +92,7 @@ class SSEExtension:
         app.register_listener(self.after_server_start, "after_server_start")
         app.register_listener(self.before_server_stop, "before_server_stop")
 
-    async def after_server_start(self, _app: Sanic) -> None:
+    async def after_server_start(self, _app: OldmanServer) -> None:
         """Start the Redis subscriber in the background and return immediately."""
         if self._redis is None:
             return
@@ -103,7 +103,7 @@ class SSEExtension:
             name="oldman-sse-redis-subscriber",
         )
 
-    async def before_server_stop(self, _app: Sanic) -> None:
+    async def before_server_stop(self, _app: OldmanServer) -> None:
         """Stop Redis consumption before closing browser streams and provider pools."""
         self._subscriber_stopping.set()
         subscriber = self._subscriber_task
@@ -205,7 +205,7 @@ class SSEExtension:
         """Return this worker's current connections for one authenticated user."""
         return self._pool.user_streams(validate_user_id(user_id))
 
-    def _runtime(self, request: Request) -> tuple[Sanic, SSEConfig]:
+    def _runtime(self, request: Request) -> tuple[OldmanServer, SSEConfig]:
         """Require the request to belong to this extension's one application."""
         app = self._app
         config = self._config

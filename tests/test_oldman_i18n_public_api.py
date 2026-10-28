@@ -13,8 +13,8 @@ from unittest.mock import patch
 from babel.messages.catalog import Catalog
 from babel.messages.mofile import write_mo
 from jinja2 import DictLoader, Environment
+from oldman_server.compat import Header
 from pydantic import ValidationError
-from sanic.compat import Header
 
 import oldman.conf as conf
 from oldman.conf.manager import SettingsManager

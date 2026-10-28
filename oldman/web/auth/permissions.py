@@ -15,8 +15,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import RedisError
-from sanic.exceptions import ServiceUnavailable
 
 from oldman.auth import is_ordinary_user
 from oldman.auth.permissions import Permission

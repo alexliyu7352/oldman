@@ -13,8 +13,8 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import msgspec
-from sanic import Request, Sanic
-from sanic.response import BaseHTTPResponse, empty, text
+from oldman_server import OldmanServer, Request
+from oldman_server.response import BaseHTTPResponse, empty, text
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, RedisConfig
@@ -668,7 +668,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_sanic_lifecycle_runs_typed_request_and_response_middleware(self) -> None:
         """A real Sanic request initializes, mutates, and persists the configured model."""
-        app = Sanic(f"typed-session-{time.time_ns()}")
+        app = OldmanServer(f"typed-session-{time.time_ns()}")
         interface = DefaultSessionInterface(
             prefix="sanic-session-test:",
             user_prefix="sanic-user-session-test:",
@@ -684,7 +684,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             session.profile.roles.append("member")
             return text("ok")
 
-        _request, response = await app.asgi_client.get("/")
+        _request, response = await app.async_test_client.get("/")
 
         self.assertEqual(200, response.status)
         self.assertIn("sanic-session-id", response.cookies)
@@ -693,7 +693,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_cookie_sent_through_the_session_travels_like_the_session_cookie(self) -> None:
         """What the CSRF manager relies on: a cookie written by the Session middleware, with its policy, after the save."""
-        app = Sanic(f"policy-cookie-{time.time_ns()}")
+        app = OldmanServer(f"policy-cookie-{time.time_ns()}")
         interface = DefaultSessionInterface(
             prefix="policy-cookie-test:",
             user_prefix="policy-cookie-user-test:",
@@ -711,7 +711,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             manager.send_cookie(request, "probe_id", "value-1", max_age=90)
             return text("ok")
 
-        _request, response = await app.asgi_client.get("/")
+        _request, response = await app.async_test_client.get("/")
 
         self.assertEqual(200, response.status)
         self.assertIsNotNone(seen[0])
@@ -730,7 +730,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_sanic_replaces_a_success_response_when_session_validation_fails(self) -> None:
         """A response-middleware error must not be logged and returned as HTTP 200."""
-        app = Sanic(f"invalid-session-save-{time.time_ns()}")
+        app = OldmanServer(f"invalid-session-save-{time.time_ns()}")
         interface = DefaultSessionInterface(
             prefix="invalid-save-test:",
             user_prefix="invalid-save-user-test:",
@@ -744,7 +744,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             get_session_data(request, AdminSessionData).username = cast(str, 123)
             return text("handler-succeeded")
 
-        _request, response = await app.asgi_client.get("/")
+        _request, response = await app.async_test_client.get("/")
 
         self.assertEqual(500, response.status)
         self.assertNotEqual("handler-succeeded", response.text)
@@ -764,7 +764,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
         failing_registry = RedisClientRegistry(failing_config)
         interface = DefaultSessionInterface(session_model=AdminSessionData)
-        app = Sanic(f"missing-session-redis-{time.time_ns()}")
+        app = OldmanServer(f"missing-session-redis-{time.time_ns()}")
         Session(app, interface)
 
         @app.get("/")
@@ -776,7 +776,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         try:
             with patch("oldman.web.session.base.redis_client", failing_registry):
                 self.assertEqual({}, failing_registry._clients)
-                _request, response = await app.asgi_client.get("/")
+                _request, response = await app.async_test_client.get("/")
                 self.assertEqual(503, response.status)
                 self.assertNotEqual("handler-succeeded", response.text)
         finally:
@@ -796,7 +796,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
         failing_registry = RedisClientRegistry(failing_config)
         interface = DefaultSessionInterface(cookie_name="missing-read-id", session_model=AdminSessionData)
-        app = Sanic(f"missing-session-read-{time.time_ns()}")
+        app = OldmanServer(f"missing-session-read-{time.time_ns()}")
         Session(app, interface)
         handler_called = False
 
@@ -809,7 +809,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
         try:
             with patch("oldman.web.session.base.redis_client", failing_registry):
-                _request, response = await app.asgi_client.get(
+                _request, response = await app.async_test_client.get(
                     "/",
                     headers={"cookie": "missing-read-id=known-server-session"},
                 )

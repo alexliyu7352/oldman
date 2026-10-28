@@ -38,7 +38,7 @@ Members:
 - `db_manager: DatabaseManager | None = None`
 - `property password_modal_path: str` — The own-password form, loaded into a modal on the profile page.
 - `property password_path: str` — Where the own-password form posts.
-- `def register_routes(app: Sanic | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, allow: Callable[[Any], bool]=user_is_signed_in, name_prefix: str='') -> str | None` — Install the pages; return the user events path when that stream was installed.
+- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, allow: Callable[[Any], bool]=user_is_signed_in, name_prefix: str='') -> str | None` — Install the pages; return the user events path when that stream was installed.
 
 ## `api_login_required`
 
@@ -203,7 +203,7 @@ Members:
 - `auth_settings: AuthSettings | None = None`
 - `db_manager: DatabaseManager | None = None`
 - `def limiter() -> LoginRateLimit` — The failed sign-in limits the submit applies.
-- `def register_routes(app: Sanic | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=session_is_authenticated, name_prefix: str='') -> None` — Install the login page and its submit at `login_path`, and sign-out at `logout_path`.
+- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=session_is_authenticated, name_prefix: str='') -> None` — Install the login page and its submit at `login_path`, and sign-out at `logout_path`.
 
 ## `LoginForm`
 
@@ -277,7 +277,7 @@ Members:
 - `async def send_reset_mail(user: AbstractUser, *, language: str | None=None) -> int` — Send the templated reset mail to the user's address; raises when the backend fails.
 - `async def verify(uidb64: str, token: str) -> AbstractUser | None` — The active user a link belongs to, or None when the id or token does not hold.
 - `async def complete(request: Any, user: AbstractUser, raw_password: str) -> None` — Store the new password and end the user's sessions; the used link dies with the hash.
-- `def register_routes(app: Sanic | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=session_is_authenticated, name_prefix: str='') -> None` — Install the six views: request page and submit, sent, confirm page and submit, done.
+- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=session_is_authenticated, name_prefix: str='') -> None` — Install the six views: request page and submit, sent, confirm page and submit, done.
 
 ## `PasswordResetForm`
 
@@ -479,7 +479,7 @@ Members:
 - `db_manager: DatabaseManager | None = None`
 - `rate_limit: LoginRateLimit | None = None`
 - `def limiter() -> LoginRateLimit` — The failed sign-in limits the obtain route applies.
-- `def register_routes(app: Sanic | Router | None=None, *, obtain_path: str, refresh_path: str, revoke_path: str, name_prefix: str='') -> None` — Install the three POST routes.
+- `def register_routes(app: OldmanServer | Router | None=None, *, obtain_path: str, refresh_path: str, revoke_path: str, name_prefix: str='') -> None` — Install the three POST routes.
 
 ## `update_session_password`
 
@@ -593,7 +593,7 @@ Members:
 - `def object_url(user: Any, action: str) -> str` — `edit`, `password`, `password-modal`, `status`, `status-modal`, `delete` or `delete-modal` for one user.
 - `def table_class(name_prefix: str='') -> type[UserTable]` — The user table data endpoint at `<base_path>/table`; `UserTable` itself asks for `auth.users.view`.
 - `def activity(request: Any, title: str, description: str, *, tone: str, icon: str) -> DashboardActivityAction` — The topbar's activity entry for one change, linking to the user list.
-- `def register_routes(app: Sanic | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, name_prefix: str='') -> None` — Install the pages, the table data endpoint, the modals and their submits under `base_path`.
+- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, name_prefix: str='') -> None` — Install the pages, the table data endpoint, the modals and their submits under `base_path`.
 
 ## `UserModelForm`
 

@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import urlencode
 
-from sanic import Sanic
-from sanic.response import HTTPResponse
+from oldman_server import OldmanServer
+from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
 from oldman.auth import AbstractUser, touch_last_login, user_identity
@@ -221,7 +221,7 @@ class LoginFlow:
 
     def register_routes(
         self,
-        app: Sanic | Router | None = None,
+        app: OldmanServer | Router | None = None,
         *,
         render: PageRenderer | None = None,
         template_prefix: str | None = None,

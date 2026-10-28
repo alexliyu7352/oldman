@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sanic.exceptions import ServiceUnavailable
 
 import oldman.conf as conf
 from oldman.auth import Permission, PermissionSet

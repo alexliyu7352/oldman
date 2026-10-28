@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from sanic.exceptions import NotFound
+from oldman_server.exceptions import NotFound
 
 from oldman.web.shortcuts import get_object_or_404
 

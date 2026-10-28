@@ -11,7 +11,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from jinja2 import DictLoader, Environment
-from sanic import Sanic
+from oldman_server import OldmanServer
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -24,8 +24,8 @@ class RenderTemplateTest(unittest.IsolatedAsyncioTestCase):
         (self.templates / "page.html").write_text("{{ request.path }}|{{ name }}|{{ markup }}", encoding="utf-8")
         settings = DefaultSettings.model_validate({"web": {"template": {"dir": str(self.templates)}}})
         self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
-        self.app = Sanic(f"oldman-render-template-{uuid4().hex}", configure_logging=False)
-        self.addCleanup(Sanic.unregister_app, self.app)
+        self.app = OldmanServer(f"oldman-render-template-{uuid4().hex}", configure_logging=False)
+        self.addCleanup(OldmanServer.unregister_app, self.app)
 
     async def test_a_named_template_renders_from_the_project_directory_with_the_request(self) -> None:
         seen: dict[str, Any] = {}
@@ -38,7 +38,7 @@ class RenderTemplateTest(unittest.IsolatedAsyncioTestCase):
             seen.update(context)
             return response
 
-        _, response = await self.app.asgi_client.get("/page")
+        _, response = await self.app.async_test_client.get("/page")
 
         self.assertEqual(201, response.status)
         self.assertEqual("1", response.headers["x-probe"])
@@ -51,7 +51,7 @@ class RenderTemplateTest(unittest.IsolatedAsyncioTestCase):
         async def source(_request):
             return await render_template(template_source="{{ request.method }} {{ 1 + 1 }}", content_type="text/plain")
 
-        _, response = await self.app.asgi_client.get("/source")
+        _, response = await self.app.async_test_client.get("/source")
 
         self.assertEqual("GET 2", response.text)
         self.assertEqual("text/plain", response.content_type)
@@ -69,7 +69,7 @@ class RenderTemplateTest(unittest.IsolatedAsyncioTestCase):
                     failures.append(str(error))
             return await render_template(template_source="done")
 
-        _, response = await self.app.asgi_client.get("/both")
+        _, response = await self.app.async_test_client.get("/both")
 
         self.assertEqual("done", response.text)
         self.assertEqual(2, len(failures))
@@ -85,15 +85,15 @@ class RenderToStringTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("Ada!", await render_to_string(environment.get_template("row.html"), {"name": "Ada"}))
 
     async def test_render_template_accepts_a_sync_environment(self) -> None:
-        app = Sanic(f"oldman-render-sync-{uuid4().hex}", configure_logging=False)
-        self.addCleanup(Sanic.unregister_app, app)
+        app = OldmanServer(f"oldman-render-sync-{uuid4().hex}", configure_logging=False)
+        self.addCleanup(OldmanServer.unregister_app, app)
         environment = Environment(loader=DictLoader({"page.html": "sync {{ request.path }}"}))
 
         @app.get("/page")
         async def page(_request):
             return await render_template("page.html", environment=environment)
 
-        _, response = await app.asgi_client.get("/page")
+        _, response = await app.async_test_client.get("/page")
 
         self.assertEqual("sync /page", response.text)
 
@@ -103,8 +103,8 @@ class AppTemplateEnvironmentTest(unittest.TestCase):
         self.templates = Path(self.enterContext(TemporaryDirectory()))
         settings = DefaultSettings.model_validate({"web": {"template": {"dir": str(self.templates)}}})
         self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
-        self.app = Sanic(f"oldman-app-environment-{uuid4().hex}", configure_logging=False)
-        self.addCleanup(Sanic.unregister_app, self.app)
+        self.app = OldmanServer(f"oldman-app-environment-{uuid4().hex}", configure_logging=False)
+        self.addCleanup(OldmanServer.unregister_app, self.app)
 
     def test_one_environment_per_app_kept_on_its_context(self) -> None:
         environment = app_template_environment(self.app)

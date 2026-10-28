@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
-from sanic import Sanic
+from oldman_server import OldmanServer
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, RedisConfig, SSEConfig, WebConfig
@@ -86,7 +86,7 @@ class SSERedisIntegrationTest(unittest.IsolatedAsyncioTestCase):
         cls.temporary_directory.cleanup()
 
     async def asyncSetUp(self) -> None:
-        self.apps: list[Sanic] = []
+        self.apps: list[OldmanServer] = []
         self.registries: list[RedisClientRegistry] = []
         self.extensions: list[SSEExtension] = []
         self.writer_tasks: list[asyncio.Task[None]] = []
@@ -105,7 +105,7 @@ class SSERedisIntegrationTest(unittest.IsolatedAsyncioTestCase):
         for registry in self.registries:
             await registry.close()
         for app in self.apps:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
     async def test_one_publish_reaches_each_worker_but_only_its_local_connection(self) -> None:
         registry = self.registry_for(self.redis_process.socket_path)
@@ -243,7 +243,7 @@ class SSERedisIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     def extension(self, registry: RedisClientRegistry, name: str) -> SSEExtension:
         """Initialize one simulated Web worker without touching Redis."""
-        app = Sanic(f"oldman-sse-redis-{name}-{time.time_ns()}")
+        app = OldmanServer(f"oldman-sse-redis-{name}-{time.time_ns()}")
         extension = SSEExtension()
         with patch("oldman.web.sse.extension.redis_client", registry):
             extension.init_app(app)

@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from markupsafe import Markup
-from sanic.exceptions import BadRequest
+from oldman_server.exceptions import BadRequest
 
 from oldman.i18n import bind_translations, reset_translations
 from oldman.i18n.translations import TranslationCatalog

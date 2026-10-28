@@ -26,8 +26,8 @@ import httpx2
 import mcp_types
 from mcp.client.client import Client
 from mcp.client.streamable_http import streamable_http_client
+from oldman_server import OldmanServer
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sanic import Sanic
 
 import oldman.conf as conf
 from oldman.conf.schemas import APIKeyConfig, DefaultSettings
@@ -191,14 +191,14 @@ class EndpointTestCase(unittest.IsolatedAsyncioTestCase):
         for server, app in self.servers:
             server.close()
             await server.wait_closed()
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
         connection = await self.redis.using("SESSION").async_get_conn()
         await connection.flushdb()
         await self.redis.close()
 
     async def serve(self, settings: DefaultSettings, *, extra_authenticators: tuple[Any, ...] = (), csrf: bool = False) -> str:
         self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
-        app = Sanic(f"mcp_endpoint_{len(self.servers)}_{id(self)}")
+        app = OldmanServer(f"mcp_endpoint_{len(self.servers)}_{id(self)}")
         app.config.TOUCHUP = False
         app.config.ACCESS_LOG = False
         app.ctx.app_registry = self.app_registry
@@ -465,19 +465,19 @@ class StartupCheckTest(EndpointTestCase):
         }
         for label, (settings, message) in cases.items():
             with self.subTest(case=label), patch.dict(conf.__dict__, {"settings": settings}):
-                app = Sanic(f"mcp_startup_{abs(hash(label))}")
+                app = OldmanServer(f"mcp_startup_{abs(hash(label))}")
                 app.ctx.app_registry = self.app_registry
                 try:
                     with self.assertRaisesRegex(ValueError, message):
                         install_mcp(app)
                 finally:
-                    Sanic.unregister_app(app)
+                    OldmanServer.unregister_app(app)
 
     async def test_while_disabled_nothing_is_loaded_checked_or_routed(self) -> None:
         """The default: a service may call install_mcp with settings that would otherwise stop it."""
         nobody = settings_for(enabled=False, callers=[])
         nobody.web.auth.authenticators = ["session"]
-        app = Sanic("mcp_disabled")
+        app = OldmanServer("mcp_disabled")
         apps = InstalledApps()
         app.ctx.app_registry = apps
         try:
@@ -487,16 +487,16 @@ class StartupCheckTest(EndpointTestCase):
             self.assertNotIn("mcp_endpoint", {route.name.rsplit(".", 1)[-1] for route in app.router.routes})
             self.assertIn("web.mcp.enabled is false", logs.output[0])
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
         self.assertFalse(DefaultSettings().web.mcp.enabled)
 
     async def test_it_needs_the_service_app_registry(self) -> None:
-        app = Sanic("mcp_startup_without_registry")
+        app = OldmanServer("mcp_startup_without_registry")
         try:
             with patch.dict(conf.__dict__, {"settings": settings_for()}), self.assertRaisesRegex(RuntimeError, "App registry"):
                 install_mcp(app)
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
 
 if __name__ == "__main__":

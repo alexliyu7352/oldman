@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from sanic import Sanic
+from oldman_server import OldmanServer
 
 import oldman.conf as conf
 from oldman.auth.settings import AuthSettings
@@ -71,7 +71,7 @@ class AccountFlow:
 
     def register_routes(
         self,
-        app: Sanic | Router | None = None,
+        app: OldmanServer | Router | None = None,
         *,
         render: PageRenderer | None = None,
         template_prefix: str | None = None,

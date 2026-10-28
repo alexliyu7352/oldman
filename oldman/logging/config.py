@@ -109,27 +109,27 @@ LOGGING_CONFIG_DEFAULTS: dict[str, Any] = {
         "sqlalchemy.engine": {"level": logging.INFO, "handlers": [], "propagate": True},
         "sqlalchemy.pool": {"level": logging.INFO, "handlers": [], "propagate": True},
         "sqlalchemy.orm": {"level": logging.INFO, "handlers": [], "propagate": True},
-        "sanic.root": {
+        "oldman_server.root": {
             "level": logging.INFO,
             "handlers": _MAIN_HANDLERS.copy(),
             "propagate": False,
         },
-        "sanic.error": {
+        "oldman_server.error": {
             "level": logging.INFO,
             "handlers": ["error_console", "file"],
             "propagate": False,
         },
-        "sanic.access": {
+        "oldman_server.access": {
             "level": logging.INFO,
             "handlers": ["access_console", "access_file"],
             "propagate": False,
         },
-        "sanic.server": {
+        "oldman_server.server": {
             "level": logging.INFO,
             "handlers": _MAIN_HANDLERS.copy(),
             "propagate": False,
         },
-        "sanic.websockets": {
+        "oldman_server.websockets": {
             "level": logging.INFO,
             "handlers": _MAIN_HANDLERS.copy(),
             "propagate": False,

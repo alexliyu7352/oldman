@@ -58,8 +58,8 @@ BOOTSTRAP_CONTEXT = ServiceBootstrapContext(
     apps=AppRegistry(),
 )
 
-from sanic.request import Request
-from sanic.response import json as json_response
+from oldman_server.request import Request
+from oldman_server.response import json as json_response
 
 import oldman.runtime.web as web_runtime
 from oldman.processes import ManagedSubprocess, create_subprocess_exec
@@ -133,7 +133,6 @@ class ManagedSubprocessWebService(WebApplication):
             workers=1,
             access_log=False,
             auto_reload=False,
-            motd=False,
         )
 
 

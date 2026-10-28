@@ -10,8 +10,8 @@ import types as pytypes
 import unittest
 from typing import Annotated, Any
 
+from oldman_server.exceptions import Forbidden, NotFound, ServiceUnavailable
 from pydantic import BaseModel, Field
-from sanic.exceptions import Forbidden, NotFound, ServiceUnavailable
 
 from oldman.auth.permissions import declare_permission
 from oldman.mcp import McpRegistry, PromptMessage, TextContent

@@ -9,8 +9,8 @@ from urllib.parse import quote
 
 from babel.support import Translations
 from markupsafe import escape
-from sanic.exceptions import ServiceUnavailable
-from sanic.response import redirect
+from oldman_server.exceptions import ServiceUnavailable
+from oldman_server.response import redirect
 
 import oldman.conf as conf
 from oldman.apps import AppNotInstalledError

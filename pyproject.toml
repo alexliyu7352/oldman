@@ -39,7 +39,7 @@ dependencies = [
     "redis>=8,<9",
     "rich>=14.1",
     "ruamel.yaml>=0.18.14",
-    "sanic==25.12.1",
+    "oldman-server==0.1.0",
     # asyncio pulls greenlet. Below 2.1: measured on 2.1.3 it brings no gain for our workload, and AsyncSession.exec()'s
     # overloads are written for 2.0's Select[tuple[...]] (2.1 writes Select[...]). Move to 2.1.4+ when 2.0 nears its end.
     "sqlalchemy[asyncio]>=2.0.44,<2.1",
@@ -83,7 +83,6 @@ dev = [
     "pyrefly==1.3.1",
     "pyright[nodejs]>=1.1",
     "ruff>=0.8.0",
-    "sanic-testing>=24.6",
 ]
 
 [tool.pyright]

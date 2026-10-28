@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from sanic.errorpages import HTMLRenderer, exception_response, guess_mime
-from sanic.handlers import ErrorHandler
-from sanic.response import html
+from oldman_server.errorpages import HTMLRenderer, exception_response, guess_mime
+from oldman_server.handlers import ErrorHandler
+from oldman_server.response import html
 
 from oldman.logging import logger
 from oldman.web.template import app_template_environment, install_template_loaders, render_to_string

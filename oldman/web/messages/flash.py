@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from sanic import Request
+from oldman_server import Request
 
 from oldman.serializers import MsgspecModel
 

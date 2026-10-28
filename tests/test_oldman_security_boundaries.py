@@ -61,7 +61,7 @@ class OldmanSecurityBoundaryTest(unittest.TestCase):
 
     def test_generic_security_does_not_import_web_or_provider_layers(self) -> None:
         """The generic package must remain usable without reverse dependencies."""
-        forbidden = ("oldman.web", "oldman.providers", "sanic")
+        forbidden = ("oldman.web", "oldman.providers", "oldman_server")
         offenders: list[str] = []
         for path in (ROOT / "oldman" / "security").rglob("*.py"):
             source = path.read_text(encoding="utf-8")

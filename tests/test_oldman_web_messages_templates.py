@@ -12,8 +12,9 @@ from typing import cast
 from unittest.mock import patch
 
 from jinja2 import Environment, select_autoescape
-from sanic import Request, Sanic
-from sanic.response import BaseHTTPResponse, html, redirect
+from oldman_server import OldmanServer, Request
+from oldman_server.response import BaseHTTPResponse, html, redirect
+from oldman_server.testing.testing import TestingResponse
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -107,7 +108,7 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
         # For the whole test, not only init_app.
         # 共享的 base 每次渲染都要读站点名（core.site_name），web.template.dir 让项目模板排在 app 环境的最前面。
         self.enterContext(patch.dict(conf.__dict__, {"settings": self.settings}))
-        self.app = Sanic(
+        self.app = OldmanServer(
             f"oldman-web-message-templates-{time.time_ns()}",
             configure_logging=False,
         )
@@ -116,7 +117,7 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
         self._register_routes()
 
     def tearDown(self) -> None:
-        Sanic.unregister_app(self.app)
+        OldmanServer.unregister_app(self.app)
         self.temporary_directory.cleanup()
 
     def _register_routes(self) -> None:
@@ -144,11 +145,11 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
             return html(await template.render_async())
 
     @staticmethod
-    def _set_cookie_header(response: BaseHTTPResponse) -> str | None:
+    def _set_cookie_header(response: TestingResponse) -> str | None:
         return response.headers.get("set-cookie")
 
     @classmethod
-    def _cookie_value(cls, response: BaseHTTPResponse) -> str:
+    def _cookie_value(cls, response: TestingResponse) -> str:
         header = cls._set_cookie_header(response)
         if header is None:
             raise AssertionError("response did not set a Cookie")
@@ -161,14 +162,14 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
         return {"cookie": f"{FLASH_COOKIE_NAME}={value}"}
 
     async def _add_messages(self) -> str:
-        _request, response = await self.app.asgi_client.get("/add")
+        _request, response = await self.app.async_test_client.get("/add", follow_redirects=False)
         self.assertEqual(303, response.status)
         return self._cookie_value(response)
 
     async def test_shared_base_renders_ordered_inline_dom_and_escapes_text(self) -> None:
         cookie_value = await self._add_messages()
 
-        _request, response = await self.app.asgi_client.get(
+        _request, response = await self.app.async_test_client.get(
             "/page",
             headers=self._request_headers(cookie_value),
         )
@@ -202,7 +203,7 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_partial_creates_no_feedback_toast_dialog_or_notification_dom(self) -> None:
         cookie_value = await self._add_messages()
-        _request, response = await self.app.asgi_client.get(
+        _request, response = await self.app.async_test_client.get(
             "/page",
             headers=self._request_headers(cookie_value),
         )
@@ -235,7 +236,7 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
         )
         cookie_value = await self._add_messages()
 
-        _request, response = await self.app.asgi_client.get(
+        _request, response = await self.app.async_test_client.get(
             "/page",
             headers=self._request_headers(cookie_value),
         )
@@ -251,14 +252,14 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
     async def test_template_without_partial_does_not_consume_messages(self) -> None:
         cookie_value = await self._add_messages()
 
-        _request, plain_response = await self.app.asgi_client.get(
+        _request, plain_response = await self.app.async_test_client.get(
             "/plain",
             headers=self._request_headers(cookie_value),
         )
         self.assertEqual('<main id="plain-page">PLAIN PAGE</main>', plain_response.text)
         self.assertIsNone(self._set_cookie_header(plain_response))
 
-        _request, page_response = await self.app.asgi_client.get(
+        _request, page_response = await self.app.async_test_client.get(
             "/page",
             headers=self._request_headers(cookie_value),
         )

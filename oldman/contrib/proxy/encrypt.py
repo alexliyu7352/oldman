@@ -16,7 +16,7 @@ from urllib import parse
 from async_lru import alru_cache
 from isodate import parse_duration
 from msgspec import msgpack
-from sanic import HTTPResponse, Request, text
+from oldman_server import HTTPResponse, Request, text
 
 from oldman.contrib.proxy.base import BaseStreamProxy
 from oldman.contrib.proxy.sealing import UrlSealingMixin

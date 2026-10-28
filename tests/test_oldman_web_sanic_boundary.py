@@ -9,11 +9,11 @@ from pathlib import Path
 from types import MappingProxyType, ModuleType
 from unittest.mock import Mock, patch
 
-from sanic import Request, Sanic
-from sanic.blueprints import Blueprint
-from sanic.exceptions import BadRequest, Forbidden, NotFound, Unauthorized
-from sanic.response import BaseHTTPResponse, ResponseStream
-from sanic.views import HTTPMethodView
+from oldman_server import OldmanServer, Request
+from oldman_server.blueprints import Blueprint
+from oldman_server.exceptions import BadRequest, Forbidden, NotFound, Unauthorized
+from oldman_server.response import BaseHTTPResponse, ResponseStream
+from oldman_server.views import HTTPMethodView
 
 import oldman.web as web
 import oldman.web.template as template
@@ -29,7 +29,7 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
     def test_public_types_are_canonical_sanic_objects(self) -> None:
         """Common framework types are aliases instead of handwritten Protocols."""
         self.assertIs(web.Request, Request)
-        self.assertIs(web.WebApp, Sanic)
+        self.assertIs(web.WebApp, OldmanServer)
         self.assertIs(web.Response, BaseHTTPResponse)
         self.assertIs(web.StreamingResponse, ResponseStream)
         self.assertIs(web.StreamWriter, ResponseStream)
@@ -62,7 +62,7 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
         self.assertNotIn("get_app", web.__all__)
         self.assertFalse(hasattr(web, "get_app"))
         self.assertIsInstance(web.router, Router)
-        self.assertNotIsInstance(web.router, Sanic)
+        self.assertNotIsInstance(web.router, OldmanServer)
         for name in ("add_route", "route", "websocket", "get", "post", "put", "patch", "delete", "head", "options"):
             self.assertTrue(callable(getattr(web.router, name)), name)
         # 路由之外的服务器能力不在这一层暴露。
@@ -71,7 +71,7 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
 
     def test_registrations_wait_for_a_server_and_land_once(self) -> None:
         """Importing views where no Web server runs — a shell, a script, an App command — must not fail."""
-        from sanic.response import text
+        from oldman_server.response import text
 
         from oldman.runtime import base
         from oldman.web import routing
@@ -86,8 +86,8 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
             self.assertIs(listing, web.router.get("/pending/list", name="pending_list")(listing))
             self.assertIs(detail, web.router.add_route(detail, "/pending/detail", name="pending_detail"))
 
-            first = Sanic("pending_routes_first")
-            later = Sanic("pending_routes_later")
+            first = OldmanServer("pending_routes_first")
+            later = OldmanServer("pending_routes_later")
             try:
                 routing._register_pending_routes(first)
                 routing._register_pending_routes(later)
@@ -96,12 +96,12 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
                 self.assertIn("pending_routes_first.pending_detail", names)
                 self.assertEqual([], list(later.router.routes), "recorded routes land on one application, once")
             finally:
-                Sanic.unregister_app(first)
-                Sanic.unregister_app(later)
+                OldmanServer.unregister_app(first)
+                OldmanServer.unregister_app(later)
 
     def test_registrations_go_straight_to_the_running_server(self) -> None:
         """Once the service has its application, registering is immediate, as before."""
-        from sanic.response import text
+        from oldman_server.response import text
 
         from oldman.runtime import BaseApplication, base
         from oldman.web import routing
@@ -109,7 +109,7 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
         async def now(request: Request) -> BaseHTTPResponse:
             return text("now")
 
-        app = Sanic("immediate_routes")
+        app = OldmanServer("immediate_routes")
         running = Mock(spec=BaseApplication)
         running.runtime_app = app
         try:
@@ -118,7 +118,7 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
                 self.assertEqual([], pending)
             self.assertIn("immediate_routes.now", {route.name for route in app.router.routes})
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
     def test_response_helpers_call_sanic_without_an_adapter(self) -> None:
         """Oldman response names preserve their small public conveniences."""

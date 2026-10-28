@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sanic import Sanic
+from oldman_server import OldmanServer
 
 from oldman.web.i18n.assets import direct_flag_url
 from oldman.web.staticfiles import collect_project_static
@@ -53,12 +53,12 @@ class OldmanI18nFlagsTest(unittest.IsolatedAsyncioTestCase):
             )
 
             self.assertGreaterEqual(result.copied, 3)
-            app = Sanic(f"oldman-i18n-flags-{id(self)}")
+            app = OldmanServer(f"oldman-i18n-flags-{id(self)}")
             app.static("/assets", public_static, name="test-static")
 
             for flag in ("cn", "tw", "us"):
                 with self.subTest(flag=flag):
-                    _request, response = await app.asgi_client.get(f"/assets/oldman/images/flags/{flag}.svg")
+                    _request, response = await app.async_test_client.get(f"/assets/oldman/images/flags/{flag}.svg")
                     self.assertEqual(response.status, 200)
                     self.assertIn("image/svg+xml", response.content_type)
 
@@ -67,7 +67,7 @@ class OldmanI18nFlagsTest(unittest.IsolatedAsyncioTestCase):
                 "/assets/oldman/__pycache__/__init__.cpython-312.pyc",
             ):
                 with self.subTest(forbidden_path=forbidden_path):
-                    _request, response = await app.asgi_client.get(forbidden_path)
+                    _request, response = await app.async_test_client.get(forbidden_path)
                     self.assertEqual(response.status, 404)
 
 

@@ -89,7 +89,7 @@ class ResolverTest(unittest.TestCase):
             raise RuntimeError("importing this package needs configured settings")
             from .models import Cart as Basket, PRICE_SCALE, Money
             from .services import checkout
-            from sanic import Request
+            from oldman_server import Request
             from . import helpers
 
             def __getattr__(name):
@@ -178,7 +178,7 @@ class ResolverTest(unittest.TestCase):
             (entries["PRICE_SCALE"].kind, entries["PRICE_SCALE"].signature, entries["PRICE_SCALE"].summary),
         )
         self.assertEqual(("type alias", "type Money = int | str"), (entries["Money"].kind, entries["Money"].signature))
-        self.assertEqual(("re-export", "from sanic import Request"), (entries["Request"].kind, entries["Request"].signature))
+        self.assertEqual(("re-export", "from oldman_server import Request"), (entries["Request"].kind, entries["Request"].signature))
         self.assertEqual(("module", "Small helpers."), (entries["helpers"].kind, entries["helpers"].summary))
         self.assertEqual("lazy attribute", entries["registry"].kind)
 

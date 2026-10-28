@@ -86,7 +86,7 @@ class OldmanCliLocalizationTest(unittest.TestCase):
                 "-c",
                 "import sys, oldman.cli; "
                 "assert 'typer' not in sys.modules; "
-                "assert 'sanic' not in sys.modules; "
+                "assert 'oldman_server' not in sys.modules; "
                 "assert 'oldman.web' not in sys.modules",
             ],
             cwd=ROOT,

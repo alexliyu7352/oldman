@@ -19,7 +19,6 @@ from collections.abc import Callable
 from typing import Any
 
 import msgspec
-import ujson
 
 from oldman.serializers import MsgspecModel
 from oldman.web.session import SessionData
@@ -105,17 +104,17 @@ def run(iterations: int, rounds: int) -> dict[str, object]:
         raise ValueError("iterations and rounds must be greater than zero")
 
     legacy, typed = _payloads()
-    legacy_json = ujson.dumps(legacy)
+    legacy_json = json.dumps(legacy)
     typed_snapshot = typed.to_msgpack()
     data_decoder = msgspec.msgpack.Decoder(type=BenchmarkSessionData)
 
     def legacy_encode() -> str:
         """Encode the legacy dict and embedded expiry once."""
-        return ujson.dumps(legacy)
+        return json.dumps(legacy)
 
     def legacy_decode() -> dict[str, Any]:
         """Decode the legacy JSON value into an untyped dict."""
-        return ujson.loads(legacy_json)
+        return json.loads(legacy_json)
 
     def typed_snapshot_encode() -> bytes:
         """Encode the current model once for response modification detection."""

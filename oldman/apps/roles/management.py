@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from markupsafe import Markup, escape
+from oldman_server import OldmanServer
+from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import RedisError
-from sanic import Sanic
-from sanic.exceptions import ServiceUnavailable
 from sqlalchemy import select
 
 from oldman.apps.roles import store
@@ -196,7 +196,7 @@ class RoleManagementFlow:
 
     def register_routes(
         self,
-        app: Sanic | Router | None = None,
+        app: OldmanServer | Router | None = None,
         *,
         render: PageRenderer | None = None,
         template_prefix: str | None = None,
@@ -211,7 +211,7 @@ class RoleManagementFlow:
         `..._roles_update`, `..._roles_delete_modal` and `..._roles_delete_submit`. Given the
         service's app, it refuses one that does not install the roles App.
         """
-        if isinstance(app, Sanic) and not roles_installed(app):
+        if isinstance(app, OldmanServer) and not roles_installed(app):
             raise RuntimeError("RoleManagementFlow needs the oldman.apps.roles App: add it to the service's apps and run migrate")
         # Imported here, not with the module: importing it must declare no roles.* permission;
         # a service that installs this flow has the roles App, which declares them.

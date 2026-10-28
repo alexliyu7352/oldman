@@ -15,8 +15,9 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import msgspec
-from sanic import Request, Sanic
-from sanic.response import BaseHTTPResponse, html, redirect, text
+from oldman_server import OldmanServer, Request
+from oldman_server.response import BaseHTTPResponse, html, redirect, text
+from oldman_server.testing.testing import TestingResponse
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -319,7 +320,7 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
                 }
             }
         )
-        self.app = Sanic(
+        self.app = OldmanServer(
             f"oldman-web-messages-{time.time_ns()}",
             configure_logging=False,
         )
@@ -331,7 +332,7 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self._register_routes()
 
     def tearDown(self) -> None:
-        Sanic.unregister_app(self.app)
+        OldmanServer.unregister_app(self.app)
 
     def _register_routes(self) -> None:
         @self.app.get("/add")
@@ -381,12 +382,12 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
             return text("ok")
 
     @staticmethod
-    def _set_cookie_header(response: BaseHTTPResponse) -> str | None:
+    def _set_cookie_header(response: TestingResponse) -> str | None:
         """Return the single flash Set-Cookie header if one exists."""
         return response.headers.get("set-cookie")
 
     @classmethod
-    def _cookie_value(cls, response: BaseHTTPResponse) -> str:
+    def _cookie_value(cls, response: TestingResponse) -> str:
         """Extract the flash value from one response header."""
         header = cls._set_cookie_header(response)
         if header is None:
@@ -401,11 +402,11 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
         return {"cookie": f"{FLASH_COOKIE_NAME}={value}"}
 
     async def test_anonymous_session_disabled_flow_renders_all_and_consumes_once(self) -> None:
-        _request, added = await self.app.asgi_client.get("/add")
+        _request, added = await self.app.async_test_client.get("/add", follow_redirects=False)
 
         self.assertEqual(303, added.status)
         cookie_value = self._cookie_value(added)
-        _request, rendered = await self.app.asgi_client.get(
+        _request, rendered = await self.app.async_test_client.get(
             "/render",
             headers=self._request_headers(cookie_value),
         )
@@ -421,12 +422,12 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(deleted)
         self.assertIn("Max-Age=0", cast(str, deleted))
 
-        _request, refreshed = await self.app.asgi_client.get("/render")
+        _request, refreshed = await self.app.async_test_client.get("/render")
         self.assertEqual("", refreshed.text)
         self.assertIsNone(self._set_cookie_header(refreshed))
 
     async def test_cookie_attributes_follow_session_policy(self) -> None:
-        _request, response = await self.app.asgi_client.get("/add-one")
+        _request, response = await self.app.async_test_client.get("/add-one")
         parsed = SimpleCookie()
         parsed.load(cast(str, self._set_cookie_header(response)))
         cookie = parsed[FLASH_COOKIE_NAME]
@@ -439,10 +440,10 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("Strict", cookie["samesite"])
 
     async def test_truth_and_length_do_not_consume_or_renew(self) -> None:
-        _request, added = await self.app.asgi_client.get("/add-one")
+        _request, added = await self.app.async_test_client.get("/add-one")
         cookie_value = self._cookie_value(added)
 
-        _request, peeked = await self.app.asgi_client.get(
+        _request, peeked = await self.app.async_test_client.get(
             "/peek",
             headers=self._request_headers(cookie_value),
         )
@@ -450,24 +451,24 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("1", peeked.text)
         self.assertIsNone(self._set_cookie_header(peeked))
 
-        _request, rendered = await self.app.asgi_client.get(
+        _request, rendered = await self.app.async_test_client.get(
             "/render",
             headers=self._request_headers(cookie_value),
         )
         self.assertEqual("success:New message|", rendered.text)
 
     async def test_consumption_followed_by_addition_keeps_only_later_message(self) -> None:
-        _request, added = await self.app.asgi_client.get("/add-one")
+        _request, added = await self.app.async_test_client.get("/add-one")
         cookie_value = self._cookie_value(added)
 
-        _request, consumed = await self.app.asgi_client.get(
+        _request, consumed = await self.app.async_test_client.get(
             "/consume-then-add",
             headers=self._request_headers(cookie_value),
         )
 
         self.assertEqual("New message|", consumed.text)
         replacement = self._cookie_value(consumed)
-        _request, rendered = await self.app.asgi_client.get(
+        _request, rendered = await self.app.async_test_client.get(
             "/render",
             headers=self._request_headers(replacement),
         )
@@ -476,7 +477,7 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_cookie_is_deleted_or_replaced_by_new_messages(self) -> None:
         invalid_headers = self._request_headers("v1.invalid.invalid")
 
-        _request, deleted = await self.app.asgi_client.get(
+        _request, deleted = await self.app.async_test_client.get(
             "/noop",
             headers=invalid_headers,
         )
@@ -485,19 +486,19 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
             cast(str, self._set_cookie_header(deleted)),
         )
 
-        _request, replaced = await self.app.asgi_client.get(
+        _request, replaced = await self.app.async_test_client.get(
             "/add-one",
             headers=invalid_headers,
         )
         replacement = self._cookie_value(replaced)
-        _request, rendered = await self.app.asgi_client.get(
+        _request, rendered = await self.app.async_test_client.get(
             "/render",
             headers=self._request_headers(replacement),
         )
         self.assertEqual("success:New message|", rendered.text)
 
     async def test_empty_request_writes_no_cookie(self) -> None:
-        _request, response = await self.app.asgi_client.get("/noop")
+        _request, response = await self.app.async_test_client.get("/noop")
 
         self.assertIsNone(self._set_cookie_header(response))
 
@@ -507,7 +508,7 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
 
     def test_the_messages_global_goes_on_the_apps_own_environment(self) -> None:
         """A bare app needs no template setup first: init_app registers on the environment the app's pages render with."""
-        app = Sanic(
+        app = OldmanServer(
             f"oldman-web-messages-bare-{time.time_ns()}",
             configure_logging=False,
         )
@@ -516,7 +517,7 @@ class FlashSanicLifecycleTest(unittest.IsolatedAsyncioTestCase):
                 messages.init_app(app)
                 self.assertIn("messages", app_template_environment(app).globals)
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
 
 if __name__ == "__main__":

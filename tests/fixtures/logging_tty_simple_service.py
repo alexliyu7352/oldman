@@ -63,7 +63,7 @@ class LoggingTtySimpleService(SimpleApplication):
         """Write only the three unique records exercised by the TTY gate."""
         del args, kwargs
         logger.info(MAIN_TOKEN)
-        logging.getLogger("sanic.error").error(ERROR_TOKEN)
+        logging.getLogger("oldman_server.error").error(ERROR_TOKEN)
         logging.getLogger("sqlalchemy").info(DATABASE_TOKEN)
 
 

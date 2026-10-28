@@ -9,10 +9,10 @@ from typing import Any, ClassVar, cast
 from urllib import parse
 from urllib.parse import urlparse
 
+from oldman_server import HTTPResponse, Request, text
+from oldman_server.compat import Header
+from oldman_server.exceptions import RequestCancelled, ServerError
 from redis.exceptions import LockError
-from sanic import HTTPResponse, Request, text
-from sanic.compat import Header
-from sanic.exceptions import RequestCancelled
 
 from oldman.cache import MemoryCache, TwoLevelCache, redis_cache
 from oldman.conf.schemas import DefaultSettings
@@ -655,13 +655,13 @@ class BaseStreamProxy:
         #                 pass
 
         # 响应流在读到第一块正文时才创建：在那之前失败，调用方还能返回错误状态码
-        # （Sanic 本来也是第一次 send 时才把状态码和响应头发出去，对请求方没有区别）。
+        # （服务器本来也是第一次 send 时才把状态码和响应头发出去，对请求方没有区别）。
         response_stream: Any = None
 
         async def start_response() -> Any:
             stream = await request.respond(status=response.status_code or 200, content_type=content_type, headers=response_headers)
             if stream is None:
-                raise RuntimeError("Sanic did not create a streaming response")
+                raise RuntimeError("The server did not create a streaming response")
             return stream
 
         try:
@@ -674,16 +674,16 @@ class BaseStreamProxy:
         except asyncio.CancelledError:
             logger.debug("Streaming response cancelled")
             if response_stream is not None:
-                self._close_client_connection(request)
+                self._abort(response_stream)
             raise
         except Exception as e:
             logger.error(f"Streaming response error: {repr(e)}, url={response.url}")
             if response_stream is None:
                 raise
-            # 从这里到异常回到调用方之间不能有任何等待：请求方的连接一关，只要让出一次事件循环，Sanic 就会取消
+            # 从这里到异常回到调用方之间不能有任何等待：请求方的连接一关，只要让出一次事件循环，服务器就会取消
             # 这个处理任务，取消会顶掉带原因的 RequestCancelled（调用方就分不清是上游失败还是请求被取消）。
             # 所以上游的响应交到后台去放掉，不在这里等。
-            self._close_client_connection(request)
+            self._abort(response_stream)
             self._release_upstream_in_background(response)
             raise RequestCancelled() from e
 
@@ -730,21 +730,15 @@ class BaseStreamProxy:
         return isinstance(error, RequestCancelled) and error.__cause__ is not None
 
     @staticmethod
-    def _close_client_connection(request: Request) -> None:
-        """关掉请求方的这条连接，用 Sanic 自己收尾时的同一个方法：已发出的数据照常发完，之后不再发任何东西，包括结束标记。
+    def _abort(response_stream: Any) -> None:
+        """End the requester's streamed response without its end marker, so half a body never looks complete.
 
-        用在"正文发了一部分、上游最终失败或请求被取消"时。只抛异常的话，要每一层调用方都原样上抛，Sanic 才会断开连接；
-        而调用方常常把取消吞掉后正常返回，Sanic 于是照常发出结束标记，请求方把半截内容当成完整的。先在这里关掉，
-        结果就不取决于调用方怎么写。拿不到连接对象时（ASGI、测试替身）什么都不做，仍靠上抛的 RequestCancelled。
+        用在“正文发了一部分、上游最终失败或请求被取消”时。只抛异常的话，调用方常常把取消吞掉后正常返回，服务器于是照常
+        发出结束标记，请求方把半截内容当成完整的。`abort()` 在已发出的数据之后关掉连接，结果就不取决于调用方怎么写。
+        还没发出任何数据时它抛 ServerError，这时什么都不做，原来的异常照常上抛。
         """
-        try:
-            get_protocol = getattr(getattr(request, "transport", None), "get_protocol", None)
-            close = getattr(get_protocol() if callable(get_protocol) else None, "close", None)
-            if callable(close):
-                close()
-        except Exception as error:
-            # 关不掉也不能盖住真正的原因：调用方接下来还会收到 RequestCancelled。
-            logger.warning(f"Closing the requester's connection failed: {error!r}")
+        with suppress(ServerError):
+            response_stream.abort()
 
     async def get_ts_stream(
         self,
@@ -905,7 +899,7 @@ class BaseStreamProxy:
             # 只有在成功解析头部后，才创建响应流
             response_stream = await request.respond(content_type=headers.get("content-type", ""))
             if response_stream is None:
-                raise RuntimeError("Sanic did not create a streaming response")
+                raise RuntimeError("The server did not create a streaming response")
 
             # 直连路径已经移除 HTTP chunk frame，不能再向下游传递连接级响应头。
             response_stream.headers = _sanic_response_headers(headers)

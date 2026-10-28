@@ -13,9 +13,9 @@ from typing import Any
 
 import mcp_types as types
 from mcp_types import jsonrpc
+from oldman_server.exceptions import OldmanServerException
 from pydantic import ValidationError
 from redis.exceptions import RedisError
-from sanic.exceptions import SanicException
 
 from oldman.logging import get_logger
 from oldman.mcp._protocol import (
@@ -142,7 +142,7 @@ class McpServer:
     async def _list_tools(self, request: Any, inbound: Inbound) -> Reply:
         try:
             visible = [tool.wire for tool in self._catalog.tools.values() if await _visible(tool, request)]
-        except SanicException as exc:  # the permission store is unreachable
+        except OldmanServerException as exc:  # the permission store is unreachable
             return error_reply(inbound.era, inbound.id, jsonrpc.INTERNAL_ERROR, str(exc))
         # Listed per caller, so caching may only be per caller: the model's defaults are
         # cacheScope "private" and ttlMs 0.
@@ -153,7 +153,7 @@ class McpServer:
         tool = self._catalog.tools.get(params.name)
         try:
             usable = tool is not None and await _visible(tool, request)
-        except SanicException as exc:
+        except OldmanServerException as exc:
             return result_reply(inbound, _tool_error(f"{exc} Try again later."))
         if tool is None or not usable:
             # A tool this caller cannot see is answered as unknown, so that calling does not reveal it.
@@ -172,7 +172,7 @@ class McpServer:
             result = tool.result(value)
         except ToolError as exc:
             return result_reply(inbound, _tool_error(str(exc)))
-        except SanicException as exc:
+        except OldmanServerException as exc:
             # What a view would answer with: a denied permission, a missing record, a store that is down.
             return result_reply(inbound, _tool_error(str(exc)))
         except asyncio.CancelledError:
@@ -196,7 +196,7 @@ class McpServer:
                 for resource in self._catalog.resources
                 if isinstance(resource.wire, types.Resource) and await _visible(resource, request)
             ]
-        except SanicException as exc:
+        except OldmanServerException as exc:
             return error_reply(inbound.era, inbound.id, jsonrpc.INTERNAL_ERROR, str(exc))
         return result_reply(inbound, types.ListResourcesResult(resources=fixed))
 
@@ -205,7 +205,7 @@ class McpServer:
         not_found = error_reply(inbound.era, inbound.id, jsonrpc.INVALID_PARAMS, "Resource not found", data={"uri": uri})
         try:
             found = await self._find_resource(request, uri)
-        except SanicException as exc:
+        except OldmanServerException as exc:
             return error_reply(inbound.era, inbound.id, jsonrpc.INTERNAL_ERROR, str(exc))
         if found is None:
             return not_found
@@ -215,7 +215,7 @@ class McpServer:
             contents = resource.contents(uri, value)
         except ResourceNotFound:
             return not_found
-        except SanicException as exc:
+        except OldmanServerException as exc:
             if exc.status_code in (403, 404):
                 # A record the function does not find, or does not let this caller read: the same answer, so
                 # that reading does not tell the two apart.
@@ -239,7 +239,7 @@ class McpServer:
     async def _list_prompts(self, request: Any, inbound: Inbound) -> Reply:
         try:
             visible = [prompt.wire for prompt in self._catalog.prompts.values() if await _visible(prompt, request)]
-        except SanicException as exc:
+        except OldmanServerException as exc:
             return error_reply(inbound.era, inbound.id, jsonrpc.INTERNAL_ERROR, str(exc))
         return result_reply(inbound, types.ListPromptsResult(prompts=visible))
 
@@ -248,7 +248,7 @@ class McpServer:
         prompt = self._catalog.prompts.get(params.name)
         try:
             usable = prompt is not None and await _visible(prompt, request)
-        except SanicException as exc:
+        except OldmanServerException as exc:
             return error_reply(inbound.era, inbound.id, jsonrpc.INTERNAL_ERROR, str(exc))
         if prompt is None or not usable:
             # spec server/prompts: an invalid prompt name is -32602; one this caller cannot see is answered the same way.
@@ -262,7 +262,7 @@ class McpServer:
         try:
             value = await (prompt.function(request, **values) if prompt.takes_request else prompt.function(**values))
             result = prompt.result(value)
-        except SanicException as exc:
+        except OldmanServerException as exc:
             return error_reply(inbound.era, inbound.id, jsonrpc.INTERNAL_ERROR, str(exc))
         except asyncio.CancelledError:
             raise

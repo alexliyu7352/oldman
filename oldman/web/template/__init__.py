@@ -11,7 +11,7 @@ from typing import Any
 
 from jinja2 import BaseLoader, ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, Template, select_autoescape
 from markupsafe import Markup
-from sanic.response import HTTPResponse
+from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
 from oldman.i18n import gettext

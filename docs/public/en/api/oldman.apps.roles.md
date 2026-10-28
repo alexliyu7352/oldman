@@ -121,7 +121,7 @@ Members:
 - `def database() -> DatabaseManager` — Where the roles live, the process's database by default.
 - `def object_url(role: Any, action: str) -> str` — `edit`, `delete-modal` or `delete` for one role.
 - `def table_class(name_prefix: str='') -> type[RoleTable]` — The role table data endpoint at `<base_path>/table`; `RoleTable` itself asks for `roles.view`.
-- `def register_routes(app: Sanic | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, name_prefix: str='') -> None` — Install the pages, the table data endpoint, the delete modal and its submit under `base_path`.
+- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, name_prefix: str='') -> None` — Install the pages, the table data endpoint, the delete modal and its submit under `base_path`.
 
 ### `RoleTable`
 

@@ -13,8 +13,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 import orjson
-from sanic import Request
-from sanic.response import BaseHTTPResponse, raw
+from oldman_server import Request
+from oldman_server.response import BaseHTTPResponse, raw
 
 from oldman.cache.backends.redis import redis_cache
 from oldman.cache.exceptions import InvalidRequestError

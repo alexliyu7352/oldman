@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Coroutine
 from typing import Any, cast
 
-from sanic.response import BaseHTTPResponse, ResponseStream
+from oldman_server.response import BaseHTTPResponse, ResponseStream
 
 from oldman.i18n.translations import (
     TranslationCatalog,

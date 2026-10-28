@@ -1,9 +1,9 @@
 """Web exceptions the framework raises, named so handlers can match on them."""
 
-from sanic.exceptions import BadRequest, Forbidden, NotFound, SanicException, Unauthorized
+from oldman_server.exceptions import BadRequest, Forbidden, NotFound, OldmanServerException, Unauthorized
 
 
-class TooManyRequests(SanicException):
+class TooManyRequests(OldmanServerException):
     """A request refused by a rate limit; carries Retry-After when the window is known."""
 
     status_code = 429

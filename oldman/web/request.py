@@ -6,7 +6,7 @@ import base64
 import binascii
 from typing import Any
 
-from sanic import Request
+from oldman_server import Request
 
 get_current_request = Request.get_current
 

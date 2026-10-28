@@ -6,9 +6,9 @@ import unittest
 from typing import Any
 from uuid import uuid4
 
+from oldman_server import OldmanServer
+from oldman_server.response import text
 from pydantic import ValidationError
-from sanic import Sanic
-from sanic.response import text
 
 from oldman.conf.schemas import CORSConfig
 from oldman.web.cors import install_cors
@@ -17,8 +17,8 @@ from oldman.web.routing import add_head_and_options_routes
 PAGE = "https://app.example.com"
 
 
-def make_app(config: CORSConfig) -> Sanic:
-    app = Sanic(f"oldman-cors-{uuid4().hex}", configure_logging=False)
+def make_app(config: CORSConfig) -> OldmanServer:
+    app = OldmanServer(f"oldman-cors-{uuid4().hex}", configure_logging=False)
 
     @app.route("/items", methods=["GET", "POST"])
     async def items(_request):
@@ -30,14 +30,14 @@ def make_app(config: CORSConfig) -> Sanic:
 
 
 class CORSTest(unittest.IsolatedAsyncioTestCase):
-    def app(self, **settings: Any) -> Sanic:
+    def app(self, **settings: Any) -> OldmanServer:
         app = make_app(CORSConfig(**settings))
-        self.addCleanup(Sanic.unregister_app, app)
+        self.addCleanup(OldmanServer.unregister_app, app)
         return app
 
     def test_nothing_is_installed_while_no_origin_is_allowed(self) -> None:
-        app = Sanic(f"oldman-cors-off-{uuid4().hex}", configure_logging=False)
-        self.addCleanup(Sanic.unregister_app, app)
+        app = OldmanServer(f"oldman-cors-off-{uuid4().hex}", configure_logging=False)
+        self.addCleanup(OldmanServer.unregister_app, app)
 
         install_cors(app, CORSConfig())
 
@@ -46,9 +46,9 @@ class CORSTest(unittest.IsolatedAsyncioTestCase):
     async def test_an_allowed_origin_is_echoed_and_added_to_vary(self) -> None:
         app = self.app(allowed_origins=[PAGE, "https://other.example.com"])
 
-        _, allowed = await app.asgi_client.get("/items", headers={"origin": PAGE})
-        _, refused = await app.asgi_client.get("/items", headers={"origin": "https://evil.example.com"})
-        _, plain = await app.asgi_client.get("/items")
+        _, allowed = await app.async_test_client.get("/items", headers={"origin": PAGE})
+        _, refused = await app.async_test_client.get("/items", headers={"origin": "https://evil.example.com"})
+        _, plain = await app.async_test_client.get("/items")
 
         self.assertEqual(PAGE, allowed.headers.get("access-control-allow-origin"))
         self.assertEqual("accept-language, origin", allowed.headers.get("vary"))
@@ -60,17 +60,17 @@ class CORSTest(unittest.IsolatedAsyncioTestCase):
     async def test_any_origin_echoes_the_caller(self) -> None:
         app = self.app(allowed_origins=["*"])
 
-        _, response = await app.asgi_client.get("/items", headers={"origin": "https://anyone.example"})
+        _, response = await app.async_test_client.get("/items", headers={"origin": "https://anyone.example"})
 
         self.assertEqual("https://anyone.example", response.headers.get("access-control-allow-origin"))
 
     async def test_a_preflight_gets_the_methods_headers_and_max_age(self) -> None:
         app = self.app(allowed_origins=[PAGE], max_age=600)
 
-        _, preflight = await app.asgi_client.options(
+        _, preflight = await app.async_test_client.options(
             "/items", headers={"origin": PAGE, "access-control-request-method": "POST", "access-control-request-headers": "X-CSRF-Token"}
         )
-        _, not_preflight = await app.asgi_client.options("/items", headers={"origin": PAGE})
+        _, not_preflight = await app.async_test_client.options("/items", headers={"origin": PAGE})
 
         self.assertEqual(204, preflight.status)
         self.assertEqual(PAGE, preflight.headers.get("access-control-allow-origin"))
@@ -83,11 +83,11 @@ class CORSTest(unittest.IsolatedAsyncioTestCase):
         app = self.app(allowed_origins=[PAGE], allow_credentials=True, allowed_headers=["*", "x-csrf-token"], exposed_headers=["*", "x-total"])
         credentials = {"origin": PAGE, "authorization": "Bearer token"}
 
-        _, response = await app.asgi_client.get("/items", headers=credentials)
-        _, preflight = await app.asgi_client.options(
+        _, response = await app.async_test_client.get("/items", headers=credentials)
+        _, preflight = await app.async_test_client.options(
             "/items", headers={**credentials, "access-control-request-method": "POST", "access-control-request-headers": "X-CSRF-Token, X-Other"}
         )
-        _, anonymous = await app.asgi_client.get("/items", headers={"origin": PAGE})
+        _, anonymous = await app.async_test_client.get("/items", headers={"origin": PAGE})
 
         self.assertEqual("true", response.headers.get("access-control-allow-credentials"))
         self.assertEqual("*,x-total", response.headers.get("access-control-expose-headers"))

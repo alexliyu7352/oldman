@@ -11,9 +11,9 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
-from sanic import Sanic
-from sanic.exceptions import SanicException
-from sanic.response import ResponseStream
+from oldman_server import OldmanServer
+from oldman_server.exceptions import OldmanServerException
+from oldman_server.response import ResponseStream
 
 from oldman.storage import (
     FileSystemStorage,
@@ -154,17 +154,17 @@ class InstallMediaTest(unittest.IsolatedAsyncioTestCase):
     async def test_generic_get_and_head_publish_metadata_and_only_get_reads(self) -> None:
         from oldman.storage._web import install_media
 
-        app = Sanic("storage-generic-get-head")
+        app = OldmanServer("storage-generic-get-head")
         storage = InMemoryStorage(chunk_size=2)
         await storage.save("folder/report.txt", b"payload")
         info = await storage.stat("folder/report.txt")
         install_media(app, storage=storage, url="/media/")
 
         try:
-            _, get_response = await app.asgi_client.get("/media/folder/report.txt")
-            _, head_response = await app.asgi_client.head("/media/folder/report.txt")
+            _, get_response = await app.async_test_client.get("/media/folder/report.txt")
+            _, head_response = await app.async_test_client.head("/media/folder/report.txt")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
         self.assertEqual(200, get_response.status)
         self.assertEqual(b"payload", get_response.body)
@@ -183,15 +183,15 @@ class InstallMediaTest(unittest.IsolatedAsyncioTestCase):
     async def test_generic_unknown_mime_falls_back_to_binary(self) -> None:
         from oldman.storage._web import install_media
 
-        app = Sanic("storage-generic-mime-fallback")
+        app = OldmanServer("storage-generic-mime-fallback")
         storage = InMemoryStorage()
         await storage.save("artifact.unknown-oldman-type", b"data")
         install_media(app, storage=storage, url="/media/")
 
         try:
-            _, response = await app.asgi_client.get("/media/artifact.unknown-oldman-type")
+            _, response = await app.async_test_client.get("/media/artifact.unknown-oldman-type")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
         self.assertEqual(200, response.status)
         self.assertEqual("application/octet-stream", response.headers["content-type"])
@@ -199,15 +199,15 @@ class InstallMediaTest(unittest.IsolatedAsyncioTestCase):
     async def test_generic_missing_and_escaping_names_are_not_found(self) -> None:
         from oldman.storage._web import install_media
 
-        app = Sanic("storage-generic-not-found")
+        app = OldmanServer("storage-generic-not-found")
         storage = InMemoryStorage()
         install_media(app, storage=storage, url="/media/")
 
         try:
-            _, missing = await app.asgi_client.get("/media/missing.txt")
-            _, escaping = await app.asgi_client.get("/media/%2E%2E/private.txt")
+            _, missing = await app.async_test_client.get("/media/missing.txt")
+            _, escaping = await app.async_test_client.get("/media/%2E%2E/private.txt")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
         self.assertEqual(404, missing.status)
         self.assertEqual(404, escaping.status)
@@ -347,17 +347,17 @@ class InstallMediaTest(unittest.IsolatedAsyncioTestCase):
     async def test_route_name_conflict_is_reported_by_sanic(self) -> None:
         from oldman.storage._web import install_media
 
-        app = Sanic("storage-media-route-conflict")
+        app = OldmanServer("storage-media-route-conflict")
 
         async def occupied(request: Any) -> None:
             del request
 
         app.add_route(occupied, "/occupied", name="media")
         try:
-            with self.assertRaisesRegex(SanicException, "media"):
+            with self.assertRaisesRegex(OldmanServerException, "media"):
                 install_media(app, storage=InMemoryStorage(), url="/media/")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
 
 if __name__ == "__main__":

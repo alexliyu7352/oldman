@@ -28,13 +28,13 @@ Discover and register blueprints from one or more modules.
 
 ## `BadRequest`
 
-re-export · defined in `sanic.exceptions`
+re-export · defined in `oldman_server.exceptions`
 
 ```python
-from sanic.exceptions import BadRequest
+from oldman_server.exceptions import BadRequest
 ```
 
-Re-exported unchanged from `sanic.exceptions`; see that library's documentation.
+Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
 
 ## `empty_response`
 
@@ -48,13 +48,13 @@ Create a Sanic empty response under the stable Oldman name.
 
 ## `Forbidden`
 
-re-export · defined in `sanic.exceptions`
+re-export · defined in `oldman_server.exceptions`
 
 ```python
-from sanic.exceptions import Forbidden
+from oldman_server.exceptions import Forbidden
 ```
 
-Re-exported unchanged from `sanic.exceptions`; see that library's documentation.
+Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
 
 ## `get_arg`
 
@@ -126,13 +126,13 @@ Create a Sanic JSON response under the stable Oldman name.
 
 ## `NotFound`
 
-re-export · defined in `sanic.exceptions`
+re-export · defined in `oldman_server.exceptions`
 
 ```python
-from sanic.exceptions import NotFound
+from oldman_server.exceptions import NotFound
 ```
 
-Re-exported unchanged from `sanic.exceptions`; see that library's documentation.
+Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
 
 ## `raw_response`
 
@@ -176,13 +176,13 @@ Return one JSON replace-html action for a successful request.
 
 ## `Request`
 
-re-export · defined in `sanic`
+re-export · defined in `oldman_server`
 
 ```python
-from sanic import Request
+from oldman_server import Request
 ```
 
-Re-exported unchanged from `sanic`; see that library's documentation.
+Re-exported unchanged from `oldman_server`; see that library's documentation.
 
 ## `request_accepts_json`
 
@@ -196,13 +196,13 @@ Return whether the request Accept header includes JSON.
 
 ## `Response`
 
-re-export · defined in `sanic.response`
+re-export · defined in `oldman_server.response`
 
 ```python
-from sanic.response import BaseHTTPResponse
+from oldman_server.response import BaseHTTPResponse
 ```
 
-Re-exported unchanged from `sanic.response`; see that library's documentation.
+Re-exported unchanged from `oldman_server.response`; see that library's documentation.
 
 ## `Router`
 
@@ -249,13 +249,13 @@ Create a Sanic streaming response under the stable Oldman name.
 
 ## `StreamingResponse`
 
-re-export · defined in `sanic.response`
+re-export · defined in `oldman_server.response`
 
 ```python
-from sanic.response import ResponseStream
+from oldman_server.response import ResponseStream
 ```
 
-Re-exported unchanged from `sanic.response`; see that library's documentation.
+Re-exported unchanged from `oldman_server.response`; see that library's documentation.
 
 ## `StreamWriter`
 
@@ -280,30 +280,30 @@ Create a text response while allowing an omitted upstream content type.
 class · defined in `oldman.web.exceptions`
 
 ```python
-class TooManyRequests(SanicException)
+class TooManyRequests(OldmanServerException)
 ```
 
 A request refused by a rate limit; carries Retry-After when the window is known.
 
 ## `Unauthorized`
 
-re-export · defined in `sanic.exceptions`
+re-export · defined in `oldman_server.exceptions`
 
 ```python
-from sanic.exceptions import Unauthorized
+from oldman_server.exceptions import Unauthorized
 ```
 
-Re-exported unchanged from `sanic.exceptions`; see that library's documentation.
+Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
 
 ## `WebApp`
 
-re-export · defined in `sanic`
+re-export · defined in `oldman_server`
 
 ```python
-from sanic import Sanic
+from oldman_server import OldmanServer
 ```
 
-Re-exported unchanged from `sanic`; see that library's documentation.
+Re-exported unchanged from `oldman_server`; see that library's documentation.
 
 ## Module `oldman.web.cors`
 

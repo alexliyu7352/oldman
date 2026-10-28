@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import msgspec
-from sanic import Request
-from sanic.cookies.response import SameSite
-from sanic.response import BaseHTTPResponse
+from oldman_server import Request
+from oldman_server.cookies.response import SameSite
+from oldman_server.response import BaseHTTPResponse
 
 from oldman.logging import logger
 from oldman.providers.redis import redis_client, redis_key

@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
-from sanic import Sanic
-from sanic.response import json
+from oldman_server import OldmanServer
+from oldman_server.response import json
 
 import oldman.conf as conf
 from oldman.conf.schemas import AuthConfig, DefaultSettings
@@ -61,9 +61,9 @@ class HTTPBasicAuthenticationTest(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(patch.dict(conf.__dict__, {"settings": basic_settings()}))
 
-    def serve(self, guard: Any) -> Sanic:
-        app = Sanic(f"http_basic_{self._testMethodName}")
-        self.addCleanup(lambda: Sanic.unregister_app(app))
+    def serve(self, guard: Any) -> OldmanServer:
+        app = OldmanServer(f"http_basic_{self._testMethodName}")
+        self.addCleanup(lambda: OldmanServer.unregister_app(app))
         install_authentication(app, (HTTPBasicAuthentication(),))
 
         async def endpoint(request: Any) -> Any:

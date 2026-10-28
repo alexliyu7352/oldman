@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 from typing import cast
 
+from oldman_server import OldmanServer, Request
+from oldman_server.middleware import MiddlewareLocation
+from oldman_server.response import BaseHTTPResponse, HTTPResponse, empty
 from redis.exceptions import RedisError
-from sanic import Request, Sanic
-from sanic.middleware import MiddlewareLocation
-from sanic.response import BaseHTTPResponse, HTTPResponse, empty
 
 import oldman.conf as conf
 from oldman.logging import logger
@@ -32,7 +32,7 @@ class Session:
 
     def __init__(
         self,
-        app: Sanic | None = None,
+        app: OldmanServer | None = None,
         interface: DefaultSessionInterface | type[DefaultSessionInterface] | None = None,
     ) -> None:
         """Optionally install the extension on an existing Sanic application."""
@@ -42,7 +42,7 @@ class Session:
 
     def init_app(
         self,
-        app: Sanic,
+        app: OldmanServer,
         interface: DefaultSessionInterface | type[DefaultSessionInterface] | None = None,
         *,
         session_model: type[SessionData] = SessionData,

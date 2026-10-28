@@ -8,9 +8,9 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
+from oldman_server import OldmanServer
+from oldman_server.response import json
 from pydantic import ValidationError
-from sanic import Sanic
-from sanic.response import json
 
 import oldman.conf as conf
 from oldman.conf.schemas import AuthConfig, DefaultSettings
@@ -37,10 +37,10 @@ class IPAllowlistTestCase(unittest.TestCase):
     def use(self, entries: dict[str, list[str]]) -> None:
         self.enterContext(patch.dict(conf.__dict__, {"settings": allowlist_settings(entries)}))
 
-    def serve(self) -> Sanic:
+    def serve(self) -> OldmanServer:
         """A Sanic app that believes X-Real-IP, as a service does with the default web.real_ip_header."""
-        app = Sanic(f"ip_allowlist_{self._testMethodName}")
-        self.addCleanup(lambda: Sanic.unregister_app(app))
+        app = OldmanServer(f"ip_allowlist_{self._testMethodName}")
+        self.addCleanup(lambda: OldmanServer.unregister_app(app))
         app.config.REAL_IP_HEADER = "X-Real-IP"
         install_authentication(app, (IPAllowlistAuthentication(),))
 

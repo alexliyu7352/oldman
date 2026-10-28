@@ -20,8 +20,8 @@ from unittest.mock import AsyncMock, patch
 
 import mcp_types as types
 import msgspec
+from oldman_server.exceptions import Forbidden, ServiceUnavailable
 from pydantic import BaseModel
-from sanic.exceptions import Forbidden, ServiceUnavailable
 
 from oldman.auth.permissions import declare_permission
 from oldman.mcp import McpRegistry, ToolAnnotations, ToolError

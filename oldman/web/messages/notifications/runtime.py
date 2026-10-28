@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-from sanic import Sanic
-from sanic.exceptions import BadRequest, NotFound
+from oldman_server import OldmanServer
+from oldman_server.exceptions import BadRequest, NotFound
 
 import oldman.conf as conf
 from oldman.apps.config import AppNotInstalledError
@@ -67,7 +67,7 @@ def _route_name(prefix: str, action: str) -> str:
     return f"oldman_notifications_{owner}_{action}"
 
 
-def _validate_dependencies(app: Sanic) -> None:
+def _validate_dependencies(app: OldmanServer) -> None:
     """Fail before route registration when the host runtime is incomplete."""
     registry = getattr(app.ctx, "app_registry", None)
     if registry is None:
@@ -123,7 +123,7 @@ def _invalid_request(message: str) -> Response:
     )
 
 
-def init_app(app: Sanic, *, url_prefix: str = "", login_url: str | None = None) -> NotificationRoutes:
+def init_app(app: OldmanServer, *, url_prefix: str = "", login_url: str | None = None) -> NotificationRoutes:
     """Install shared endpoints once and return shared and host-wrapper URLs.
 
     ``login_url`` is where a signed-out browser is sent: the host's own login page (the Admin

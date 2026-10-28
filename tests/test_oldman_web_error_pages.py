@@ -9,8 +9,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
-from sanic import Sanic
-from sanic.exceptions import Forbidden, SanicException, Unauthorized
+from oldman_server import OldmanServer
+from oldman_server.exceptions import Forbidden, OldmanServerException, Unauthorized
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -91,7 +91,7 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
         """A rejected form is not a permission problem; only the opted-in sentence reaches the page."""
         from jinja2 import Environment
 
-        app = Sanic(f"oldman-csrf-error-page-{uuid4().hex}", error_handler=ErrorPageHandler())
+        app = OldmanServer(f"oldman-csrf-error-page-{uuid4().hex}", error_handler=ErrorPageHandler())
         app.config.FALLBACK_ERROR_FORMAT = "auto"
 
         @app.post("/form")
@@ -102,8 +102,8 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
         async def denied(_request):
             raise Forbidden("private-forbidden-detail")
 
-        _request, rejected = await app.asgi_client.post("/form", headers={"accept": "text/html"})
-        _request, forbidden = await app.asgi_client.post("/denied", headers={"accept": "text/html"})
+        _request, rejected = await app.async_test_client.post("/form", headers={"accept": "text/html"})
+        _request, forbidden = await app.async_test_client.post("/denied", headers={"accept": "text/html"})
 
         self.assertEqual(403, rejected.status)
         self.assertIn("Reload the page and try again.", rejected.text)
@@ -128,7 +128,7 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
         from oldman.web.http import HTTPMethodView, access_denied_response, permission_denied_response, resolve_response_mode
         from oldman.web.session import SessionData
 
-        app = Sanic(f"permission-pages-{uuid4().hex}", error_handler=ErrorPageHandler())
+        app = OldmanServer(f"permission-pages-{uuid4().hex}", error_handler=ErrorPageHandler())
         app.config.FALLBACK_ERROR_FORMAT = "auto"
         temporary_directory = self.enterContext(TemporaryDirectory())
         error_templates = Path(temporary_directory) / "errors"
@@ -179,11 +179,11 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
         for path in ("/permission", "/staff", "/superuser", "/view", "/admin", "/admin-table"):
             with self.subTest(path=path):
-                _, response = await app.asgi_client.get(f"{path}?response_mode=html", headers={"accept": "application/json"})
+                _, response = await app.async_test_client.get(f"{path}?response_mode=html", headers={"accept": "application/json"})
                 self.assertEqual(response.status, 403)
                 self.assertEqual(response.content_type, "text/html; charset=utf-8")
                 self.assertEqual(response.text, "CUSTOM DENIED 403")
-                _, response = await app.asgi_client.get(f"{path}?response_mode=json", headers={"accept": "text/html"})
+                _, response = await app.async_test_client.get(f"{path}?response_mode=json", headers={"accept": "text/html"})
                 self.assertEqual(response.status, 403)
                 self.assertEqual(response.content_type, "application/json")
                 self.assertEqual(response.json["actions"], [])
@@ -191,14 +191,14 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
         # A broken project template must not turn a denied request into a 500/JSON.
         with patch.object(app_template_environment(app), "select_template", side_effect=RuntimeError("broken template")):
             for accept in ("text/html", "application/json"):
-                _, response = await app.asgi_client.get("/permission?response_mode=html", headers={"accept": accept})
+                _, response = await app.async_test_client.get("/permission?response_mode=html", headers={"accept": accept})
                 self.assertEqual(response.status, 403)
                 self.assertEqual(response.content_type, "text/html; charset=utf-8")
                 self.assertNotIn("broken template", response.text)
 
     async def test_html_errors_use_template_chain_but_json_stays_json(self) -> None:
         """The fallback must remain safe for both browser and API consumers."""
-        app = Sanic(
+        app = OldmanServer(
             f"oldman-error-pages-{uuid4().hex}",
             error_handler=ErrorPageHandler(),
         )
@@ -230,29 +230,29 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
         @app.get("/teapot")
         async def teapot(_request):
-            raise SanicException("private-teapot-detail", status_code=418)
+            raise OldmanServerException("private-teapot-detail", status_code=418)
 
-        _request, missing = await app.asgi_client.get(
+        _request, missing = await app.async_test_client.get(
             "/missing",
             headers={"accept": "text/html"},
         )
-        _request, api_missing = await app.asgi_client.get(
+        _request, api_missing = await app.async_test_client.get(
             "/missing",
             headers={"accept": "application/json"},
         )
-        _request, failed = await app.asgi_client.get(
+        _request, failed = await app.async_test_client.get(
             "/boom",
             headers={"accept": "text/html"},
         )
-        _request, denied = await app.asgi_client.get(
+        _request, denied = await app.async_test_client.get(
             "/forbidden",
             headers={"accept": "text/html"},
         )
-        _request, custom = await app.asgi_client.get(
+        _request, custom = await app.async_test_client.get(
             "/unauthorized",
             headers={"accept": "text/html"},
         )
-        _request, generic = await app.asgi_client.get(
+        _request, generic = await app.async_test_client.get(
             "/teapot",
             headers={"accept": "text/html"},
         )

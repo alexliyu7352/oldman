@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sanic import Sanic
+from oldman_server import OldmanServer
 
 from oldman.auth import AbstractUser, get_user_by_id, touch_last_login, user_identity
 from oldman.auth.settings import AuthSettings
@@ -130,7 +130,7 @@ class TokenFlow:
 
     def register_routes(
         self,
-        app: Sanic | Router | None = None,
+        app: OldmanServer | Router | None = None,
         *,
         obtain_path: str,
         refresh_path: str,

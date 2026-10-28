@@ -482,7 +482,7 @@ class StorageRegistryTest(unittest.TestCase):
         )
         registry = StorageRegistry(lambda: cast(DefaultSettings, simple))
 
-        with patch.dict(sys.modules, {"oldman.web": None, "sanic": None}):
+        with patch.dict(sys.modules, {"oldman.web": None, "oldman_server": None}):
             registry.init_app()
 
         async def assert_media_fallback() -> None:

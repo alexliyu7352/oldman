@@ -29,7 +29,7 @@ from oldman.conf.schemas import DefaultSettings
 from oldman.logging import LOGGING_CONFIG_DEFAULTS
 from oldman.runtime import ServiceBootstrapContext
 from oldman.runtime.web import (
-    Sanic,
+    OldmanServer,
     WebApplication,
     _create_sanic_app_factory,
     prepare_process_context,
@@ -46,7 +46,7 @@ class ConcreteWebApplication(WebApplication):
 
     def prepare_server(self, app: WebApp) -> None:
         """Prepare one in-memory server description without opening a socket."""
-        app.prepare(host="127.0.0.1", port=0, workers=1, motd=False)
+        app.prepare(host="127.0.0.1", port=0, workers=1)
 
 
 class RuntimeSessionData(SessionData, kw_only=True):
@@ -146,7 +146,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         sanic_app.router.routes_all = {}
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app) as sanic_type,
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app) as sanic_type,
         ):
             application.init()
 
@@ -164,7 +164,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
 
-        with patch("oldman.runtime.web.Sanic", return_value=sanic_app):
+        with patch("oldman.runtime.web.OldmanServer", return_value=sanic_app):
             application.init()
 
         self.assertIs(application, ConcreteWebApplication.current())
@@ -195,7 +195,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         with patch.object(routing, "_pending_registrations", []):
             router.get("/early", name="early")(early)
             self.assertEqual([], events)
-            with patch("oldman.runtime.web.Sanic", return_value=sanic_app):
+            with patch("oldman.runtime.web.OldmanServer", return_value=sanic_app):
                 application.init()
 
         self.assertEqual(["recorded-route", "views"], events)
@@ -208,7 +208,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
 
-        with patch("oldman.runtime.web.Sanic", return_value=sanic_app), self.assertRaisesRegex(ValueError, "web.auth.login_backends"):
+        with patch("oldman.runtime.web.OldmanServer", return_value=sanic_app), self.assertRaisesRegex(ValueError, "web.auth.login_backends"):
             application.init()
 
     def test_sanic_fallback_error_format_comes_from_web_settings(self) -> None:
@@ -219,7 +219,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
 
-        with patch("oldman.runtime.web.Sanic", return_value=sanic_app):
+        with patch("oldman.runtime.web.OldmanServer", return_value=sanic_app):
             application.init()
 
         initial_config = sanic_app.update_config.call_args_list[0].args[0]
@@ -233,7 +233,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         sanic_app.router.routes_all = {}
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch("oldman.runtime.web.session.init_app") as install_session,
         ):
             application.init()
@@ -248,7 +248,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         sanic_app.router.routes_all = {}
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch("oldman.runtime.web.messages.init_app") as install_messages,
         ):
             application.init()
@@ -266,7 +266,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         events: list[str] = []
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch(
                 "oldman.runtime.web.messages.init_app",
                 side_effect=lambda app: events.append("messages"),
@@ -313,19 +313,19 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             )
             self.assertEqual(1, len(sanic_app.response_middleware))
         finally:
-            Sanic.unregister_app(sanic_app)
+            OldmanServer.unregister_app(sanic_app)
 
     def test_sse_extension_binds_before_app_views_are_loaded(self) -> None:
         """View decorators must see the process-local extension after it is bound."""
         application = ConcreteWebApplication("sse-runtime-order")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
         events: list[str] = []
         self.sse_extension.init_app.side_effect = lambda app: events.append("sse")
 
         self.app_registry.load_views.side_effect = lambda: events.append("apps")
-        with patch("oldman.runtime.web.Sanic", return_value=sanic_app):
+        with patch("oldman.runtime.web.OldmanServer", return_value=sanic_app):
             application.init()
 
         self.assertEqual(["sse", "apps"], events)
@@ -343,7 +343,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             settings=self.settings,
             apps=apps,
         )
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
         self.storage_registry.init_app.side_effect = lambda app: events.append("storage")
@@ -354,7 +354,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                 "oldman.runtime.base._get_bootstrap_context",
                 return_value=context,
             ),
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
         ):
             application = ConcreteWebApplication("stage-order")
             application.init()
@@ -412,7 +412,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.settings.web.static.url = ""
         self.settings.web.media = cast(Any, MediaSettingsWithoutRoot())
         application = ConcreteWebApplication("runtime-extension-order")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
         messages_runtime = Mock()
@@ -423,7 +423,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.sse_extension.init_app.side_effect = lambda app: events.append("sse")
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch("oldman.runtime.web.messages", messages_runtime),
             patch("oldman.runtime.web.session", session_runtime),
         ):
@@ -438,7 +438,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         """Messages, the session and the views add globals to the app's one environment; the reloader watches its directory."""
         self.settings.web.messages.enabled = True
         application = ConcreteWebApplication("runtime-template-environment")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.state = SimpleNamespace(reload_dirs=set())
         sanic_app.router.routes_all = {}
@@ -447,7 +447,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         messages_runtime.init_app.side_effect = lambda app: seen_by_messages.append(getattr(app.ctx, "template_environment", None))
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch("oldman.runtime.web.messages", messages_runtime),
         ):
             application.init()
@@ -461,7 +461,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         events: list[str] = []
         self.settings.web.messages.enabled = True
         application = ConcreteWebApplication("runtime-cors-order")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.state = SimpleNamespace(reload_dirs=set())
         sanic_app.router.routes_all = {}
@@ -469,7 +469,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         messages_runtime.init_app.side_effect = lambda app: events.append("messages")
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch("oldman.runtime.web.messages", messages_runtime),
             patch("oldman.runtime.web.install_cors", side_effect=lambda app, config: events.append("cors")) as installed,
         ):
@@ -481,13 +481,13 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
     def test_worker_health_follows_its_settings(self) -> None:
         """The runtime hands web.worker_health to the installer, which installs nothing while it is off."""
         application = ConcreteWebApplication("runtime-worker-health")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.state = SimpleNamespace(reload_dirs=set())
         sanic_app.router.routes_all = {}
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch("oldman.runtime.web.install_worker_health") as installed,
         ):
             application.init()
@@ -504,13 +504,13 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                 events.append("service routes")
 
         application = Service("runtime-head-options")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.state = SimpleNamespace(reload_dirs=set())
         sanic_app.router.routes_all = {}
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch("oldman.runtime.web.add_head_and_options_routes", side_effect=lambda app: events.append("head and options")) as added,
         ):
             self.assertIs(sanic_app, application.create_app())
@@ -521,7 +521,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
     def test_sse_stop_listener_is_registered_before_runtime_resource_cleanup(self) -> None:
         """SSE can close Pub/Sub and streams before the runtime closes Redis pools."""
         application = ConcreteWebApplication("sse-stop-order")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
         sse_stop = AsyncMock()
@@ -531,7 +531,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         )
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
         ):
             application.init()
 
@@ -542,11 +542,11 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         """G1-4: i18n was registered last, so a 503 raised while authenticating was always English."""
         self.settings.i18n.use_i18n = True
         application = ConcreteWebApplication("i18n-order")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
 
-        with patch("oldman.runtime.web.Sanic", return_value=sanic_app):
+        with patch("oldman.runtime.web.OldmanServer", return_value=sanic_app):
             application.init()
 
         names = [call.args[0].__name__ for call in sanic_app.register_middleware.call_args_list if call.args[1] == "request"]
@@ -555,26 +555,27 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
     def test_sanic_process_context_is_coordinated_before_logging_starts(self) -> None:
         """Match an existing spawn context and reject an incompatible global method early."""
         with (
-            patch("oldman.runtime.web.Sanic.START_METHOD_SET", False),
+            patch("oldman.runtime.web.OldmanServer.START_METHOD_SET", False),
             patch("oldman.runtime.web.multiprocessing.get_start_method", return_value=None),
-            patch("oldman.runtime.web.Sanic._set_startup_method") as initialize,
+            patch("oldman.runtime.web.OldmanServer._set_startup_method") as initialize,
         ):
             prepare_process_context()
             initialize.assert_called_once_with()
 
         with (
-            patch("oldman.runtime.web.Sanic.START_METHOD_SET", False),
-            patch("oldman.runtime.web.Sanic._get_startup_method", return_value="spawn"),
+            patch("oldman.runtime.web.OldmanServer.START_METHOD_SET", False),
+            patch("oldman.runtime.web.OldmanServer._get_startup_method", return_value="spawn"),
             patch("oldman.runtime.web.multiprocessing.get_start_method", return_value="spawn"),
-            patch("oldman.runtime.web.Sanic._set_startup_method") as initialize,
+            patch("oldman.runtime.web.OldmanServer._set_startup_method") as initialize,
         ):
             prepare_process_context()
-            self.assertTrue(Sanic.START_METHOD_SET)
+            # The expected context is already active: nothing to set (the server accepts it as it is).
+            self.assertFalse(OldmanServer.START_METHOD_SET)
             initialize.assert_not_called()
 
         with (
-            patch("oldman.runtime.web.Sanic.START_METHOD_SET", False),
-            patch("oldman.runtime.web.Sanic._get_startup_method", return_value="spawn"),
+            patch("oldman.runtime.web.OldmanServer.START_METHOD_SET", False),
+            patch("oldman.runtime.web.OldmanServer._get_startup_method", return_value="spawn"),
             patch("oldman.runtime.web.multiprocessing.get_start_method", return_value="fork"),
         ):
             with self.assertRaisesRegex(RuntimeError, "requires multiprocessing start method 'spawn'.*'fork'"):
@@ -589,7 +590,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         sanic_app.router.routes_all = {}
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
         ):
             application.init()
 
@@ -599,7 +600,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         """Neither defaults nor WebApplication may introduce Sanic formatters."""
         source = (ROOT / "oldman" / "runtime" / "web.py").read_text(encoding="utf-8")
 
-        self.assertNotIn("sanic.logging.formatter", repr(LOGGING_CONFIG_DEFAULTS))
+        self.assertNotIn("oldman_server.logging.formatter", repr(LOGGING_CONFIG_DEFAULTS))
         self.assertNotIn("AutoAccessFormatter", source)
         self.assertNotIn("def sanic_logging_config", source)
 
@@ -615,7 +616,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
 
         with (
             patch("oldman.runtime.web.AppLoader", return_value=loader) as loader_type,
-            patch("oldman.runtime.web.Sanic.serve") as serve,
+            patch("oldman.runtime.web.OldmanServer.serve") as serve,
         ):
             application.run()
 
@@ -636,7 +637,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
 
         with (
             patch("oldman.runtime.web.AppLoader"),
-            patch("oldman.runtime.web.Sanic.serve", side_effect=broken_listener),
+            patch("oldman.runtime.web.OldmanServer.serve", side_effect=broken_listener),
             self.assertLogs("default", level="ERROR") as logs,
             self.assertRaises(OSError),
         ):
@@ -645,72 +646,17 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.assertIsNotNone(failure.exc_info)
         self.assertIn("broken_listener", logging.Formatter().format(failure))
 
-    def test_the_primary_process_installs_the_worker_manager_fixes_before_serving(self) -> None:
-        from sanic.worker.manager import WorkerManager
-
-        import oldman.runtime.web as web
-
-        self.addCleanup(setattr, WorkerManager, "wait_for_ack", web._SANIC_WAIT_FOR_ACK)
-        self.addCleanup(setattr, WorkerManager, "_handle_message", web._SANIC_HANDLE_MESSAGE)
-        WorkerManager.wait_for_ack = web._SANIC_WAIT_FOR_ACK  # type: ignore[method-assign]
-        WorkerManager._handle_message = web._SANIC_HANDLE_MESSAGE  # type: ignore[method-assign]
-        application = ConcreteWebApplication("primary")
-        primary = Mock(serve_location="http://127.0.0.1:9000")
-        application.create_app = Mock(return_value=primary)  # type: ignore[method-assign]
-        application.prepare_server = Mock()  # type: ignore[method-assign]
-        application._close_logging = Mock()  # type: ignore[method-assign]
-        with patch("oldman.runtime.web.AppLoader"), patch("oldman.runtime.web.Sanic.serve"):
-            application.run()
-        self.assertIs(web._wait_for_ack, WorkerManager.wait_for_ack)
-        self.assertIs(web._handle_message, WorkerManager._handle_message)
-
-    def test_sanic_still_has_the_wait_for_ack_the_fix_replaces(self) -> None:
-        """The fix copies Sanic 25.12.1's method; a Sanic that changes it needs the fix looked at again."""
-        import hashlib
-        import inspect
-
-        import oldman.runtime.web as web
-
-        source = inspect.getsource(web._SANIC_WAIT_FOR_ACK)
-        self.assertEqual(
-            "f08ad25923f550492ba62c44dc615e9788ed092171f5cad1ab900af81c049919",
-            hashlib.sha256(source.encode()).hexdigest(),
-            "Sanic's WorkerManager.wait_for_ack changed: check whether it now leaves on the shutdown "
-            "signal's None, and drop or update oldman.runtime.web._wait_for_ack.",
-        )
-
-    def test_sanic_still_has_the_monitor_loop_the_late_startup_fix_relies_on(self) -> None:
-        """The fix wraps Sanic 25.12.1's `_handle_message` and relies on `_poll_monitor` handing it the message."""
-        import hashlib
-        import inspect
-
-        import oldman.runtime.web as web
-
-        for method, digest in (
-            (web._SANIC_HANDLE_MESSAGE, "1bdac696315809f7f160c9e3bb3eac86dba7e1533f51c3f763cc356c0826e2ee"),
-            (web._SANIC_POLL_MONITOR, "3dca8fc4593ff7277b1e71cfe484ccf77bb6dc90157e9f33855f155550b3b0c5"),
-        ):
-            with self.subTest(method=method.__name__):
-                self.assertEqual(
-                    digest,
-                    hashlib.sha256(inspect.getsource(method).encode()).hexdigest(),
-                    f"Sanic's WorkerManager.{method.__name__} changed: check whether the monitor loop now ends on "
-                    "__TERMINATE_EARLY__, and drop or update oldman.runtime.web._handle_message.",
-                )
-
     def test_a_worker_failing_after_it_acknowledged_ends_the_primary_process(self) -> None:
-        """Sanic 25.12.1 kept the primary running with no worker: its monitor read __TERMINATE_EARLY__ as a restart."""
+        """A worker whose after_server_start fails after it acknowledged ends the service instead of leaving the primary idle."""
         script = textwrap.dedent(
             """
             import asyncio
             import sys
 
-            from sanic import Sanic
-            from sanic.response import text
+            from oldman_server import OldmanServer
+            from oldman_server.response import text
 
-            from oldman.runtime.web import _fix_sanic_worker_manager
-
-            app = Sanic("LateFailure")
+            app = OldmanServer("LateFailure")
 
 
             @app.get("/")
@@ -726,8 +672,8 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
 
 
             if __name__ == "__main__":
-                _fix_sanic_worker_manager()
-                app.run(host="127.0.0.1", port=int(sys.argv[1]), workers=1, access_log=False, motd=False)
+                # Two workers: one runs as a single process without the worker manager this is about.
+                app.run(host="127.0.0.1", port=int(sys.argv[1]), workers=2, access_log=False)
             """
         )
         with tempfile.TemporaryDirectory() as directory, socket.socket() as probe:
@@ -754,22 +700,20 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                     process.stdout.close()
             text = output.decode(errors="replace")
             self.assertIn("expected late startup failure", text)
-            self.assertIn("failed while starting, after it had acknowledged", text)
+            self.assertNotEqual(0, process.returncode, text)
             self.assertNotIn("Failed to restart processes", text)
 
     def test_a_shutdown_signal_while_workers_start_ends_the_primary_process(self) -> None:
-        """Sanic 25.12.1 spun forever: its startup wait put the shutdown signal's None back and waited again."""
+        """A shutdown signal while the workers start ends the primary process instead of leaving it waiting."""
         script = textwrap.dedent(
             """
             import asyncio
             import sys
 
-            from sanic import Sanic
-            from sanic.response import text
+            from oldman_server import OldmanServer
+            from oldman_server.response import text
 
-            from oldman.runtime.web import _fix_sanic_worker_manager
-
-            app = Sanic("SlowStart")
+            app = OldmanServer("SlowStart")
 
 
             @app.get("/")
@@ -784,8 +728,8 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
 
 
             if __name__ == "__main__":
-                _fix_sanic_worker_manager()
-                app.run(host="127.0.0.1", port=int(sys.argv[1]), workers=1, access_log=False, motd=False)
+                # Two workers: one runs as a single process without the worker manager this is about.
+                app.run(host="127.0.0.1", port=int(sys.argv[1]), workers=2, access_log=False)
             """
         )
         with tempfile.TemporaryDirectory() as directory, socket.socket() as probe:
@@ -1177,8 +1121,8 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
 
         self.assertEqual(["publishers", "resources"], events)
 
-    def test_a_failing_before_server_stop_closes_what_after_server_stop_would_have(self) -> None:
-        """Sanic skips after_server_stop once before_server_stop failed; the resources stayed open."""
+    def test_a_failing_before_server_stop_leaves_the_closing_to_after_server_stop(self) -> None:
+        """The server still runs after_server_stop once before_server_stop failed, so the resources close there, once."""
         events: list[str] = []
         application = ConcreteWebApplication("failing-before-stop")
 
@@ -1195,6 +1139,14 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "before stop failed"),
         ):
             asyncio.run(application._services_before_server_stop(cast(Any, SimpleNamespace())))
+        self.assertEqual([], events)
+
+        with (
+            patch.object(ConcreteWebApplication, "_close_publishers", AsyncMock(side_effect=lambda *args: events.append("publishers"))),
+            patch.object(ConcreteWebApplication, "_close_shared_resources", AsyncMock(side_effect=lambda: events.append("resources"))),
+            patch("oldman.db.sqlalchemy.cache.wait_for_invalidations", AsyncMock()),
+        ):
+            asyncio.run(application._services_after_server_stop(cast(Any, SimpleNamespace())))
 
         self.assertEqual(["publishers", "resources"], events)
 
@@ -1204,7 +1156,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.settings.nats_bus.enabled = False
         events: list[str] = []
         application = ConcreteWebApplication("default-stop")
-        sanic_app = Mock(spec=Sanic)
+        sanic_app = Mock(spec=OldmanServer)
         sanic_app.ctx = SimpleNamespace()
         sanic_app.router.routes_all = {}
 
@@ -1220,7 +1172,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             events.append("invalidations")
 
         with (
-            patch("oldman.runtime.web.Sanic", return_value=sanic_app),
+            patch("oldman.runtime.web.OldmanServer", return_value=sanic_app),
             patch.object(ConcreteWebApplication, "after_server_stop", after_server_stop),
             patch.object(ConcreteWebApplication, "_close_shared_resources", close_shared_resources),
             patch("oldman.db.sqlalchemy.cache.wait_for_invalidations", wait_for_invalidations),
@@ -1265,7 +1217,6 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             host="127.0.0.1",
             port=17997,
             debug=False,
-            motd=False,
             auto_reload=False,
             workers=1,
             access_log=True,
@@ -1305,12 +1256,12 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             }.isdisjoint(commands)
         )
 
-    def test_web_application_uses_sanic_directly_without_an_adapter_package(self) -> None:
-        """Internal code uses Sanic directly while the public class keeps its name."""
+    def test_web_application_uses_the_server_directly_without_an_adapter_package(self) -> None:
+        """Internal code uses oldman-server directly while the public class keeps its name."""
         application_source = (ROOT / "oldman" / "runtime" / "web.py").read_text(encoding="utf-8")
         adapter_root = ROOT / "oldman" / "web" / "runtime"
 
-        self.assertIn("from sanic import Sanic", application_source)
+        self.assertIn("from oldman_server import OldmanServer", application_source)
         self.assertNotIn("RuntimeAdapter", application_source)
         self.assertFalse((adapter_root / "base.py").exists())
         self.assertFalse((adapter_root / "sanic_adapter.py").exists())

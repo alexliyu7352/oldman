@@ -14,9 +14,9 @@ from typing import Any, cast
 from urllib import parse
 
 from msgspec import msgpack
+from oldman_server import HTTPResponse, Request, redirect, text
+from oldman_server.exceptions import RequestCancelled
 from redis.exceptions import LockError
-from sanic import HTTPResponse, Request, redirect, text
-from sanic.exceptions import RequestCancelled
 
 from oldman.contrib.http import ReconnectStreamResponse
 from oldman.contrib.http.schemas import HttpMethod

@@ -64,12 +64,12 @@ Install typed Redis sessions and expose session-management operations.
 Constructor:
 
 ```python
-Session(app: Sanic | None=None, interface: DefaultSessionInterface | type[DefaultSessionInterface] | None=None) -> None
+Session(app: OldmanServer | None=None, interface: DefaultSessionInterface | type[DefaultSessionInterface] | None=None) -> None
 ```
 
 Members:
 
-- `def init_app(app: Sanic, interface: DefaultSessionInterface | type[DefaultSessionInterface] | None=None, *, session_model: type[SessionData]=SessionData) -> None` — Install middleware and build the default interface from process settings.
+- `def init_app(app: OldmanServer, interface: DefaultSessionInterface | type[DefaultSessionInterface] | None=None, *, session_model: type[SessionData]=SessionData) -> None` — Install middleware and build the default interface from process settings.
 - `async def login(session_data: SessionData) -> str` — Create an ordinary login that may coexist with other user sessions.
 - `async def exclusive_login(session_data: SessionData) -> str` — Create an exclusive login and revoke the user's other sessions.
 - `async def validate_exclusive_session(session_id: str, user_id: int) -> bool` — Return whether the SID is the user's only active session.

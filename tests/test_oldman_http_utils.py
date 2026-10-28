@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from sanic.compat import Header
+from oldman_server.compat import Header
 
 from oldman.conf.schemas import WebConfig
 from oldman.utils.http import FORWARDED_CLIENT_IP_HEADERS, append_query, first_public_ip

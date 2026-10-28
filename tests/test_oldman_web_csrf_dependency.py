@@ -11,8 +11,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
-from sanic import Sanic
-from sanic.response import text
+from oldman_server import OldmanServer
+from oldman_server.response import text
 
 import oldman.conf as conf
 from oldman.conf.schemas import CSRFConfig, DefaultSettings, WebConfig, WebSecurityConfig
@@ -287,7 +287,7 @@ class SessionBoundTokenTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("oldman.web.session.base.redis_client", self.registry))
         await (await self.registry.using("SESSION").async_get_bin_conn()).flushdb()
         self.interface = DefaultSessionInterface(cookie_name="sid", session_model=SessionData)
-        app = Sanic(f"csrf_binding_{uuid.uuid4().hex}")
+        app = OldmanServer(f"csrf_binding_{uuid.uuid4().hex}")
         Session(app, self.interface)
         StatelessCSRFManager(cast(Any, app), secret_key="csrf-binding-test-secret", check_referer=False)
 
@@ -310,14 +310,12 @@ class SessionBoundTokenTest(unittest.IsolatedAsyncioTestCase):
         self.app = app
 
     async def asyncTearDown(self) -> None:
-        Sanic.unregister_app(self.app)
+        OldmanServer.unregister_app(self.app)
         await self.registry.close()
 
     def client(self) -> Any:
-        """The test client with an empty cookie jar: each request carries exactly the cookies it is given."""
-        client = self.app.asgi_client
-        client.cookies.clear()
-        return client
+        """The test client: each call is a fresh connection, so a request carries exactly the cookies it is given."""
+        return self.app.async_test_client
 
     async def form(self, cookies: dict[str, str]) -> tuple[str, str | None]:
         """A token, and the CSRF cookie the response set, if it set one."""
@@ -367,7 +365,9 @@ class SessionBoundTokenTest(unittest.IsolatedAsyncioTestCase):
         assert csrf_cookie is not None
         await self.interface.force_logout_user(7)
 
-        _request, response = await self.client().post("/account", data={"csrfmiddlewaretoken": token}, cookies={"sid": sid, "csrf_id": csrf_cookie})
+        _request, response = await self.client().post(
+            "/account", follow_redirects=False, data={"csrfmiddlewaretoken": token}, cookies={"sid": sid, "csrf_id": csrf_cookie}
+        )
         self.assertEqual(302, response.status)
         self.assertIn("/login", response.headers.get("location", ""))
         # Without the browser's CSRF cookie nothing ties the request to that form.
@@ -383,7 +383,9 @@ class SessionBoundTokenTest(unittest.IsolatedAsyncioTestCase):
         token, _cookie = await self.form({"sid": sid, "csrf_id": csrf_cookie})
         await self.interface.logout(sid)
 
-        _request, response = await self.client().post("/account", data={"csrfmiddlewaretoken": token}, cookies={"csrf_id": csrf_cookie})
+        _request, response = await self.client().post(
+            "/account", follow_redirects=False, data={"csrfmiddlewaretoken": token}, cookies={"csrf_id": csrf_cookie}
+        )
         self.assertEqual(302, response.status)
         self.assertIn("/login", response.headers.get("location", ""))
         # Another browser's CSRF cookie does not pass it.

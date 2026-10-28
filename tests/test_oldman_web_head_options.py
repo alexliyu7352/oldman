@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import get_type_hints
 from uuid import uuid4
 
-from sanic import Sanic
-from sanic.response import empty, text
+from oldman_server import OldmanServer
+from oldman_server.response import empty, text
 
 from oldman.web.http import HTTPMethodView
 from oldman.web.routing import add_head_and_options_routes
@@ -31,8 +31,8 @@ class OwnHeadView(HTTPMethodView):
 
 class HeadAndOptionsTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
-        self.app = Sanic(f"oldman-head-options-{uuid4().hex}", configure_logging=False)
-        self.addCleanup(Sanic.unregister_app, self.app)
+        self.app = OldmanServer(f"oldman-head-options-{uuid4().hex}", configure_logging=False)
+        self.addCleanup(OldmanServer.unregister_app, self.app)
         self.calls: list[str] = []
         static_root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (static_root / "site.css").write_text("body {}", encoding="utf-8")
@@ -60,8 +60,8 @@ class HeadAndOptionsTest(unittest.IsolatedAsyncioTestCase):
         add_head_and_options_routes(self.app)
 
     async def test_head_runs_the_get_handler_of_functions_and_class_views(self) -> None:
-        _, plain = await self.app.asgi_client.head("/plain")
-        _, page = await self.app.asgi_client.head("/pages/about")
+        _, plain = await self.app.async_test_client.head("/plain")
+        _, page = await self.app.async_test_client.head("/pages/about")
 
         self.assertEqual((200, "1"), (plain.status, plain.headers.get("x-plain")))
         self.assertEqual(["plain"], self.calls)
@@ -78,13 +78,13 @@ class HeadAndOptionsTest(unittest.IsolatedAsyncioTestCase):
         }
         for path, allow in cases.items():
             with self.subTest(path=path):
-                _, response = await self.app.asgi_client.options(path)
+                _, response = await self.app.async_test_client.options(path)
                 self.assertEqual(204, response.status)
                 self.assertEqual(allow, response.headers.get("allow"))
 
     async def test_what_the_app_registered_itself_is_left_alone(self) -> None:
-        _, options = await self.app.asgi_client.options("/own-options")
-        _, head = await self.app.asgi_client.head("/own-head")
+        _, options = await self.app.async_test_client.options("/own-options")
+        _, head = await self.app.async_test_client.head("/own-head")
 
         self.assertEqual((200, "mine"), (options.status, options.text))
         self.assertEqual("own head", head.headers.get("x-view"))
@@ -100,8 +100,8 @@ class HeadAndOptionsTest(unittest.IsolatedAsyncioTestCase):
                 get_type_hints(handler.func)
 
     async def test_no_head_without_get_and_nothing_for_an_unrouted_path(self) -> None:
-        _, head = await self.app.asgi_client.head("/submit")
-        _, options = await self.app.asgi_client.options("/no-such-page")
+        _, head = await self.app.async_test_client.head("/submit")
+        _, options = await self.app.async_test_client.options("/no-such-page")
 
         self.assertEqual(405, head.status)
         self.assertEqual(404, options.status)

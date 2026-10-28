@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, call, patch
 
 from markupsafe import Markup
-from sanic import Request, Sanic
+from oldman_server import OldmanServer, Request
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -70,12 +70,12 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
         self.admin_routes = init_app(self.app, url_prefix="/admin", login_url="/admin/login")
 
     def tearDown(self) -> None:
-        Sanic.unregister_app(self.app)
+        OldmanServer.unregister_app(self.app)
         self.settings_patch.stop()
 
     @staticmethod
-    def _new_app(suffix: str) -> Sanic:
-        return Sanic(
+    def _new_app(suffix: str) -> OldmanServer:
+        return OldmanServer(
             f"oldman-notification-{suffix}-{time.time_ns()}",
             configure_logging=False,
         )
@@ -101,13 +101,13 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
             "oldman.web.messages.notifications.runtime.render_topbar_fragment",
             AsyncMock(return_value=fragment),
         ):
-            _request, root_response = await self.app.asgi_client.get(self.root_routes.topbar_url)
-            _request, admin_response = await self.app.asgi_client.get(self.admin_routes.topbar_url)
+            _request, root_response = await self.app.async_test_client.get(self.root_routes.topbar_url)
+            _request, admin_response = await self.app.async_test_client.get(self.admin_routes.topbar_url)
 
         self.assertEqual(200, root_response.status)
         self.assertEqual(200, admin_response.status)
         self.assertEqual("text/html; charset=utf-8", root_response.content_type)
-        _request, center_response = await self.app.asgi_client.get(self.root_routes.center_url)
+        _request, center_response = await self.app.async_test_client.get(self.root_routes.center_url)
         self.assertEqual(404, center_response.status)
 
     def test_invalid_prefixes_and_missing_dependencies_fail_before_routes(self) -> None:
@@ -116,7 +116,7 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(prefix=prefix), self.assertRaises(ValueError):
                 init_app(self.app, url_prefix=prefix)
 
-        cases: list[tuple[str, Sanic, str, int]] = []
+        cases: list[tuple[str, OldmanServer, str, int]] = []
         no_registry = self._new_app("no-registry")
         no_registry.ctx.csrf = _AcceptingCSRF()
         cases.append(("registry", no_registry, "[Rr]egistry", len(no_registry.router.routes)))
@@ -134,7 +134,7 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(label=label), self.assertRaisesRegex((RuntimeError, LookupError), message):
                 init_app(app)
             self.assertEqual(original_route_count, len(app.router.routes))
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
         disabled = self._new_app("session-disabled")
         disabled.ctx.app_registry = _InstalledApps()
@@ -149,15 +149,16 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
         ):
             init_app(disabled)
         self.assertEqual(disabled_route_count, len(disabled.router.routes))
-        Sanic.unregister_app(disabled)
+        OldmanServer.unregister_app(disabled)
 
     async def test_authentication_uses_typed_session_identity(self) -> None:
         """HTML and JSON routes retain the shared login decorator protocols."""
-        _request, topbar = await self.app.asgi_client.get(
+        _request, topbar = await self.app.async_test_client.get(
             self.root_routes.topbar_url,
             headers={"x-test-anonymous": "1"},
+            follow_redirects=False,
         )
-        _request, read = await self.app.asgi_client.post(
+        _request, read = await self.app.async_test_client.post(
             self.root_routes.read_url,
             json={"all": True},
             headers={"x-test-anonymous": "1", "x-csrftoken": "token"},
@@ -172,8 +173,8 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
         """The site's routes follow `web.account.login_url`; a host such as the Admin passes its own."""
         self.settings.web.account.login_url = "/signin"
         anonymous = {"x-test-anonymous": "1"}
-        _request, site_topbar = await self.app.asgi_client.get(self.root_routes.topbar_url, headers=anonymous)
-        _request, admin_topbar = await self.app.asgi_client.get(self.admin_routes.topbar_url, headers=anonymous)
+        _request, site_topbar = await self.app.async_test_client.get(self.root_routes.topbar_url, headers=anonymous, follow_redirects=False)
+        _request, admin_topbar = await self.app.async_test_client.get(self.admin_routes.topbar_url, headers=anonymous, follow_redirects=False)
 
         self.assertTrue(site_topbar.headers["location"].startswith("/signin?next="))
         self.assertTrue(admin_topbar.headers["location"].startswith("/admin/login?next="))
@@ -197,17 +198,17 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=1),
             ) as delete,
         ):
-            _request, selected = await self.app.asgi_client.post(
+            _request, selected = await self.app.async_test_client.post(
                 self.root_routes.read_url,
                 json={"ids": [3, 3, 5]},
                 headers={"x-csrftoken": "token"},
             )
-            _request, all_response = await self.app.asgi_client.post(
+            _request, all_response = await self.app.async_test_client.post(
                 self.root_routes.read_url,
                 json={"all": True},
                 headers={"x-csrftoken": "token"},
             )
-            _request, deleted = await self.app.asgi_client.post(
+            _request, deleted = await self.app.async_test_client.post(
                 self.root_routes.delete_url,
                 json={"ids": [8, 8]},
                 headers={"x-csrftoken": "token"},
@@ -231,7 +232,7 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
         )
         for body in invalid_read:
             with self.subTest(body=body):
-                _request, response = await self.app.asgi_client.post(
+                _request, response = await self.app.async_test_client.post(
                     self.root_routes.read_url,
                     json=body,
                     headers={"x-csrftoken": "token"},
@@ -239,7 +240,7 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(400, response.status)
                 self.assertEqual(1000, response.json["error_code"])
 
-        _request, malformed = await self.app.asgi_client.post(
+        _request, malformed = await self.app.async_test_client.post(
             self.root_routes.read_url,
             data="{",
             headers={
@@ -252,7 +253,7 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
 
         for body in ({"ids": []}, {"all": True}, {"ids": [1], "extra": 1}):
             with self.subTest(delete_body=body):
-                _request, response = await self.app.asgi_client.post(
+                _request, response = await self.app.async_test_client.post(
                     self.root_routes.delete_url,
                     json=body,
                     headers={"x-csrftoken": "token"},
@@ -298,10 +299,10 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=1),
             ) as mark_read,
         ):
-            _request, linked_response = await self.app.asgi_client.get("/user-notifications/7/open")
-            _request, unlinked_response = await self.app.asgi_client.get("/user-notifications/8/open")
-            _request, missing_response = await self.app.asgi_client.get("/user-notifications/404/open")
-            _request, unsafe_response = await self.app.asgi_client.get("/user-notifications/9/open")
+            _request, linked_response = await self.app.async_test_client.get("/user-notifications/7/open", follow_redirects=False)
+            _request, unlinked_response = await self.app.async_test_client.get("/user-notifications/8/open", follow_redirects=False)
+            _request, missing_response = await self.app.async_test_client.get("/user-notifications/404/open", follow_redirects=False)
+            _request, unsafe_response = await self.app.async_test_client.get("/user-notifications/9/open", follow_redirects=False)
 
         self.assertEqual(303, linked_response.status)
         self.assertEqual("/reports/7", linked_response.headers["location"])

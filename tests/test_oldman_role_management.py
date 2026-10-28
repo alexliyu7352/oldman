@@ -10,8 +10,8 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 from jinja2 import DictLoader, Environment
+from oldman_server import OldmanServer
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sanic import Sanic
 from sqlalchemy import select
 from sqlalchemy.schema import Table
 
@@ -269,7 +269,7 @@ class RoleManagementFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f'action="/team-roles/{role_id}/delete"', modal["html"])
 
     async def test_a_service_without_the_roles_app_cannot_install_the_pages(self) -> None:
-        app = Sanic("role_flow_without_roles")
+        app = OldmanServer("role_flow_without_roles")
         app.ctx.app_registry = FakeRegistry(labels=("auth",))
         with self.assertRaisesRegex(RuntimeError, "needs the oldman.apps.roles App"):
             RoleManagementFlow(base_path="/roles", login_path="/login").register_routes(app, template_prefix="oldman/dashboard/account")

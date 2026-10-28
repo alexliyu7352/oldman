@@ -114,10 +114,10 @@ for _handler_name in FILE_HANDLER_NAMES:
     if VARIANT == "timed_reference":
         _handler_config["class"] = "logging.handlers.TimedRotatingFileHandler"
 
-from sanic.request import Request
-from sanic.response import json as json_response
-from sanic.response import raw
-from sanic.worker.manager import WorkerManager
+from oldman_server.request import Request
+from oldman_server.response import json as json_response
+from oldman_server.response import raw
+from oldman_server.worker.manager import WorkerManager
 
 import oldman.runtime.web as web_runtime
 from oldman.logging import get_active_runtime, logger
@@ -696,7 +696,6 @@ class LoggingWebPerformanceService(WebApplication):
             workers=settings.workers,
             access_log=VARIANT != "no_logging",
             auto_reload=False,
-            motd=False,
         )
 
 

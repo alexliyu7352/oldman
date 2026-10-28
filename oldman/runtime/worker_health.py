@@ -14,8 +14,8 @@ from queue import Empty, Full
 from signal import SIGINT, SIGTERM, signal
 from typing import Any
 
-from sanic.application.constants import ServerStage
-from sanic.exceptions import SanicException
+from oldman_server.application.constants import ServerStage
+from oldman_server.exceptions import OldmanServerException
 
 from oldman.conf.schemas import WorkerHealthConfig
 from oldman.logging import get_logger
@@ -102,7 +102,7 @@ def install_worker_health(app: WebApp, config: WorkerHealthConfig) -> None:
     async def start_monitor(app: WebApp) -> None:
         try:
             manager = app.manager
-        except SanicException:
+        except OldmanServerException:
             logger.info("Worker health checks are off: %s runs without a worker manager", app.name)
             return
         monitor = WorkerHealthMonitor(manager.monitor_publisher, config.missed_threshold, config.max_misses)

@@ -60,9 +60,9 @@ BOOTSTRAP_CONTEXT = ServiceBootstrapContext(
     apps=AppRegistry(),
 )
 
-from sanic.request import Request
-from sanic.response import json as json_response
-from sanic.worker.manager import WorkerManager
+from oldman_server.request import Request
+from oldman_server.response import json as json_response
+from oldman_server.worker.manager import WorkerManager
 
 import oldman.runtime.web as web_runtime
 from oldman.logging import logger
@@ -114,7 +114,7 @@ async def _tty_route(request: Request, access_token: str) -> Any:
     """Emit request-time tokens and let Sanic add the real access record."""
     del request, access_token
     logger.info(MAIN_TOKEN)
-    logging.getLogger("sanic.error").error(ERROR_TOKEN)
+    logging.getLogger("oldman_server.error").error(ERROR_TOKEN)
     logging.getLogger("sqlalchemy").info(DATABASE_TOKEN)
     return json_response({"pid": os.getpid()})
 
@@ -153,7 +153,6 @@ class LoggingTtyWebService(WebApplication):
             workers=1,
             access_log=True,
             auto_reload=False,
-            motd=False,
         )
 
 

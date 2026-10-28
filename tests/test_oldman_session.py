@@ -9,8 +9,8 @@ from typing import Any, assert_type, cast
 from unittest.mock import AsyncMock, patch
 
 import msgspec
-from sanic import Request, Sanic
-from sanic.response import BaseHTTPResponse, empty
+from oldman_server import OldmanServer, Request
+from oldman_server.response import BaseHTTPResponse, empty
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, SessionConfig, WebConfig
@@ -133,7 +133,7 @@ class SessionPublicBehaviorTest(unittest.IsolatedAsyncioTestCase):
     def test_interface_class_is_instantiated_without_redis_lifecycle_listeners(self) -> None:
         """Installation accepts an interface class without owning provider lifecycle."""
         app = FakeApp()
-        manager = Session(cast(Sanic, app), DefaultSessionInterface)
+        manager = Session(cast(OldmanServer, app), DefaultSessionInterface)
 
         self.assertIsInstance(manager.interface, DefaultSessionInterface)
         self.assertEqual(["REQUEST", "RESPONSE"], [location for _handler, location, _priority in app.middlewares])
@@ -156,7 +156,7 @@ class SessionPublicBehaviorTest(unittest.IsolatedAsyncioTestCase):
         settings = DefaultSettings.model_validate({"core": {"namespace": "admin"}, "web": WebConfig(session=session_config).model_dump()})
 
         self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
-        manager.init_app(cast(Sanic, app), session_model=AdminSessionData)
+        manager.init_app(cast(OldmanServer, app), session_model=AdminSessionData)
 
         interface = manager.interface
         self.assertIsInstance(interface, DefaultSessionInterface)
@@ -186,7 +186,7 @@ class SessionPublicBehaviorTest(unittest.IsolatedAsyncioTestCase):
         """Request cancellation is never converted into an HTTP error response."""
         app = FakeApp()
         interface = DefaultSessionInterface(session_model=AdminSessionData)
-        Session(cast(Sanic, app), interface)
+        Session(cast(OldmanServer, app), interface)
         request_middleware = app.middlewares[0][0]
         response_middleware = app.middlewares[1][0]
         request = cast(Request, SimpleNamespace())

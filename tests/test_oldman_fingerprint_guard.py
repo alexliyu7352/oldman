@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-import ujson
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from sanic.exceptions import SanicException
+from oldman_server.exceptions import OldmanServerException
 
 import oldman.conf as conf
 from oldman.conf.schemas import FingerprintSecurityConfig
@@ -26,7 +26,7 @@ VISITOR = "visitor-identifier-0001"
 def browser_payload(visitor_id: str = VISITOR, *, age_ms: int = 0) -> str:
     """Build what the browser module sends: Base64(IV || ciphertext || tag)."""
     nonce = os.urandom(12)
-    body = ujson.dumps({"vid": visitor_id, "ts": int(time.time() * 1000) - age_ms}).encode()
+    body = json.dumps({"vid": visitor_id, "ts": int(time.time() * 1000) - age_ms}, separators=(",", ":")).encode()
     return base64.b64encode(nonce + AESGCM(RAW_KEY).encrypt(nonce, body, None)).decode("ascii")
 
 
@@ -146,7 +146,7 @@ class FingerprintGuardTest(unittest.IsolatedAsyncioTestCase):
                 await self.call(request_with(browser_payload()), limiter=Refused())
         self.assertEqual(429, caught.exception.status_code)
         self.assertIn("Retry-After", caught.exception.headers)
-        self.assertTrue(issubclass(TooManyRequests, SanicException))
+        self.assertTrue(issubclass(TooManyRequests, OldmanServerException))
 
 
 if __name__ == "__main__":

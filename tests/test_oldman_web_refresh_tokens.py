@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sanic.exceptions import ServiceUnavailable
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, RedisConfig

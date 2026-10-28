@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from httptools import parse_url
-from sanic import Request as SanicRequest
+from oldman_server import Request as SanicRequest
 
 from oldman.i18n.utils import split_language_from_path
 from oldman.logging import logger

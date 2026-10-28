@@ -10,8 +10,8 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import msgspec
+from oldman_server import OldmanServer
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sanic import Sanic
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, SSEConfig, WebConfig
@@ -114,7 +114,7 @@ class FakeResponse:
 class FakeRequest:
     """Provide the request fields used by the SSE route decorator."""
 
-    def __init__(self, app: Sanic, response: FakeResponse) -> None:
+    def __init__(self, app: OldmanServer, response: FakeResponse) -> None:
         self.app = app
         self.ctx = SimpleNamespace(translations="catalog")
         self.cookies: dict[str, str] = {}
@@ -130,12 +130,12 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         # Its own settings, restored afterwards: one published at import time served every later module too.
         self.enterContext(patch.dict(conf.__dict__, {"settings": DefaultSettings()}))
-        self.app = Sanic(f"oldman-sse-stream-{time.time_ns()}")
+        self.app = OldmanServer(f"oldman-sse-stream-{time.time_ns()}")
         self.extension = SSEExtension()
         self.extension.init_app(self.app)
 
     def tearDown(self) -> None:
-        Sanic.unregister_app(self.app)
+        OldmanServer.unregister_app(self.app)
 
     def connection(
         self,
@@ -188,7 +188,7 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
             await stream.send(LocalStatus(status="starting"), event="status", id="1")
             await stream.send(LocalStatus(status="ready"), event="status", id="2")
 
-        _request, response = await self.app.asgi_client.get("/events")
+        _request, response = await self.app.async_test_client.get("/events")
 
         self.assertEqual(200, response.status)
         self.assertEqual("text/event-stream; charset=utf-8", response.content_type)
@@ -308,13 +308,13 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "already initialized"):
             self.extension.init_app(self.app)
 
-        second_app = Sanic(f"oldman-sse-stream-second-{time.time_ns()}")
+        second_app = OldmanServer(f"oldman-sse-stream-second-{time.time_ns()}")
         try:
             separate = SSEExtension()
             separate.init_app(second_app)
             self.assertIs(second_app, separate._app)
         finally:
-            Sanic.unregister_app(second_app)
+            OldmanServer.unregister_app(second_app)
 
     async def test_disabled_server_start_creates_no_redis_task(self) -> None:
         await self.extension.after_server_start(self.app)
@@ -685,7 +685,7 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([], request.respond_calls)
 
     async def test_enabled_init_validates_alias_without_opening_network(self) -> None:
-        app = Sanic(f"oldman-sse-enabled-{time.time_ns()}")
+        app = OldmanServer(f"oldman-sse-enabled-{time.time_ns()}")
         extension = SSEExtension()
         registry = Mock()
         alias = Mock()
@@ -704,10 +704,10 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(extension._subscriber_task)
             await extension.before_server_stop(app)
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
     def test_enabled_init_rejects_missing_redis_alias_deterministically(self) -> None:
-        app = Sanic(f"oldman-sse-missing-alias-{time.time_ns()}")
+        app = OldmanServer(f"oldman-sse-missing-alias-{time.time_ns()}")
         extension = SSEExtension()
         registry = Mock()
         registry.using.side_effect = RedisAliasNotConfiguredError("missing SSE")
@@ -721,7 +721,7 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
                 extension.init_app(app)
             registry.using.assert_called_once_with("SSE")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
     async def _install_authenticated_request(self, request: FakeRequest) -> Session:
         """Attach trusted Session middleware state without contacting Redis."""

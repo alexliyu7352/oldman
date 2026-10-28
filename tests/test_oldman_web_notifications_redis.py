@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
-from sanic import Sanic
+from oldman_server import OldmanServer
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, RedisConfig, SSEConfig, WebConfig
@@ -62,7 +62,7 @@ class NotificationRedisIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
         """Create two simulated workers sharing one namespaced channel."""
-        self.apps: list[Sanic] = []
+        self.apps: list[OldmanServer] = []
         self.extensions: list[SSEExtension] = []
         self.writer_tasks: list[asyncio.Task[None]] = []
         self.config = SSEConfig(enabled=True, redis_alias="SSE", heartbeat_interval=60)
@@ -88,7 +88,7 @@ class NotificationRedisIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(*self.writer_tasks, return_exceptions=True)
         await self.registry.close()
         for app in self.apps:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
     async def test_notification_events_translate_per_worker_on_generic_channel(
         self,
@@ -168,7 +168,7 @@ class NotificationRedisIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     def _extension(self, name: str) -> SSEExtension:
         """Initialize one Web worker without creating another Redis registry."""
-        app = Sanic(f"oldman-notifications-{name}-{time.time_ns()}")
+        app = OldmanServer(f"oldman-notifications-{name}-{time.time_ns()}")
         extension = SSEExtension()
         with patch("oldman.web.sse.extension.redis_client", self.registry):
             extension.init_app(app)

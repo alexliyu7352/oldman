@@ -8,12 +8,10 @@ from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from sanic import Request as SanicRequest
-from sanic import Sanic
-from sanic.log import error_logger
-from sanic.mixins.listeners import ListenerEvent
-from sanic.worker.loader import AppLoader
-from sanic.worker.manager import MonitorCycle, WorkerManager
+from oldman_server import OldmanServer
+from oldman_server import Request as SanicRequest
+from oldman_server.mixins.listeners import ListenerEvent
+from oldman_server.worker.loader import AppLoader
 
 import oldman.conf as conf
 import oldman.web.messages as messages
@@ -42,106 +40,18 @@ from oldman.web.template_globals import template_globals
 
 def prepare_process_context() -> None:
     """Let Sanic establish its multiprocessing method before logging starts."""
-    if Sanic.START_METHOD_SET:
+    if OldmanServer.START_METHOD_SET:
         return
 
-    expected = Sanic._get_startup_method()
+    expected = OldmanServer._get_startup_method()
     actual = multiprocessing.get_start_method(allow_none=True)
     if actual is None:
         # Sanic must create the global context before application initialization
         # can construct any other multiprocessing primitives.
-        Sanic._set_startup_method()
+        OldmanServer._set_startup_method()
         return
     if actual != expected:
-        raise RuntimeError(f"Sanic requires multiprocessing start method {expected!r}, but {actual!r} is already active")
-
-    # Sanic rejects an already-set context even when it is the expected one.
-    Sanic.START_METHOD_SET = True
-
-
-#: Sanic's own `WorkerManager.wait_for_ack`, kept for the test that notices when Sanic changes it.
-_SANIC_WAIT_FOR_ACK = WorkerManager.wait_for_ack
-
-
-def _wait_for_ack(self: WorkerManager) -> None:
-    """Sanic 25.12.1's `WorkerManager.wait_for_ack`, which also leaves on the shutdown signal's None.
-
-    `shutdown_signal` sends None into the manager's own pipe and terminates the workers. The loop
-    in `monitor()` stops on None, but this wait runs before it: Sanic's version puts back every
-    message it does not know and waits again without counting, so a SIGTERM while the workers
-    start makes the primary process spin forever on its own None. Here None goes back into the
-    pipe for `monitor()`'s loop, and the wait ends. Everything else is Sanic's code unchanged.
-    """
-    misses = 0
-    message = (
-        "It seems that one or more of your workers failed to come "
-        "online in the allowed time. Sanic is shutting down to avoid a "
-        f"deadlock. The current threshold is {self.THRESHOLD / 10}s. "
-        "If this problem persists, please check out the documentation "
-        "https://sanic.dev/en/guide/deployment/manager.html#worker-ack."
-    )
-    while not self._all_workers_ack():
-        if self.monitor_subscriber.poll(0.1):
-            monitor_msg = self.monitor_subscriber.recv()
-            if not monitor_msg:
-                self.monitor_publisher.send(monitor_msg)
-                return
-            if monitor_msg != "__TERMINATE_EARLY__":
-                self.monitor_publisher.send(monitor_msg)
-                continue
-            misses = self.THRESHOLD
-            message = (
-                "One of your worker processes terminated before startup "
-                "was completed. Please solve any errors experienced "
-                "during startup. If you do not see an exception traceback "
-                "in your error logs, try running Sanic in a single "
-                "process using --single-process or single_process=True. "
-                "Once you are confident that the server is able to start "
-                "without errors you can switch back to multiprocess mode."
-            )
-        misses += 1
-        if misses > self.THRESHOLD:
-            error_logger.error("Not all workers acknowledged a successful startup. Shutting down.\n\n" + message)
-            self.kill()
-
-
-#: Sanic's own `WorkerManager._handle_message`, kept for the test that notices when Sanic changes it.
-_SANIC_HANDLE_MESSAGE = WorkerManager._handle_message
-#: Sanic's `_poll_monitor`, which hands every text message it does not know to `_handle_message`; the fix relies on that.
-_SANIC_POLL_MONITOR = WorkerManager._poll_monitor
-
-
-def _handle_message(self: WorkerManager, message: str) -> MonitorCycle | None:
-    """Sanic 25.12.1's `_handle_message`, which also ends the service when a worker fails after acknowledging.
-
-    A worker acknowledges once `before_server_start` is done and runs `after_server_start` afterwards; when
-    that fails it sends `__TERMINATE_EARLY__`. Only `wait_for_ack` knows the message. Once every worker has
-    acknowledged, `monitor()` hands it here, where Sanic reads it as the name of a process to restart, logs
-    "Failed to restart processes" and keeps the primary process running with no worker serving. Here it ends
-    the service as `wait_for_ack` does; every other message goes to Sanic's code unchanged.
-    """
-    if message == "__TERMINATE_EARLY__":
-        error_logger.error(
-            "A worker process failed while starting, after it had acknowledged (in after_server_start). "
-            "Shutting down. Please solve any errors experienced during startup."
-        )
-        self.kill()
-    return _SANIC_HANDLE_MESSAGE(self, message)
-
-
-def _fix_sanic_worker_manager() -> None:
-    """Make Sanic's worker manager stop the service on two startup events it otherwise waits through forever.
-
-    `_wait_for_ack`: a shutdown signal while the workers start. `_handle_message`: a worker whose
-    `after_server_start` fails after it acknowledged. The framework pins `sanic==25.12.1`; Sanic's main branch
-    has the same code (`wait_for_ack` checked 2026-09-29, reported as https://github.com/sanic-org/sanic/issues/3196;
-    the monitor loop checked 2026-10-04, reported as https://github.com/sanic-org/sanic/issues/3200). When a Sanic
-    release fixes them, drop these;
-    `tests/test_oldman_web_runtime_boundaries.py` fails as soon as Sanic changes any method they replace or rely
-    on, so a Sanic upgrade cannot keep them unnoticed.
-    """
-    WorkerManager.wait_for_ack = _wait_for_ack  # type: ignore[method-assign]
-    WorkerManager._handle_message = _handle_message  # type: ignore[method-assign]
+        raise RuntimeError(f"oldman-server requires multiprocessing start method {expected!r}, but {actual!r} is already active")
 
 
 def _translation_catalog_roots(application: WebApplication) -> tuple[Path, ...]:
@@ -171,7 +81,7 @@ class WebApplication(BaseApplication):
             config,
         )
         self.task_manager = BackgroundTaskManager()
-        self._app: Sanic | None = None
+        self._app: OldmanServer | None = None
 
     @property
     def runtime_app(self) -> WebApp | None:
@@ -197,7 +107,7 @@ class WebApplication(BaseApplication):
         }
         if request_class is not None:
             app_options["request_class"] = request_class
-        self._app = Sanic(
+        self._app = OldmanServer(
             self.app_name,
             error_handler=ErrorPageHandler(),
             **app_options,
@@ -225,9 +135,6 @@ class WebApplication(BaseApplication):
                 "WEBSOCKET_MAX_SIZE": settings.web.websocket_max_size,
                 "WEBSOCKET_PING_INTERVAL": settings.web.websocket_ping_interval,
                 "WEBSOCKET_PING_TIMEOUT": settings.web.websocket_ping_timeout,
-                # Sanic extends an app with Sanic-Ext on its own whenever that package is installed.
-                # oldman 不再用它；别的依赖装上了 sanic-ext 时，不关掉这项，Sanic 会自己给应用套上它的 CORS 中间件和注入信号。
-                "AUTO_EXTEND": False,
                 "NO_COLOR": True,
             }
         )
@@ -340,36 +247,28 @@ class WebApplication(BaseApplication):
         return None
 
     async def _services_before_server_start(self, app: WebApp) -> None:
-        """Prepare sending in the actual worker; failed startup has no stop hook guarantee."""
-        try:
-            self._check_nats_consuming()
-            await self._start_nats()
-            await self._start_taskiq()
-            await self.before_server_start(app)
-        except BaseException as error:
-            await self._close_publishers(error)
-            raise
+        """Prepare sending in the actual worker.
+
+        失败时不在这里收拾：服务器的监听器成对执行，before_server_start 失败照样执行 after_server_stop，
+        框架的关闭在那里做一次。
+        """
+        self._check_nats_consuming()
+        await self._start_nats()
+        await self._start_taskiq()
+        await self.before_server_start(app)
 
     async def _services_after_server_start(self, app: WebApp) -> None:
         """Start Core handlers only after the user has initialized their dependencies."""
-        try:
-            await self.after_server_start(app)
-            await self._start_nats_consuming()
-        except BaseException as error:
-            await self._close_publishers(error)
-            raise
+        await self.after_server_start(app)
+        await self._start_nats_consuming()
 
     async def _services_before_server_stop(self, app: WebApp) -> None:
-        """End handlers before user cleanup; a failed hook may prevent Sanic's next phase.
+        """End handlers before user cleanup.
 
-        Sanic then skips after_server_stop, so the framework's cleanup runs here instead.
+        这里失败时服务器照样执行 after_server_stop，框架的关闭在那里做。
         """
-        try:
-            await self._stop_nats_consuming()
-            await self.before_server_stop(app)
-        except BaseException as error:
-            await self._close_services(error)
-            raise
+        await self._stop_nats_consuming()
+        await self.before_server_stop(app)
 
     async def _services_after_server_stop(self, app: WebApp) -> None:
         """Run after_server_stop while taskiq and NATS are still open, then the framework's cleanup.
@@ -421,7 +320,6 @@ class WebApplication(BaseApplication):
             host=web.listen_host,
             port=web.listen_port,
             debug=conf.settings.core.debug,
-            motd=False,
             auto_reload=web.auto_reload,
             workers=web.workers,
             access_log=web.access_log,
@@ -448,8 +346,7 @@ class WebApplication(BaseApplication):
             logger.info("Listening on %s", primary.serve_location)
             logger.info("Data directory: %s", settings.core.data_dir)
             logger.info("Logs directory: %s", settings.logging.dir)
-            _fix_sanic_worker_manager()
-            Sanic.serve(primary=primary, app_loader=loader)
+            OldmanServer.serve(primary=primary, app_loader=loader)
         except Exception:
             # With the traceback: the CLI only prints the message, and a startup error's repr says
             # little about where it came from.
@@ -465,7 +362,7 @@ def _create_sanic_app_factory(
     config_file: str | Path,
     app_name: str,
     child_context: ChildLoggingContext,
-) -> Sanic:
+) -> OldmanServer:
     """Bootstrap one spawned worker before importing its service module."""
     worker_runtime = child_context.install()
     try:

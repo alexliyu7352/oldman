@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock, patch
 
-from sanic import Sanic
-from sanic.response import json, text
+from oldman_server import OldmanServer
+from oldman_server.response import json, text
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -126,7 +126,7 @@ class ResolveAuthenticatorsTest(unittest.TestCase):
 class PipelineTest(unittest.TestCase):
     def test_the_first_method_to_recognize_a_credential_decides(self) -> None:
         other = RequestUser(id=99, username="other")
-        app = Sanic("authentication_pipeline_order")
+        app = OldmanServer("authentication_pipeline_order")
         try:
             install_authentication(app, (NeverAuthentication(), HeaderAuthentication(), HeaderAuthentication(user=other)))
 
@@ -138,7 +138,7 @@ class PipelineTest(unittest.TestCase):
             _, recognized = app.test_client.get("/who", headers={"x-test-user": "1"})
             _, anonymous = app.test_client.get("/who")
         finally:
-            Sanic.unregister_app(app)
+            OldmanServer.unregister_app(app)
 
         self.assertEqual({"id": 7, "method": "header"}, recognized.json)
         self.assertEqual({"id": None, "method": None}, anonymous.json)

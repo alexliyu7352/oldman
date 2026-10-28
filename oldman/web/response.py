@@ -6,15 +6,15 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import Any, cast
 
 from markupsafe import Markup
-from sanic.response import BaseHTTPResponse as Response
-from sanic.response import HTTPResponse
-from sanic.response import ResponseStream as StreamingResponse
-from sanic.response import empty as sanic_empty
-from sanic.response import html as sanic_html
-from sanic.response import json as sanic_json
-from sanic.response import raw as sanic_raw
-from sanic.response import redirect as sanic_redirect
-from sanic.response import text as sanic_text
+from oldman_server.response import BaseHTTPResponse as Response
+from oldman_server.response import HTTPResponse
+from oldman_server.response import ResponseStream as StreamingResponse
+from oldman_server.response import empty as sanic_empty
+from oldman_server.response import html as sanic_html
+from oldman_server.response import json as sanic_json
+from oldman_server.response import raw as sanic_raw
+from oldman_server.response import redirect as sanic_redirect
+from oldman_server.response import text as sanic_text
 
 from oldman.web.api import DefaultApiResponse, HtmlSwap, ReplaceHtmlAction
 

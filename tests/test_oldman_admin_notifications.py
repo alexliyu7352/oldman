@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
 from markupsafe import Markup
-from sanic import Request, Sanic
+from oldman_server import OldmanServer, Request
 
 import oldman.conf as conf
 from oldman.apps import AppNotInstalledError
@@ -182,7 +182,7 @@ class AdminNotificationRoutesTest(TestCase):
 
         with patch.dict(conf.__dict__, {"settings": runtime_settings()}):
             result = site.register_routes(
-                cast(Sanic, app),
+                cast(OldmanServer, app),
                 auth_settings=AuthSettings(),
                 admin_settings=AdminSettings(),
             )
@@ -203,7 +203,7 @@ class AdminNotificationRoutesTest(TestCase):
         )
         with patch.dict(conf.__dict__, {"settings": runtime_settings()}):
             site.register_routes(
-                cast(Sanic, app),
+                cast(OldmanServer, app),
                 auth_settings=AuthSettings(),
                 admin_settings=AdminSettings(prefix="/control"),
                 notification_routes=routes,
@@ -256,7 +256,7 @@ class AdminNotificationRoutesTest(TestCase):
         settings.web.sse = SSEConfig(enabled=True, redis_alias="SSE")
         with patch.dict(conf.__dict__, {"settings": settings}), patch.object(sse, "streaming", side_effect=streaming):
             user_events_url = site.register_routes(
-                cast(Sanic, app),
+                cast(OldmanServer, app),
                 auth_settings=AuthSettings(),
                 admin_settings=AdminSettings(prefix="/control", require_superuser=False),
             )

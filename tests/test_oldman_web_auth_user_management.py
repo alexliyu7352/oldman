@@ -11,7 +11,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 from jinja2 import DictLoader, Environment
-from sanic.response import HTTPResponse, text
+from oldman_server.response import HTTPResponse, text
 from sqlalchemy import select
 from sqlalchemy.schema import Table
 

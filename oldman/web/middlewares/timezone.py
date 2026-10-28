@@ -34,7 +34,7 @@ def install_timezone(app: Any) -> None:
     timezone resolution on every request for a feature the application did not ask for.
     Call this from the service's setup when the application needs it.
     """
-    from sanic.middleware import MiddlewareLocation
+    from oldman_server.middleware import MiddlewareLocation
 
     app.register_middleware(add_timezone_info, MiddlewareLocation.REQUEST.name)
 

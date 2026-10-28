@@ -14,8 +14,8 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import urlsplit
 
-from sanic import HTTPResponse, Request, Sanic, text
-from sanic.compat import Header
+from oldman_server import HTTPResponse, OldmanServer, Request, text
+from oldman_server.compat import Header
 
 import oldman.conf as conf
 from oldman.cache import MemoryCache, redis_cache
@@ -639,6 +639,10 @@ def _relay_origin(mode: str) -> RawOrigin:
     return RawOrigin(answer)
 
 
+#: Short enough that a requester who stops reading for 3 seconds is cut off, on either server.
+_STALLED_READER_TIMEOUTS = {"RESPONSE_TIMEOUT": 1, "KEEP_ALIVE_TIMEOUT": 0.5, "GRACEFUL_TCP_CLOSE_TIMEOUT": 0.5}
+
+
 @asynccontextmanager
 async def _relay(
     origin: RawOrigin,
@@ -647,14 +651,14 @@ async def _relay(
     proxy_class: type[BaseStreamProxy] = BaseStreamProxy,
     user_agent: str | None = None,
     stream_options: dict[str, Any] | None = None,
-    response_timeout: float | None = None,
+    server_config: dict[str, float] | None = None,
     caught: list[tuple[str, str | None]] | None = None,
     entry: str = "get_ts_stream",
 ) -> AsyncIterator[tuple[str, int]]:
     """Serve a real Sanic app whose route relays the origin through the proxy; yield its address.
 
-    `stream_options` go to get_ts_stream as keyword arguments (BaseStreamProxy only). `response_timeout` is Sanic's
-    RESPONSE_TIMEOUT. `caught` collects (exception type, cause type) of every cancellation the route receives.
+    `stream_options` go to get_ts_stream as keyword arguments (BaseStreamProxy only). `server_config` updates the
+    relay server's config (timeouts). `caught` collects (exception type, cause type) of every cancellation the route receives.
     `entry` picks the BaseStreamProxy entry the route calls: get_ts_stream, proxy_stream, sub
     (fetch_sub_manifest_or_stream) or encrypt_sub (EncryptMixStreamProxy's); the sub-URL lookups are patched.
 
@@ -664,7 +668,7 @@ async def _relay(
 
     async with origin.serve() as origin_url:
         async with _relay_app(
-            f"{origin_url}/segment.ts", handling, proxy_class, user_agent, stream_options or {}, response_timeout, caught, entry
+            f"{origin_url}/segment.ts", handling, proxy_class, user_agent, stream_options or {}, server_config or {}, caught, entry
         ) as address:
             yield address
 
@@ -676,7 +680,7 @@ async def _relay_app(
     proxy_class: type[BaseStreamProxy],
     user_agent: str | None,
     stream_options: dict[str, Any],
-    response_timeout: float | None,
+    server_config: dict[str, float],
     caught: list[tuple[str, str | None]] | None,
     entry: str,
 ) -> AsyncIterator[tuple[str, int]]:
@@ -693,12 +697,11 @@ async def _relay_app(
         return client
 
     proxy.get_client = get_client  # type: ignore[method-assign]
-    app = Sanic(f"oldman-relay-{time.time_ns()}")
+    app = OldmanServer(f"oldman-relay-{time.time_ns()}")
     app.config.ACCESS_LOG = False
     # TOUCHUP rewrites class methods; several apps started in one process would interfere.
     app.config.TOUCHUP = False
-    if response_timeout is not None:
-        app.config.update({"RESPONSE_TIMEOUT": response_timeout})
+    app.config.update(server_config)
 
     @app.get("/segment")
     async def segment(request: Request) -> HTTPResponse | None:
@@ -756,7 +759,7 @@ async def _relay_app(
             if closed is not None:
                 await closed
         sock.close()
-        Sanic.unregister_app(app)
+        OldmanServer.unregister_app(app)
         await client.close_client()
 
 
@@ -935,8 +938,12 @@ class ProxyRelayFailureTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, len(origin.ended_at))
         self.assertLess(origin.ended_at[0] - started, 1)
 
-    async def test_a_requester_that_stops_reading_past_the_response_timeout_gets_no_end_marker(self) -> None:
-        """Sanic cancels the handler at RESPONSE_TIMEOUT; whatever the route does with that, half a body is not ended."""
+    async def test_a_requester_that_stops_reading_gets_no_end_marker(self) -> None:
+        """A requester that stops reading is cut off; whatever the route does with that, half a body is not ended.
+
+        原生主机按写出期限（KEEP_ALIVE_TIMEOUT + GRACEFUL_TCP_CLOSE_TIMEOUT，写出卡住时才计时）切断，asyncio 服务器按两次 send
+        之间的 RESPONSE_TIMEOUT；三项都设小，两种服务器都会在请求方停读的 3 秒里切断。上游 25 MiB 超过内核缓冲，写出一定会卡住。
+        """
 
         async def flood(attempt: int, headers: dict[str, str]) -> AsyncIterator[bytes]:
             yield response_head("200 OK", {"Content-Type": "video/mp2t", "Transfer-Encoding": "chunked"})
@@ -946,7 +953,7 @@ class ProxyRelayFailureTest(unittest.IsolatedAsyncioTestCase):
 
         for handling in ("raise", "return_none", "return_404"):
             with self.subTest(handling=handling):
-                async with _relay(RawOrigin(flood), handling=handling, response_timeout=1) as address:
+                async with _relay(RawOrigin(flood), handling=handling, server_config=_STALLED_READER_TIMEOUTS) as address:
                     sock = socket.socket()
                     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 16384)
                     sock.setblocking(False)

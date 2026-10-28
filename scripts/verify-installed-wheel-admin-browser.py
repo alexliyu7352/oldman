@@ -95,8 +95,8 @@ import sys
 from pathlib import Path
 
 import oldman
-from sanic import Sanic
-from sanic.response import json as json_response
+from oldman_server import OldmanServer
+from oldman_server.response import json as json_response
 
 from oldman.apps.admin import install_admin
 from oldman.apps.admin.apps import app as admin_app
@@ -118,7 +118,7 @@ STATIC_ROOT = Path(os.environ["OLDMAN_INSTALLED_ADMIN_STATIC_ROOT"]).resolve()
 STATIC_URL = "/static"
 ADMIN_STATIC_PATH = Path("oldman/admin")
 bootstrap_context = bootstrap_service("web")
-app = Sanic("oldman_installed_wheel_admin", strict_slashes=True)
+app = OldmanServer("oldman_installed_wheel_admin", strict_slashes=True)
 app.ctx.app_registry = bootstrap_context.apps
 # As WebApplication does: handlers spawn fire-and-forget work (the reset mail) here.
 app.ctx.tasks = BackgroundTaskManager()
@@ -132,17 +132,17 @@ install_admin(
 
 
 @app.listener("before_server_start")
-async def initialize_admin_user(_app: Sanic, _loop) -> None:
+async def initialize_admin_user(_app: OldmanServer, _loop) -> None:
     await ensure_superuser(USERNAME, PASSWORD, EMAIL, auth_settings=auth_app.settings, db_manager=db_manager)
 
 
 @app.listener("before_server_stop")
-async def stop_background_tasks(_app: Sanic, _loop) -> None:
+async def stop_background_tasks(_app: OldmanServer, _loop) -> None:
     await app.ctx.tasks.stop_all()
 
 
 @app.listener("after_server_stop")
-async def close_database(_app: Sanic, _loop) -> None:
+async def close_database(_app: OldmanServer, _loop) -> None:
     try:
         await db_manager.close()
     finally:
@@ -171,7 +171,7 @@ async def manifest_probe(_request):
 
 
 if __name__ == "__main__":
-    app.run(host=HOST, port=PORT, single_process=True, access_log=False, motd=False)
+    app.run(host=HOST, port=PORT, single_process=True, access_log=False)
 '''
 
 

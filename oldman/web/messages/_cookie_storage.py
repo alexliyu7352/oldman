@@ -12,10 +12,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import msgspec
-from sanic import Request, Sanic
-from sanic.cookies.response import SameSite
-from sanic.middleware import MiddlewareLocation
-from sanic.response import BaseHTTPResponse
+from oldman_server import OldmanServer, Request
+from oldman_server.cookies.response import SameSite
+from oldman_server.middleware import MiddlewareLocation
+from oldman_server.response import BaseHTTPResponse
 
 from oldman.logging import get_logger
 from oldman.serializers import MsgspecModel
@@ -330,9 +330,9 @@ class _CookieFlashRuntime:
         )
 
 
-def init_app(app: Sanic) -> None:
+def init_app(app: OldmanServer) -> None:
     """Install signed Cookie flash storage and its Jinja global on one app."""
-    if not isinstance(app, Sanic):
+    if not isinstance(app, OldmanServer):
         raise TypeError("app must be a Sanic application")
     if hasattr(app.ctx, _APP_RUNTIME_ATTRIBUTE):
         raise RuntimeError("Web messages are already initialized on this app")
