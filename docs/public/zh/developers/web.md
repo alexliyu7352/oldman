@@ -451,8 +451,6 @@ from oldman.web.security.csrf import (
 
 ## 跨域（CORS）
 
-别的来源的页面要用脚本读本站的响应（例如前## 跨域（CORS）
-
 别的来源的页面要用脚本读本站的响应（例如前端单独部署在 `https://app.example.com`、调本站的令牌接口），在 `web.cors.origins` 列出那些来源；列表为空时（默认）关闭。字段见[配置](configuration.md#跨域webcors)，与服务器的 CORS 设置一一对应，由 WebApplication 原样交给服务器；oldman 不注册任何中间件，策略在启动时编好，每个请求不在 Python 里多做事。
 
 开启后：
@@ -464,7 +462,9 @@ from oldman.web.security.csrf import (
 
 `allow_credentials` 让列出的来源带着用户的 Cookie 读响应，等于把登录后的数据交给那些页面，所以不能和来源 `*` 一起用（加载配置时报错），只列自己信任的来源。CSRF 校验照常进行，跨域的表单提交仍要带令牌。
 
-情况：在自己的事务里用 `await get_object_or_404(session, Model, object_id)`（来自 `oldman.web.shortcuts`）读对象，它读不到就抛 `NotFound`，交给下面的错误处理，不用每个视图写一遍“is None 就 raise”。需要自定义提示时传 `message=`。
+## 错误页面和内容协商
+
+URL 里的主键来自浏览器，查不到是正常情况：在自己的事务里用 `await get_object_or_404(session, Model, object_id)`（来自 `oldman.web.shortcuts`）读对象，它读不到就抛 `NotFound`，交给下面的错误处理，不用每个视图写一遍“is None 就 raise”。需要自定义提示时传 `message=`。
 
 WebApplication 已安装 `ErrorPageHandler`，默认 `settings.web.fallback_error_format: auto`。HTML 异常页面按下面顺序选择：
 
