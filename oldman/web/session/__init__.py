@@ -72,12 +72,7 @@ class Session:
             except RedisError:
                 logger.exception("Session Redis write failed")
                 return empty(status=503)
-            except Exception:
-                # The server logs and suppresses ordinary response-middleware
-                # exceptions, so the extension must replace the successful
-                # handler response itself when persistence is invalid.
-                logger.exception("Session response persistence failed")
-                return empty(status=500)
+            # Any other error goes to the error handler like a handler's own: the server does not send the original response.
             # After save(), not inside it: save() returns early when nothing changed, and these
             # cookies go out regardless.
             interface = self._require_interface()

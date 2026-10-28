@@ -744,10 +744,12 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             get_session_data(request, AdminSessionData).username = cast(str, 123)
             return text("handler-succeeded")
 
-        _request, response = await app.async_test_client.get("/")
+        _request, response = await app.async_test_client.get("/", headers={"accept": "application/json"})
 
         self.assertEqual(500, response.status)
         self.assertNotEqual("handler-succeeded", response.text)
+        # The error goes to the error handler, which answers in the negotiated format (not an empty 500).
+        self.assertEqual(500, response.json["status"])
         self.assertEqual([], await self.connection.keys("invalid-save-test:*"))
 
     async def test_missing_redis_does_not_block_startup_but_returns_503_when_used(self) -> None:

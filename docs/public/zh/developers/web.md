@@ -42,7 +42,7 @@ Sanic 只信任你声明过的代理拓扑，三项配置都来自 `settings.web
 
 ## 自定义中间件
 
-内部直接使用 Sanic 中间件，没有另一套注册接口。请求中间件签名为 `async def fn(request)`：返回 `None` 继续，返回响应则跳过视图直接回复。响应中间件签名为 `async def fn(request, response)`：可以修改或替换响应，请求被短路时同样会执行。下面两个函数已在 Sanic 25.12 中实际请求验证：
+内部直接使用 Sanic 中间件，没有另一套注册接口。请求中间件签名为 `async def fn(request)`：返回 `None` 继续，返回响应则跳过视图直接回复。响应中间件签名为 `async def fn(request, response)`：可以修改或替换响应，请求被短路时同样会执行；它抛出的异常交给错误处理器，原响应不会发出，错误处理器给出的响应也不再经过其余响应中间件。下面两个函数已在 Sanic 25.12 中实际请求验证：
 
 ```python
 from oldman_server import Request, json
