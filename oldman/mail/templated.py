@@ -12,7 +12,7 @@ from jinja2 import Environment, TemplateNotFound
 from oldman.i18n.translations import bind_translations, reset_translations
 from oldman.mail.backends.base import BaseEmailBackend
 from oldman.mail.message import Attachment, EmailMultiAlternatives
-from oldman.web.template import get_template_environment
+from oldman.web.template import get_template_environment, render_to_string
 
 
 @dataclass(frozen=True)
@@ -46,10 +46,7 @@ def _language(language: str | None) -> Iterator[None]:
 
 
 async def _render(environment: Environment, name: str, context: Mapping[str, Any]) -> str:
-    template = environment.get_template(name)
-    if getattr(environment, "is_async", False):
-        return await template.render_async(**context)
-    return template.render(**context)
+    return await render_to_string(environment.get_template(name), context)
 
 
 async def render_mail(

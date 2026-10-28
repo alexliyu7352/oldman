@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from inspect import isawaitable
 from typing import Any
 
 from sanic.errorpages import HTMLRenderer, exception_response, guess_mime
@@ -10,7 +9,7 @@ from sanic.handlers import ErrorHandler
 from sanic.response import html
 
 from oldman.logging import logger
-from oldman.web.template import app_template_environment, install_template_loaders
+from oldman.web.template import app_template_environment, install_template_loaders, render_to_string
 
 
 async def render_html_error_response(request: Any, exception: Exception):
@@ -34,9 +33,7 @@ async def render_html_error_response(request: Any, exception: Exception):
             "status_code": status,
             "description": getattr(exception, "page_description", None),
         }
-        content = template.render_async(**context) if environment.is_async else template.render(**context)
-        if isawaitable(content):
-            content = await content
+        content = await render_to_string(template, context)
         return html(content, status=status, headers=getattr(exception, "headers", None))
     except Exception:
         logger.exception("Failed to render Oldman %s error page", status)

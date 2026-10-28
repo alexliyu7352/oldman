@@ -140,6 +140,16 @@ async def render_template(template_name: str='', status: int=200, headers: dict[
 
 Render a template, or `template_source`, into an HTML response for the current request.
 
+## `render_to_string`
+
+function · defined in `oldman.web.template`
+
+```python
+async def render_to_string(template: Template, context: Mapping[str, Any]) -> str
+```
+
+Render one loaded template in its environment's mode.
+
 ## `site_name`
 
 function · defined in `oldman.web.template`

@@ -119,12 +119,10 @@ class I18nExtension(Extension):
             template = self.environment.get_template(template_name)
         except TemplateNotFound:
             return self._render_fallback_switcher(language_data)
-        return Markup(
-            await template.render_async(
-                current_locale=current_language,
-                languages=language_data,
-            )
-        )
+        # oldman.web.template imports this module (for the i18n tag), so the renderer is imported here.
+        from oldman.web.template import render_to_string
+
+        return Markup(await render_to_string(template, {"current_locale": current_language, "languages": language_data}))
 
     @staticmethod
     def _render_fallback_switcher(

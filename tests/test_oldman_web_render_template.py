@@ -10,11 +10,12 @@ from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
+from jinja2 import DictLoader, Environment
 from sanic import Sanic
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
-from oldman.web.template import app_template_environment, render_template
+from oldman.web.template import app_template_environment, render_template, render_to_string
 
 
 class RenderTemplateTest(unittest.IsolatedAsyncioTestCase):
@@ -72,6 +73,29 @@ class RenderTemplateTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual("done", response.text)
         self.assertEqual(2, len(failures))
+
+
+class RenderToStringTest(unittest.IsolatedAsyncioTestCase):
+    """Every framework render goes through render_to_string, which follows the environment's mode."""
+
+    async def test_async_and_sync_environments_render_alike(self) -> None:
+        for is_async in (True, False):
+            environment = Environment(loader=DictLoader({"row.html": "{{ name }}!"}), enable_async=is_async)
+            with self.subTest(is_async=is_async):
+                self.assertEqual("Ada!", await render_to_string(environment.get_template("row.html"), {"name": "Ada"}))
+
+    async def test_render_template_accepts_a_sync_environment(self) -> None:
+        app = Sanic(f"oldman-render-sync-{uuid4().hex}", configure_logging=False)
+        self.addCleanup(Sanic.unregister_app, app)
+        environment = Environment(loader=DictLoader({"page.html": "sync {{ request.path }}"}))
+
+        @app.get("/page")
+        async def page(_request):
+            return await render_template("page.html", environment=environment)
+
+        _, response = await app.asgi_client.get("/page")
+
+        self.assertEqual("sync /page", response.text)
 
 
 class AppTemplateEnvironmentTest(unittest.TestCase):

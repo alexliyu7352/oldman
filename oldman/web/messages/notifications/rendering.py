@@ -19,7 +19,7 @@ from oldman.web.messages.notifications.payloads import (
 )
 from oldman.web.messages.notifications.service import notifications
 from oldman.web.request import Request, get_arg
-from oldman.web.template import app_template_environment
+from oldman.web.template import app_template_environment, render_to_string
 
 _ROUTES_CONTEXT_ATTRIBUTE = "_oldman_notification_routes"
 _TOPBAR_TEMPLATE = "oldman/messages/notifications/topbar_fragment.html"
@@ -158,7 +158,7 @@ async def render_topbar_fragment(
         center_url=routes.center_url,
     )
     template = app_template_environment(request.app).get_template(_TOPBAR_TEMPLATE)
-    return Markup(await template.render_async(view=view))
+    return Markup(await render_to_string(template, {"view": view}))
 
 
 async def _build_center_view(
@@ -208,7 +208,7 @@ async def render_center_content(
     """Parse this request and render one translated notification-center body."""
     view = await _build_center_view(request, user_id=user_id)
     template = app_template_environment(request.app).get_template(_CENTER_TEMPLATE)
-    return Markup(await template.render_async(view=view))
+    return Markup(await render_to_string(template, {"view": view}))
 
 
 __all__ = [

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from jinja2 import BaseLoader, ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, select_autoescape
+from jinja2 import BaseLoader, ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, Template, select_autoescape
 from markupsafe import Markup
 from sanic.response import HTTPResponse
 
@@ -181,12 +182,21 @@ def register_component_filters(environment: Environment) -> None:
     environment.add_extension(CsrfExtension)
 
 
+async def render_to_string(template: Template, context: Mapping[str, Any]) -> str:
+    """Render one loaded template in its environment's mode.
+
+    异步环境用 `render_async`，同步环境用 `render`。框架里渲染模板的地方都经过这里：app 的环境总是异步的，
+    项目或测试自己传进来的环境可能是同步的，两种都要能渲染。
+    """
+    if template.environment.is_async:
+        return await template.render_async(**context)
+    return template.render(**context)
+
+
 async def render_component_template(owner: Any, template_name: str, context: dict[str, Any]) -> Markup:
     """Render component template asynchronously when supported."""
     template = get_template_environment(owner).get_template(template_name)
-    if getattr(template.environment, "is_async", False):
-        return Markup(await template.render_async(**context))
-    return Markup(template.render(**context))
+    return Markup(await render_to_string(template, context))
 
 
 async def render_template(
@@ -213,7 +223,7 @@ async def render_template(
     if environment is None:
         environment = app_template_environment(app if app is not None else request.app)
     template = environment.get_template(template_name) if template_name else environment.from_string(template_source)
-    content = await template.render_async(**values)
+    content = await render_to_string(template, values)
     return HTTPResponse(content, status=status, headers=headers, content_type=content_type)
 
 
@@ -227,10 +237,7 @@ async def render_fragment(request: Any, template_name: str, **context: Any) -> M
     # 和兄弟函数走同一条路：装上框架自己的模板目录并注册组件 filter/global，
     # 否则只有已经装过 loader 的 app 能渲染框架自带的片段。
     environment = get_template_environment(SimpleNamespace(request=request))
-    template = environment.get_template(template_name)
-    if getattr(environment, "is_async", False):
-        return Markup(await template.render_async(**context))
-    return Markup(template.render(**context))
+    return Markup(await render_to_string(environment.get_template(template_name), context))
 
 
 __all__ = [
@@ -247,6 +254,7 @@ __all__ = [
     "render_template",
     "render_component_template",
     "render_fragment",
+    "render_to_string",
     "site_name",
     "template_globals",
 ]
