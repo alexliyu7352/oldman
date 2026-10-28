@@ -560,8 +560,10 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.settings.web.static.url = ""
         self.settings.web.media.url = ""
         application = ConcreteWebApplication("runtime-native-defaults")
+        # The server's own defaults, not what an OLDMAN_SERVER_* variable of the test run gave it.
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("OLDMAN_SERVER_")}
 
-        with patch.object(application, "_setup_system_signals"):
+        with patch.dict(os.environ, environment, clear=True), patch.object(application, "_setup_system_signals"):
             web_app = application.create_app()
 
         try:
