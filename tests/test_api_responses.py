@@ -173,6 +173,22 @@ class ApiResponseModelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             replace_html_response("<p>Invalid</p>", status=422)
 
+    def test_a_decimal_is_answered_as_a_json_number(self) -> None:
+        """A DECIMAL column or a SUM over one goes into json() as Decimal; on Sanic it came out a number, so it still must.
+
+        Sanic 用 ujson 编码，Decimal 编成数字；服务器换成 orjson 后一度抛 TypeError（视图回 500）。框架自己的表格把 Decimal 转成字符串，
+        但项目的视图常直接 ``json({"total": row.total})``。精度是 double 的，要精确的十进制值就 ``json(..., default=str)``。
+        """
+        from decimal import Decimal
+
+        from oldman_server import json as json_response
+
+        body = json_response({"total": Decimal("1234.50")}).body
+        assert body is not None
+
+        # api_response is different and unchanged: DefaultApiResponse.to_dict() (msgspec) already writes a Decimal as a string.
+        self.assertEqual({"total": 1234.5}, json.loads(body))
+
     def test_project_code_no_longer_imports_legacy_api_responses(self) -> None:
         """正式项目代码不能继续复用旧包的 DefaultApiResponse/FormResponse。"""
         forbidden = "from " + "ac" + "_base.http.response import DefaultApi"

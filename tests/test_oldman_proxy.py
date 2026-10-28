@@ -639,8 +639,9 @@ def _relay_origin(mode: str) -> RawOrigin:
     return RawOrigin(answer)
 
 
-#: Short enough that a requester who stops reading for 3 seconds is cut off, on either server.
-_STALLED_READER_TIMEOUTS = {"RESPONSE_TIMEOUT": 1, "KEEP_ALIVE_TIMEOUT": 0.5, "GRACEFUL_TCP_CLOSE_TIMEOUT": 0.5}
+#: The write deadline (KEEP_ALIVE_TIMEOUT + GRACEFUL_TCP_CLOSE_TIMEOUT), short enough that a requester who stops reading
+#: for 3 seconds is cut off; both servers apply it once the response has started.
+_STALLED_READER_TIMEOUTS = {"KEEP_ALIVE_TIMEOUT": 0.5, "GRACEFUL_TCP_CLOSE_TIMEOUT": 0.5}
 
 
 @asynccontextmanager
