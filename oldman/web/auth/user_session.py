@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from markupsafe import escape
+from oldman_server import Unauthorized, json
 
 import oldman.conf as conf
 from oldman.auth import change_user_password, get_user_by_id
@@ -27,8 +28,6 @@ from oldman.web.api import (
 )
 from oldman.web.auth.forms import SessionPasswordForm
 from oldman.web.auth.session import revoke_user_logins
-from oldman.web.exceptions import Unauthorized
-from oldman.web.response import json_response
 from oldman.web.session import SessionData
 from oldman.web.template import render_component_template
 
@@ -126,7 +125,7 @@ async def update_session_password(
     """
     form = SessionPasswordForm.from_request(request)
     if not await form.validate():
-        return json_response(form.to_api_response().to_dict())
+        return json(form.to_api_response().to_dict())
 
     session_data = authenticated_session(request)
     user_id = _authenticated_user_id(session_data)
@@ -171,7 +170,7 @@ async def update_session_password(
     # Every session this user held, this request's own included: nothing is left for a
     # stolen cookie to use, and the new password is what gets the browser back in.
     await revoke_user_logins(request, user_id)
-    return json_response(payload.to_dict())
+    return json(payload.to_dict())
 
 
 def save_language_preference(
@@ -194,7 +193,7 @@ def save_language_preference(
             errors={"language": message},
         )
 
-    response = json_response(
+    response = json(
         DefaultApiFormResponse(
             error_code=ApiErrorCode.OK,
             message=gettext("Language preference saved.", request=request),

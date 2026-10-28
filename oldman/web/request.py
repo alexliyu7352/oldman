@@ -1,4 +1,4 @@
-"""Oldman request aliases and helpers."""
+"""Request helpers oldman adds: single values from query arguments, the authorization header, content negotiation."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ import binascii
 from typing import Any
 
 from oldman_server import Request
-
-get_current_request = Request.get_current
 
 
 def first_arg_value(value: object, default: object = None) -> object:
@@ -36,11 +34,6 @@ def iter_args(args: object) -> list[tuple[str, object]]:
     if items is None:
         return []
     return [(key, first_arg_value(value)) for key, value in items()]
-
-
-def client_ip(request: Any) -> str:
-    """The address a request came from: Sanic's `client_ip` honours the configured proxy headers, `ip` is the socket peer."""
-    return str(getattr(request, "client_ip", None) or getattr(request, "ip", None) or "")
 
 
 def bearer_credential(request: Any) -> str | None:
@@ -82,7 +75,7 @@ def basic_credentials(request: Any) -> tuple[str, str] | None:
 def request_sends_json(request: Any) -> bool:
     """Whether the request body is JSON, by its Content-Type: ``application/json`` or a ``+json`` type.
 
-    Sanic's ``request.json`` parses the body the moment it is read, so ask this first.
+    The server's ``request.json`` parses the body the moment it is read, so ask this first.
     """
     content_type = str((getattr(request, "headers", None) or {}).get("content-type", "")).partition(";")[0].strip().lower()
     return content_type == "application/json" or content_type.endswith("+json")
@@ -95,13 +88,10 @@ def request_accepts_json(request: Request) -> bool:
 
 
 __all__ = [
-    "Request",
     "basic_credentials",
     "bearer_credential",
-    "client_ip",
     "first_arg_value",
     "get_arg",
-    "get_current_request",
     "iter_args",
     "request_accepts_json",
     "request_sends_json",

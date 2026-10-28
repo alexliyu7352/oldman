@@ -51,7 +51,8 @@ Webhook 这类请求要先回复、处理放到后台，并限定最长时间。
 ```python
 import asyncio
 
-from oldman.web import Request, json_response, router
+from oldman.web import router
+from oldman_server import Request, json
 
 
 async def process_update(update: dict) -> None:
@@ -66,7 +67,7 @@ async def process_update_within(update: dict, seconds: float) -> None:
 @router.post("/telegram/webhook", name="telegram_webhook")
 async def telegram_webhook(request: Request):
     request.app.ctx.tasks.spawn(process_update_within, request.json, 60)
-    return json_response({"ok": True})
+    return json({"ok": True})
 ```
 
 超时抛出 `TimeoutError`，由管理器记为该任务失败，和其他异常一样写日志。不要写成 `spawn(asyncio.wait_for, process_update(...), 60)`：协程对象在登记前就创建了，任务尚未开始就遇上停机取消时它从未执行，会留下 “coroutine was never awaited” 警告。`spawn()` 没有 `timeout` 参数，因为多余的关键字参数原样传给业务函数，而业务函数常有自己的 `timeout`。

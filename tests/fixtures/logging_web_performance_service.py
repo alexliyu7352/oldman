@@ -114,6 +114,7 @@ for _handler_name in FILE_HANDLER_NAMES:
     if VARIANT == "timed_reference":
         _handler_config["class"] = "logging.handlers.TimedRotatingFileHandler"
 
+from oldman_server import OldmanServer
 from oldman_server.request import Request
 from oldman_server.response import json as json_response
 from oldman_server.response import raw
@@ -130,7 +131,6 @@ from oldman.processes import (
 )
 from oldman.processes.executor import ParentLogPipeReader
 from oldman.runtime.web import WebApplication
-from oldman.web.routing import WebApp
 from tests.fixtures.logging_direct_service import (
     performance_async_target,
     performance_sigkill_target,
@@ -687,7 +687,7 @@ class LoggingWebPerformanceService(WebApplication):
             name="nested_processes",
         )
 
-    def prepare_server(self, app: WebApp) -> None:
+    def prepare_server(self, app: OldmanServer) -> None:
         """Prepare the requested real primary-plus-worker Sanic topology."""
         settings = conf.settings.web
         app.prepare(

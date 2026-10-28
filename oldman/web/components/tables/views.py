@@ -12,6 +12,7 @@ from inspect import isawaitable
 from typing import Any, Literal, TypedDict, cast
 
 from markupsafe import Markup, escape
+from oldman_server import html, json, raw
 from sqlalchemy import func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapper, RelationshipDirection, RelationshipProperty
@@ -23,7 +24,6 @@ from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.components.data_endpoint import DataEndpointMixin
 from oldman.web.http import HTTPMethodView, resolve_response_mode
 from oldman.web.request import get_arg, iter_args
-from oldman.web.response import html_response, json_response, raw_response
 
 from .cells import normalize_raw_value, render_display_value
 from .columns import (
@@ -230,8 +230,8 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
         if export_format:
             return await self.render_export_response(export_format, table_request, result)
         if self.resolve_response_type(request) == "json":
-            return json_response(await self.render_json_payload(table_request, result))
-        return html_response(await self.render_html_fragment(table_request, result))
+            return json(await self.render_json_payload(table_request, result))
+        return html(await self.render_html_fragment(table_request, result))
 
     async def check_auth(self, table_request: TableRequest) -> bool:
         """Check request- or database-dependent access, allowing by default and returning 403 on denial.
@@ -429,8 +429,8 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
                 message=message,
                 data={"errors": {"table": message}},
             )
-            return json_response(response.to_dict(), status=status)
-        return html_response(await self.render_error_fragment(message), status=status)
+            return json(response.to_dict(), status=status)
+        return html(await self.render_error_fragment(message), status=status)
 
     async def render_permission_denied_response(self, request: Any, message: str | None = None):
         """Return partial HTML or JSON permission errors according to headers, defaulting to translated Permission denied.
@@ -444,8 +444,8 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
                 message=message,
                 data={"errors": {"table": message}},
             )
-            return json_response(response.to_dict(), status=403)
-        return html_response(await self.render_error_fragment(message), status=403)
+            return json(response.to_dict(), status=403)
+        return html(await self.render_error_fragment(message), status=403)
 
     async def on_permission_denied(self, request: Any, response_mode: str, *, message: str, method_name: str):
         """Use table-fragment errors for endpoint permission denial, preserving check_permission messages like charts and HTTPMethodView.
@@ -576,7 +576,7 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
                 ]
             )
         body = ("\ufeff" + buffer.getvalue()).encode("utf-8")
-        return raw_response(
+        return raw(
             body,
             content_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{self.export_filename("csv")}"'},

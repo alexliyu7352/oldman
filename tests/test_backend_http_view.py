@@ -352,9 +352,10 @@ class DenialMessageTranslationTest(unittest.TestCase):
             read_positive_int_arg({"page": "x"}, "page", default=1)
 
     def test_every_denial_the_framework_writes_is_translated(self) -> None:
+        from oldman_server import Forbidden
+
         from oldman.web.auth import require_perm, staff_required
         from oldman.web.components.tables import BaseTableView
-        from oldman.web.exceptions import Forbidden
         from oldman.web.http import HTTPMethodView, authentication_required_response, permission_denied_response
         from tests.test_backend_chart_components import DeniedChartView, make_chart_request
         from tests.test_oldman_web_permissions import Reports, request_for, staff
@@ -399,13 +400,13 @@ class DenialMessageTranslationTest(unittest.TestCase):
     def test_the_other_errors_the_framework_writes_are_translated(self) -> None:
         from unittest.mock import AsyncMock, patch
 
+        from oldman_server import Forbidden
         from oldman_server.exceptions import NotFound, ServiceUnavailable
         from redis.exceptions import ConnectionError as RedisConnectionError
 
         from oldman.apps.admin.model_admin import InvalidAdminObjectId
         from oldman.apps.admin.site import load_admin_object
         from oldman.web.auth import has_perm
-        from oldman.web.exceptions import Forbidden
         from oldman.web.security.csrf.decorators import enforce_csrf
         from tests.test_oldman_web_permissions import STORE, Reports, request_for, staff
 

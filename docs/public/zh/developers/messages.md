@@ -26,10 +26,10 @@ async def example_message_multiple(request: Request):
     info(request, str(_("The background import is still running.")))
     warning(request, str(_("Two optional records were skipped.")))
     error(request, str(_("One required record could not be imported.")))
-    return redirect_response("/examples/messages/page", status=303)
+    return redirect("/examples/messages/page", status=303)
 ```
 
-这是现有视图中的完整函数，不是独立模块。`router` 来自 `oldman.web`，success/info/warning/error 来自 `oldman.web.messages`，`_` 是 gettext_lazy，`str()` 在当前请求中取得最终译文；Request、redirect_response、CSRF 及 `login_required`（`oldman.web.auth`）也在原文件导入。页面 [messages/page.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/messages/page.html) 使用带 CSRF 的原生 POST，再跟随303。这里的四段文字用于展示等级和顺序，并没有真的执行导入或写库，不能把文案当作业务结果。
+这是现有视图中的完整函数，不是独立模块。`router` 来自 `oldman.web`，success/info/warning/error 来自 `oldman.web.messages`，`_` 是 gettext_lazy，`str()` 在当前请求中取得最终译文；`Request`、`redirect`（`oldman_server`）、CSRF 及 `login_required`（`oldman.web.auth`）也在原文件导入。页面 [messages/page.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/messages/page.html) 使用带 CSRF 的原生 POST，再跟随303。这里的四段文字用于展示等级和顺序，并没有真的执行导入或写库，不能把文案当作业务结果。
 
 四个快捷函数 `success/info/warning/error(request, content)` 都接收**最终字符串**；需要翻译时先在当前请求中调用 gettext。强类型等级 `MessageLevel` 为 success/info/warning/error。
 
@@ -51,7 +51,7 @@ async def example_message_trusted_html(request: Request):
         content,
         format=MessageFormat.HTML,
     )
-    return redirect_response("/examples/messages/page", status=303)
+    return redirect("/examples/messages/page", status=303)
 ```
 
 其中 escape 来自 markupsafe；只保留服务器编写的标签，动态文本先转义。下列是模板扩展的 API 示例，不是另一套 Demo 模板：可以一次显示全部消息，自行决定布局。

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from markupsafe import Markup, escape
-from oldman_server import OldmanServer
+from oldman_server import OldmanServer, json, redirect
 from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import RedisError
 from sqlalchemy import select
@@ -46,7 +46,6 @@ from oldman.web.auth.permissions import has_perm, roles_installed
 from oldman.web.components.tables import Column, RowAction, SQLAlchemyTableView, TailwindTableRenderer, link, row_actions
 from oldman.web.http import access_denied_response
 from oldman.web.messages.actions import recent_activity
-from oldman.web.response import json_response, redirect_response
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.template import render_fragment
@@ -268,7 +267,7 @@ class RoleManagementFlow:
             async with self.database().get_session() as session:
                 form = RoleForm.from_request(request, session=session)
                 if not await form.validate():
-                    return json_response(form.to_api_response().to_dict())
+                    return json(form.to_api_response().to_dict())
                 role = await form.save(commit=True, session=session)
             try:
                 await publish_saved_role(role)
@@ -283,7 +282,7 @@ class RoleManagementFlow:
             async with self.database().get_read_session() as session:
                 role = await session.get(Role, role_id)
             if role is None:
-                return redirect_response(base)
+                return redirect(base)
             form = RoleForm(request=request, instance=role)
             return await render_view(request, "roles/form", form=form, role=role, action=self.object_url(role, "edit"), roles_url=base)
 
@@ -297,7 +296,7 @@ class RoleManagementFlow:
                     return form_error_response(gettext("Role not found", request=request), status=404)
                 form = RoleForm.from_request(request, instance=role, session=session)
                 if not await form.validate():
-                    return json_response(form.to_api_response().to_dict())
+                    return json(form.to_api_response().to_dict())
                 await form.save(commit=True, session=session)
             try:
                 await publish_saved_role(role)

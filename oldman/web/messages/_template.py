@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+from oldman_server import Request
 from oldman_server.exceptions import OldmanServerException
 
 from oldman.web.messages.flash import FlashMessage, _get_request_storage
-from oldman.web.request import get_current_request
 
 
 class _MessagesProxy:
@@ -29,7 +29,7 @@ class _MessagesProxy:
     def _storage():
         """Resolve storage without retaining a request across operations."""
         try:
-            request = get_current_request()
+            request = Request.get_current()
         except OldmanServerException as exc:
             raise RuntimeError("The messages template global requires an active request") from exc
         return _get_request_storage(request)

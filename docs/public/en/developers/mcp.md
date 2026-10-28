@@ -31,7 +31,7 @@ Select the `mcp` template in `./run.sh startapp <name>` to generate an App conta
 ```python
 from oldman.db import db_manager
 from oldman.mcp import mcp
-from oldman.web import Request
+from oldman_server import Request
 
 from apps.reports.permissions import ReportPermissions
 
@@ -58,7 +58,7 @@ async def weekly_summary(week: str) -> str:
 All three declaration types follow these rules:
 
 - Only `async def` functions are accepted. Synchronous functions raise `TypeError` at declaration because they would block the worker's event loop.
-- When the first parameter is annotated `oldman.web.Request`, the framework supplies the current request and excludes it from the schema. `request.ctx.user` and `request.ctx.auth` have the same meanings as in views.
+- When the first parameter is annotated `oldman_server.Request`, the framework supplies the current request and excludes it from the schema. `request.ctx.user` and `request.ctx.auth` have the same meanings as in views.
 - `install_mcp` resolves signatures through `typing.get_type_hints`, so types defined later in the same module work. Types must nevertheless be importable **at runtime**. A type defined only under `if TYPE_CHECKING:` makes `install_mcp` fail with the function and type name identified.
 - Names default to function names, and descriptions default to docstrings. These are what models read, so explain what the tool does and when to use it.
 - Pydantic validates arguments. Parameter names must not begin with an underscore, equal `model_config`, or shadow BaseModel methods such as `model_dump`. Pydantic does not treat the first two as fields, which would silently remove arguments; it rejects the last case directly. `install_mcp` reports the tool or prompt and the invalid parameter. If pydantic cannot convert a resource's URI-variable type, it likewise fails and identifies the URI.

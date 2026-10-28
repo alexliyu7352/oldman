@@ -45,10 +45,10 @@ def form_response(
     status: int = 200,
 ):
     """One JSON Form payload; the building block the helpers below share."""
-    from oldman.web.response import json_response
+    from oldman_server import json
 
     payload = DefaultApiFormResponse(error_code=error_code, message=message, errors=dict(errors or {}), actions=list(actions))
-    return json_response(payload.to_dict(), status=status)
+    return json(payload.to_dict(), status=status)
 
 
 def form_error_response(
@@ -129,7 +129,7 @@ def modal_response(
     调用方自己 `escape()`。它只对自己生成的部分负责，例如 `close_label` 和 `modal_not_found_response`
     里的那句话。
     """
-    from oldman.web.response import json_response
+    from oldman_server import json
 
     if (html is None) == (body is None):
         raise ValueError("modal_response takes exactly one of html= or body=")
@@ -143,7 +143,7 @@ def modal_response(
     resolved_footer = modal_close_footer(close_label) if close_label is not None else footer
     if resolved_footer is not None:
         payload["footer"] = str(resolved_footer)
-    return json_response(payload, status=status)
+    return json(payload, status=status)
 
 
 def modal_not_found_response(title: Message, message: Message, *, status: int = 200):
@@ -160,11 +160,11 @@ def modal_not_found_response(title: Message, message: Message, *, status: int = 
 
 def form_success_response(request: Any, redirect_url: str, *, status: int = 303):
     """After a save: the JSON client receives a RedirectAction, a plain browser a redirect."""
-    from oldman.web.response import redirect_response
+    from oldman_server import redirect
 
     if accepts_json_form_response(request):
         return form_response(actions=[RedirectAction(url=redirect_url)])
-    return redirect_response(redirect_url, status=status)
+    return redirect(redirect_url, status=status)
 
 
 async def form_invalid_response(
@@ -182,10 +182,11 @@ async def form_invalid_response(
     async callable producing it; default `form.render()`) with `status`. A plain browser gets `page()`
     with its status set to `status`.
     """
-    from oldman.web.response import html_response, json_response
+    from oldman_server import html as html_response
+    from oldman_server import json
 
     if accepts_json_form_response(request):
-        return json_response(form.to_api_response().to_dict(), status=200)
+        return json(form.to_api_response().to_dict(), status=200)
     if page is None or accepts_html_form_response(request):
         if fragment is None:
             rendered = await form.render()

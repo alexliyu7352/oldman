@@ -11,13 +11,13 @@ from typing import Any
 
 from jinja2 import BaseLoader, ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, Template, select_autoescape
 from markupsafe import Markup
+from oldman_server import Request
 from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
 from oldman.i18n import gettext
 from oldman.web.html import html_attrs
 from oldman.web.package_data import package_template_dir
-from oldman.web.request import get_current_request
 from oldman.web.template.i18n_extension import I18nExtension
 from oldman.web.template_globals import template_globals
 
@@ -250,7 +250,7 @@ async def render_template(
     """
     if bool(template_name) == bool(template_source):
         raise ValueError("render_template takes exactly one of template_name and template_source")
-    request = get_current_request()
+    request = Request.get_current()
     values = context if context else {}
     values["request"] = request
     if environment is None:

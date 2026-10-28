@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from oldman.serializers import MsgspecModel
-from oldman.web import Request, json_response, router
+from oldman.web import router
 from oldman.web.sse import SSEStream, sse
 from oldman.web.websocket import WebSocket, websocket
+from oldman_server import Request, json
 
 
 class StatusUpdate(MsgspecModel, kw_only=True):
@@ -18,7 +19,7 @@ class StatusUpdate(MsgspecModel, kw_only=True):
 async def {{ app_slug }}_index(request: Request):
     """Return a simple API response."""
     del request
-    return json_response({"name": "{{ app_slug }}", "status": "ok"})
+    return json({"name": "{{ app_slug }}", "status": "ok"})
 
 
 @router.get("/{{ app_slug }}/status/stream", name="{{ app_slug }}_status_stream")

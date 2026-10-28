@@ -9,10 +9,11 @@ __author__ = "alex"
 import json
 import time
 
+from oldman_server import json as json_response
+
 from oldman.logging import logger
 from oldman.providers.redis import redis_key
 from oldman.serializers import MsgspecModel
-from oldman.web.response import json_response
 from oldman.web.security.decryptors import AESGcmDecrypt
 from oldman.web.security.store import security_redis_connection
 

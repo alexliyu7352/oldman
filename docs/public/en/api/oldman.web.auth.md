@@ -101,7 +101,7 @@ End every session and token one user holds, where there is no request.
 function · defined in `oldman.web.auth.user_management`
 
 ```python
-async def finish_user_change(request: Any, user_id: int, *, login_url: str) -> Response | None
+async def finish_user_change(request: Any, user_id: int, *, login_url: str) -> BaseHTTPResponse | None
 ```
 
 End the account's logins after a change to what it may do; the answer when that was the operator's own.
@@ -801,16 +801,6 @@ LOGIN_RATE_LIMIT_PATH = 'login'
 Password reset flow shared by the Admin site and project login pages.
 
 Import with `from oldman.web.auth.password_reset import <name>`.
-
-### `client_ip`
-
-function · defined in `oldman.web.request`
-
-```python
-def client_ip(request: Any) -> str
-```
-
-The address a request came from: Sanic's `client_ip` honours the configured proxy headers, `ip` is the socket peer.
 
 ### `RateLimiter`
 

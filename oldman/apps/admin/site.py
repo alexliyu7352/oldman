@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from babel.support import Translations
 from markupsafe import escape
+from oldman_server import NotFound, OldmanServer, Request, html, json
 from oldman_server.exceptions import ServiceUnavailable
 from oldman_server.response import redirect
 
@@ -56,14 +57,10 @@ from oldman.web.auth.login import LoginFlow, LoginRateLimit, form_value
 from oldman.web.auth.password_reset import RateLimiter
 from oldman.web.auth.permissions import can_manage_user
 from oldman.web.auth.user_management import finish_user_change, user_change_text
-from oldman.web.exceptions import NotFound
 from oldman.web.http import access_denied_response, resolve_response_mode
 from oldman.web.i18n import current_language, language_menu_items, language_registry
 from oldman.web.messages.actions import DashboardActivityAction
 from oldman.web.messages.notifications import NotificationRoutes
-from oldman.web.request import Request
-from oldman.web.response import html_response, json_response, redirect_response
-from oldman.web.routing import WebApp
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.template import render_fragment, render_template
 
@@ -231,7 +228,7 @@ class AdminSite:
 
     def register_routes(
         self,
-        app: WebApp,
+        app: OldmanServer,
         *,
         db_manager: DatabaseManager | None = None,
         auth_settings: AuthSettings | None = None,
@@ -326,7 +323,7 @@ class AdminSite:
                 None,
             )
             if definition is None:
-                return json_response(
+                return json(
                     DefaultApiResponse(
                         error_code=ApiErrorCode.NOT_FOUND,
                         message=gettext("Unsupported language.", request=request),
@@ -339,7 +336,7 @@ class AdminSite:
                 str(definition["code"]),
                 bootstrap["currentLanguage"],
             )
-            return json_response(
+            return json(
                 frontend_catalog_payload(
                     catalog,
                     str(definition["locale"]),
@@ -471,7 +468,7 @@ class AdminSite:
                     form = current_admin.build_form(request, session=session)
                     if not await form.validate():
                         if resolve_response_mode(request) == "json" if user_admin is not None else accepts_json_form_response(request):
-                            return json_response(form.to_api_response().to_dict())
+                            return json(form.to_api_response().to_dict())
                         form_html = await form.render(
                             action=f"{prefix}/{current_admin.model_path}/new",
                             method="post",
@@ -483,7 +480,7 @@ class AdminSite:
                             feedback_target=f"#admin-{current_admin.model_path}-form-feedback" if user_admin is not None else None,
                         )
                         if user_admin is None and accepts_html_form_response(request):
-                            return html_response(str(form_html), status=422)
+                            return html(str(form_html), status=422)
                         response = await render_admin_template(
                             "admin/model/form.html",
                             request,
@@ -509,7 +506,7 @@ class AdminSite:
                     success = user_admin.get_form_success_payload(instance, created=True, admin_prefix=prefix)
                     if resolve_response_mode(request) == "json":
                         return admin_form_success_response(success)
-                    return redirect_response(str(success["url"]), status=303)
+                    return redirect(str(success["url"]), status=303)
                 return form_success_response(request, f"{prefix}/{current_admin.model_path}")
 
             @add_csrf_token()
@@ -521,7 +518,7 @@ class AdminSite:
                     instance = await load_admin_object(current_admin, session, object_id)
                     if instance is None:
                         if user_admin is not None:
-                            return redirect_response(f"{prefix}/{current_admin.model_path}")
+                            return redirect(f"{prefix}/{current_admin.model_path}")
                         raise NotFound(gettext("%(name)s %(id)s was not found", request=request, name=current_admin.verbose_name, id=object_id))
                     if not await current_admin.has_change_permission(request, instance):
                         return await access_denied_response(request, login_url=login_path)
@@ -572,7 +569,7 @@ class AdminSite:
                     form = current_admin.build_form(request, instance=instance, session=session)
                     if not await form.validate():
                         if resolve_response_mode(request) == "json" if user_admin is not None else accepts_json_form_response(request):
-                            return json_response(form.to_api_response().to_dict())
+                            return json(form.to_api_response().to_dict())
                         form_html = await form.render(
                             action=current_admin.get_object_url(instance, admin_prefix=prefix, action="edit"),
                             method="post",
@@ -585,7 +582,7 @@ class AdminSite:
                             feedback_target=f"#admin-{current_admin.model_path}-form-feedback" if user_admin is not None else None,
                         )
                         if user_admin is None and accepts_html_form_response(request):
-                            return html_response(str(form_html), status=422)
+                            return html(str(form_html), status=422)
                         response = await render_admin_template(
                             "admin/model/form.html",
                             request,
@@ -622,7 +619,7 @@ class AdminSite:
                     success = user_admin.get_form_success_payload(instance, created=False, admin_prefix=prefix)
                     if resolve_response_mode(request) == "json":
                         return admin_form_success_response(success)
-                    return redirect_response(str(success["url"]), status=303)
+                    return redirect(str(success["url"]), status=303)
                 return form_success_response(request, f"{prefix}/{current_admin.model_path}")
 
             @add_csrf_token()
@@ -727,7 +724,7 @@ class AdminSite:
                             "time": gettext("Just now", request=request),
                         },
                     )
-                return redirect_response(f"{prefix}/{current_admin.model_path}")
+                return redirect(f"{prefix}/{current_admin.model_path}")
 
             @add_csrf_token()
             async def password_modal(
@@ -779,7 +776,7 @@ class AdminSite:
                         return form_error_response(gettext("Permission denied", request=request))
                     form = current_admin.build_password_form(request, session=session)
                     if not await form.validate():
-                        return json_response(form.to_api_response().to_dict())
+                        return json(form.to_api_response().to_dict())
                     current_admin.change_password(instance, str(form.cleaned_data["password"]))
                     await current_admin.save_model(session, instance)
                     username = str(getattr(instance, "username", current_admin.verbose_name))

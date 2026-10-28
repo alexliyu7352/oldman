@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
-from oldman_server import OldmanServer
+from oldman_server import OldmanServer, redirect
 from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
@@ -37,8 +37,6 @@ from oldman.web.auth.forms import UserPasswordForm
 from oldman.web.auth.session import revoke_user_logins
 from oldman.web.components.forms import EmailField, TailwindForm
 from oldman.web.components.forms.validators import DataRequired
-from oldman.web.request import client_ip
-from oldman.web.response import redirect_response
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.security.rate_limiter import RateLimiter, redis_rate_limiter
@@ -132,7 +130,7 @@ class PasswordResetFlow:
     async def request_reset(self, request: Any, email: str, *, language: str | None = None) -> RequestOutcome:
         """Apply both limits, look the address up and mail the link when there is an active account."""
         settings = password_reset_settings(self.auth_settings)
-        address = client_ip(request)
+        address = request.client_ip
         if (
             settings.ip_limit
             and address
@@ -248,7 +246,7 @@ class PasswordResetFlow:
         @add_csrf_token()
         async def request_page(request: Any):
             if self.home_path is not None and is_authenticated(request):
-                return redirect_response(self.home_path)
+                return redirect(self.home_path)
             return await page(request, "request", form=PasswordResetRequestForm(request=request), action=self.request_path)
 
         @csrf_protect()
@@ -261,7 +259,7 @@ class PasswordResetFlow:
             if outcome is RequestOutcome.IP_LIMITED:
                 return await page(request, "request", status=429, form=form, action=self.request_path, rate_limited=True)
             # Known and unknown addresses land on the same page: the answer must not reveal accounts.
-            return redirect_response(self.sent_path, status=303)
+            return redirect(self.sent_path, status=303)
 
         @add_csrf_token()
         async def sent_page(request: Any):
@@ -284,7 +282,7 @@ class PasswordResetFlow:
             if not await form.validate():
                 return await page(request, "confirm", form=form, action=request.path, username=user.username)
             await self.complete(request, user, str(form.cleaned_data["password"]))
-            return redirect_response(self.done_path, status=303)
+            return redirect(self.done_path, status=303)
 
         @add_csrf_token()
         async def done_page(request: Any):
@@ -306,6 +304,5 @@ __all__ = [
     "PasswordResetRequestForm",
     "RateLimiter",
     "RequestOutcome",
-    "client_ip",
     "redis_rate_limiter",
 ]

@@ -201,8 +201,9 @@ class PermissionsReadTheRequestUserTest(unittest.TestCase):
         self.assertEqual(7, request_user_id(request))
 
     def test_pages_about_this_browser_session_refuse_other_callers(self) -> None:
+        from oldman_server import Unauthorized
+
         from oldman.web.auth import authenticated_session
-        from oldman.web.exceptions import Unauthorized
 
         with self.assertRaises(Unauthorized):
             authenticated_session(authenticated_by_header(decorator_request()))
@@ -228,7 +229,9 @@ class CsrfFollowsTheCredentialTest(unittest.TestCase):
                 self.assertIs(exempt, exempt_from_csrf(request))
 
     def test_enforce_csrf_skips_exempt_requests_and_checks_the_rest(self) -> None:
-        from oldman.web.exceptions import CSRFFailure, Forbidden
+        from oldman_server import Forbidden
+
+        from oldman.web.exceptions import CSRFFailure
         from oldman.web.security.csrf.decorators import enforce_csrf
 
         manager = Mock()

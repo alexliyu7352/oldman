@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-Lightweight public Web primitives for Oldman applications.
+What oldman adds to the server for applications: class views, route registration, the action protocol, templates.
 
 Import with `from oldman.web import <name>`.
 
@@ -11,7 +11,7 @@ Import with `from oldman.web import <name>`.
 function · defined in `oldman.web.response`
 
 ```python
-def api_response(payload: DefaultApiResponse, *, status: int=200) -> Response
+def api_response(payload: DefaultApiResponse, *, status: int=200) -> BaseHTTPResponse
 ```
 
 Return a native JSON response for an Oldman API payload.
@@ -21,40 +21,10 @@ Return a native JSON response for an Oldman API payload.
 function · defined in `oldman.web.routing`
 
 ```python
-def autodiscover(app: WebApp, *module_names: str | ModuleType, recursive: bool=False) -> None
+def autodiscover(app: OldmanServer, *module_names: str | ModuleType, recursive: bool=False) -> None
 ```
 
 Discover and register blueprints from one or more modules.
-
-## `BadRequest`
-
-re-export · defined in `oldman_server.exceptions`
-
-```python
-from oldman_server.exceptions import BadRequest
-```
-
-Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
-
-## `empty_response`
-
-function · defined in `oldman.web.response`
-
-```python
-def empty_response(status: int=204, headers: Mapping[str, str] | None=None) -> Response
-```
-
-Create a Sanic empty response under the stable Oldman name.
-
-## `Forbidden`
-
-re-export · defined in `oldman_server.exceptions`
-
-```python
-from oldman_server.exceptions import Forbidden
-```
-
-Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
 
 ## `get_arg`
 
@@ -65,24 +35,6 @@ def get_arg(args: object, key: str, default: object=None) -> object
 ```
 
 Read a single value from request args or a plain mapping.
-
-## `get_current_request`
-
-value · defined in `oldman.web.request`
-
-```python
-get_current_request = Request.get_current
-```
-
-## `html_response`
-
-function · defined in `oldman.web.response`
-
-```python
-def html_response(body: Any, status: int=200, headers: Mapping[str, str] | None=None) -> Response
-```
-
-Create a Sanic HTML response under the stable Oldman name.
 
 ## `HTTPMethodView`
 
@@ -114,46 +66,6 @@ def import_app_modules(package_name: str, suffixes: tuple[str, ...]=('models', '
 
 Import conventional modules from an application package.
 
-## `json_response`
-
-function · defined in `oldman.web.response`
-
-```python
-def json_response(body: Any, status: int=200, headers: Mapping[str, str] | None=None, content_type: str='application/json', dumps: Callable[..., Any] | None=None, **kwargs: Any) -> Response
-```
-
-Create a Sanic JSON response under the stable Oldman name.
-
-## `NotFound`
-
-re-export · defined in `oldman_server.exceptions`
-
-```python
-from oldman_server.exceptions import NotFound
-```
-
-Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
-
-## `raw_response`
-
-function · defined in `oldman.web.response`
-
-```python
-def raw_response(body: str | bytes | None, status: int=200, headers: Mapping[str, str] | None=None, content_type: str='application/octet-stream') -> Response
-```
-
-Create a Sanic raw response under the stable Oldman name.
-
-## `redirect_response`
-
-function · defined in `oldman.web.response`
-
-```python
-def redirect_response(to: str, headers: Mapping[str, str] | None=None, status: int=302, content_type: str='text/html; charset=utf-8') -> Response
-```
-
-Create a Sanic redirect response under the stable Oldman name.
-
 ## `render_template`
 
 function · defined in `oldman.web.template`
@@ -169,20 +81,10 @@ Render a template, or `template_source`, into an HTML response for the current r
 function · defined in `oldman.web.response`
 
 ```python
-def replace_html_response(html: str | Markup, *, target: str | None=None, swap: HtmlSwap | None=None, status: int=200) -> Response
+def replace_html_response(html: str | Markup, *, target: str | None=None, swap: HtmlSwap | None=None, status: int=200) -> BaseHTTPResponse
 ```
 
 Return one JSON replace-html action for a successful request.
-
-## `Request`
-
-re-export · defined in `oldman_server`
-
-```python
-from oldman_server import Request
-```
-
-Re-exported unchanged from `oldman_server`; see that library's documentation.
 
 ## `request_accepts_json`
 
@@ -193,16 +95,6 @@ def request_accepts_json(request: Request) -> bool
 ```
 
 Return whether the request Accept header includes JSON.
-
-## `Response`
-
-re-export · defined in `oldman_server.response`
-
-```python
-from oldman_server.response import BaseHTTPResponse
-```
-
-Re-exported unchanged from `oldman_server.response`; see that library's documentation.
 
 ## `Router`
 
@@ -237,74 +129,6 @@ router = Router()
 
 Process-wide route registration through ``from oldman.web import router``.
 
-## `stream_response`
-
-function · defined in `oldman.web.response`
-
-```python
-def stream_response(streaming_fn: Callable[[StreamWriter], Awaitable[None]], status: int=200, headers: Mapping[str, str] | None=None, content_type: str | None=None) -> StreamingResponse
-```
-
-Create a Sanic streaming response under the stable Oldman name.
-
-## `StreamingResponse`
-
-re-export · defined in `oldman_server.response`
-
-```python
-from oldman_server.response import ResponseStream
-```
-
-Re-exported unchanged from `oldman_server.response`; see that library's documentation.
-
-## `StreamWriter`
-
-value · defined in `oldman.web.response`
-
-```python
-StreamWriter = StreamingResponse
-```
-
-## `text_response`
-
-function · defined in `oldman.web.response`
-
-```python
-def text_response(body: str, status: int=200, headers: Mapping[str, str] | None=None, content_type: str | None='text/plain; charset=utf-8') -> Response
-```
-
-Create a text response while allowing an omitted upstream content type.
-
-## `TooManyRequests`
-
-class · defined in `oldman.web.exceptions`
-
-```python
-class TooManyRequests(OldmanServerException)
-```
-
-A request refused by a rate limit; carries Retry-After when the window is known.
-
-## `Unauthorized`
-
-re-export · defined in `oldman_server.exceptions`
-
-```python
-from oldman_server.exceptions import Unauthorized
-```
-
-Re-exported unchanged from `oldman_server.exceptions`; see that library's documentation.
-
-## `WebApp`
-
-re-export · defined in `oldman_server`
-
-```python
-from oldman_server import OldmanServer
-```
-
-Re-exported unchanged from `oldman_server`; see that library's documentation.
-
 ## Module `oldman.web.cors`
 
 Cross-origin (CORS) response headers from ``web.cors``.
@@ -316,7 +140,7 @@ Import with `from oldman.web.cors import <name>`.
 function · defined in `oldman.web.cors`
 
 ```python
-def install_cors(app: WebApp, config: CORSConfig) -> None
+def install_cors(app: OldmanServer, config: CORSConfig) -> None
 ```
 
 Add CORS headers to ``app``'s responses for the origins ``config`` allows.
@@ -353,7 +177,7 @@ Render an explicitly selected HTML error, including project overrides.
 
 ## Module `oldman.web.exceptions`
 
-Web exceptions the framework raises, named so handlers can match on them.
+The web exception oldman adds; the HTTP exceptions themselves are the server's (oldman_server.exceptions).
 
 Import with `from oldman.web.exceptions import <name>`.
 
@@ -457,7 +281,7 @@ Return bundled template directory.
 
 ## Module `oldman.web.request`
 
-Oldman request aliases and helpers.
+Request helpers oldman adds: single values from query arguments, the authorization header, content negotiation.
 
 Import with `from oldman.web.request import <name>`.
 
@@ -480,16 +304,6 @@ def bearer_credential(request: Any) -> str | None
 ```
 
 The token of an ``Authorization: Bearer`` header, or None.
-
-### `client_ip`
-
-function · defined in `oldman.web.request`
-
-```python
-def client_ip(request: Any) -> str
-```
-
-The address a request came from: Sanic's `client_ip` honours the configured proxy headers, `ip` is the socket peer.
 
 ### `first_arg_value`
 
@@ -523,7 +337,7 @@ Whether the request body is JSON, by its Content-Type: ``application/json`` or a
 
 ## Module `oldman.web.routing`
 
-Oldman names and helpers for Sanic routing.
+The route registry and App discovery oldman adds to the server.
 
 Import with `from oldman.web.routing import <name>`.
 
@@ -532,10 +346,20 @@ Import with `from oldman.web.routing import <name>`.
 function · defined in `oldman.web.routing`
 
 ```python
-def add_head_and_options_routes(app: WebApp) -> None
+def add_head_and_options_routes(app: OldmanServer) -> None
 ```
 
 Answer HEAD wherever GET is routed and OPTIONS on every path, with no work per request.
+
+### `OldmanServer`
+
+re-export · defined in `oldman_server`
+
+```python
+from oldman_server import OldmanServer
+```
+
+Re-exported unchanged from `oldman_server`; see that library's documentation.
 
 ## Module `oldman.web.shortcuts`
 

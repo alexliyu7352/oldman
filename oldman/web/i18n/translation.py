@@ -9,6 +9,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from babel.support import Translations
 from jinja2 import pass_context
+from oldman_server import OldmanServer, Request
 
 import oldman.conf as conf
 from oldman.i18n.catalogs import CatalogLoader
@@ -17,8 +18,6 @@ from oldman.i18n.translations import gettext, ngettext, pgettext
 from oldman.logging import logger
 from oldman.utils.singleton import singleton
 from oldman.web.i18n.assets import direct_flag_url
-from oldman.web.request import Request, get_current_request
-from oldman.web.routing import WebApp
 from oldman.web.template_globals import template_globals
 
 
@@ -63,7 +62,7 @@ class TranslationService:
 
     def initialize(
         self,
-        app: WebApp,
+        app: OldmanServer,
         config: I18nSettings,
         *,
         catalog_roots: Sequence[str | Path],
@@ -170,7 +169,7 @@ class TranslationService:
 
     def build_url(
         self,
-        app: WebApp,
+        app: OldmanServer,
         route_name: str,
         current_language: str,
         *,
@@ -192,7 +191,7 @@ translation = TranslationService()
 
 
 def build_i18n_url(
-    app: WebApp,
+    app: OldmanServer,
     route_name: str,
     current_lang: str,
     target_lang: str | None = None,
@@ -211,7 +210,7 @@ def build_i18n_url(
 
 def build_i18n_url_with_request(route: str, **kwargs: Any) -> str:
     """Build an i18n URL from the current Sanic request."""
-    request = get_current_request()
+    request = Request.get_current()
     return translation.build_url(
         request.app,
         route,

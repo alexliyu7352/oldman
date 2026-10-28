@@ -57,7 +57,7 @@ APP_FILES = {
     "mcp_web_app/mcp.py": """
         from oldman.auth.permissions import declare_permission
         from oldman.mcp import mcp
-        from oldman.web import Request
+        from oldman_server import Request
 
         VIEW_SECRET = declare_permission("mcp_web_app", "view_secret", "View the secret")
 

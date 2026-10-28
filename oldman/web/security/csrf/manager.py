@@ -8,12 +8,12 @@ from typing import Any
 from urllib.parse import urlparse
 
 from cryptography.fernet import Fernet
+from oldman_server import OldmanServer, Request
 
 import oldman.conf as conf
 from oldman.serializers import MsgspecModel
 from oldman.web.authentication import user_from_session
-from oldman.web.request import Request, request_sends_json
-from oldman.web.routing import WebApp
+from oldman.web.request import request_sends_json
 from oldman.web.security.csrf.csrf_extension import CsrfExtension
 from oldman.web.security.keys import (
     WebSecurityPurpose,
@@ -56,7 +56,7 @@ class StatelessCSRFManager:
 
     def __init__(
         self,
-        app: WebApp | None = None,
+        app: OldmanServer | None = None,
         secret_key: str | None = None,
         ttl: int | None = None,
         anonymous_id: str = "anonymous",
@@ -83,7 +83,7 @@ class StatelessCSRFManager:
         if app:
             self.init_app(app, secret_key)
 
-    def init_app(self, app: WebApp, secret_key: str | None = None):
+    def init_app(self, app: OldmanServer, secret_key: str | None = None):
         """Initialize the application.
 
         初始化应用
@@ -128,7 +128,7 @@ class StatelessCSRFManager:
         # app.register_middleware(inject_csrf_token, MiddlewareLocation.REQUEST.name)
         app.register_listener(self.before_server_start, "before_server_start")
 
-    async def _setup_jinja2(self, app: WebApp):
+    async def _setup_jinja2(self, app: OldmanServer):
         """注册 Jinja2 CSRF 扩展"""
         """配置 Jinja2 环境，添加 i18n 扩展"""
         jinja_env = app_template_environment(app)
@@ -293,7 +293,7 @@ class StatelessCSRFManager:
 
     SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
-    def register_enforcement(self, app: WebApp) -> None:
+    def register_enforcement(self, app: OldmanServer) -> None:
         """Validate every unsafe-method request, except handlers marked csrf_exempt.
 
         Without this, protection is opt-in per route: a handler that simply forgets

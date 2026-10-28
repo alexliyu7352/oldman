@@ -58,13 +58,13 @@ BOOTSTRAP_CONTEXT = ServiceBootstrapContext(
     apps=AppRegistry(),
 )
 
+from oldman_server import OldmanServer
 from oldman_server.request import Request
 from oldman_server.response import json as json_response
 
 import oldman.runtime.web as web_runtime
 from oldman.processes import ManagedSubprocess, create_subprocess_exec
 from oldman.runtime.web import WebApplication
-from oldman.web.routing import WebApp
 
 _ACTIVE_PROCESSES: list[ManagedSubprocess] = []
 
@@ -125,7 +125,7 @@ class ManagedSubprocessWebService(WebApplication):
             raise RuntimeError("Web runtime did not create an application")
         app.add_route(_start_process, "/start", methods={"GET"}, name="start")
 
-    def prepare_server(self, app: WebApp) -> None:
+    def prepare_server(self, app: OldmanServer) -> None:
         """Prepare one real Sanic server worker."""
         app.prepare(
             host="127.0.0.1",

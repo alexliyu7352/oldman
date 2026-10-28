@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Coroutine
 from typing import Any, cast
 
+from oldman_server import Request
 from oldman_server.response import BaseHTTPResponse, ResponseStream
 
 from oldman.i18n.translations import (
@@ -13,8 +14,6 @@ from oldman.i18n.translations import (
     reset_translations,
 )
 from oldman.web.i18n.translation import translation
-from oldman.web.request import Request
-from oldman.web.response import Response
 
 _CATALOG_TOKEN = "_oldman_i18n_catalog_token"
 
@@ -40,7 +39,7 @@ def install_i18n(request: Request) -> None:
     )
 
 
-async def cleanup_i18n(request: Request, response: Response) -> None:
+async def cleanup_i18n(request: Request, response: BaseHTTPResponse) -> None:
     """Restore the handler context and preserve it only while a stream executes."""
     token = getattr(request.ctx, _CATALOG_TOKEN, None)
     if token is None:

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from oldman.web import Request, render_template, router
+from oldman.web import render_template, router
+from oldman_server import Request
 
 
 @router.get("/", name="home")

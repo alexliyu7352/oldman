@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from oldman_server import OldmanServer
+
 from oldman.conf.schemas import CORSConfig
-from oldman.web.routing import WebApp
 
 _REQUEST_METHOD = "access-control-request-method"
 _REQUEST_HEADERS = "access-control-request-headers"
 
 
-def install_cors(app: WebApp, config: CORSConfig) -> None:
+def install_cors(app: OldmanServer, config: CORSConfig) -> None:
     """Add CORS headers to ``app``'s responses for the origins ``config`` allows.
 
     没有允许的来源时什么都不装，每个请求零成本。装上之后：请求没有 ``Origin`` 头立即返回；来源不在名单里

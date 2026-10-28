@@ -29,8 +29,9 @@ from oldman.storage import storages
 from oldman.utils.asyncio_utils import new_event_loop
 
 if TYPE_CHECKING:
+    from oldman_server import OldmanServer
+
     from oldman.cli import Command
-    from oldman.web.routing import WebApp
 
 PublicCommandEntry = tuple[Callable, str]
 
@@ -644,7 +645,7 @@ class BaseApplication(ABC):
         return running if isinstance(running, cls) else None
 
     @property
-    def runtime_app(self) -> "WebApp | None":
+    def runtime_app(self) -> "OldmanServer | None":
         """The Web server application this service created, or None when it has none.
 
         WebApplication overrides this. It is defined here as well so that code holding

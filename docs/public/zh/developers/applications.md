@@ -13,10 +13,12 @@ from oldman import ServiceBootstrapContext, bootstrap_service
 from oldman.apps import AppConfig, AppRegistry
 from oldman.runtime import BaseApplication, SimpleApplication, WebApplication
 from oldman.runtime import TaskiqWorkerApplication, TaskiqSchedulerApplication
-from oldman.web import Request, Response, WebApp, router
+from oldman.web import router
+from oldman_server import OldmanServer, Request
+from oldman_server.response import BaseHTTPResponse
 ```
 
-`WebApp` 是公开的 Sanic 类型名称，视图仍按 Sanic 的路由和请求语义执行。Oldman 没有要求业务另写一套 runtime adapter。
+`OldmanServer`、`Request` 和响应函数直接来自 oldman-server，`oldman.web` 只放 oldman 加在服务器之上的东西（路由登记、类视图、动作协议、模板）。Oldman 没有要求业务另写一套 runtime adapter。
 
 ## 服务发现
 
@@ -159,7 +161,7 @@ worker 进程退出由 Sanic 的 worker manager 重启；进程还在、事件�
 服务只在需要额外动作时覆盖它，并且仍然调用父类：
 
 ```python
-def prepare_server(self, app: WebApp) -> None:
+def prepare_server(self, app: OldmanServer) -> None:
     """先确认前端产物可用，再交给框架按配置准备监听参数。"""
     registry = app_bundle_registry(app)
     registry.ensure_build_available(APP_MAIN_BUNDLE)

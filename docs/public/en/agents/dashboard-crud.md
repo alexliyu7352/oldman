@@ -215,7 +215,8 @@ from apps.customers.models import Customer
 from apps.customers.tables import CustomerTable
 from oldman.db import db_manager
 from oldman.i18n import gettext_lazy as _
-from oldman.web import Request, json_response, render_template, router
+from oldman.web import render_template, router
+from oldman_server import Request, json
 from oldman.web.api import modal_response, modal_success_response
 from oldman.web.auth import login_required
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
@@ -257,7 +258,7 @@ async def customers_create(request: Request):
     async with db_manager.get_session() as session:
         form = CustomerForm.from_request(request, session=session)
         if not await form.validate():
-            return json_response(form.to_api_response().to_dict())
+            return json(form.to_api_response().to_dict())
         await form.save(commit=True, session=session)
     # The session commits when the block exits; answer only after that succeeded.
     return modal_success_response(_("Customer created."), table_target=TABLE_TARGET)
@@ -284,7 +285,7 @@ async def customers_update(request: Request, customer_id: int):
         customer = await get_object_or_404(session, Customer, customer_id, message="Customer not found")
         form = CustomerForm.from_request(request, instance=customer, session=session)
         if not await form.validate():
-            return json_response(form.to_api_response().to_dict())
+            return json(form.to_api_response().to_dict())
         await form.save(commit=True, session=session)
     return modal_success_response(_("Customer saved."), table_target=TABLE_TARGET)
 

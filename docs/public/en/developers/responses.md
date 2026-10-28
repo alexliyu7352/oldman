@@ -24,10 +24,10 @@ payload = DefaultApiFormResponse(
         ReloadTableAction(target="#example-projects-table"),
     ],
 )
-return json_response(payload.to_dict())
+return json(payload.to_dict())
 ```
 
-LazyTranslation comes from `oldman.i18n`, and json_response from `oldman.web.response`. This is where translation resolves and a response is emitted within the request; lazy objects are not passed directly to arbitrary JSON libraries. `api_response(payload)` wraps the same `payload.to_dict()` plus JSON output. The next section's demo route uses this shorthand.
+LazyTranslation comes from `oldman.i18n`, and `json` from `oldman_server`. This is where translation resolves and a response is emitted within the request; lazy objects are not passed directly to arbitrary JSON libraries. `api_response(payload)` wraps the same `payload.to_dict()` plus JSON output. The next section's demo route uses this shorthand.
 
 `oldman.web.api` also supplies Accept-negotiated Form helpers used by both Admin and the demo instead of constructing separate `DefaultApiFormResponse` objects. `accepts_json_form_response(request)` / `accepts_html_form_response(request)` read client requirements. `form_response(message, actions=, errors=, error_code=, status=)` creates the base payload. `form_error_response(message, errors=)` produces an HTTP-200 business error (default `FORM_INVALID`, optionally `INVALID_REQUEST`). `await form_invalid_response(request, form, fragment=, page=)` selects JSON, a 422 fragment, or a whole page. `form_success_response(request, url)` supplies JSON clients with `RedirectAction` and browsers with 303. `feedback_response`, `form_saved_response(message, url=, delay_ms=, actions=)`, and `modal_success_response(message, table_target=, text=, actions=)` represent success staying on the page, redirecting, and closing a modal/reloading a table respectively. Additional actions follow Feedback.
 
@@ -78,10 +78,10 @@ Only because the backend omits target does the browser use the button's `data-om
 def replace_html_response(
     html: str | Markup, *, target: str | None = None,
     swap: HtmlSwap | None = None, status: int = 200,
-) -> Response: ...
+) -> BaseHTTPResponse: ...
 ```
 
-It generates exactly one replace_html action and requires 2xx. `Markup` comes from `markupsafe`, `Response` from `oldman.web`. Construct complete models for complex responses instead of passing extra feedback or other action parameters to this helper. Actual HTML HTTP responses still use `html_response()`.
+It generates exactly one replace_html action and requires 2xx. `Markup` comes from `markupsafe`, `BaseHTTPResponse` from `oldman_server.response`. Construct complete models for complex responses instead of passing extra feedback or other action parameters to this helper. Actual HTML HTTP responses still use `html_response()`.
 
 CSS selectors search only the current Page root, without touching other cached pages. inner unmounts target contents, writes HTML, then mounts new components. outer also unmounts/replaces the target itself. The next action runs only after replacement. Do not bypass the manager with `innerHTML = ...` for content containing components.
 

@@ -1,4 +1,4 @@
-"""Public Oldman aliases for the single supported Sanic runtime."""
+"""oldman.web holds what oldman adds to the server; the server's own names are imported from oldman_server."""
 
 from __future__ import annotations
 
@@ -6,56 +6,100 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from types import MappingProxyType, ModuleType
+from types import ModuleType
 from unittest.mock import Mock, patch
 
 from oldman_server import OldmanServer, Request
 from oldman_server.blueprints import Blueprint
-from oldman_server.exceptions import BadRequest, Forbidden, NotFound, Unauthorized
-from oldman_server.response import BaseHTTPResponse, ResponseStream
+from oldman_server.response import BaseHTTPResponse
 from oldman_server.views import HTTPMethodView
 
 import oldman.web as web
+import oldman.web.exceptions as web_exceptions
+import oldman.web.request as web_request
+import oldman.web.response as web_response
+import oldman.web.routing as web_routing
 import oldman.web.template as template
-from oldman.web.exceptions import TooManyRequests
 from oldman.web.routing import Router
 
 ROOT = Path(__file__).resolve().parents[1]
 
+#: Names oldman.web used to hand on unchanged or under a new name; they come from oldman_server now.
+SERVER_NAMES = {
+    web: (
+        "Request",
+        "WebApp",
+        "Response",
+        "StreamingResponse",
+        "StreamWriter",
+        "get_current_request",
+        "BadRequest",
+        "Forbidden",
+        "NotFound",
+        "Unauthorized",
+        "TooManyRequests",
+        "json_response",
+        "html_response",
+        "text_response",
+        "redirect_response",
+        "empty_response",
+        "raw_response",
+        "stream_response",
+    ),
+    web_response: (
+        "Response",
+        "StreamingResponse",
+        "StreamWriter",
+        "json_response",
+        "html_response",
+        "text_response",
+        "redirect_response",
+        "empty_response",
+        "raw_response",
+        "stream_response",
+    ),
+    web_request: ("Request", "get_current_request", "client_ip"),
+    web_exceptions: ("BadRequest", "Forbidden", "NotFound", "Unauthorized", "TooManyRequests"),
+    web_routing: ("WebApp",),
+}
 
-class OldmanWebSanicBoundaryTest(unittest.TestCase):
-    """Verify public names hide imports without duplicating Sanic objects."""
+#: The deleted names that are the server's own spelling too, so a module can hold them by importing the server object.
+SERVER_OWN_SPELLINGS = {"Request", "BadRequest", "Forbidden", "NotFound", "Unauthorized", "TooManyRequests"}
 
-    def test_public_types_are_canonical_sanic_objects(self) -> None:
-        """Common framework types are aliases instead of handwritten Protocols."""
-        self.assertIs(web.Request, Request)
-        self.assertIs(web.WebApp, OldmanServer)
-        self.assertIs(web.Response, BaseHTTPResponse)
-        self.assertIs(web.StreamingResponse, ResponseStream)
-        self.assertIs(web.StreamWriter, ResponseStream)
-        # The one class view name is the framework's own: Sanic's class plus the login and
-        # staff protocol, both off by default. Exporting Sanic's under the same name beside
-        # it forced an Oldman prefix on ours.
+
+class OldmanWebServerBoundaryTest(unittest.TestCase):
+    """oldman.web exports oldman's own additions and no second name for a server object."""
+
+    def test_server_names_are_not_handed_on(self) -> None:
+        """A second name for a server object made two spellings of one thing; applications import oldman_server.
+
+        这些名字原来是为“换上游时应用不用改”而设的转出或改名转发。服务器现在由我们自己维护，两套名字只会让文档、
+        脚手架和应用代码各写各的，所以全部去掉，这里防止加回来。
+        """
+        for module, names in SERVER_NAMES.items():
+            for name in names:
+                with self.subTest(module=module.__name__, name=name):
+                    self.assertNotIn(name, getattr(module, "__all__", ()))
+                    # A module may import a server object for its own use (a base class, an annotation); the package
+                    # namespace applications import from, and the old wrapper names, must not exist at all.
+                    if module is web or name not in SERVER_OWN_SPELLINGS:
+                        self.assertFalse(hasattr(module, name))
+
+    def test_what_oldman_adds_stays(self) -> None:
+        """The class view, the route registry, the action protocol, templates and request helpers are oldman's own."""
+        # The class view is the server's plus the login and staff protocol, both off by default.
         self.assertIsNot(web.HTTPMethodView, HTTPMethodView)
         self.assertTrue(issubclass(web.HTTPMethodView, HTTPMethodView))
-        self.assertFalse(hasattr(web, "OldmanHTTPMethodView"))
-        self.assertIs(web.Forbidden, Forbidden)
-        self.assertIs(web.NotFound, NotFound)
-        # 应用要抛的 HTTP 异常都从 oldman.web 拿,不必绕去 sanic.exceptions——
-        # 那会让将来替换上游时应用代码跟着改。BadRequest 在代码里被抛 10 次,
-        # 此前却没导出,EPG 只好直接 from sanic.exceptions import BadRequest。
-        self.assertIs(web.BadRequest, BadRequest)
-        self.assertIs(web.Unauthorized, Unauthorized)
-        self.assertIs(web.TooManyRequests, TooManyRequests)
-        self.assertEqual(429, web.TooManyRequests.status_code)
-        # Templates are oldman's own (oldman.web.template), not a server extension's.
         self.assertIs(web.render_template, template.render_template)
-        self.assertIs(web.get_current_request.__self__, Request)
+        for name in ("api_response", "replace_html_response", "get_arg", "request_accepts_json", "autodiscover", "import_app_modules"):
+            with self.subTest(name=name):
+                self.assertTrue(callable(getattr(web, name)))
+        self.assertEqual(403, web_exceptions.CSRFFailure.status_code)
 
     def test_route_registration_does_not_expose_the_server(self) -> None:
         """router 是框架自己的边界,不是底层服务器的别名。
 
-        它取代的 get_app() 把整个 Sanic 实例交给了应用;实测那些调用**全部**只是
+        它取代的 get_app() 把整个服务器实例交给了应用;实测那些调用**全部**只是
         注册路由,没有一处需要 app.ctx 或 app.config。把入口收窄成路由注册之后,
         底层服务器不再出现在公开 API 里——将来替换上游时应用不受影响。
         """
@@ -119,18 +163,6 @@ class OldmanWebSanicBoundaryTest(unittest.TestCase):
             self.assertIn("immediate_routes.now", {route.name for route in app.router.routes})
         finally:
             OldmanServer.unregister_app(app)
-
-    def test_response_helpers_call_sanic_without_an_adapter(self) -> None:
-        """Oldman response names preserve their small public conveniences."""
-        headers = MappingProxyType({"X-Test": "value"})
-
-        response = web.json_response({"ok": True}, headers=headers, status=201)
-        no_content_type = web.text_response("", content_type=None)
-
-        self.assertIsInstance(response, BaseHTTPResponse)
-        self.assertEqual(201, response.status)
-        self.assertEqual("value", response.headers["x-test"])
-        self.assertIsNone(no_content_type.content_type)
 
     def test_lightweight_aggregate_does_not_import_db_components(self) -> None:
         """Importing common Web primitives cannot initialize component DB modules."""

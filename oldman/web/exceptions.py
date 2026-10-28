@@ -1,12 +1,6 @@
-"""Web exceptions the framework raises, named so handlers can match on them."""
+"""The web exception oldman adds; the HTTP exceptions themselves are the server's (oldman_server.exceptions)."""
 
-from oldman_server.exceptions import BadRequest, Forbidden, NotFound, OldmanServerException, Unauthorized
-
-
-class TooManyRequests(OldmanServerException):
-    """A request refused by a rate limit; carries Retry-After when the window is known."""
-
-    status_code = 429
+from oldman_server.exceptions import Forbidden
 
 
 class CSRFFailure(Forbidden):
@@ -22,4 +16,4 @@ class CSRFFailure(Forbidden):
         self.page_description = page_description
 
 
-__all__ = ["BadRequest", "CSRFFailure", "Forbidden", "NotFound", "TooManyRequests", "Unauthorized"]
+__all__ = ["CSRFFailure"]

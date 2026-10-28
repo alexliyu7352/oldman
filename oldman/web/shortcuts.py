@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from oldman.web.exceptions import NotFound
+from oldman_server import NotFound
 
 
 async def get_object_or_404[TModel](session: Any, model: type[TModel], object_id: Any, *, message: str | None = None) -> TModel:

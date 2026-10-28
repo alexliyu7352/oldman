@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from oldman_server import json
+
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.http import HTTPMethodView
 from oldman.web.request import get_arg
-from oldman.web.response import json_response
 
 from .registry import SelectRegistry, select_registry
 from .signing import SelectBindError, verify_select_context
@@ -68,7 +69,7 @@ class SelectProviderView(HTTPMethodView):
             registry=self.registry,
             secret_key=self.secret_key,
         )
-        return json_response(payload, status=status)
+        return json(payload, status=status)
 
 
 def api_error(error_code: ApiErrorCode, message: str, errors: dict[str, object], data: dict[str, object]) -> dict[str, Any]:

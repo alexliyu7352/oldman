@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from oldman_server import Forbidden
 from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import RedisError
 
@@ -23,7 +24,6 @@ from oldman.auth.permissions import Permission
 from oldman.db import DatabaseManager
 from oldman.i18n import gettext
 from oldman.web.authentication import request_user
-from oldman.web.exceptions import Forbidden
 
 ROLES_APP_LABEL = "roles"
 

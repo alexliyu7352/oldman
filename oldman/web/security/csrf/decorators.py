@@ -1,11 +1,12 @@
 # csrf/decorators.py
 from functools import wraps
 
+from oldman_server import Request
+
 from oldman.i18n import gettext
 from oldman.utils.decorators import method_adaptor
 from oldman.web.authentication import exempt_from_csrf
 from oldman.web.exceptions import CSRFFailure
-from oldman.web.request import Request
 
 
 def enforce_csrf(csrf_manager, request: Request) -> None:

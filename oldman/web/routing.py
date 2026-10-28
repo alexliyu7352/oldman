@@ -1,4 +1,4 @@
-"""Oldman names and helpers for Sanic routing."""
+"""The route registry and App discovery oldman adds to the server."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from oldman_server import OldmanServer as WebApp
+from oldman_server import OldmanServer
 from oldman_server.blueprints import Blueprint
 from oldman_server.response import empty
 
@@ -27,10 +27,10 @@ _Handler = TypeVar("_Handler", bound="Callable[..., object]")
 
 #: 本进程还没有 Web 服务器时记下的登记,按记下的顺序排列。``WebApplication.init()`` 建好应用、
 #: 导入视图之前一次补上并清空。
-_pending_registrations: list[Callable[[WebApp], object]] = []
+_pending_registrations: list[Callable[[OldmanServer], object]] = []
 
 
-def _running_server() -> WebApp | None:
+def _running_server() -> OldmanServer | None:
     """本进程运行的服务建好的 Web 应用;还没有就是 None。不报错。"""
     from oldman.runtime.base import BaseApplication
 
@@ -38,7 +38,7 @@ def _running_server() -> WebApp | None:
     return None if running is None else running.runtime_app
 
 
-def _register_pending_routes(app: WebApp) -> None:
+def _register_pending_routes(app: OldmanServer) -> None:
     """把没有服务器时记下的登记补到 ``app`` 上,然后清空,不会补第二次。"""
     pending = list(_pending_registrations)
     _pending_registrations.clear()
@@ -74,7 +74,7 @@ class Router:
     __slots__ = ()
 
     @staticmethod
-    def _register(register: Callable[[WebApp], object]) -> None:
+    def _register(register: Callable[[OldmanServer], object]) -> None:
         """有服务器就立即登记,没有就记下,等 ``WebApplication.init()`` 补上。"""
         server = _running_server()
         if server is None:
@@ -82,7 +82,7 @@ class Router:
         else:
             register(server)
 
-    def _decorator(self, route_on: Callable[[WebApp], Callable[..., object]]) -> Callable[[_Handler], _Handler]:
+    def _decorator(self, route_on: Callable[[OldmanServer], Callable[..., object]]) -> Callable[[_Handler], _Handler]:
         """把一个「在服务器上登记」的装饰器变成可以先记下的装饰器;原样返回处理器。"""
 
         def decorator(handler: _Handler) -> _Handler:
@@ -168,7 +168,7 @@ class Router:
 router = Router()
 
 
-def autodiscover(app: WebApp, *module_names: str | ModuleType, recursive: bool = False) -> None:
+def autodiscover(app: OldmanServer, *module_names: str | ModuleType, recursive: bool = False) -> None:
     """Discover and register blueprints from one or more modules."""
     package = app.__module__
     blueprints: set[Blueprint] = set()
@@ -234,7 +234,7 @@ async def _answer_options(_request: Any, *_args: Any, allow: str, **_kwargs: Any
     return response
 
 
-def add_head_and_options_routes(app: WebApp) -> None:
+def add_head_and_options_routes(app: OldmanServer) -> None:
     """Answer HEAD wherever GET is routed and OPTIONS on every path, with no work per request.
 
     每个有 GET 的路由组补一条 HEAD，每个路由组补一条 OPTIONS（204，``Allow`` 是这条路径的方法，按字母排）；
@@ -277,4 +277,4 @@ def add_head_and_options_routes(app: WebApp) -> None:
         app.add_route(**addition)
 
 
-__all__ = ["Router", "WebApp", "add_head_and_options_routes", "autodiscover", "import_app_modules", "router"]
+__all__ = ["Router", "OldmanServer", "add_head_and_options_routes", "autodiscover", "import_app_modules", "router"]

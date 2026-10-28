@@ -139,7 +139,7 @@ async def example_project_create(request: Request):
     async with db_manager.get_session() as session:
         form = ExampleProjectForm.from_request(request, session=session)
         if not await form.validate():
-            return json_response(form.to_api_response().to_dict())
+            return json(form.to_api_response().to_dict())
         await form.save(commit=True, session=session)
     return modal_success_response(_("Project created."), table_target="#example-projects-table")
 ```
@@ -169,7 +169,7 @@ payload = DefaultApiFormResponse(
         ReloadTableAction(target="#example-projects-table"),
     ],
 )
-return json_response(payload.to_dict())
+return json(payload.to_dict())
 ```
 
 调用方传入当前请求的翻译文案（`str` 或 `LazyTranslation`），不是通知中心消息。

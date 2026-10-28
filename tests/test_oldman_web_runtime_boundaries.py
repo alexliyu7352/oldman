@@ -35,7 +35,6 @@ from oldman.runtime.web import (
     prepare_process_context,
 )
 from oldman.web.errors import ErrorPageHandler
-from oldman.web.routing import WebApp
 from oldman.web.session import Session, SessionData
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ConcreteWebApplication(WebApplication):
     """Minimal concrete service used to exercise the Sanic lifecycle."""
 
-    def prepare_server(self, app: WebApp) -> None:
+    def prepare_server(self, app: OldmanServer) -> None:
         """Prepare one in-memory server description without opening a socket."""
         app.prepare(host="127.0.0.1", port=0, workers=1)
 

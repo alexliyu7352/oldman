@@ -31,7 +31,7 @@ class WebService(WebApplication):
 ```python
 from oldman.db import db_manager
 from oldman.mcp import mcp
-from oldman.web import Request
+from oldman_server import Request
 
 from apps.reports.permissions import ReportPermissions
 
@@ -58,7 +58,7 @@ async def weekly_summary(week: str) -> str:
 三种声明共同的规则：
 
 - 只收 `async def`；同步函数在声明时报 `TypeError`（它会堵住 worker 的事件循环）。
-- 第一个参数注解为 `oldman.web.Request` 时，框架传入当前请求，它不进 schema；`request.ctx.user`、`request.ctx.auth` 与视图里含义相同。
+- 第一个参数注解为 `oldman_server.Request` 时，框架传入当前请求，它不进 schema；`request.ctx.user`、`request.ctx.auth` 与视图里含义相同。
 - 签名在 `install_mcp` 时用 `typing.get_type_hints` 解析，所以同一模块后面才定义的类型也能用；但签名里的类型必须**运行时**可导入，只写在 `if TYPE_CHECKING:` 里的类型会让 `install_mcp` 报错并指出函数和名字。
 - 名字默认取函数名，说明默认取 docstring（模型读的就是它，写清楚这个工具做什么、什么时候用）。
 - 参数由 pydantic 校验，所以参数名不能以下划线开头、不能叫 `model_config`，也不能与 BaseModel 的方法同名（如 `model_dump`）：pydantic 不把前两种当字段（会让参数无声消失），后一种直接拒绝。`install_mcp` 遇到时报错并指出工具或 prompt 与参数；resource 的 URI 变量类型 pydantic 转换不了时同样报错并指出 URI。

@@ -126,14 +126,14 @@ async def run_http_example(operation: str) -> HTTPResult:
 上面模块持有的 http_client 是 **Demo 创建的实例**，不是框架提供的全局单例。[services/web.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) 同文件导入 `from apps.examples.http_example import http_client`，由 WebService 的两个完整方法负责它：
 
 ```python
-    async def before_server_start(self, app: WebApp) -> None:
+    async def before_server_start(self, app: OldmanServer) -> None:
         """Initialize the example HTTP adapter without connecting to its upstream."""
         await super().before_server_start(app)
         await http_client.init_client()
 ```
 
 ```python
-    async def after_server_stop(self, app: WebApp) -> None:
+    async def after_server_stop(self, app: OldmanServer) -> None:
         """Close the HTTP pool and always preserve the framework's own cleanup."""
         try:
             await http_client.close_client()
@@ -141,7 +141,7 @@ async def run_http_example(operation: str) -> HTTPResult:
             await super().after_server_stop(app)
 ```
 
-这些是类内方法，不是模块级 listener；WebApp 来自 oldman.web.routing，父类为 WebApplication。缓存、Redis 和数据库由框架在 after_server_stop 之后关闭，HTTP 客户端关闭失败也不影响那一步；这里调用的 super 不做事，留着无害。
+这些是类内方法，不是模块级 listener；OldmanServer 来自 oldman_server，父类为 WebApplication。缓存、Redis 和数据库由框架在 after_server_stop 之后关闭，HTTP 客户端关闭失败也不影响那一步；这里调用的 super 不做事，留着无害。
 
 构造后须 await init_client 才能调用请求；init_client 幂等，HTTPX 实际连接仍在首次请求时建立。当前 MultiHttpClient 不是 async with 上下文管理器。不要发明 `await response.json()` 用在普通缓冲响应上。
 

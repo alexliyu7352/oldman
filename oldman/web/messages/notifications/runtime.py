@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-from oldman_server import OldmanServer
+from oldman_server import OldmanServer, Request, html, redirect
 from oldman_server.exceptions import BadRequest, NotFound
+from oldman_server.response import BaseHTTPResponse
 
 import oldman.conf as conf
 from oldman.apps.config import AppNotInstalledError
@@ -24,13 +25,7 @@ from oldman.web.messages.notifications.service import (
     notifications,
 )
 from oldman.web.messages.paths import is_same_site_path
-from oldman.web.request import Request
-from oldman.web.response import (
-    Response,
-    api_response,
-    html_response,
-    redirect_response,
-)
+from oldman.web.response import api_response
 from oldman.web.security.csrf import csrf_protect
 from oldman.web.template import app_template_environment, install_template_loaders
 
@@ -112,7 +107,7 @@ def _delete_ids(value: object) -> tuple[int, ...]:
     return _parse_ids(value["ids"])
 
 
-def _invalid_request(message: str) -> Response:
+def _invalid_request(message: str) -> BaseHTTPResponse:
     """Return the framework's established API error envelope."""
     return api_response(
         DefaultApiResponse(
@@ -149,13 +144,13 @@ def init_app(app: OldmanServer, *, url_prefix: str = "", login_url: str | None =
         login_url=login_url,
         user_keyword="user_id",
     )
-    async def topbar(request: Request, *, user_id: int) -> Response:
+    async def topbar(request: Request, *, user_id: int) -> BaseHTTPResponse:
         fragment = await render_topbar_fragment(request, user_id=user_id)
-        return html_response(fragment)
+        return html(fragment)
 
     @api_login_required(user_keyword="user_id")
     @csrf_protect()
-    async def read(request: Request, *, user_id: int) -> Response:
+    async def read(request: Request, *, user_id: int) -> BaseHTTPResponse:
         try:
             operation, notification_ids = _read_operation(request.json)
         except (BadRequest, TypeError, ValueError) as exc:
@@ -165,7 +160,7 @@ def init_app(app: OldmanServer, *, url_prefix: str = "", login_url: str | None =
 
     @api_login_required(user_keyword="user_id")
     @csrf_protect()
-    async def delete(request: Request, *, user_id: int) -> Response:
+    async def delete(request: Request, *, user_id: int) -> BaseHTTPResponse:
         try:
             notification_ids = _delete_ids(request.json)
         except (BadRequest, TypeError, ValueError) as exc:
@@ -182,7 +177,7 @@ def init_app(app: OldmanServer, *, url_prefix: str = "", login_url: str | None =
         notification_id: int,
         *,
         user_id: int,
-    ) -> Response:
+    ) -> BaseHTTPResponse:
         del request
         notification = await notifications.get_for_user(user_id, notification_id)
         if notification is None:
@@ -191,7 +186,7 @@ def init_app(app: OldmanServer, *, url_prefix: str = "", login_url: str | None =
         if payload.href is not None and not is_same_site_path(payload.href):
             raise NotFound(gettext("Notification target was not found"))
         await notifications.mark_read(user_id, (notification_id,))
-        return redirect_response(payload.href or routes.center_url, status=303)
+        return redirect(payload.href or routes.center_url, status=303)
 
     app.add_route(
         cast(Any, topbar),

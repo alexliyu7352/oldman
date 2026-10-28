@@ -9,6 +9,7 @@ import inspect
 from typing import Any, Literal
 from urllib.parse import quote
 
+from oldman_server import json, redirect
 from oldman_server.exceptions import Forbidden
 from oldman_server.views import HTTPMethodView as SanicHTTPMethodView
 
@@ -18,7 +19,6 @@ from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import request_user
 from oldman.web.errors import render_html_error_response
 from oldman.web.request import bearer_credential, get_arg
-from oldman.web.response import json_response, redirect_response
 
 ResponseMode = Literal["auto", "html", "json"]
 
@@ -77,8 +77,8 @@ def authentication_required_response(
             message=gettext("Authentication required", request=request),
             data={"login_url": login_url},
         )
-        return json_response(payload.to_dict(), status=401)
-    return redirect_response(build_login_url(request, login_url), status=302)
+        return json(payload.to_dict(), status=401)
+    return redirect(build_login_url(request, login_url), status=302)
 
 
 async def permission_denied_response(request: Any, response_mode: Literal["html", "json"], *, message: str | None = None):
@@ -89,7 +89,7 @@ async def permission_denied_response(request: Any, response_mode: Literal["html"
     message = message or gettext("Permission denied", request=request)
     if response_mode == "json":
         payload = DefaultApiResponse(error_code=ApiErrorCode.PERMISSION_DENIED, message=message)
-        return json_response(payload.to_dict(), status=403)
+        return json(payload.to_dict(), status=403)
     return await render_html_error_response(request, Forbidden(message))
 
 

@@ -193,16 +193,16 @@ WebApplication(app_name: str | None=None, pid_file_path: str | None=None, log_fi
 Members:
 
 - `SESSION_MODEL: ClassVar[type[SessionData]] = SessionData`
-- `property runtime_app: WebApp | None` — Return the initialized Web application without requiring a Sanic import.
+- `property runtime_app: OldmanServer | None` — Return the initialized Web application without requiring a Sanic import.
 - `def get_runtime_config() -> dict[str, Any] | None` — Return low-level Sanic configuration overrides.
 - `def init() -> None` — Create and configure the Sanic application owned by this service.
-- `async def main_process_ready(app: WebApp) -> None` — Run after the Sanic primary process is ready.
-- `async def before_server_start(app: WebApp) -> None` — Initialize request-time Web services inside each server worker.
-- `async def after_server_start(app: WebApp) -> None` — Run after one Sanic server worker starts.
-- `async def before_server_stop(app: WebApp) -> None` — Cancel worker-owned background tasks before resources are closed.
-- `async def after_server_stop(app: WebApp) -> None` — Hook after the server stopped, while taskiq and NATS are still open.
-- `def create_app() -> WebApp` — Initialize and return this service's Sanic application.
-- `def prepare_server(app: WebApp) -> None` — Configure Sanic's listener from the `web` settings.
+- `async def main_process_ready(app: OldmanServer) -> None` — Run after the Sanic primary process is ready.
+- `async def before_server_start(app: OldmanServer) -> None` — Initialize request-time Web services inside each server worker.
+- `async def after_server_start(app: OldmanServer) -> None` — Run after one Sanic server worker starts.
+- `async def before_server_stop(app: OldmanServer) -> None` — Cancel worker-owned background tasks before resources are closed.
+- `async def after_server_stop(app: OldmanServer) -> None` — Hook after the server stopped, while taskiq and NATS are still open.
+- `def create_app() -> OldmanServer` — Initialize and return this service's Sanic application.
+- `def prepare_server(app: OldmanServer) -> None` — Configure Sanic's listener from the `web` settings.
 - `def run(*args: Any, **kwargs: Any) -> None` — Create the primary app and enter Sanic's server lifecycle.
 
 ## Module `oldman.runtime.worker_health`
@@ -216,7 +216,7 @@ Import with `from oldman.runtime.worker_health import <name>`.
 function · defined in `oldman.runtime.worker_health`
 
 ```python
-def install_worker_health(app: WebApp, config: WorkerHealthConfig) -> None
+def install_worker_health(app: OldmanServer, config: WorkerHealthConfig) -> None
 ```
 
 Watch `app`'s workers as `config` says; with `enabled` off this installs nothing.

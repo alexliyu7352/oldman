@@ -31,7 +31,7 @@ from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
 from oldman.web.cors import install_cors
 from oldman.web.errors import ErrorPageHandler
-from oldman.web.routing import WebApp, _register_pending_routes, add_head_and_options_routes
+from oldman.web.routing import _register_pending_routes, add_head_and_options_routes
 from oldman.web.session import SessionData, session
 from oldman.web.sse import sse
 from oldman.web.template import app_template_environment
@@ -84,7 +84,7 @@ class WebApplication(BaseApplication):
         self._app: OldmanServer | None = None
 
     @property
-    def runtime_app(self) -> WebApp | None:
+    def runtime_app(self) -> OldmanServer | None:
         """Return the initialized Web application without requiring a Sanic import."""
         return self._app
 
@@ -217,11 +217,11 @@ class WebApplication(BaseApplication):
             )
         self._setup_system_signals()
 
-    async def main_process_ready(self, app: WebApp) -> None:
+    async def main_process_ready(self, app: OldmanServer) -> None:
         """Run after the Sanic primary process is ready."""
         return None
 
-    async def before_server_start(self, app: WebApp) -> None:
+    async def before_server_start(self, app: OldmanServer) -> None:
         """Initialize request-time Web services inside each server worker."""
         app.ctx.is_running = True
         settings = self.bootstrap_context.settings
@@ -242,11 +242,11 @@ class WebApplication(BaseApplication):
             if settings.i18n.use_i18n_path:
                 template_globals(app_template_environment(app))["url_for"] = build_i18n_url_with_request
 
-    async def after_server_start(self, app: WebApp) -> None:
+    async def after_server_start(self, app: OldmanServer) -> None:
         """Run after one Sanic server worker starts."""
         return None
 
-    async def _services_before_server_start(self, app: WebApp) -> None:
+    async def _services_before_server_start(self, app: OldmanServer) -> None:
         """Prepare sending in the actual worker.
 
         失败时不在这里收拾：服务器的监听器成对执行，before_server_start 失败照样执行 after_server_stop，
@@ -257,12 +257,12 @@ class WebApplication(BaseApplication):
         await self._start_taskiq()
         await self.before_server_start(app)
 
-    async def _services_after_server_start(self, app: WebApp) -> None:
+    async def _services_after_server_start(self, app: OldmanServer) -> None:
         """Start Core handlers only after the user has initialized their dependencies."""
         await self.after_server_start(app)
         await self._start_nats_consuming()
 
-    async def _services_before_server_stop(self, app: WebApp) -> None:
+    async def _services_before_server_stop(self, app: OldmanServer) -> None:
         """End handlers before user cleanup.
 
         这里失败时服务器照样执行 after_server_stop，框架的关闭在那里做。
@@ -270,7 +270,7 @@ class WebApplication(BaseApplication):
         await self._stop_nats_consuming()
         await self.before_server_stop(app)
 
-    async def _services_after_server_stop(self, app: WebApp) -> None:
+    async def _services_after_server_stop(self, app: OldmanServer) -> None:
         """Run after_server_stop while taskiq and NATS are still open, then the framework's cleanup.
 
         Registered with every configuration; without taskiq or NATS, closing the publishers does nothing.
@@ -284,12 +284,12 @@ class WebApplication(BaseApplication):
         finally:
             await self._close_services(failure)
 
-    async def before_server_stop(self, app: WebApp) -> None:
+    async def before_server_stop(self, app: OldmanServer) -> None:
         """Cancel worker-owned background tasks before resources are closed."""
         app.ctx.is_running = False
         await self.task_manager.stop_all()
 
-    async def after_server_stop(self, app: WebApp) -> None:
+    async def after_server_stop(self, app: OldmanServer) -> None:
         """Hook after the server stopped, while taskiq and NATS are still open.
 
         The framework closes them, the memory cache, Redis and the database engine after it, so an
@@ -297,7 +297,7 @@ class WebApplication(BaseApplication):
         """
         return None
 
-    def create_app(self) -> WebApp:
+    def create_app(self) -> OldmanServer:
         """Initialize and return this service's Sanic application."""
         self.init()
         if self._app is None:
@@ -307,7 +307,7 @@ class WebApplication(BaseApplication):
         add_head_and_options_routes(self._app)
         return self._app
 
-    def prepare_server(self, app: WebApp) -> None:
+    def prepare_server(self, app: OldmanServer) -> None:
         """Configure Sanic's listener from the `web` settings.
 
         `single_process` 是**推导**出来的而不是写死的：写死 True 的话，配了多 worker 或 auto_reload

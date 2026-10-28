@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from markupsafe import Markup
+from oldman_server import Request
 from oldman_server.exceptions import BadRequest
 
 from oldman.i18n import bind_translations, reset_translations
@@ -18,7 +19,7 @@ from oldman.web.messages.notifications.payloads import (
     NotificationState,
 )
 from oldman.web.messages.notifications.service import notifications
-from oldman.web.request import Request, get_arg
+from oldman.web.request import get_arg
 from oldman.web.template import app_template_environment, render_to_string
 
 _ROUTES_CONTEXT_ATTRIBUTE = "_oldman_notification_routes"

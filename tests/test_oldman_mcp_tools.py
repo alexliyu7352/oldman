@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, patch
 
 import mcp_types as types
 import msgspec
+from oldman_server import Request
 from oldman_server.exceptions import Forbidden, ServiceUnavailable
 from pydantic import BaseModel
 
@@ -28,7 +29,6 @@ from oldman.mcp import McpRegistry, ToolAnnotations, ToolError
 from oldman.mcp._protocol import HANDSHAKE_VERSIONS, MODERN_VERSIONS
 from oldman.mcp._registry import McpCatalog
 from oldman.mcp._server import McpServer
-from oldman.web import Request
 from oldman.web.authentication.base import Authentication, RequestUser, record_authentication
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -666,7 +666,7 @@ class DeclarationTest(unittest.TestCase):
                     from pydantic import BaseModel
 
                     if TYPE_CHECKING:
-                        from oldman.web import Request
+                        from oldman_server import Request
 
                     @registry.tool()
                     async def forward(item: Item) -> Item:

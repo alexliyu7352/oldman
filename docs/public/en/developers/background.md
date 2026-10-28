@@ -51,7 +51,8 @@ A webhook should respond first, process its work in the background, and impose a
 ```python
 import asyncio
 
-from oldman.web import Request, json_response, router
+from oldman.web import router
+from oldman_server import Request, json
 
 
 async def process_update(update: dict) -> None:
@@ -66,7 +67,7 @@ async def process_update_within(update: dict, seconds: float) -> None:
 @router.post("/telegram/webhook", name="telegram_webhook")
 async def telegram_webhook(request: Request):
     request.app.ctx.tasks.spawn(process_update_within, request.json, 60)
-    return json_response({"ok": True})
+    return json({"ok": True})
 ```
 
 Expiration raises `TimeoutError`, which the manager logs as a task failure like any other exception. Do not write `spawn(asyncio.wait_for, process_update(...), 60)`. That creates the coroutine before registration; if shutdown cancels the task before it starts, the coroutine never runs and produces a "coroutine was never awaited" warning. `spawn()` has no `timeout` parameter because extra keyword arguments pass unchanged to the business function, which may have its own `timeout`.

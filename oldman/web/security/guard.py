@@ -16,11 +16,11 @@ from __future__ import annotations
 from functools import wraps
 from typing import Any
 
+from oldman_server import Forbidden, Request, TooManyRequests
+
 import oldman.conf as conf
 from oldman.logging import logger
 from oldman.utils.decorators import method_adaptor
-from oldman.web.exceptions import Forbidden, TooManyRequests
-from oldman.web.request import Request, client_ip
 from oldman.web.security.fingerprint import get_fingerprint_from_front, log_fake_fingerprint_attempt
 
 #: Header the browser module sends its encrypted `{vid, ts}` payload in.
@@ -55,7 +55,7 @@ def _fingerprint_required(endpoint: str = "default", header: str = FINGERPRINT_H
             if config.aes_secret_key is None:
                 raise RuntimeError("settings.web.security.fingerprint.aes_secret_key is empty; run the service settings sync command")
 
-            address = client_ip(request)
+            address = request.client_ip
             payload = request.headers.get(header, "")
             if not payload:
                 await log_fake_fingerprint_attempt(address, "missing_header")

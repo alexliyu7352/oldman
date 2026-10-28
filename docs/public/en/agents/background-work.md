@@ -28,7 +28,8 @@ Answer first, then process in the background with a time limit. The limit lives 
 ```python
 import asyncio
 
-from oldman.web import Request, json_response, router
+from oldman.web import router
+from oldman_server import Request, json
 
 
 async def process_update(update: dict) -> None:
@@ -44,7 +45,7 @@ async def process_update_within(update: dict, seconds: float) -> None:
 async def hooks_update(request: Request):
     """Answer at once; handle the update in the background, for at most a minute."""
     request.app.ctx.tasks.spawn(process_update_within, request.json, 60)
-    return json_response({"ok": True})
+    return json({"ok": True})
 ```
 
 Verified: the reply took about 10 ms and the background work logged its result a second later.
@@ -182,7 +183,7 @@ async def reports_create(request: Request):
                 report.status = "failed"
                 report.error = "could not be queued"
         raise
-    return json_response({"id": report_id, "status": "queued"}, status=202)
+    return json({"id": report_id, "status": "queued"}, status=202)
 
 
 @router.get("/reports/<report_id:int>", name="reports_detail")
@@ -193,7 +194,7 @@ async def reports_detail(request: Request, report_id: int):
         report = await session.get(Report, report_id)
         if report is None:
             raise NotFound("report not found")
-        return json_response(report.model_dump_dict())
+        return json(report.model_dump_dict())
 ```
 
 `await ....kiq(...)` waits for the queue to confirm the message, not for the function to run. A job is executed by one

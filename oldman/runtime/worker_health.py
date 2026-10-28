@@ -14,12 +14,12 @@ from queue import Empty, Full
 from signal import SIGINT, SIGTERM, signal
 from typing import Any
 
+from oldman_server import OldmanServer
 from oldman_server.application.constants import ServerStage
 from oldman_server.exceptions import OldmanServerException
 
 from oldman.conf.schemas import WorkerHealthConfig
 from oldman.logging import get_logger
-from oldman.web.routing import WebApp
 
 logger = get_logger("default.runtime.worker_health")
 
@@ -87,7 +87,7 @@ class WorkerHealthMonitor:
         self.run = False
 
 
-def install_worker_health(app: WebApp, config: WorkerHealthConfig) -> None:
+def install_worker_health(app: OldmanServer, config: WorkerHealthConfig) -> None:
     """Watch `app`'s workers as `config` says; with `enabled` off this installs nothing.
 
     只在有 worker manager 时生效：主进程在 `main_process_start` 建共享队列，`main_process_ready` 把监视进程交给
@@ -96,10 +96,10 @@ def install_worker_health(app: WebApp, config: WorkerHealthConfig) -> None:
     if not config.enabled:
         return
 
-    async def share_queue(app: WebApp) -> None:
+    async def share_queue(app: OldmanServer) -> None:
         app.shared_ctx.health_queue = Manager().Queue(maxsize=max(app.state.workers, 1) * 2)
 
-    async def start_monitor(app: WebApp) -> None:
+    async def start_monitor(app: OldmanServer) -> None:
         try:
             manager = app.manager
         except OldmanServerException:
@@ -109,7 +109,7 @@ def install_worker_health(app: WebApp, config: WorkerHealthConfig) -> None:
         process_names = [process.name for process in manager.transient_processes]
         manager.manage("HealthMonitor", monitor, {"process_names": process_names, "health_queue": app.shared_ctx.health_queue})
 
-    async def send_heartbeats(app: WebApp) -> None:
+    async def send_heartbeats(app: OldmanServer) -> None:
         multiplexer = getattr(app, "multiplexer", None)
         queue = getattr(app.shared_ctx, "health_queue", None)
         if multiplexer is None or queue is None:
@@ -121,7 +121,7 @@ def install_worker_health(app: WebApp, config: WorkerHealthConfig) -> None:
     app.after_server_start(send_heartbeats)
 
 
-async def _heartbeats(app: WebApp, name: str, queue: Any, interval: int) -> None:
+async def _heartbeats(app: OldmanServer, name: str, queue: Any, interval: int) -> None:
     """Put `(name, now)` on the queue every `interval` seconds while the worker serves."""
     sent = datetime.now()
     while app.state.stage is ServerStage.SERVING:

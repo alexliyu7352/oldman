@@ -24,10 +24,10 @@ payload = DefaultApiFormResponse(
         ReloadTableAction(target="#example-projects-table"),
     ],
 )
-return json_response(payload.to_dict())
+return json(payload.to_dict())
 ```
 
-LazyTranslation 来自 `oldman.i18n`，json_response 来自 `oldman.web.response`。这是请求内翻译并输出响应的时点；不是把 lazy 对象直接塞给任意 JSON 库。`api_response(payload)` 封装了同样的 `payload.to_dict()` 加 JSON 输出，下一节的 Demo 路由使用该简写。
+LazyTranslation 来自 `oldman.i18n`，`json` 来自 `oldman_server`。这是请求内翻译并输出响应的时点；不是把 lazy 对象直接塞给任意 JSON 库。`api_response(payload)` 封装了同样的 `payload.to_dict()` 加 JSON 输出，下一节的 Demo 路由使用该简写。
 
 `oldman.web.api` 还提供按 Accept 协商的 Form 响应助手，Admin 和演示站都用它们而不再各自拼 `DefaultApiFormResponse`：`accepts_json_form_response(request)` / `accepts_html_form_response(request)` 读取客户端要求；`form_response(message, actions=, errors=, error_code=, status=)` 是基础载荷；`form_error_response(message, errors=)` 是 HTTP 200 的业务错误（默认 `FORM_INVALID`，可换 `INVALID_REQUEST`）；`await form_invalid_response(request, form, fragment=, page=)` 在 JSON、422 片段和整页之间选择；`form_success_response(request, url)` 保存后给 JSON 客户端 `RedirectAction`、给浏览器 303；`feedback_response`、`form_saved_response(message, url=, delay_ms=, actions=)`、`modal_success_response(message, table_target=, text=, actions=)` 分别对应“留在本页”“跳转”“关闭 modal 并刷新表格”三种成功，附加动作插在 Feedback 之后。
 
@@ -78,10 +78,10 @@ async def example_action_replace_html(request: Request):
 def replace_html_response(
     html: str | Markup, *, target: str | None = None,
     swap: HtmlSwap | None = None, status: int = 200,
-) -> Response: ...
+) -> BaseHTTPResponse: ...
 ```
 
-它只生成一个 replace_html 动作，要求 2xx。`Markup` 来自 `markupsafe`，`Response` 来自 `oldman.web`。复杂响应直接创建完整模型，不向辅助函数塞额外反馈或其他动作参数。真实 HTML HTTP 响应仍用 `html_response()`。
+它只生成一个 replace_html 动作，要求 2xx。`Markup` 来自 `markupsafe`，`BaseHTTPResponse` 来自 `oldman_server.response`。复杂响应直接创建完整模型，不向辅助函数塞额外反馈或其他动作参数。真实 HTML HTTP 响应仍用 `html_response()`。
 
 CSS selector 只在当前 Page 根节点内查找，不操作缓存中的别的页面。inner 卸载目标内部组件、写入 HTML、挂载新增组件；outer 连目标本身一起卸载和替换。替换后才执行下一个动作。不要自行 `innerHTML = ...` 绕过管理器处理包含组件的内容。
 

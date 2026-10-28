@@ -135,7 +135,7 @@ async def example_asset_update(request: Request, asset_id: int):
         asset = await get_object_or_404(session, ExampleAsset, asset_id, message="Example asset was not found")
         form = ExampleAssetForm.from_request(request, instance=asset, session=session)
         if not await form.validate():
-            return json_response(form.to_api_response().to_dict())
+            return json(form.to_api_response().to_dict())
         await form.save(commit=True, session=session)
     return form_saved_response(_("Asset saved."), url=f"/examples/storage/lifecycle?asset={asset_id}")
 ```

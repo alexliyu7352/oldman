@@ -60,6 +60,7 @@ BOOTSTRAP_CONTEXT = ServiceBootstrapContext(
     apps=AppRegistry(),
 )
 
+from oldman_server import OldmanServer
 from oldman_server.request import Request
 from oldman_server.response import json as json_response
 from oldman_server.worker.manager import WorkerManager
@@ -67,7 +68,6 @@ from oldman_server.worker.manager import WorkerManager
 import oldman.runtime.web as web_runtime
 from oldman.logging import logger
 from oldman.runtime.web import WebApplication
-from oldman.web.routing import WebApp
 
 
 def _write_state(
@@ -144,7 +144,7 @@ class LoggingTtyWebService(WebApplication):
             name="tty",
         )
 
-    def prepare_server(self, app: WebApp) -> None:
+    def prepare_server(self, app: OldmanServer) -> None:
         """Prepare the normal Sanic topology with one worker and access logs."""
         settings = conf.settings.web
         app.prepare(

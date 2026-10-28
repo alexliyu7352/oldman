@@ -9,12 +9,12 @@ Agents: before writing code, read the guide for the task: the [services and endp
 Internally this uses Sanic directly. Common public imports:
 
 ```python
-from oldman.web import (
-    Request, Response, WebApp, router,
-    api_response, html_response, json_response, redirect_response,
-    render_template, replace_html_response,
-)
+from oldman.web import api_response, render_template, replace_html_response, router
+from oldman_server import OldmanServer, Request, html, json, redirect
+from oldman_server.response import BaseHTTPResponse
 ```
+
+`oldman.web` holds only what oldman adds on top of the server; the request, the application, response functions and HTTP exceptions (`NotFound`, `Forbidden`...) are imported from `oldman_server`.
 
 In installed App `views.py`, import `from oldman.web import router` and use `@router.get()`, `@router.post()`, and related decorators. Registry loads views after the Web runtime exists. Do not import views in `apps.py`, models, or settings, or create another Sanic instance.
 
@@ -24,7 +24,7 @@ Importing a view module does not fail merely because no Web server exists yet. I
 
 ## Client addresses and proxies
 
-`request.ip` is the TCP peer. `request.client_ip` is Sanic's proxy-resolved client address, falling back to `request.ip` without trusted proxy headers. [The IP allowlist](#ip-allowlist) requires both in one entry. Sign-in records and sign-in/reset rate limits use `oldman.web.request.client_ip(request)`: `request.client_ip`, then `request.ip` only if empty. Security decisions should use only these properties.
+`request.ip` is the TCP peer. `request.client_ip` is Sanic's proxy-resolved client address, falling back to `request.ip` without trusted proxy headers. [The IP allowlist](#ip-allowlist) requires both in one entry. Sign-in records and sign-in/reset rate limits use `request.client_ip`. Security decisions should use only these properties.
 
 Sanic trusts only the proxy topology you declare. WebApplication writes three `settings.web` fields into Sanic config during `init()`:
 
@@ -43,17 +43,18 @@ Clients control the leftmost `X-Forwarded-For` value and can forge it. None of t
 Use native Sanic middleware; there is no separate registration interface. Request middleware `async def fn(request)` returns `None` to continue or a response to bypass views. Response middleware `async def fn(request, response)` modifies/replaces responses and still runs after short-circuiting. Both functions below were verified with actual Sanic 25.12 requests:
 
 ```python
-from oldman.web import Request, Response, json_response
+from oldman_server import Request, json
+from oldman_server.response import BaseHTTPResponse
 
 
-async def block_legacy_api(request: Request) -> Response | None:
+async def block_legacy_api(request: Request) -> BaseHTTPResponse | None:
     """Returning a response short-circuits request handling and skips the view."""
     if request.path.startswith("/legacy/"):
-        return json_response({"error": "gone"}, status=410)
+        return json({"error": "gone"}, status=410)
     return None
 
 
-async def add_no_store(request: Request, response: Response) -> None:
+async def add_no_store(request: Request, response: BaseHTTPResponse) -> None:
     """Response middleware also runs after a short-circuited request."""
     response.headers.setdefault("Cache-Control", "no-store")
 ```
@@ -149,7 +150,7 @@ To check sign-in credentials, call `oldman.web.auth.authenticate_credentials(req
 
 The demo does not reimplement sign-in. Account pages use framework `LoginFlow` below without `accept_user`, like dashboard scaffolds. All active users may sign in and access pages; only permission examples add `staff_required` or role checks. Ordinary business sites need not inherit Admin's staff restriction.
 
-Sign-in forms, user filters, and user creation and editing ModelForms come from `oldman.web.auth`: `LoginForm`, `UserFilterForm`, `user_create_form_class(User)`, and `user_edit_form_class(User)`. The user list comes from `oldman.web.auth.UserTable`, which lists emails and flags for all accounts and requires `auth.users.view` in its own `check_permission`; superusers hold that permission. Subclasses supply only `model`, the route name, and `object_url(row, action)`. The cell and row-menu helpers `user_cell_value` and `user_row_actions` can also be used separately. User-management self-protection rules, `set_user_active`, `validate_user_delete`, and `UserManagementError`, come from `oldman.auth`. Only superusers may manage staff and superuser accounts. `oldman.web.auth.can_manage_user(request, target=None, *, makes_privileged=False)` enforces this rule. Bound user forms check the operator through their request and reject non-superusers who create or edit privileged accounts or select either flag. Delete, activation, and password views that do not use these forms call `can_manage_user(request, user)` after fetching the user, as both the built-in Admin and `UserManagementFlow` do. After changing a password, active state, flags, or roles, or deleting an account, call `await finish_user_change(request, user_id, login_url=...)` to end that account's sign-ins. When the account belongs to the operator, it returns a response explaining that they must sign in again and redirecting to `login_url`; return that response directly. Otherwise it returns None. Use `user_change_text(change, username=..., request=request)` for consistent success messages. Row-menu status and deletion modals come from `oldman.web.auth.user_status_modal_response(request, user, action=...)` and `user_delete_modal_response(...)`. Views only fetch users by ID and provide the form's POST URLs. Pass `None` for a missing user to receive a 404 modal response. Projects and Admin share these helpers. Dashboard and Admin sign-in submissions use the same handler installed by `LoginFlow` below. The following is its original code from `register_routes()` in `oldman/web/auth/login.py`, with method indentation removed. form_value, remember_me_requested, login_error_url, login_user, and safe_next_url come from `oldman.web.auth`. safe_next_url accepts only same-site paths and rejects external URLs, `//host`, backslashes, and control characters. `authenticate_credentials` is described above. `self.limiter()` counts failed sign-ins against Auth's `login` limits. redirect_response and the CSRF decorators come from the framework. This handles native sign-in submission, rather than JSON Form submission:
+Sign-in forms, user filters, and user creation and editing ModelForms come from `oldman.web.auth`: `LoginForm`, `UserFilterForm`, `user_create_form_class(User)`, and `user_edit_form_class(User)`. The user list comes from `oldman.web.auth.UserTable`, which lists emails and flags for all accounts and requires `auth.users.view` in its own `check_permission`; superusers hold that permission. Subclasses supply only `model`, the route name, and `object_url(row, action)`. The cell and row-menu helpers `user_cell_value` and `user_row_actions` can also be used separately. User-management self-protection rules, `set_user_active`, `validate_user_delete`, and `UserManagementError`, come from `oldman.auth`. Only superusers may manage staff and superuser accounts. `oldman.web.auth.can_manage_user(request, target=None, *, makes_privileged=False)` enforces this rule. Bound user forms check the operator through their request and reject non-superusers who create or edit privileged accounts or select either flag. Delete, activation, and password views that do not use these forms call `can_manage_user(request, user)` after fetching the user, as both the built-in Admin and `UserManagementFlow` do. After changing a password, active state, flags, or roles, or deleting an account, call `await finish_user_change(request, user_id, login_url=...)` to end that account's sign-ins. When the account belongs to the operator, it returns a response explaining that they must sign in again and redirecting to `login_url`; return that response directly. Otherwise it returns None. Use `user_change_text(change, username=..., request=request)` for consistent success messages. Row-menu status and deletion modals come from `oldman.web.auth.user_status_modal_response(request, user, action=...)` and `user_delete_modal_response(...)`. Views only fetch users by ID and provide the form's POST URLs. Pass `None` for a missing user to receive a 404 modal response. Projects and Admin share these helpers. Dashboard and Admin sign-in submissions use the same handler installed by `LoginFlow` below. The following is its original code from `register_routes()` in `oldman/web/auth/login.py`, with method indentation removed. form_value, remember_me_requested, login_error_url, login_user, and safe_next_url come from `oldman.web.auth`. safe_next_url accepts only same-site paths and rejects external URLs, `//host`, backslashes, and control characters. `authenticate_credentials` is described above. `self.limiter()` counts failed sign-ins against Auth's `login` limits. `redirect` comes from `oldman_server`, the CSRF decorators from the framework. This handles native sign-in submission, rather than JSON Form submission:
 
 ```python
 @csrf_protect()
@@ -176,11 +177,11 @@ async def login_submit(request: Any):
     # them apart would confirm the password was right.
     if user is None or (self.accept_user is not None and not self.accept_user(user)):
         await limiter.record_failure(request, username)
-        return redirect_response(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
+        return redirect(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
     return await login_user(
         request,
         user,
-        response=redirect_response(next_url),
+        response=redirect(next_url),
         remember=remember_me_requested(request),
         auth_settings=self.auth_settings,
         db_manager=self.db_manager,
@@ -246,7 +247,7 @@ Before views, every request passes an authentication pipeline. Results occupy tw
 @router.get("/me", name="me")
 @login_required(response_mode="json")
 async def me(request: Request):
-    return json_response({"id": request.ctx.user.id, "via": request.ctx.auth.method})
+    return json({"id": request.ctx.user.id, "via": request.ctx.auth.method})
 ```
 
 The pipeline tries `web.auth.authenticators` in order. The first authenticator recognizing credentials decides; if none does, the request is anonymous. Without an explicit setting, it uses only `session` when Session is enabled, otherwise no authenticators. Listing `session` without enabling Session fails startup. Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `async authenticate(request)`, and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer.
@@ -474,7 +475,7 @@ A project's `errors/default.html` does not override a framework template that ha
 
 Exception handlers and shared permission-denial helpers use the same template flow. `await permission_denied_response(request, response_mode)` returns HTML 403 or standard JSON 403 according to the resolved mode; explicit modes are not reinterpreted through Accept. HTTPMethodView, staff/superuser decorators, and Admin already use it; callers must await asynchronous rendering.
 
-A view's own `return text_response(..., status=403)` is not globally rewritten into an error page. API errors retain JSON or their negotiated format; 500 errors in debug mode retain Sanic debugging behavior. A missing template environment or a failing error template logs the exception and falls back to Sanic HTML. Custom templates are therefore not guaranteed under every condition.
+A view's own `return text(..., status=403)` is not globally rewritten into an error page. API errors retain JSON or their negotiated format; 500 errors in debug mode retain Sanic debugging behavior. A missing template environment or a failing error template logs the exception and falls back to Sanic HTML. Custom templates are therefore not guaranteed under every condition.
 
 ## HTML trust boundaries
 

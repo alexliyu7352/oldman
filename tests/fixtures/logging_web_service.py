@@ -72,6 +72,7 @@ BOOTSTRAP_CONTEXT = ServiceBootstrapContext(
     apps=AppRegistry(),
 )
 
+from oldman_server import OldmanServer
 from oldman_server.request import Request
 from oldman_server.response import json as json_response
 
@@ -80,7 +81,6 @@ from oldman.logging import get_active_runtime, logger
 from oldman.processes import AsyncProcessManager, ProcessTimeoutError, create_subprocess_exec
 from oldman.processes.executor import ParentLogPipeReader
 from oldman.runtime.web import WebApplication
-from oldman.web.routing import WebApp
 from tests.fixtures.logging_direct_service import (
     matrix_normal_target,
     matrix_sigkill_target,
@@ -341,7 +341,7 @@ class LoggingWebService(WebApplication):
         await super().before_server_start(app)
         logger.info("%s %s", WORKER_TOKEN, json.dumps(_runtime_probe(), sort_keys=True))
 
-    def prepare_server(self, app: WebApp) -> None:
+    def prepare_server(self, app: OldmanServer) -> None:
         """Prepare Sanic's normal primary-plus-server-worker topology."""
         settings = conf.settings.web
         app.prepare(

@@ -7,7 +7,6 @@ from typing import Any
 
 import oldman.conf as conf
 from oldman.web.authentication.base import Authentication
-from oldman.web.request import client_ip
 
 IP_ALLOWLIST_METHOD = "ip_allowlist"
 
@@ -56,7 +55,7 @@ class IPAllowlistAuthentication:
 
     async def authenticate(self, request: Any) -> Authentication | None:
         peer = _address(str(getattr(request, "ip", None) or ""))
-        client = _address(client_ip(request))
+        client = _address(request.client_ip)
         if peer is None or client is None:
             return None
         for caller, networks in self._entries:

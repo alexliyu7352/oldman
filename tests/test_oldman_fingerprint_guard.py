@@ -11,11 +11,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from oldman_server import Forbidden, TooManyRequests
 from oldman_server.exceptions import OldmanServerException
 
 import oldman.conf as conf
 from oldman.conf.schemas import FingerprintSecurityConfig
-from oldman.web.exceptions import Forbidden, TooManyRequests
 from oldman.web.security.guard import FINGERPRINT_HEADER, fingerprint_required
 
 RAW_KEY = os.urandom(32)

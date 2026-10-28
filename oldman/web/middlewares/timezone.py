@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from oldman_server import Request
+
 from oldman.db.schemas import tz_manager
-from oldman.web.request import Request
 
 TIMEZONE_HEADER = "X-Timezone"
 TIMEZONE_COOKIE = "timezone"

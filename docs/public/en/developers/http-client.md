@@ -126,14 +126,14 @@ async def run_http_example(operation: str) -> HTTPResult:
 The module's http_client is **an instance created by the demo**, not a framework global singleton. [services/web.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) imports `from apps.examples.http_example import http_client` and manages it through these two complete WebService methods:
 
 ```python
-    async def before_server_start(self, app: WebApp) -> None:
+    async def before_server_start(self, app: OldmanServer) -> None:
         """Initialize the example HTTP adapter without connecting to its upstream."""
         await super().before_server_start(app)
         await http_client.init_client()
 ```
 
 ```python
-    async def after_server_stop(self, app: WebApp) -> None:
+    async def after_server_stop(self, app: OldmanServer) -> None:
         """Close the HTTP pool and always preserve the framework's own cleanup."""
         try:
             await http_client.close_client()
@@ -141,7 +141,7 @@ The module's http_client is **an instance created by the demo**, not a framework
             await super().after_server_stop(app)
 ```
 
-These are class methods rather than module-level listeners. WebApp comes from oldman.web.routing, and the parent class is WebApplication. The framework closes caches, Redis, and the database after after_server_stop, even if HTTP-client shutdown fails. The super calls here do nothing but are harmless to retain.
+These are class methods rather than module-level listeners. OldmanServer comes from oldman_server, and the parent class is WebApplication. The framework closes caches, Redis, and the database after after_server_stop, even if HTTP-client shutdown fails. The super calls here do nothing but are harmless to retain.
 
 After construction, await init_client before making requests. init_client is idempotent; HTTPX still establishes actual connections on the first request. MultiHttpClient currently is not an async with context manager. Do not invent `await response.json()` for ordinary buffered responses.
 

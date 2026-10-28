@@ -84,14 +84,14 @@ Stateless CSRF token manager.
 Constructor:
 
 ```python
-StatelessCSRFManager(app: WebApp | None=None, secret_key: str | None=None, ttl: int | None=None, anonymous_id: str='anonymous', session_name: str='session', check_referer: bool | None=None, check_url: bool | None=None, enforce: bool | None=None, cookie_name: str | None=None)
+StatelessCSRFManager(app: OldmanServer | None=None, secret_key: str | None=None, ttl: int | None=None, anonymous_id: str='anonymous', session_name: str='session', check_referer: bool | None=None, check_url: bool | None=None, enforce: bool | None=None, cookie_name: str | None=None)
 ```
 
 Members:
 
-- `def init_app(app: WebApp, secret_key: str | None=None)` — Initialize the application.
+- `def init_app(app: OldmanServer, secret_key: str | None=None)` — Initialize the application.
 - `def generate_token(request: Request) -> str` — Generate a CSRF token.
 - `def get_token_from_request(request: Request) -> str | None` — Extract a CSRF token from the request.
-- `def register_enforcement(app: WebApp) -> None` — Validate every unsafe-method request, except handlers marked csrf_exempt.
+- `def register_enforcement(app: OldmanServer) -> None` — Validate every unsafe-method request, except handlers marked csrf_exempt.
 - `def validate_token(request: Request, token: str) -> tuple[bool, str]` — Validate a CSRF token.
 - `async def before_server_start(app)`

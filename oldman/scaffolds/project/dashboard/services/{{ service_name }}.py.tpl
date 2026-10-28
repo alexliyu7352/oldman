@@ -28,7 +28,7 @@ from apps.accounts.routes import install_account_pages
 from config.settings import settings
 
 if TYPE_CHECKING:
-    from oldman.web.routing import WebApp
+    from oldman_server import OldmanServer
 
 APP_MAIN_BUNDLE = "app:main"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +44,7 @@ async def can_manage_roles(request: Any) -> bool:
     return await has_perm(request, VIEW_ROLES)
 
 
-def install_dashboard_templates(app: WebApp) -> StaticBundleRegistry:
+def install_dashboard_templates(app: OldmanServer) -> StaticBundleRegistry:
     """Register the project's Vite bundle and add the bundle helpers and menu checks to the app's templates."""
     registry = app_bundle_registry(app)
     register_project_bundle(
@@ -97,7 +97,7 @@ class {{ service_class }}(WebApplication):
         install_dashboard_templates(app)
         install_account_pages(app, notification_routes=notification_routes)
 {{ admin_install }}
-    def prepare_server(self, app: WebApp) -> None:
+    def prepare_server(self, app: OldmanServer) -> None:
         """Fail fast on a missing frontend build, then take the framework's listener options."""
         registry = app_bundle_registry(app)
         registry.ensure_build_available(APP_MAIN_BUNDLE)

@@ -23,12 +23,12 @@ from urllib.parse import unquote
 
 import mcp_types as types
 import msgspec
+from oldman_server import Request
 from pydantic import BaseModel, ConfigDict, PydanticSchemaGenerationError, TypeAdapter, ValidationError, create_model
 from pydantic.fields import FieldInfo
 
 from oldman.auth.permissions import Permission
 from oldman.logging import get_logger
-from oldman.web.request import Request
 
 logger = get_logger("default.mcp")
 

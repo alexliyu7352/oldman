@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from markupsafe import Markup
+from oldman_server import json
 
 from oldman.i18n import gettext
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.components.data_endpoint import DataEndpointMixin
 from oldman.web.http import HTTPMethodView
 from oldman.web.request import get_arg, iter_args
-from oldman.web.response import json_response
 
 from .exceptions import ChartInvalidRequest
 from .renderers import ChartRenderer
@@ -126,7 +126,7 @@ class BaseChartView(DataEndpointMixin, HTTPMethodView):
             error_code=error_code,
             message=message,
         )
-        return json_response(response.to_dict(), status=status)
+        return json(response.to_dict(), status=status)
 
     async def on_permission_denied(self, request: Any, response_mode: Literal["html", "json"], *, message: str, method_name: str):
         """Use the Chart JSON error protocol for endpoint-level permission denial.
@@ -141,7 +141,7 @@ class BaseChartView(DataEndpointMixin, HTTPMethodView):
 
         渲染 ChartResult JSON 响应。
         """
-        return json_response(result.to_apex_options())
+        return json(result.to_apex_options())
 
     def get_renderer(self) -> ChartRenderer:
         """Return the current chart renderer instance.

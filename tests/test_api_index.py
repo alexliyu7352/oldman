@@ -13,7 +13,7 @@ from scripts import api_index
 ROOT = Path(__file__).resolve().parents[1]
 #: ``from oldman.x import A, B as C`` or a parenthesized, possibly multi-line, name list. Written inline in
 #: backticks, the import ends at the closing backtick: the prose after it can list other names with commas.
-DOCUMENTED_IMPORT = re.compile(r"from (oldman[\w.]*) import (\([^)]*\)|[^\n`]+)")
+DOCUMENTED_IMPORT = re.compile(r"from (oldman(?:\.\w+)*) import (\([^)]*\)|[^\n`]+)")
 
 
 def write(root: Path, relative: str, source: str) -> None:
@@ -63,7 +63,8 @@ class DocumentedImportsTest(unittest.TestCase):
         self.assertEqual([], unlisted, "import it from where the API index lists it, or add the name to that module's __all__")
 
     def test_documented_imports_are_read_from_parenthesized_lists(self) -> None:
-        text = "```python\nfrom oldman.conf.schemas import (\n    DatabaseConfig,\n    RedisConfig as Redis,  # note\n)\nfrom oldman.web import router\n```"
+        # oldman_server is the server package, not an oldman module the index lists.
+        text = "```python\nfrom oldman.conf.schemas import (\n    DatabaseConfig,\n    RedisConfig as Redis,  # note\n)\nfrom oldman.web import router\nfrom oldman_server import Request\n```"
         self.assertEqual(
             [("oldman.conf.schemas", "DatabaseConfig"), ("oldman.conf.schemas", "RedisConfig"), ("oldman.web", "router")],
             documented_imports(text),

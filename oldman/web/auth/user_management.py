@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from markupsafe import escape
-from oldman_server import OldmanServer
+from oldman_server import OldmanServer, json, redirect
+from oldman_server.response import BaseHTTPResponse
 
 from oldman.auth import (
     UserManagementError,
@@ -48,7 +49,6 @@ from oldman.web.auth.user_session import SIGN_IN_AGAIN_DELAY_MS
 from oldman.web.authentication import request_user
 from oldman.web.http import access_denied_response
 from oldman.web.messages.actions import DashboardActivityAction, recent_activity
-from oldman.web.response import Response, json_response, redirect_response
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.template import render_fragment
@@ -56,7 +56,7 @@ from oldman.web.template import render_fragment
 UserChange = Literal["created", "saved", "password", "enabled", "disabled", "deleted"]
 
 
-async def finish_user_change(request: Any, user_id: int, *, login_url: str) -> Response | None:
+async def finish_user_change(request: Any, user_id: int, *, login_url: str) -> BaseHTTPResponse | None:
     """End the account's logins after a change to what it may do; the answer when that was the operator's own.
 
     Sessions and access tokens carry the flags and roles they were opened with, so a new
@@ -207,7 +207,7 @@ class UserManagementFlow:
             async with self.database().get_session() as session:
                 form = user_create_form_class(self.model(), session=session).from_request(request, session=session)
                 if not await form.validate():
-                    return json_response(form.to_api_response().to_dict())
+                    return json(form.to_api_response().to_dict())
                 user = await form.save(commit=True, session=session)
                 # The new user has an id only now; the checked roles are written with it.
                 await form.save_roles(session, user)
@@ -231,7 +231,7 @@ class UserManagementFlow:
             async with self.database().get_read_session() as session:
                 user = await session.get(self.model(), user_id)
                 if user is None:
-                    return redirect_response(base)
+                    return redirect(base)
                 form = user_edit_form_class(self.model())(request=request, instance=user, session=session)
                 return await render_view(request, "users/form", form=form, user=user, action=self.object_url(user, "edit"), users_url=base)
 
@@ -246,7 +246,7 @@ class UserManagementFlow:
                 form = user_edit_form_class(self.model()).from_request(request, instance=user, session=session)
                 form.current_user_id = request_user(request).id
                 if not await form.validate():
-                    return json_response(form.to_api_response().to_dict())
+                    return json(form.to_api_response().to_dict())
                 access_before = user_access_flags(user)
                 await form.save(commit=True, session=session)
                 roles_changed = await form.save_roles(session, user)
@@ -295,7 +295,7 @@ class UserManagementFlow:
                     return form_error_response(gettext("Permission denied", request=request))
                 form = UserPasswordForm.from_request(request, session=session)
                 if not await form.validate():
-                    return json_response(form.to_api_response().to_dict())
+                    return json(form.to_api_response().to_dict())
                 user.set_password(str(form.cleaned_data["password"]))
                 session.add(user)
                 username = str(user.username)

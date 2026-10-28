@@ -7,9 +7,9 @@ from typing import Any
 from jinja2 import TemplateNotFound, nodes
 from jinja2.ext import Extension
 from markupsafe import Markup, escape
+from oldman_server import Request
 
 from oldman.web.i18n.assets import direct_flag_url
-from oldman.web.request import Request
 
 
 class I18nExtension(Extension):

@@ -439,7 +439,7 @@ class GlobalCsrfEnforcementTest(unittest.TestCase):
         self.assertEqual([], app.middlewares, "a default deployment must keep its current behaviour")
 
     def test_an_unsafe_request_without_a_token_is_refused(self) -> None:
-        from oldman.web.exceptions import Forbidden
+        from oldman_server import Forbidden
 
         app = FakeApp()
         StatelessCSRFManager(cast(Any, app), secret_key="secret", enforce=True)

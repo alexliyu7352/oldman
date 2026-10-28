@@ -143,8 +143,10 @@ class ApiResponseModelTest(unittest.TestCase):
             RedirectAction(url="/login", delay_ms=-1)
 
     def test_web_response_helpers_serialize_framework_and_plain_payloads(self) -> None:
+        from oldman_server import json as json_response
+
         from oldman.web.api import DefaultApiResponse
-        from oldman.web.response import api_response, json_response, replace_html_response
+        from oldman.web.response import api_response, replace_html_response
 
         framework_response = api_response(DefaultApiResponse(message="Saved"), status=201)
         plain_response = json_response({"ok": True}, status=202)

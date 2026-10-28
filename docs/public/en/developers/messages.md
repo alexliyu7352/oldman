@@ -26,10 +26,10 @@ async def example_message_multiple(request: Request):
     info(request, str(_("The background import is still running.")))
     warning(request, str(_("Two optional records were skipped.")))
     error(request, str(_("One required record could not be imported.")))
-    return redirect_response("/examples/messages/page", status=303)
+    return redirect("/examples/messages/page", status=303)
 ```
 
-This is a complete function in an existing view module, not a standalone module. `router` comes from `oldman.web`; success/info/warning/error from `oldman.web.messages`; `_` is gettext_lazy; and `str()` resolves translation in the current request. The original file also imports Request, redirect_response, CSRF, and `login_required` (`oldman.web.auth`). [messages/page.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/messages/page.html) submits a native CSRF-protected POST and follows 303. These four texts demonstrate levels/order without actually importing or writing data; the wording is not a business result.
+This is a complete function in an existing view module, not a standalone module. `router` comes from `oldman.web`; success/info/warning/error from `oldman.web.messages`; `_` is gettext_lazy; and `str()` resolves translation in the current request. The original file also imports `Request`, `redirect` (`oldman_server`), CSRF, and `login_required` (`oldman.web.auth`). [messages/page.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/messages/page.html) submits a native CSRF-protected POST and follows 303. These four texts demonstrate levels/order without actually importing or writing data; the wording is not a business result.
 
 All four shortcuts, `success/info/warning/error(request, content)`, accept **final strings**. Call gettext in the current request first when translation is needed. The typed `MessageLevel` values are success/info/warning/error.
 
@@ -51,7 +51,7 @@ async def example_message_trusted_html(request: Request):
         content,
         format=MessageFormat.HTML,
     )
-    return redirect_response("/examples/messages/page", status=303)
+    return redirect("/examples/messages/page", status=303)
 ```
 
 escape comes from markupsafe. Retain only server-authored tags and escape dynamic text first. The following is a template-extension API example, not another demo template. It can display all messages together with your chosen layout.

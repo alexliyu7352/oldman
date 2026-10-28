@@ -32,7 +32,6 @@ from oldman.mcp._protocol import (
 )
 from oldman.mcp._registry import McpCatalog, Prompt, Resource, ResourceNotFound, Tool, ToolError
 from oldman.web.auth.permissions import has_perm
-from oldman.web.request import client_ip
 from oldman.web.security.rate_limiter import RateLimiter, window_retry_after
 
 logger = get_logger("default.mcp")
@@ -296,7 +295,7 @@ def _caller_key(request: Any) -> str:
         return f"user:{user.id}"
     if auth is not None and auth.caller is not None:
         return f"caller:{auth.caller}"
-    return f"ip:{client_ip(request)}"
+    return f"ip:{request.client_ip}"
 
 
 async def _visible(item: Tool | Resource | Prompt, request: Any) -> bool:

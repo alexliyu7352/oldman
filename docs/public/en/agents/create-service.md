@@ -89,7 +89,8 @@ from sqlalchemy import select
 
 from apps.notes.models import Note
 from oldman.db import db_manager
-from oldman.web import BadRequest, NotFound, Request, json_response, router
+from oldman.web import router
+from oldman_server import BadRequest, NotFound, Request, json
 
 
 @router.post("/notes", name="notes_create")
@@ -105,7 +106,7 @@ async def notes_create(request: Request):
         await session.flush()
         payload = note.model_dump_dict()
     # The session commits when the block exits; answer only after that succeeded.
-    return json_response(payload, status=201)
+    return json(payload, status=201)
 
 
 @router.get("/notes", name="notes_list")
@@ -114,7 +115,7 @@ async def notes_list(request: Request):
     del request
     async with db_manager.get_read_session() as session:
         notes = (await session.execute(select(Note).order_by(Note.id.desc()))).scalars().all()
-        return json_response([note.model_dump_dict() for note in notes])
+        return json([note.model_dump_dict() for note in notes])
 
 
 @router.get("/notes/<note_id:int>", name="notes_detail")
@@ -125,7 +126,7 @@ async def notes_detail(request: Request, note_id: int):
         note = await session.get(Note, note_id)
         if note is None:
             raise NotFound("note not found")
-        return json_response(note.model_dump_dict())
+        return json(note.model_dump_dict())
 ```
 
 - Writes use `db_manager.get_session()`: it commits when the block exits normally and rolls back on an exception.

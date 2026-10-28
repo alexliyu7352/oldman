@@ -77,13 +77,13 @@ class AdminPasswordResetTest(unittest.TestCase):
         request = make_request(self.app, path=path, session=FakeSession())
         request.ctx.csrf_token = "test-token"
         request.ip = "203.0.113.9"
-        request.client_ip = None
+        request.client_ip = "203.0.113.9"
         return request
 
     def post(self, path: str, form: dict[str, str]):
         request = make_post_request(self.app, path=path, session=FakeSession(), accept="text/html", form=form)
         request.ip = "203.0.113.9"
-        request.client_ip = None
+        request.client_ip = "203.0.113.9"
         return request
 
     def submit_request(self, form: dict[str, str]):

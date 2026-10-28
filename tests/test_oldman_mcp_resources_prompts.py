@@ -10,13 +10,13 @@ import types as pytypes
 import unittest
 from typing import Annotated, Any
 
+from oldman_server import Request
 from oldman_server.exceptions import Forbidden, NotFound, ServiceUnavailable
 from pydantic import BaseModel, Field
 
 from oldman.auth.permissions import declare_permission
 from oldman.mcp import McpRegistry, PromptMessage, TextContent
 from oldman.mcp._server import McpServer
-from oldman.web import Request
 from oldman.web.authentication.base import Authentication, RequestUser, record_authentication
 
 MODERN = "2026-07-28"

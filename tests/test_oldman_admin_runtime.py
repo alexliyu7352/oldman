@@ -496,7 +496,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
             },
         )
         request.ip = "127.0.0.1"
-        request.client_ip = None
+        request.client_ip = "127.0.0.1"
         handler = app.route_handlers[("/control/login", ("POST",))]
 
         with (
@@ -624,7 +624,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
                     form={"username": user.username, "password": "OldPass!2026", "next": "/control", "remember_me": remember},
                 )
                 request.ip = "127.0.0.1"
-                request.client_ip = None
+                request.client_ip = "127.0.0.1"
                 with (
                     patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=user)),
                     patch("oldman.web.auth.login.touch_last_login", AsyncMock()),
@@ -1815,6 +1815,9 @@ def make_request(
         form={},
         headers={},
         host="example.test",
+        # No peer address, as on a UNIX socket; without a trusted proxy the server's client_ip is the peer's.
+        ip="",
+        client_ip="",
         json=None,
         method="GET",
         path=path,

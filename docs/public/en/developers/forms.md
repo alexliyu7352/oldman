@@ -144,7 +144,7 @@ async def example_project_create(request: Request):
     async with db_manager.get_session() as session:
         form = ExampleProjectForm.from_request(request, session=session)
         if not await form.validate():
-            return json_response(form.to_api_response().to_dict())
+            return json(form.to_api_response().to_dict())
         await form.save(commit=True, session=session)
     return modal_success_response(_("Project created."), table_target="#example-projects-table")
 ```

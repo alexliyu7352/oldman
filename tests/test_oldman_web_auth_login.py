@@ -7,6 +7,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+from oldman_server import redirect
+
 import oldman.conf as conf
 from oldman.auth import AuthSettings
 from oldman.web.auth import (
@@ -18,7 +20,6 @@ from oldman.web.auth import (
     logout_user,
     remember_me_requested,
 )
-from oldman.web.response import redirect_response
 from tests.test_oldman_admin_runtime import (
     FakeApp,
     FakeSession,
@@ -120,7 +121,7 @@ class LoginUserTest(unittest.TestCase):
         request = make_request(self.app, path="/login", session=FakeSession())
         request.client_ip = "198.51.100.7"
         request.ip = "10.0.0.1"
-        response = redirect_response("/dash")
+        response = redirect("/dash")
 
         with patch("oldman.web.auth.login.touch_last_login", AsyncMock()) as stamp:
             result = asyncio.run(login_user(request, self.user, response=response, remember=True))
@@ -148,7 +149,7 @@ class LoginUserTest(unittest.TestCase):
             patch("oldman.web.auth.login.touch_last_login", AsyncMock()),
             patch("oldman.apps.roles.store.user_role_ids", AsyncMock(return_value=(2, 5))) as lookup,
         ):
-            asyncio.run(login_user(request, self.user, response=redirect_response("/dash")))
+            asyncio.run(login_user(request, self.user, response=redirect("/dash")))
 
         lookup.assert_awaited_once_with(self.user.id, db_manager=None)
         # Permission checks read the role ids from the session for as long as it lives.
@@ -159,7 +160,7 @@ class LoginUserTest(unittest.TestCase):
         request = make_request(self.app, path="/login", session=FakeSession())
         request.ctx.session = None
         with self.assertRaisesRegex(RuntimeError, "Session middleware"):
-            asyncio.run(login_user(request, self.user, response=redirect_response("/")))
+            asyncio.run(login_user(request, self.user, response=redirect("/")))
 
     def test_logout_user_ends_the_session_and_redirects(self) -> None:
         request = make_request(self.app, path="/logout", session=FakeSession())

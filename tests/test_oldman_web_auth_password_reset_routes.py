@@ -156,7 +156,7 @@ class PasswordResetRoutesTest(unittest.TestCase):
             self.app, path="/account/reset", session=FakeSession(), accept="text/html", form={"email": "someone@example.test"}
         )
         request.ip = "203.0.113.9"
-        request.client_ip = None
+        request.client_ip = "203.0.113.9"
 
         response = self.call("/account/reset", "POST", request)
 

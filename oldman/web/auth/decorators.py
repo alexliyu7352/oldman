@@ -7,6 +7,8 @@ from functools import wraps
 from inspect import isawaitable
 from typing import Any
 
+from oldman_server import Request, json
+
 from oldman.i18n import gettext
 from oldman.utils.decorators import method_adaptor
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
@@ -17,8 +19,6 @@ from oldman.web.http import (
     permission_denied_response,
     resolve_response_mode,
 )
-from oldman.web.request import Request
-from oldman.web.response import json_response
 
 
 async def _call_handler(
@@ -207,7 +207,7 @@ def _authenticated_by(
                 )
                 # Asking for Basic credentials is what makes a browser show its sign-in prompt.
                 headers = {"WWW-Authenticate": http_basic_challenge()} if challenges_basic else None
-                return json_response(payload.to_dict(), status=401, headers=headers)
+                return json(payload.to_dict(), status=401, headers=headers)
             return await permission_denied_response(request, resolved_mode)
 
         return decorated_function

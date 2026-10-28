@@ -55,7 +55,7 @@ Do not set `web.mcp.allow_anonymous: true` unless the user asked for an open end
 
 ```python
 from oldman.mcp import ToolError, mcp
-from oldman.web import Request
+from oldman_server import Request
 
 from apps.reports.permissions import ReportPermissions
 

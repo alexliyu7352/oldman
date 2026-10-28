@@ -21,7 +21,7 @@ Resolve the caller's timezone onto `request.ctx.timezone`.
 function · defined in `oldman.web.middlewares.i18n`
 
 ```python
-async def cleanup_i18n(request: Request, response: Response) -> None
+async def cleanup_i18n(request: Request, response: BaseHTTPResponse) -> None
 ```
 
 Restore the handler context and preserve it only while a stream executes.

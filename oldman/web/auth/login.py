@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import urlencode
 
-from oldman_server import OldmanServer
+from oldman_server import OldmanServer, redirect
 from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
@@ -23,8 +23,7 @@ from oldman.web.auth.permissions import role_ids_for_login
 from oldman.web.auth.redirects import safe_next_url
 from oldman.web.auth.session import session_data_for_user
 from oldman.web.authentication import forget_session_authentication, record_authentication, session_authentication
-from oldman.web.request import client_ip, get_arg
-from oldman.web.response import redirect_response
+from oldman.web.request import get_arg
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.security.rate_limiter import WindowCounter, redis_rate_limiter, window_retry_after
@@ -70,7 +69,7 @@ class LoginRateLimit:
         """Seconds this caller must wait, or None when the attempt may go ahead."""
         settings = login_settings(self.auth_settings)
         counter = self.window_counter()
-        address = client_ip(request)
+        address = request.client_ip
         if settings.ip_limit and address:
             spent = await counter.count(f"ip:{address}", LOGIN_RATE_LIMIT_PATH, settings.ip_window)
             if spent >= settings.ip_limit:
@@ -86,7 +85,7 @@ class LoginRateLimit:
         """Charge one failed attempt to both the client address and the username."""
         settings = login_settings(self.auth_settings)
         counter = self.window_counter()
-        address = client_ip(request)
+        address = request.client_ip
         if settings.ip_limit and address:
             await counter.record(f"ip:{address}", LOGIN_RATE_LIMIT_PATH, settings.ip_window)
         subject = _username_subject(username)
@@ -172,7 +171,7 @@ async def login_user(
     session_settings = conf.settings.web.session
     expiry = session_settings.remember_expiry if remember else session_settings.expiry
     role_ids = await role_ids_for_login(request, user_identity(user), db_manager=db_manager)
-    session_data = session_data_for_user(type(request_session), user, expiry=expiry, login_ip=client_ip(request), role_ids=role_ids)
+    session_data = session_data_for_user(type(request_session), user, expiry=expiry, login_ip=request.client_ip, role_ids=role_ids)
     session_manager = getattr(request.app.ctx, "session", None)
     if session_manager is None:
         raise RuntimeError("Login requires the Session extension on the application")
@@ -188,7 +187,7 @@ async def logout_user(request: Any, redirect_to: str) -> Any:
     """End the current session, schedule the cookie removal and redirect."""
     await Session.logout_session(request)
     forget_session_authentication(request)
-    return redirect_response(redirect_to)
+    return redirect(redirect_to)
 
 
 @dataclass
@@ -254,7 +253,7 @@ class LoginFlow:
         async def login(request: Any):
             next_url = safe_next_url(request.args.get("next"), self.home_path)
             if is_authenticated(request):
-                return redirect_response(next_url)
+                return redirect(next_url)
             return await login_page(request, error=request.args.get("error"), next_url=next_url)
 
         @csrf_protect()
@@ -281,11 +280,11 @@ class LoginFlow:
             # them apart would confirm the password was right.
             if user is None or (self.accept_user is not None and not self.accept_user(user)):
                 await limiter.record_failure(request, username)
-                return redirect_response(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
+                return redirect(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
             return await login_user(
                 request,
                 user,
-                response=redirect_response(next_url),
+                response=redirect(next_url),
                 remember=remember_me_requested(request),
                 auth_settings=self.auth_settings,
                 db_manager=self.db_manager,

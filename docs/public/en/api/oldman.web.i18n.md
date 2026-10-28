@@ -11,7 +11,7 @@ Import with `from oldman.web.i18n import <name>`.
 function · defined in `oldman.web.i18n.translation`
 
 ```python
-def build_i18n_url(app: WebApp, route_name: str, current_lang: str, target_lang: str | None=None, _lang: str | None=None, **kwargs: Any) -> str
+def build_i18n_url(app: OldmanServer, route_name: str, current_lang: str, target_lang: str | None=None, _lang: str | None=None, **kwargs: Any) -> str
 ```
 
 Build an i18n URL through the configured process-level service.
@@ -103,11 +103,11 @@ TranslationService() -> None
 Members:
 
 - `property definitions: tuple[LanguageDefinition, ...]` — Return configured languages in stable project order.
-- `def initialize(app: WebApp, config: I18nSettings, *, catalog_roots: Sequence[str | Path], public_domain: str='', static_url: str='') -> None` — Initialize the unique Sanic/Jinja environment exactly once.
+- `def initialize(app: OldmanServer, config: I18nSettings, *, catalog_roots: Sequence[str | Path], public_domain: str='', static_url: str='') -> None` — Initialize the unique Sanic/Jinja environment exactly once.
 - `def resolve_language(value: str | None) -> str` — Resolve a request value to a canonical configured code.
 - `def get_translations(language: str) -> Translations` — Return the lazily loaded catalog for a code, locale, or alias.
 - `def get_locale(request: Request, *, auto_detect: bool=True) -> str` — Select a canonical request language using the migrated priority order.
-- `def build_url(app: WebApp, route_name: str, current_language: str, *, target_language: str | None=None, **kwargs: Any) -> str` — Build a route URL with a non-default canonical language prefix.
+- `def build_url(app: OldmanServer, route_name: str, current_language: str, *, target_language: str | None=None, **kwargs: Any) -> str` — Build a route URL with a non-default canonical language prefix.
 
 ## Module `oldman.web.i18n.assets`
 

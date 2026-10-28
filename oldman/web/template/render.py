@@ -3,9 +3,9 @@
 from typing import Any
 
 from jinja2 import Environment
+from oldman_server import OldmanServer
+from oldman_server.response import BaseHTTPResponse
 
-from oldman.web.response import Response
-from oldman.web.routing import WebApp
 from oldman.web.template import render_template
 
 
@@ -14,12 +14,12 @@ async def i18n_render(
     status: int = 200,
     headers: dict[str, str] | None = None,
     content_type: str = "text/html; charset=utf-8",
-    app: WebApp | None = None,
+    app: OldmanServer | None = None,
     environment: Environment | None = None,
     context: dict[str, Any] | None = None,
     *,
     template_source: str = "",
-) -> Response:
+) -> BaseHTTPResponse:
     if not context:
         context = {}
     # request = Request.get_current()

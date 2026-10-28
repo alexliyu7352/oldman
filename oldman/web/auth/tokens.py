@@ -13,7 +13,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-from oldman_server import OldmanServer
+from oldman_server import OldmanServer, json
+from oldman_server.response import BaseHTTPResponse
 
 from oldman.auth import AbstractUser, get_user_by_id, touch_last_login, user_identity
 from oldman.auth.settings import AuthSettings
@@ -34,7 +35,6 @@ from oldman.web.authentication import (
     rotate_refresh_token,
 )
 from oldman.web.request import bearer_credential, request_sends_json
-from oldman.web.response import Response, json_response
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import csrf_exempt
 
@@ -70,16 +70,16 @@ def _body_fields(request: Any, names: tuple[str, ...]) -> dict[str, str] | None:
     return cast(dict[str, str], values)
 
 
-def _respond(payload: DefaultApiResponse, *, status: int = 200, headers: Mapping[str, str] | None = None) -> Response:
+def _respond(payload: DefaultApiResponse, *, status: int = 200, headers: Mapping[str, str] | None = None) -> BaseHTTPResponse:
     # Neither the tokens nor the answers about them may be kept by a browser or a proxy cache.
-    return json_response(payload.to_dict(), status=status, headers={"Cache-Control": "no-store", **(headers or {})})
+    return json(payload.to_dict(), status=status, headers={"Cache-Control": "no-store", **(headers or {})})
 
 
-def _refused(status: int, error_code: ApiErrorCode, message: str, *, headers: Mapping[str, str] | None = None) -> Response:
+def _refused(status: int, error_code: ApiErrorCode, message: str, *, headers: Mapping[str, str] | None = None) -> BaseHTTPResponse:
     return _respond(DefaultApiResponse(error_code=error_code, message=message), status=status, headers=headers)
 
 
-def _issued(access: AccessToken, refresh: RefreshToken) -> Response:
+def _issued(access: AccessToken, refresh: RefreshToken) -> BaseHTTPResponse:
     return _respond(
         DefaultApiResponse(
             data={

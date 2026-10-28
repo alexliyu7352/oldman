@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from oldman_server import Forbidden
 from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -23,7 +24,6 @@ from oldman.web.authentication import (
     user_from_access_token,
     user_from_session,
 )
-from oldman.web.exceptions import Forbidden
 from oldman.web.session import SessionData
 
 STORE = "oldman.apps.roles.store.role_permissions"

@@ -16,7 +16,7 @@ who hold it.
 from __future__ import annotations
 
 from oldman.mcp import mcp
-from oldman.web import Request
+from oldman_server import Request
 
 from apps.{{ app_slug }}.permissions import {{ app_class }}Permissions
 

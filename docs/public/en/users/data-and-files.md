@@ -61,7 +61,7 @@ async def example_asset_create(request: Request):
     async with db_manager.get_session() as session:
         form = ExampleAssetForm.from_request(request, session=session)
         if not await form.validate():
-            return json_response(form.to_api_response().to_dict())
+            return json(form.to_api_response().to_dict())
         asset = await form.save(commit=True, session=session)
         asset_id = int(asset.id)
     return form_saved_response(_("Asset uploaded."), url=f"/examples/storage/lifecycle?asset={asset_id}")

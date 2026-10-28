@@ -177,8 +177,8 @@ There is no offline queue, replay, ACK, or exactly-once delivery during disconne
 `oldman.web.websocket` supplies only route helpers and structural types for native connections, without adding WebSocket to SSE publishers. This independent API reference is not a demo page or registered route:
 
 ```python
-from oldman.web.request import Request
 from oldman.web.websocket import WebSocket, websocket
+from oldman_server import Request
 
 @websocket("/examples/echo")
 async def echo(request: Request, ws: WebSocket) -> None:

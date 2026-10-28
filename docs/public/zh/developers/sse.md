@@ -177,8 +177,8 @@ Dashboard 扩展已有用户连接使用 `protected bindUserEventStream(client):
 `oldman.web.websocket` 只提供路由 helper 和原生连接的结构类型，不把 WebSocket 塞进 SSE publisher。以下是独立的 API 参考，不是 Demo 已提供的页面或已注册路由：
 
 ```python
-from oldman.web.request import Request
 from oldman.web.websocket import WebSocket, websocket
+from oldman_server import Request
 
 @websocket("/examples/echo")
 async def echo(request: Request, ws: WebSocket) -> None:

@@ -79,8 +79,9 @@ RULES: tuple[tuple[Applies, str], ...] = (
     ),
     (
         http_services,
-        "- A view's `request` is Sanic's: the parsed JSON body is the property `request.json` (not\n"
-        "  `await request.json()`), form fields are `request.form`, query arguments `request.args`.",
+        "- A view's `request` is `oldman_server.Request`: the parsed JSON body is the property `request.json` (not\n"
+        "  `await request.json()`), form fields are `request.form`, query arguments `request.args`. Responses\n"
+        "  (`json`, `html`, `redirect`), `Request` and HTTP errors (`NotFound`...) are imported from `oldman_server`.",
     ),
     (
         http_services,

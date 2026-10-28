@@ -9,12 +9,12 @@ Agent 写代码前先读对应的任务指南：接口与路由读[创建服务�
 内部直接使用 Sanic。常用公开入口：
 
 ```python
-from oldman.web import (
-    Request, Response, WebApp, router,
-    api_response, html_response, json_response, redirect_response,
-    render_template, replace_html_response,
-)
+from oldman.web import api_response, render_template, replace_html_response, router
+from oldman_server import OldmanServer, Request, html, json, redirect
+from oldman_server.response import BaseHTTPResponse
 ```
+
+`oldman.web` 只放 oldman 加在服务器之上的东西；请求、应用、响应函数和 HTTP 异常（`NotFound`、`Forbidden`……）都直接从 `oldman_server` 导入。
 
 在已安装 App 的 `views.py` 中 `from oldman.web import router`，再使用 `@router.get()`、`@router.post()` 等装饰器。Registry 在 Web 运行时存在后加载这些视图；不要在 `apps.py`、模型或配置模块中导入视图，也不要创建第二个 Sanic 实例。
 
@@ -26,7 +26,7 @@ from oldman.web import (
 
 ## 客户端地址与代理
 
-`request.ip` 是 TCP 对端地址；`request.client_ip` 是 Sanic 按代理配置解析出的客户端地址，没有可信代理头时等于 `request.ip`。[IP 白名单](#ip-白名单)要求这两个地址落在同一个条目里；登录记录的 IP、登录与找回密码的限流取 `oldman.web.request.client_ip(request)`，即 `request.client_ip`，为空时才用 `request.ip`。安全相关判断只应使用这两个属性。
+`request.ip` 是 TCP 对端地址；`request.client_ip` 是 Sanic 按代理配置解析出的客户端地址，没有可信代理头时等于 `request.ip`。[IP 白名单](#ip-白名单)要求这两个地址落在同一个条目里；登录记录的 IP、登录与找回密码的限流取 `request.client_ip`。安全相关判断只应使用这两个属性。
 
 Sanic 只信任你声明过的代理拓扑，三项配置都来自 `settings.web`，由 WebApplication 在 `init()` 中写入 Sanic config：
 
@@ -45,17 +45,18 @@ Sanic 只信任你声明过的代理拓扑，三项配置都来自 `settings.web
 内部直接使用 Sanic 中间件，没有另一套注册接口。请求中间件签名为 `async def fn(request)`：返回 `None` 继续，返回响应则跳过视图直接回复。响应中间件签名为 `async def fn(request, response)`：可以修改或替换响应，请求被短路时同样会执行。下面两个函数已在 Sanic 25.12 中实际请求验证：
 
 ```python
-from oldman.web import Request, Response, json_response
+from oldman_server import Request, json
+from oldman_server.response import BaseHTTPResponse
 
 
-async def block_legacy_api(request: Request) -> Response | None:
+async def block_legacy_api(request: Request) -> BaseHTTPResponse | None:
     """请求中间件：返回响应即短路，视图不再执行。"""
     if request.path.startswith("/legacy/"):
-        return json_response({"error": "gone"}, status=410)
+        return json({"error": "gone"}, status=410)
     return None
 
 
-async def add_no_store(request: Request, response: Response) -> None:
+async def add_no_store(request: Request, response: BaseHTTPResponse) -> None:
     """响应中间件：请求被短路时也会执行。"""
     response.headers.setdefault("Cache-Control", "no-store")
 ```
@@ -138,7 +139,7 @@ def dashboard_session(request: Request) -> DashboardSessionData:
 
 Demo 不另写登录：账户页面用框架的 `LoginFlow`（下节），和 dashboard 骨架一样不传 `accept_user`，所有启用的账户都能登录，登录后能用全部页面；只有演示权限的示例另加 `staff_required` 或角色权限。普通业务网站不必沿用 Admin 的 staff 限制。
 
-登录表单、用户筛选表单和用户创建/编辑 ModelForm 都来自 `oldman.web.auth`（`LoginForm`、`UserFilterForm`、`user_create_form_class(User)`、`user_edit_form_class(User)`），用户列表表格来自 `oldman.web.auth.UserTable`（它列出全部账户的邮箱和标志，自己在 `check_permission` 里要求 `auth.users.view`，超级用户持有；子类只提供 `model`、路由名和 `object_url(row, action)`；单元格与行菜单也可单独用 `user_cell_value`、`user_row_actions`），用户管理的自保护规则（`set_user_active`、`validate_user_delete`、`UserManagementError`）来自 `oldman.auth`；staff 和超级用户账号只归超级用户管理，这条规则是 `oldman.web.auth.can_manage_user(request, target=None, *, makes_privileged=False)`：用户表单按它绑定的请求判断操作者，非超级用户新建、编辑这类账号或勾选这两个标志时报「没有权限」；不经过表单的删除、启停、改密由视图在取到用户后调用 `can_manage_user(request, user)`（内置 Admin 与 `UserManagementFlow` 都这样做）。改了密码、停用、删除，或改了标志、角色之后，视图调用 `await finish_user_change(request, user_id, login_url=...)` 结束该账户的登录：改的是操作者自己时它返回一个说明"请重新登录"并跳到 `login_url` 的应答，视图直接返回它，否则返回 None；成功提示用 `user_change_text(change, username=..., request=request)`，各处说同一句话；行菜单里的启停和删除弹窗来自 `oldman.web.auth.user_status_modal_response(request, user, action=...)` 和 `user_delete_modal_response(...)`，视图只负责按 id 取用户（取不到就传 `None`，助手会回 404 的 modal 文案）和给出表单要 POST 的地址；项目和内置 Admin 共用同一份，不各自定义。dashboard 与内置 Admin 的登录提交都是 `LoginFlow`（下节）装的同一个处理函数，原文如下（`oldman/web/auth/login.py` 的 `register_routes()` 内，去掉了方法体缩进）。form_value、remember_me_requested、login_error_url、login_user 和 safe_next_url 都来自 `oldman.web.auth`（safe_next_url 只放行站内路径，拒绝外站、`//host`、反斜杠和控制字符）；`authenticate_credentials` 见上文；`self.limiter()` 按 Auth 设置 `login` 的限额给失败的登录计数；redirect_response 和 CSRF 装饰器来自框架。它是原生登录提交，不是 JSON Form：
+登录表单、用户筛选表单和用户创建/编辑 ModelForm 都来自 `oldman.web.auth`（`LoginForm`、`UserFilterForm`、`user_create_form_class(User)`、`user_edit_form_class(User)`），用户列表表格来自 `oldman.web.auth.UserTable`（它列出全部账户的邮箱和标志，自己在 `check_permission` 里要求 `auth.users.view`，超级用户持有；子类只提供 `model`、路由名和 `object_url(row, action)`；单元格与行菜单也可单独用 `user_cell_value`、`user_row_actions`），用户管理的自保护规则（`set_user_active`、`validate_user_delete`、`UserManagementError`）来自 `oldman.auth`；staff 和超级用户账号只归超级用户管理，这条规则是 `oldman.web.auth.can_manage_user(request, target=None, *, makes_privileged=False)`：用户表单按它绑定的请求判断操作者，非超级用户新建、编辑这类账号或勾选这两个标志时报「没有权限」；不经过表单的删除、启停、改密由视图在取到用户后调用 `can_manage_user(request, user)`（内置 Admin 与 `UserManagementFlow` 都这样做）。改了密码、停用、删除，或改了标志、角色之后，视图调用 `await finish_user_change(request, user_id, login_url=...)` 结束该账户的登录：改的是操作者自己时它返回一个说明"请重新登录"并跳到 `login_url` 的应答，视图直接返回它，否则返回 None；成功提示用 `user_change_text(change, username=..., request=request)`，各处说同一句话；行菜单里的启停和删除弹窗来自 `oldman.web.auth.user_status_modal_response(request, user, action=...)` 和 `user_delete_modal_response(...)`，视图只负责按 id 取用户（取不到就传 `None`，助手会回 404 的 modal 文案）和给出表单要 POST 的地址；项目和内置 Admin 共用同一份，不各自定义。dashboard 与内置 Admin 的登录提交都是 `LoginFlow`（下节）装的同一个处理函数，原文如下（`oldman/web/auth/login.py` 的 `register_routes()` 内，去掉了方法体缩进）。form_value、remember_me_requested、login_error_url、login_user 和 safe_next_url 都来自 `oldman.web.auth`（safe_next_url 只放行站内路径，拒绝外站、`//host`、反斜杠和控制字符）；`authenticate_credentials` 见上文；`self.limiter()` 按 Auth 设置 `login` 的限额给失败的登录计数；`redirect` 来自 `oldman_server`，CSRF 装饰器来自框架。它是原生登录提交，不是 JSON Form：
 
 ```python
 @csrf_protect()
@@ -165,11 +166,11 @@ async def login_submit(request: Any):
     # them apart would confirm the password was right.
     if user is None or (self.accept_user is not None and not self.accept_user(user)):
         await limiter.record_failure(request, username)
-        return redirect_response(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
+        return redirect(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
     return await login_user(
         request,
         user,
-        response=redirect_response(next_url),
+        response=redirect(next_url),
         remember=remember_me_requested(request),
         auth_settings=self.auth_settings,
         db_manager=self.db_manager,
@@ -235,7 +236,7 @@ dashboard 的路径来自[账户页面地址](configuration.md#账户页面地�
 @router.get("/me", name="me")
 @login_required(response_mode="json")
 async def me(request: Request):
-    return json_response({"id": request.ctx.user.id, "via": request.ctx.auth.method})
+    return json({"id": request.ctx.user.id, "via": request.ctx.auth.method})
 ```
 
 流水线按 `web.auth.authenticators` 的顺序逐个尝试，第一个认出凭据的说了算，都认不出就是匿名。不设置时，开启了 Session 就只用 `session`，否则什么都不用；列出 `session` 却没有开启 Session 会在启动时报错。项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `async authenticate(request)`，认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。
@@ -476,7 +477,7 @@ WebApplication 已安装 `ErrorPageHandler`，默认 `settings.web.fallback_erro
 
 异常处理器与公共权限拒绝辅助函数共用上述模板流程。`await permission_denied_response(request, response_mode)` 按已解析的模式返回 HTML 403 页面或标准 JSON 403；明确指定的模式不会再次被 Accept 覆盖。HTTPMethodView、staff/superuser 装饰器与 Admin 已接入，调用方需等待异步模板渲染。
 
-视图自己 `return text_response(..., status=403)` 仍不会被全局改写成错误页面。API 错误保持 JSON/其内容协商格式；debug 模式的 500 保留 Sanic 调试行为。模板环境缺失或错误模板自身失败时会记录异常并退回 Sanic HTML，不能据此声称任何情况下都必定显示自定义模板。
+视图自己 `return text(..., status=403)` 仍不会被全局改写成错误页面。API 错误保持 JSON/其内容协商格式；debug 模式的 500 保留 Sanic 调试行为。模板环境缺失或错误模板自身失败时会记录异常并退回 Sanic HTML，不能据此声称任何情况下都必定显示自定义模板。
 
 ## HTML 的信任边界
 

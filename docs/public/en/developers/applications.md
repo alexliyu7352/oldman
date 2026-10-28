@@ -13,10 +13,12 @@ from oldman import ServiceBootstrapContext, bootstrap_service
 from oldman.apps import AppConfig, AppRegistry
 from oldman.runtime import BaseApplication, SimpleApplication, WebApplication
 from oldman.runtime import TaskiqWorkerApplication, TaskiqSchedulerApplication
-from oldman.web import Request, Response, WebApp, router
+from oldman.web import router
+from oldman_server import OldmanServer, Request
+from oldman_server.response import BaseHTTPResponse
 ```
 
-`WebApp` is the public name for the Sanic type. Views retain Sanic route and request semantics. Oldman does not require another application runtime adapter.
+`OldmanServer`, `Request` and the response functions come straight from oldman-server; `oldman.web` holds only what oldman adds on top of the server (route registration, class views, the action protocol, templates). Oldman does not require another application runtime adapter.
 
 ## Service discovery
 
@@ -157,7 +159,7 @@ The base `prepare_server()` takes listening parameters from `web`: host, port, d
 Override this method only for extra work, retaining the parent call:
 
 ```python
-def prepare_server(self, app: WebApp) -> None:
+def prepare_server(self, app: OldmanServer) -> None:
     """Check frontend build output, then let the framework prepare listening settings."""
     registry = app_bundle_registry(app)
     registry.ensure_build_available(APP_MAIN_BUNDLE)
