@@ -1253,11 +1253,46 @@ class CORSConfig(ConfigModel):
         return self
 
 
+class NativeConfig(ConfigModel):
+    """The native HTTP host of oldman-server: on Linux it serves whenever its extension is installed, unless turned off.
+
+    字段与服务器的 ``NATIVE_SERVER``、``NATIVE_SHARDS``、``NATIVE_WORKER_CPUS``、``NATIVE_WORKER_LISTEN`` 一一对应，原样交给服务器，
+    格式由服务器在启动时检查。
+    """
+
+    server: bool | None = Field(
+        default=None,
+        description="Unset: the native host serves on Linux when its extension is installed; true: it must (an error otherwise); "
+        "false: the asyncio server",
+    )
+    shards: int | None = Field(default=None, description="Shards per serving process; unset: the server's choice, up to 2")
+    worker_cpus: str | None = Field(
+        default=None,
+        description='CPU groups for the workers, such as "0,1,2;3,4,5"; the first CPU of each group runs Python',
+    )
+    worker_listen: str | None = Field(
+        default=None,
+        description='Each worker\'s own address besides the shared one, {n} being its number: "/run/app/{n}.sock" or '
+        '"127.0.0.1:81{n:02d}"; a proxy in front lists them all. Native host only',
+    )
+
+
 class WebConfig(ConfigModel):
     """Web server and browser-facing service config."""
 
     listen_host: str = Field(default="::", description="Web server listen host")
     listen_port: int = Field(default=17998, description="Web server listen port")
+    listen_unix: str | None = Field(default=None, description="Unix socket path to listen on instead of listen_host and listen_port")
+    unix_socket_mode: int = Field(
+        default=0o666,
+        description="Permissions of the unix sockets the server binds, in octal such as 0o660",
+    )
+    trusted_proxies: list[str] = Field(
+        default_factory=list,
+        description='Addresses or networks of the proxies in front (and "unix" for unix socket connections): only their '
+        "connections' forwarded headers count; empty: every connection's, as without the setting",
+    )
+    native: NativeConfig = Field(default_factory=NativeConfig, description="The native HTTP host of oldman-server")
     auto_reload: bool = Field(default=False, description="Enable source auto reload")
     workers: int = Field(default=1, description="Web server worker count")
     worker_health_timeout: float | None = Field(
@@ -1302,6 +1337,29 @@ class WebConfig(ConfigModel):
     frontend: FrontendConfig = Field(default_factory=FrontendConfig, description="Frontend build settings")
     mcp: MCPConfig = Field(default_factory=MCPConfig, description="MCP endpoint settings, used by oldman.mcp.install_mcp()")
     cors: CORSConfig = Field(default_factory=CORSConfig, description="Cross-origin (CORS) policy; off while origins is empty")
+
+    @field_validator("unix_socket_mode", mode="before")
+    @classmethod
+    def parse_octal_mode(cls, value: Any) -> Any:
+        """Read "0o660" or "660" as octal; a YAML integer such as 0o660 arrives already parsed.
+
+        权限总是写成八进制：配置文件里出现十进制的 438 时，照着改成 660 会得到错误的权限，所以文本按八进制读。
+        """
+        mode = value
+        if isinstance(value, str):
+            try:
+                mode = int(value, 8)
+            except ValueError:
+                raise ValueError(f"web.unix_socket_mode is an octal mode such as 0o660: {value!r}") from None
+        # A socket needs no setuid, setgid or sticky bit, so anything above 0o777 is a decimal 660 or 644 meant as octal.
+        if isinstance(mode, int) and not 0 <= mode <= 0o777:
+            raise ValueError(f"web.unix_socket_mode is an octal mode from 0o000 to 0o777, written like 0o660: {value!r}")
+        return mode
+
+    @field_serializer("unix_socket_mode", when_used="json")
+    def write_octal_mode(self, value: int) -> str:
+        """Write the mode back in octal, so a synced settings file reads 0o666 rather than 438."""
+        return f"0o{value:o}"
 
 
 class DefaultSettings(YamlBaseSettings):

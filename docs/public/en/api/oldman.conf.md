@@ -990,6 +990,10 @@ Members:
 
 - `listen_host: str = Field(default='::', description='Web server listen host')`
 - `listen_port: int = Field(default=17998, description='Web server listen port')`
+- `listen_unix: str | None = Field(default=None, description='Unix socket path to listen on instead of listen_host and listen_po…`
+- `unix_socket_mode: int = Field(default=438, description='Permissions of the unix sockets the server binds, in octal such as …`
+- `trusted_proxies: list[str] = Field(default_factory=list, description='Addresses or networks of the proxies in front (and "unix" …`
+- `native: NativeConfig = Field(default_factory=NativeConfig, description='The native HTTP host of oldman-server')`
 - `auto_reload: bool = Field(default=False, description='Enable source auto reload')`
 - `workers: int = Field(default=1, description='Web server worker count')`
 - `worker_health_timeout: float | None = Field(default=None, ge=1, description="Seconds a worker's event loop may go without a heartbeat bef…`
@@ -1017,6 +1021,8 @@ Members:
 - `frontend: FrontendConfig = Field(default_factory=FrontendConfig, description='Frontend build settings')`
 - `mcp: MCPConfig = Field(default_factory=MCPConfig, description='MCP endpoint settings, used by oldman.mcp.install_mcp…`
 - `cors: CORSConfig = Field(default_factory=CORSConfig, description='Cross-origin (CORS) policy; off while origins is emp…`
+- `classmethod def parse_octal_mode(value: Any) -> Any` — Read "0o660" or "660" as octal; a YAML integer such as 0o660 arrives already parsed.
+- `def write_octal_mode(value: int) -> str` — Write the mode back in octal, so a synced settings file reads 0o666 rather than 438.
 
 ### `WebSecurityConfig`
 

@@ -121,6 +121,12 @@ class WebApplication(BaseApplication):
                 "REAL_IP_HEADER": settings.web.real_ip_header,
                 "PROXIES_COUNT": settings.web.proxies_count,
                 "FORWARDED_SECRET": settings.web.forwarded_secret,
+                "TRUSTED_PROXIES": settings.web.trusted_proxies or None,
+                "UNIX_SOCKET_MODE": settings.web.unix_socket_mode,
+                "NATIVE_SERVER": settings.web.native.server,
+                "NATIVE_SHARDS": settings.web.native.shards,
+                "NATIVE_WORKER_CPUS": settings.web.native.worker_cpus,
+                "NATIVE_WORKER_LISTEN": settings.web.native.worker_listen,
                 "FALLBACK_ERROR_FORMAT": settings.web.fallback_error_format,
                 "WEBSOCKET_MAX_SIZE": settings.web.websocket_max_size,
                 "WEBSOCKET_PING_INTERVAL": settings.web.websocket_ping_interval,
@@ -309,6 +315,8 @@ class WebApplication(BaseApplication):
         app.prepare(
             host=web.listen_host,
             port=web.listen_port,
+            # A unix socket replaces the TCP listener when it is set.
+            unix=web.listen_unix,
             debug=conf.settings.core.debug,
             auto_reload=web.auto_reload,
             workers=web.workers,

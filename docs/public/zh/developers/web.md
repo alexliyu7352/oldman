@@ -38,6 +38,8 @@ Sanic 只信任你声明过的代理拓扑，三项配置都来自 `settings.web
 
 `X-Forwarded-For` 最左一段由客户端控制，可以伪造；这三项都不做"过滤内网、保留公网"的猜测。
 
+这三项默认对每个连接都生效：服务端口能被直接访问时，任何客户端都能带上这些头。`web.trusted_proxies` 列出前面代理的地址或网段（经 unix socket 连接的写 `"unix"`）后，只有来自它们的连接按这三项解析，其他连接的 `request.client_ip`、协议和主机都取实际连接。
+
 `oldman.utils.http.first_public_ip(request)` 提供这种猜测：按 `FORWARDED_CLIENT_IP_HEADERS` 的顺序读取代理头，返回第一个全球可路由地址（`ipaddress.is_global`，同时支持 IPv4 和 IPv6），头里没有时返回公网的对端地址，否则 `None`。它适合日志、统计等接受误差的用途，不能用于鉴权或访问控制，也不会覆盖 `request.client_ip`。
 
 ## 自定义中间件

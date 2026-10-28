@@ -22,7 +22,10 @@ from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 from oldman_server import Request
+from oldman_server.helpers import Default
 from oldman_server.response import text
+from oldman_server.router import Router
+from oldman_server.signals import RESERVED_NAMESPACES
 from pydantic import ValidationError
 
 import oldman.conf as conf
@@ -515,6 +518,94 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         # The server refuses less than a second: the timeout must span at least two heartbeats.
         with self.assertRaises(ValidationError):
             WebConfig(worker_health_timeout=0.5)
+
+    def test_native_host_and_proxy_settings_reach_the_server(self) -> None:
+        """web.native, web.trusted_proxies, web.unix_socket_mode and web.listen_unix are handed to the server as they are."""
+        web = self.settings.web
+        web.static.url = ""
+        web.media.url = ""
+        web.native.server = False
+        web.native.shards = 1
+        web.native.worker_cpus = "0,1;2,3"
+        web.native.worker_listen = "/run/app/{n}.sock"
+        web.trusted_proxies = ["unix", "10.0.0.0/8"]
+        web.unix_socket_mode = 0o660
+        web.listen_unix = "/run/app/shared.sock"
+        application = ConcreteWebApplication("runtime-native-settings")
+
+        with patch.object(application, "_setup_system_signals"):
+            web_app = application.create_app()
+
+        try:
+            config = web_app.config
+            self.assertEqual(
+                (False, 1, "0,1;2,3", "/run/app/{n}.sock", ["unix", "10.0.0.0/8"], 0o660),
+                (
+                    config.NATIVE_SERVER,
+                    config.NATIVE_SHARDS,
+                    config.NATIVE_WORKER_CPUS,
+                    config.NATIVE_WORKER_LISTEN,
+                    config.TRUSTED_PROXIES,
+                    config.UNIX_SOCKET_MODE,
+                ),
+            )
+            # The base class's listener, not the test service's in-memory one.
+            WebApplication.prepare_server(application, web_app)
+            self.assertEqual("/run/app/shared.sock", web_app.state.server_info[0].settings["unix"])
+        finally:
+            OldmanServer.unregister_app(web_app)
+
+    def test_unset_settings_leave_the_servers_defaults(self) -> None:
+        """Unset, the native host serves on Linux and every connection's forwarded headers count, as before these settings."""
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        application = ConcreteWebApplication("runtime-native-defaults")
+
+        with patch.object(application, "_setup_system_signals"):
+            web_app = application.create_app()
+
+        try:
+            config = web_app.config
+            self.assertEqual(
+                (None, None, None, None, None, 0o666),
+                (
+                    config.NATIVE_SERVER,
+                    config.NATIVE_SHARDS,
+                    config.NATIVE_WORKER_CPUS,
+                    config.NATIVE_WORKER_LISTEN,
+                    config.TRUSTED_PROXIES,
+                    config.UNIX_SOCKET_MODE,
+                ),
+            )
+        finally:
+            OldmanServer.unregister_app(web_app)
+
+    def test_the_default_app_meets_the_native_fast_path_conditions(self) -> None:
+        """The native host keeps its fast path only for the server's own request class, router and app class, TouchUp, no parameterized http signals.
+
+        每一条不满足都让每个请求多花几微秒；原生主机启动时会记一条 INFO 说明原因。这里按服务器的条件逐条断言框架的默认应用。
+        """
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        application = ConcreteWebApplication("runtime-fast-path")
+
+        with patch.object(application, "_setup_system_signals"):
+            web_app = application.create_app()
+
+        try:
+            self.assertIs(Request, web_app.request_class or Request)
+            self.assertIs(Router, type(web_app.router))
+            self.assertIs(OldmanServer, type(web_app))
+            # Unset until startup, when it becomes True unless debug mode turns it off.
+            self.assertIsInstance(web_app.config.TOUCHUP, Default)
+            self.assertFalse(self.settings.core.debug)
+            http_events = RESERVED_NAMESPACES["http"]
+            parameterized = [
+                route.name for route in web_app.signal_router.routes if route.name not in http_events and route.name.startswith(("http", "<"))
+            ]
+            self.assertEqual([], parameterized)
+        finally:
+            OldmanServer.unregister_app(web_app)
 
     def test_create_app_registers_no_routes_for_head_and_options(self) -> None:
         """The server answers HEAD for GET routes and OPTIONS for every path; the route table is the service's own."""
@@ -1241,6 +1332,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         single.prepare.assert_called_once_with(
             host="127.0.0.1",
             port=17997,
+            unix=None,
             debug=False,
             auto_reload=False,
             workers=1,

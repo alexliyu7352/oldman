@@ -591,6 +591,8 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                 console = result.stdout + result.stderr
                 self.assertRegex(console, r"\[INFO\] Listening on ")
                 self.assertNotIn("[WARNING] Listening on ", console)
+                # The native host says so at startup when an app misses its fast path (several microseconds a request).
+                self.assertNotIn("without its fast path", console)
                 self.assertTrue(result.state["owns_rotation"])
                 self.assertEqual(["oldman-log-rotation"], result.state["rotation_threads"])
                 self.assertIn("AtomicAppendFileHandler", result.state["handlers"])

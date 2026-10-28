@@ -280,12 +280,18 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | 字段 | 默认 |
 | --- | --- |
 | `web.listen_host` / `listen_port` | `::` / `17998` |
+| `web.listen_unix` | 不设：监听 TCP。设成 unix socket 路径时改为监听它，`listen_host` / `listen_port` 不再生效 |
+| `web.unix_socket_mode` | `0o666`：服务器绑定的 unix socket 的权限（`UNIX_SOCKET_MODE`），按八进制写，如 `0o660`；同步配置时也写回八进制。大于 `0o777` 的值（多半是把 `660` 写成了十进制）加载配置时报错 |
+| `web.native.server` | 不设：Linux 上装了原生扩展就由原生主机服务；`true`：必须用原生主机（缺扩展启动报错）；`false`：asyncio 服务器（`NATIVE_SERVER`） |
+| `web.native.shards` / `worker_cpus` | 都不设，由服务器决定（每个进程最多 2 个 shard、每个 worker 一个 CPU）；`worker_cpus` 写 CPU 组，如 `"0,1,2;3,4,5"`，每组第一个给 Python（`NATIVE_SHARDS`、`NATIVE_WORKER_CPUS`） |
+| `web.native.worker_listen` | 不设。每个 worker 另外监听的地址，`{n}` 是 worker 编号：`/run/app/{n}.sock` 或 `127.0.0.1:81{n:02d}`；前面的代理把它们都列进 upstream。只在原生主机上生效（`NATIVE_WORKER_LISTEN`） |
 | `web.auto_reload` | `False` |
 | `web.workers` / `access_log` | `1` / `False` |
 | `web.worker_health_timeout` | 不设：不监视。秒，至少 1：worker 的事件循环这么久没有心跳就由 worker manager 重启（对应服务器的 `WORKER_HEALTH_TIMEOUT`），见 [WebApplication](applications.md#webapplication) |
 | `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 都是 120 秒 |
-| `web.real_ip_header` | `X-Real-IP`；Sanic 直接采用该头的值作为 `request.client_ip` |
-| `web.proxies_count` / `forwarded_secret` | 都未设置；设置后 Sanic 才解析 `X-Forwarded-For` 或 RFC 7239 `Forwarded`，见[客户端地址与代理](web.md#客户端地址与代理) |
+| `web.trusted_proxies` | 空：每个连接发来的代理头都算数（与没有这项时相同）。列出前面代理的地址或网段（unix socket 连接写 `"unix"`）后，只有来自它们的连接，`real_ip_header`、`proxies_count`、`forwarded_secret` 才生效，其他连接的 `request.client_ip`、协议和主机取实际连接（`TRUSTED_PROXIES`） |
+| `web.real_ip_header` | `X-Real-IP`；服务器直接采用该头的值作为 `request.client_ip`（设了 `trusted_proxies` 时只对受信连接） |
+| `web.proxies_count` / `forwarded_secret` | 都未设置；设置后服务器才解析 `X-Forwarded-For` 或 RFC 7239 `Forwarded`（设了 `trusted_proxies` 时只对受信连接），见[客户端地址与代理](web.md#客户端地址与代理) |
 | `web.fallback_error_format` | `auto`，也可设 `html`、`json`、`text` |
 | `web.websocket_max_size` | `1048576` 字节 |
 | `web.websocket_ping_interval` / `websocket_ping_timeout` | 5 / 20 秒 |
