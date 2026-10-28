@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import pickle
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from oldman_server import OldmanServer, Request
 from oldman_server.request import RequestParameters
-from oldman_server.response import ResponseStream
+from oldman_server.response import ResponseStream, file
 from oldman_server.response import raw as raw_response
 from oldman_server.views import HTTPMethodView
 
@@ -231,6 +233,34 @@ class CacheResponseTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((b"function", b"function"), (first_function.body, second_function.body))
         self.assertEqual((b"method", b"method"), (first_method.body, second_method.body))
         self.assertEqual("handler", second_function.headers["X-Source"])
+
+    async def test_a_file_the_server_sends_without_reading_is_not_cached_empty(self) -> None:
+        """A large file() comes back with body None (the native host writes it from the file); caching it stored an empty body.
+
+        原生主机回应 128 KiB 以上的 file() 时不把内容读进 Python，处理函数与缓存看到的 body 是 None；原来缓存成空正文，之后每次命中都回空响应。
+        """
+        app = OldmanServer(f"cache-response-file-{id(self)}")
+        backend = MemoryCache()
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        content = bytes(range(256)) * 1024  # 256 KiB
+        (directory / "big.bin").write_bytes(content)
+        calls: list[int] = []
+
+        @app.get("/big")
+        @cache_response("file", use_pickle=False)
+        async def big(request: Request) -> Any:
+            calls.append(1)
+            return await file(directory / "big.bin")
+
+        try:
+            with patch("oldman.cache.utils.redis_cache", backend):
+                _, first = await app.async_test_client.get("/big")
+                _, second = await app.async_test_client.get("/big")
+        finally:
+            await backend.close()
+
+        self.assertEqual((content, content), (first.body, second.body))
+        self.assertEqual(2, len(calls))
 
     async def test_ineligible_responses_are_not_written(self) -> None:
         """Streams, errors, and cookie-bearing responses must bypass Cache writes."""

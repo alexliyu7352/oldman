@@ -153,10 +153,13 @@ def _cacheable_response_attributes(response: Any) -> dict[str, Any] | None:
         return None
     if "set-cookie" in response.headers:
         return None
+    if response.body is None:
+        # A file the native host sends straight from disk (file() over 128 KiB): there is no body to keep.
+        return None
 
     headers = {str(name): str(value) for name, value in response.headers.items() if str(name).lower() not in _UNSAFE_RESPONSE_HEADERS}
     return {
-        "body": base64.b64encode(response.body or b"").decode("ascii"),
+        "body": base64.b64encode(response.body).decode("ascii"),
         "status": response.status,
         "content_type": response.content_type or "application/octet-stream",
         "headers": headers,
