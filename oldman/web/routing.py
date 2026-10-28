@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import importlib
 
-# A runtime import, not a type-checking one: tools that read route handlers' annotations (get_type_hints)
-# resolve the HEAD handler's ``Callable`` in this module.
+# A runtime import, not a type-checking one.
+# 读路由 handler 注解的工具（get_type_hints）要在这个模块里解析出 HEAD handler 的 ``Callable``。
 from collections.abc import Callable
 from functools import partial
 from glob import glob

@@ -1,9 +1,7 @@
 """Restart a Web worker whose event loop stopped answering (``web.worker_health``).
 
-Every worker sends a heartbeat through a queue the main process shares; a monitor process the worker manager
-runs restarts a worker that misses ``max_misses`` heartbeats in a row. The workers' own liveness (a process that
-exited) is the manager's job already; this catches a worker that is alive but stuck, such as a loop blocked by
-synchronous work.
+每个 worker 经主进程共享的队列定时报心跳；worker manager 管理的一个监视进程发现某个 worker 连续 ``max_misses``
+次没报，就重启它。进程退出本来就由 manager 处理；这里抓的是进程还在、却卡住的 worker，例如事件循环被同步计算堵住。
 """
 
 from __future__ import annotations

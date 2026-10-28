@@ -108,9 +108,8 @@ def _framework_search_paths(framework_loader: ChoiceLoader) -> list[str]:
 def app_template_environment(app: Any) -> Environment:
     """The template environment of one app, created on first use at `app.ctx.template_environment`.
 
-    The project's templates (`web.template.dir`) come first, then the framework's; rendering is async, autoescape
-    covers html, htm and xml, and `url_for` is the app's. `WebApplication.init()` creates it before the views load,
-    so a project's `init()` adds its own globals to this one environment.
+    项目模板目录（`web.template.dir`）在前、框架模板在后；异步渲染，html、htm、xml 自动转义，`url_for` 是 app 的。
+    `WebApplication.init()` 在加载视图之前就建好它，项目的 `init()` 往这同一个环境里登记自己的全局。
     """
     environment = getattr(app.ctx, "template_environment", None)
     if environment is None:
@@ -203,8 +202,8 @@ async def render_template(
 ) -> HTTPResponse:
     """Render a template, or `template_source`, into an HTML response for the current request.
 
-    The current request goes into `context` as `request` (into the passed dict itself), which
-    `{% csrf_token %}` and the shell partials read. `environment` defaults to the app's, `app` to the request's.
+    当前请求以 `request` 写进 `context`（直接写进传入的那个 dict），`{% csrf_token %}` 和壳层 partial 从这里读。
+    `environment` 默认是 app 的环境，`app` 默认是当前请求的 app。
     """
     if bool(template_name) == bool(template_source):
         raise ValueError("render_template takes exactly one of template_name and template_source")

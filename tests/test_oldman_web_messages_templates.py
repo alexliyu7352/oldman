@@ -104,8 +104,8 @@ class FlashTemplateTest(unittest.IsolatedAsyncioTestCase):
         self.settings = DefaultSettings.model_validate(
             {"web": {"security": {"secret_key": _ROOT_SECRET}, "template": {"dir": str(self.project_templates)}}}
         )
-        # For the whole test, not only init_app: the shared base names the site (core.site_name) on every render,
-        # and web.template.dir puts the project's templates first in the app's environment.
+        # For the whole test, not only init_app.
+        # 共享的 base 每次渲染都要读站点名（core.site_name），web.template.dir 让项目模板排在 app 环境的最前面。
         self.enterContext(patch.dict(conf.__dict__, {"settings": self.settings}))
         self.app = Sanic(
             f"oldman-web-message-templates-{time.time_ns()}",
