@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 from typing import Any
 
 from oldman_server import Request
+from oldman_server.headers import parse_credentials
+from oldman_server.models.http_types import Credentials
 
 
 def first_arg_value(value: object, default: object = None) -> object:
@@ -39,35 +39,31 @@ def iter_args(args: object) -> list[tuple[str, object]]:
 def bearer_credential(request: Any) -> str | None:
     """The token of an ``Authorization: Bearer`` header, or None.
 
-    The scheme is matched case-insensitively, as RFC 7235 requires. The server's
-    ``request.token`` is not used: it also takes a ``Token`` scheme, and hands back the
-    whole header when no scheme matches.
+    头部由服务器的 ``parse_credentials`` 解析（方案名不分大小写）。不用 ``request.token``：它还接受 ``Token`` 方案和不带方案的裸值，
+    oldman 只认 Bearer。
     """
     headers = getattr(request, "headers", None) or {}
-    scheme, _, credential = str(headers.get("authorization") or "").strip().partition(" ")
-    credential = credential.strip()
-    if scheme.lower() != "bearer" or not credential:
-        return None
-    return credential
+    scheme, token = parse_credentials(headers.get("authorization"), ("Bearer",))
+    return token if scheme == "Bearer" else None
 
 
 def basic_credentials(request: Any) -> tuple[str, str] | None:
     """The username and password of an ``Authorization: Basic`` header, or None.
 
-    The scheme is matched case-insensitively. The value must be valid base64 of UTF-8 text
-    (RFC 7617); it is split at the first colon, so a password may contain one. Anything
-    malformed is None rather than an error: an unreadable credential recognizes no one.
+    解析与解码都是服务器的（``parse_credentials`` 与 ``Credentials``，RFC 7617）：方案名不分大小写，值必须是 UTF-8 文本的合法 base64，
+    在第一个冒号处分开，所以密码里可以有冒号。任何格式不对都得到 None 而不是报错：读不懂的凭据认不出任何人。
     """
     headers = getattr(request, "headers", None) or {}
-    scheme, _, encoded = str(headers.get("authorization") or "").strip().partition(" ")
-    if scheme.lower() != "basic" or not encoded.strip():
+    scheme, encoded = parse_credentials(headers.get("authorization"), ("Basic",))
+    if scheme != "Basic" or encoded is None:
         return None
     try:
-        decoded = base64.b64decode(encoded.strip(), validate=True).decode("utf-8")
-    except (binascii.Error, ValueError):
+        credentials = Credentials(auth_type="Basic", token=encoded)
+    except ValueError:
         return None
-    username, separator, password = decoded.partition(":")
-    if not separator:
+    username, password = credentials.username, credentials.password
+    # Always set for Basic; typed Optional because the other schemes carry neither.
+    if username is None or password is None:
         return None
     return username, password
 
