@@ -22,6 +22,7 @@ from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 from oldman_server import Request
+from oldman_server.response import text
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
@@ -477,67 +478,51 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.assertIs(seen_by_messages[0], web_app.ctx.template_environment)
         self.assertIn(Path(self.settings.web.template.dir), web_app.state.reload_dirs)
 
-    def test_cors_is_installed_before_the_other_response_middleware(self) -> None:
-        """The server runs response middleware in reverse, so the CORS headers go on after messages and the session saved theirs."""
-        events: list[str] = []
-        self.settings.web.messages.enabled = True
-        application = ConcreteWebApplication("runtime-cors-order")
-        web_app = Mock(spec=OldmanServer)
-        web_app.ctx = SimpleNamespace()
-        web_app.state = SimpleNamespace(reload_dirs=set())
-        web_app.router.routes_all = {}
-        messages_runtime = Mock()
-        messages_runtime.init_app.side_effect = lambda app: events.append("messages")
+    def test_cors_settings_reach_the_server(self) -> None:
+        """web.cors becomes the server's CORS settings; the server applies the policy, oldman adds no middleware for it."""
+        self.settings.web.cors.origins = ["https://app.example.com"]
+        self.settings.web.cors.max_age = 30
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        application = ConcreteWebApplication("runtime-cors")
 
-        with (
-            patch("oldman.runtime.web.OldmanServer", return_value=web_app),
-            patch("oldman.runtime.web.messages", messages_runtime),
-            patch("oldman.runtime.web.install_cors", side_effect=lambda app, config: events.append("cors")) as installed,
-        ):
-            application.init()
+        with patch.object(application, "_setup_system_signals"):
+            web_app = application.create_app()
 
-        installed.assert_called_once_with(web_app, self.settings.web.cors)
-        self.assertEqual(["cors", "messages"], events)
+        try:
+            self.assertEqual(["https://app.example.com"], web_app.config.CORS_ORIGINS)
+            self.assertEqual(30, web_app.config.CORS_MAX_AGE)
+            names = [cast(Any, getattr(middleware, "func", middleware)).__name__ for middleware in web_app.response_middleware]
+            self.assertNotIn("add_cors_headers", names)
+        finally:
+            OldmanServer.unregister_app(web_app)
 
-    def test_worker_health_follows_its_settings(self) -> None:
-        """The runtime hands web.worker_health to the installer, which installs nothing while it is off."""
-        application = ConcreteWebApplication("runtime-worker-health")
-        web_app = Mock(spec=OldmanServer)
-        web_app.ctx = SimpleNamespace()
-        web_app.state = SimpleNamespace(reload_dirs=set())
-        web_app.router.routes_all = {}
+    def test_create_app_registers_no_routes_for_head_and_options(self) -> None:
+        """The server answers HEAD for GET routes and OPTIONS for every path; the route table is the service's own."""
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
 
-        with (
-            patch("oldman.runtime.web.OldmanServer", return_value=web_app),
-            patch("oldman.runtime.web.install_worker_health") as installed,
-        ):
-            application.init()
-
-        installed.assert_called_once_with(web_app, self.settings.web.worker_health)
-
-    def test_head_and_options_are_added_after_the_services_own_init(self) -> None:
-        """A service's init() registers routes after super().init(); HEAD and OPTIONS come after all of them."""
-        events: list[str] = []
+        async def page(request: Any) -> Any:
+            return text("page")
 
         class Service(ConcreteWebApplication):
             def init(self) -> None:
                 super().init()
-                events.append("service routes")
+                assert self._app is not None
+                self._app.add_route(page, "/page", name="page")
 
         application = Service("runtime-head-options")
-        web_app = Mock(spec=OldmanServer)
-        web_app.ctx = SimpleNamespace()
-        web_app.state = SimpleNamespace(reload_dirs=set())
-        web_app.router.routes_all = {}
+        with patch.object(application, "_setup_system_signals"):
+            web_app = application.create_app()
 
-        with (
-            patch("oldman.runtime.web.OldmanServer", return_value=web_app),
-            patch("oldman.runtime.web.add_head_and_options_routes", side_effect=lambda app: events.append("head and options")) as added,
-        ):
-            self.assertIs(web_app, application.create_app())
-
-        added.assert_called_once_with(web_app)
-        self.assertEqual(["service routes", "head and options"], events)
+        try:
+            names = {route.name.removeprefix(f"{web_app.name}.") for route in web_app.router.routes}
+            self.assertIn("page", names)
+            self.assertFalse({name for name in names if name.endswith(("_head", "_options"))}, names)
+            self.assertTrue(web_app.config.HTTP_AUTO_HEAD)
+            self.assertTrue(web_app.config.HTTP_AUTO_OPTIONS)
+        finally:
+            OldmanServer.unregister_app(web_app)
 
     def test_sse_stop_listener_is_registered_before_runtime_resource_cleanup(self) -> None:
         """SSE can close Pub/Sub and streams before the runtime closes Redis pools."""

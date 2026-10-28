@@ -20,7 +20,7 @@ from oldman_server.response import BaseHTTPResponse
 
 导入视图模块不会因为还没有 Web 服务器而失败。本进程的 Web 服务已经建好应用时，登记立即生效；还没有时——Shell、只调用了 `bootstrap_service()` 的脚本、App 命令，以及在服务构造之前就被导入的模块——登记先记下，Web 服务建好应用后、加载视图之前一次补上。没有 Web 服务的进程里，这些登记不会生效。路由名重复这类错误因此在建应用时报出，仍在启动阶段。
 
-每个有 GET 的路径同时回答 HEAD（执行 GET 的 handler，只送状态和响应头；类视图没有 `head` 方法时用 `get`），每个路径都回答 OPTIONS（204，`Allow` 按字母列出这条路径的方法）。这些路由由 `WebApplication.create_app()` 在服务 `init()` 之后一次补上，应用自己登记过 HEAD 或 OPTIONS 的路径不动，所以每个请求没有额外的工作。路由因此要在 `init()` 里登记完；在 `before_server_start` 之类的监听器里才加的路由没有自动的 HEAD 和 OPTIONS。
+每个有 GET 的路径同时回答 HEAD（执行 GET 的那条路由本身，中间件——包括蓝图的——、装饰器和类视图都与 GET 相同，只送状态和响应头；类视图没有 `head` 方法时用 `get`），每个有路由的路径都回答 OPTIONS（204，`Allow` 按字母列出这条路径的方法；像 405 一样执行应用级的请求、响应中间件，不经 handler）。这两样由服务器自己回答，不另登记路由，路由名不变；应用自己登记过 HEAD 或 OPTIONS 的路由优先。什么时候登记的路由都一样，包括监听器里才加的。
 
 `request.args` 是查询参数，`request.form` 是表单数据，`request.files` 是上传文件；它们不是同一种输入。`TailwindForm.from_request()` 读取表单及文件，不把任意 JSON 请求体自动转换成表单字段。JSON API 可用 `msgspec.json.decode(request.body, type=...)` 验证专用输入模型。
 
@@ -449,20 +449,20 @@ from oldman.web.security.csrf import (
 
 ## 跨域（CORS）
 
-别的来源的页面要用脚本读本站的响应（例如前端单独部署在 `https://app.example.com`、调本站的令牌接口），在 `web.cors.allowed_origins` 列出那些来源；列表为空时（默认）不安装任何东西，每个请求没有额外的工作。字段见[配置](configuration.md#跨域webcors)。
+别的来源的页面要用脚本读本站的响应（例如前## 跨域（CORS）
 
-开启后由一个响应中间件处理，在其他响应中间件之后执行：
+别的来源的页面要用脚本读本站的响应（例如前端单独部署在 `https://app.example.com`、调本站的令牌接口），在 `web.cors.origins` 列出那些来源；列表为空时（默认）关闭。字段见[配置](configuration.md#跨域webcors)，与服务器的 CORS 设置一一对应，由 WebApplication 原样交给服务器；oldman 不注册任何中间件，策略在启动时编好，每个请求不在 Python 里多做事。
 
-- 请求没有 `Origin` 头，立即返回；来源不在列表里，不加任何 CORS 头，浏览器因此不让那个页面读响应。
-- 来源在列表里（`*` 表示任何来源），原样写回 `Access-Control-Allow-Origin`，并在 `Vary` 里追加 `origin`；`allow_credentials` 为 true 时加 `Access-Control-Allow-Credentials: true`；`exposed_headers` 写进 `Access-Control-Expose-Headers`。
-- 预检（OPTIONS 且带 `Access-Control-Request-Method`）另外得到 `Access-Control-Allow-Methods`（这条路径的方法）、`Access-Control-Allow-Headers`、`Access-Control-Max-Age`。OPTIONS 的 204 本身来自框架给每个路径补的 OPTIONS（见[路由和请求对象](#路由和请求对象)）；不带 `Access-Control-Request-Method` 的 OPTIONS 不是预检，不加 CORS 头。
-- 请求带 Cookie 或 `Authorization` 时，`allowed_headers`、`exposed_headers` 里的 `*` 不再是通配：允许的请求头取申请的与列出的交集，暴露头原样列出。
+开启后：
 
-`allow_credentials` 让列出的来源带着用户的 Cookie 读响应，等于把登录后的数据交给那些页面，所以不能和 `*` 一起用（加载配置时报错），只列自己信任的来源。CSRF 校验照常进行，跨域的表单提交仍要带令牌。
+- 来源在列表里，原样写回 `Access-Control-Allow-Origin`；`https://*.example.com` 匹配 example.com 的任何子域名；`*` 表示任何来源，此时回 `*`。不在列表里不加 CORS 头，浏览器因此不让那个页面读响应。每个响应的 `Vary` 都带上 `Origin`（来源是 `*` 时除外），缓存不会把一个来源的回答给另一个。
+- 所有响应都带这些头，包括错误页面：页面读到的是 404 或 500 本身，而不是一个 CORS 失败。
+- 预检（OPTIONS，带 `Origin` 和 `Access-Control-Request-Method`）来自允许的来源时，在路由之前就回答（204），不经中间件和 handler：`Access-Control-Allow-Methods` 是 `allow_methods`，`Access-Control-Allow-Headers` 是 `allow_headers`（不设时照抄预检申请的请求头），`Access-Control-Max-Age` 是 `max_age`。
+- `allow_credentials` 为 true 时任何 CORS 头都不发 `*`：浏览器发预检时不带凭据，回答里的 `*` 会被随后带凭据的真正请求当成字面值。所以这时 `allow_headers` 里的 `*` 也是照抄申请的请求头，`allow_methods`、`expose_headers` 要列出名字（写 `*` 启动时报错）。
 
-## 错误页面和内容协商
+`allow_credentials` 让列出的来源带着用户的 Cookie 读响应，等于把登录后的数据交给那些页面，所以不能和来源 `*` 一起用（加载配置时报错），只列自己信任的来源。CSRF 校验照常进行，跨域的表单提交仍要带令牌。
 
-URL 里的主键来自浏览器，查不到是正常情况：在自己的事务里用 `await get_object_or_404(session, Model, object_id)`（来自 `oldman.web.shortcuts`）读对象，它读不到就抛 `NotFound`，交给下面的错误处理，不用每个视图写一遍“is None 就 raise”。需要自定义提示时传 `message=`。
+情况：在自己的事务里用 `await get_object_or_404(session, Model, object_id)`（来自 `oldman.web.shortcuts`）读对象，它读不到就抛 `NotFound`，交给下面的错误处理，不用每个视图写一遍“is None 就 raise”。需要自定义提示时传 `message=`。
 
 WebApplication 已安装 `ErrorPageHandler`，默认 `settings.web.fallback_error_format: auto`。HTML 异常页面按下面顺序选择：
 

@@ -322,15 +322,16 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 ### 跨域（web.cors）
 
-`allowed_origins` 为空时整个功能关闭，不安装中间件。行为见[跨域（CORS）](web.md#跨域cors)。
+`origins` 为空时整个功能关闭。字段与服务器的 CORS 设置一一对应（括号里是服务器的设置名），行为见[跨域（CORS）](web.md#跨域cors)。
 
 | 字段 | 默认 |
 | --- | --- |
-| `web.cors.allowed_origins` | 空：关闭。写完整的来源，如 `https://app.example.com`；`*` 表示任何来源 |
-| `web.cors.allow_credentials` | `False`；为 true 时不能和 `*` 一起用，加载配置时报错 |
-| `web.cors.allowed_headers` | `["*"]`：预检申请的请求头都允许（请求带 Cookie 或 `Authorization` 时只允许列出的） |
-| `web.cors.exposed_headers` | 空 |
-| `web.cors.max_age` | 5 秒：浏览器复用一次预检结果的时间 |
+| `web.cors.origins`（`CORS_ORIGINS`） | 空：关闭。写完整的来源，如 `https://app.example.com`；`https://*.example.com` 表示 example.com 的任何子域名；`*` 表示任何来源 |
+| `web.cors.allow_credentials`（`CORS_ALLOW_CREDENTIALS`） | `False`；为 true 时不能和来源 `*` 一起用，加载配置时报错 |
+| `web.cors.allow_methods`（`CORS_ALLOW_METHODS`） | `GET`、`HEAD`、`POST`、`PUT`、`PATCH`、`DELETE`：预检回答允许的方法 |
+| `web.cors.allow_headers`（`CORS_ALLOW_HEADERS`） | 不设：照抄预检申请的请求头 |
+| `web.cors.expose_headers`（`CORS_EXPOSE_HEADERS`） | 空 |
+| `web.cors.max_age`（`CORS_MAX_AGE`） | 600 秒：浏览器复用一次预检结果的时间；0 不发 |
 
 ### Web 安全配置
 

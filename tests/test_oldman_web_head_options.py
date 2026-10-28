@@ -1,19 +1,16 @@
-"""HEAD wherever GET is routed and OPTIONS on every path: added once, before the server fixes the route table."""
+"""HEAD wherever GET is routed and OPTIONS on every path: the server answers both, oldman adds no routes for them."""
 
 from __future__ import annotations
 
 import tempfile
 import unittest
-from functools import partial
 from pathlib import Path
-from typing import get_type_hints
 from uuid import uuid4
 
-from oldman_server import OldmanServer
+from oldman_server import Blueprint, OldmanServer
 from oldman_server.response import empty, text
 
 from oldman.web.http import HTTPMethodView
-from oldman.web.routing import add_head_and_options_routes
 
 
 class PageView(HTTPMethodView):
@@ -54,27 +51,44 @@ class HeadAndOptionsTest(unittest.IsolatedAsyncioTestCase):
         async def own_options(request):
             return text("mine" if request.method == "OPTIONS" else "get")
 
+        pages = Blueprint("pages", url_prefix="/section")
+
+        @pages.middleware("request")
+        async def mark(request):
+            self.calls.append(f"blueprint middleware {request.method}")
+
+        @pages.get("/index")
+        async def section_index(_request):
+            return text("section")
+
+        self.app.blueprint(pages)
         self.app.add_route(PageView.as_view(), "/pages/<slug>")
         self.app.add_route(OwnHeadView.as_view(), "/own-head")
         self.app.static("/static", str(static_root), name="static")
-        add_head_and_options_routes(self.app)
 
     async def test_head_runs_the_get_handler_of_functions_and_class_views(self) -> None:
         _, plain = await self.app.async_test_client.head("/plain")
         _, page = await self.app.async_test_client.head("/pages/about")
 
-        self.assertEqual((200, "1"), (plain.status, plain.headers.get("x-plain")))
+        self.assertEqual((200, "1", b""), (plain.status, plain.headers.get("x-plain"), plain.body))
         self.assertEqual(["plain"], self.calls)
         self.assertEqual((200, "get"), (page.status, page.headers.get("x-view")))
 
+    async def test_head_runs_the_blueprints_middleware_as_get_does(self) -> None:
+        """The HEAD routes oldman used to add were the app's own, so a blueprint's middleware did not run for them."""
+        _, response = await self.app.async_test_client.head("/section/index")
+
+        self.assertEqual(200, response.status)
+        self.assertEqual(["blueprint middleware HEAD"], self.calls)
+
     async def test_options_lists_the_paths_methods_in_order(self) -> None:
         cases = {
-            "/plain": "GET,HEAD,OPTIONS",
-            "/form": "GET,HEAD,OPTIONS,POST",
-            "/submit": "OPTIONS,POST",
-            "/pages/about": "GET,HEAD,OPTIONS",
+            "/plain": "GET, HEAD, OPTIONS",
+            "/form": "GET, HEAD, OPTIONS, POST",
+            "/submit": "OPTIONS, POST",
+            "/pages/about": "GET, HEAD, OPTIONS",
             # The static directory's route answers even for a file it does not have, as its GET would route.
-            "/static/missing.css": "GET,HEAD,OPTIONS",
+            "/static/missing.css": "GET, HEAD, OPTIONS",
         }
         for path, allow in cases.items():
             with self.subTest(path=path):
@@ -89,22 +103,18 @@ class HeadAndOptionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((200, "mine"), (options.status, options.text))
         self.assertEqual("own head", head.headers.get("x-view"))
 
-    def test_the_added_handlers_annotations_resolve(self) -> None:
-        """Tools read route handlers' annotations at startup (get_type_hints); the added ones must resolve."""
-        partials: list[partial[object]] = [route.handler for route in self.app.router.routes if isinstance(route.handler, partial)]
-        added = [handler for handler in partials if handler.func.__module__ == "oldman.web.routing"]
-
-        self.assertEqual({"_answer_head", "_answer_options"}, {handler.func.__name__ for handler in added})
-        for handler in added:
-            with self.subTest(handler=handler.func.__name__):
-                get_type_hints(handler.func)
-
     async def test_no_head_without_get_and_nothing_for_an_unrouted_path(self) -> None:
         _, head = await self.app.async_test_client.head("/submit")
         _, options = await self.app.async_test_client.options("/no-such-page")
 
-        self.assertEqual(405, head.status)
+        self.assertEqual((405, "OPTIONS, POST"), (head.status, head.headers.get("allow")))
         self.assertEqual(404, options.status)
+
+    async def test_route_names_are_only_the_apps_own(self) -> None:
+        await self.app.async_test_client.head("/plain")
+
+        names = {route.name.removeprefix(f"{self.app.name}.") for route in self.app.router.routes}
+        self.assertEqual({"plain", "form", "submit", "own_options", "pages.section_index", "PageView", "OwnHeadView", "static"}, names)
 
 
 if __name__ == "__main__":

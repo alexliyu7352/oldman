@@ -16,6 +16,7 @@ import oldman.conf as conf
 import oldman.web.messages as messages
 from oldman.auth.backends import resolve_login_backends
 from oldman.conf.constants import _find_project_root
+from oldman.conf.schemas import CORSConfig
 from oldman.i18n.catalogs import translation_roots
 from oldman.logging import ChildLoggingContext, logger
 from oldman.runtime.base import BaseApplication
@@ -28,9 +29,8 @@ from oldman.runtime.worker_health import install_worker_health
 from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
-from oldman.web.cors import install_cors
 from oldman.web.errors import ErrorPageHandler
-from oldman.web.routing import _register_pending_routes, add_head_and_options_routes
+from oldman.web.routing import _register_pending_routes
 from oldman.web.session import SessionData, session
 from oldman.web.sse import sse
 from oldman.web.template import app_template_environment
@@ -113,8 +113,6 @@ class WebApplication(BaseApplication):
         app_template_environment(self._app)
         # The primary runs init() too, so its reloader also restarts the workers when a template changes.
         self._app.state.reload_dirs.add(Path(settings.web.template.dir))
-        # Registered before the other response middleware, so it runs after them (the server runs those in reverse).
-        install_cors(self._app, settings.web.cors)
         install_worker_health(self._app, settings.web.worker_health)
 
         self._app.update_config(
@@ -129,6 +127,7 @@ class WebApplication(BaseApplication):
                 "WEBSOCKET_MAX_SIZE": settings.web.websocket_max_size,
                 "WEBSOCKET_PING_INTERVAL": settings.web.websocket_ping_interval,
                 "WEBSOCKET_PING_TIMEOUT": settings.web.websocket_ping_timeout,
+                **_cors_settings(settings.web.cors),
                 "NO_COLOR": True,
             }
         )
@@ -297,8 +296,6 @@ class WebApplication(BaseApplication):
         if self._app is None:
             raise RuntimeError("Failed to create app")
         self._app.name = self.app_name
-        # After the service's own init(), so every route it registered gets them; the server fixes the route table later.
-        add_head_and_options_routes(self._app)
         return self._app
 
     def prepare_server(self, app: OldmanServer) -> None:
@@ -349,6 +346,18 @@ class WebApplication(BaseApplication):
         finally:
             # OldmanServer.serve returns only after its WorkerManager joined workers.
             self._close_logging()
+
+
+def _cors_settings(config: CORSConfig) -> dict[str, Any]:
+    """The server's CORS settings for ``web.cors``: one to one, and off (no origins) while ``origins`` is empty."""
+    return {
+        "CORS_ORIGINS": config.origins or None,
+        "CORS_ALLOW_CREDENTIALS": config.allow_credentials,
+        "CORS_ALLOW_METHODS": config.allow_methods,
+        "CORS_ALLOW_HEADERS": config.allow_headers,
+        "CORS_EXPOSE_HEADERS": config.expose_headers or None,
+        "CORS_MAX_AGE": config.max_age,
+    }
 
 
 def _create_app_factory(

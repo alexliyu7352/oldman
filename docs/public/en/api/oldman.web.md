@@ -129,22 +129,6 @@ router = Router()
 
 Process-wide route registration through ``from oldman.web import router``.
 
-## Module `oldman.web.cors`
-
-Cross-origin (CORS) response headers from ``web.cors``.
-
-Import with `from oldman.web.cors import <name>`.
-
-### `install_cors`
-
-function · defined in `oldman.web.cors`
-
-```python
-def install_cors(app: OldmanServer, config: CORSConfig) -> None
-```
-
-Add CORS headers to ``app``'s responses for the origins ``config`` allows.
-
 ## Module `oldman.web.errors`
 
 HTML fallback pages for Oldman Web applications.
@@ -334,22 +318,6 @@ def request_sends_json(request: Any) -> bool
 ```
 
 Whether the request body is JSON, by its Content-Type: ``application/json`` or a ``+json`` type.
-
-## Module `oldman.web.routing`
-
-The route registry and App discovery oldman adds to the server.
-
-Import with `from oldman.web.routing import <name>`.
-
-### `add_head_and_options_routes`
-
-function · defined in `oldman.web.routing`
-
-```python
-def add_head_and_options_routes(app: OldmanServer) -> None
-```
-
-Answer HEAD wherever GET is routed and OPTIONS on every path, with no work per request.
 
 ## Module `oldman.web.shortcuts`
 

@@ -3,24 +3,18 @@
 from __future__ import annotations
 
 import importlib
-
-# A runtime import, not a type-checking one.
-# 读路由 handler 注解的工具（get_type_hints）要在这个模块里解析出 HEAD handler 的 ``Callable``。
-from collections.abc import Callable
-from functools import partial
 from glob import glob
 from importlib import import_module, util
-from inspect import getmembers, isawaitable
+from inspect import getmembers
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from oldman_server import OldmanServer
 from oldman_server.blueprints import Blueprint
-from oldman_server.response import empty
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
 
 _Handler = TypeVar("_Handler", bound="Callable[..., object]")
@@ -219,62 +213,4 @@ def import_app_modules(package_name: str, suffixes: tuple[str, ...] = ("models",
                 raise
 
 
-async def _answer_head(request: Any, *args: Any, get_handler: Callable[..., Any], **kwargs: Any) -> Any:
-    """HEAD runs the GET handler; the server sends its status and headers without the body."""
-    response = get_handler(request, *args, **kwargs)
-    if isawaitable(response):
-        response = await response
-    return response
-
-
-async def _answer_options(_request: Any, *_args: Any, allow: str, **_kwargs: Any) -> Any:
-    """OPTIONS answers 204 with the path's methods in ``Allow``."""
-    response = empty()
-    response.headers["allow"] = allow
-    return response
-
-
-def add_head_and_options_routes(app: OldmanServer) -> None:
-    """Answer HEAD wherever GET is routed and OPTIONS on every path, with no work per request.
-
-    每个有 GET 的路由组补一条 HEAD，每个路由组补一条 OPTIONS（204，``Allow`` 是这条路径的方法，按字母排）；
-    应用自己登记过 HEAD 或 OPTIONS 的组不动。``WebApplication.create_app()`` 在服务的 ``init()`` 之后、
-    服务器定下路由表之前调用一次，所以覆盖框架、项目和静态目录的全部路由，之后的请求照常查表。
-    类视图的 HEAD 由 ``dispatch_request`` 退回 ``get``。
-    """
-    additions: list[dict[str, Any]] = []
-    for group in app.router.groups.values():
-        methods = set(group.methods)
-        if "GET" in methods and "HEAD" not in methods:
-            for route in group:
-                if "GET" in route.methods:
-                    additions.append(
-                        {
-                            "handler": partial(_answer_head, get_handler=route.handler),
-                            "uri": group.uri,
-                            "methods": ["HEAD"],
-                            "strict_slashes": group.strict,
-                            "name": f"{route.name}_head",
-                            "host": route.requirements.get("host"),
-                            "unquote": group.unquote,
-                        }
-                    )
-            methods.add("HEAD")
-        if "OPTIONS" not in methods:
-            hosts = sorted({requirements["host"] for requirements in group.requirements if "host" in requirements}) or None
-            additions.append(
-                {
-                    "handler": partial(_answer_options, allow=",".join(sorted(methods | {"OPTIONS"}))),
-                    "uri": group.uri,
-                    "methods": ["OPTIONS"],
-                    "strict_slashes": group.strict,
-                    "name": f"{group[0].name}_options",
-                    "host": hosts,
-                    "unquote": group.unquote,
-                }
-            )
-    for addition in additions:
-        app.add_route(**addition)
-
-
-__all__ = ["Router", "add_head_and_options_routes", "autodiscover", "import_app_modules", "router"]
+__all__ = ["Router", "autodiscover", "import_app_modules", "router"]

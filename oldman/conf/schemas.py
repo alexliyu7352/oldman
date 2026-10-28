@@ -1219,28 +1219,37 @@ class MCPConfig(ConfigModel):
 
 
 class CORSConfig(ConfigModel):
-    """Cross-origin (CORS) response headers: off while allowed_origins is empty, and then nothing runs per request."""
+    """Cross-origin (CORS) policy the server applies to every response: off while origins is empty.
 
-    allowed_origins: list[str] = Field(
+    字段与服务器的 CORS 设置一一对应（``CORS_ORIGINS``、``CORS_ALLOW_CREDENTIALS``、``CORS_ALLOW_METHODS``、``CORS_ALLOW_HEADERS``、
+    ``CORS_EXPOSE_HEADERS``、``CORS_MAX_AGE``），由 WebApplication 原样交给服务器。
+    """
+
+    origins: list[str] = Field(
         default_factory=list,
-        description="Origins whose pages may read this site's responses, such as https://app.example.com; * allows any; empty turns CORS off",
+        description="Origins whose pages may read this site's responses: https://app.example.com, https://*.example.com "
+        "for any subdomain, or * for any; empty turns CORS off",
     )
     allow_credentials: bool = Field(
         default=False,
-        description="Let those pages send cookies and Authorization (Access-Control-Allow-Credentials); not together with *",
+        description="Let those pages send cookies and Authorization (Access-Control-Allow-Credentials); not together with origin *",
     )
-    allowed_headers: list[str] = Field(
-        default_factory=lambda: ["*"],
-        description="Request headers a preflight may ask for; * allows any while the request carries no cookie or Authorization",
+    allow_methods: list[str] = Field(
+        default_factory=lambda: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+        description="Methods a preflight answer allows (Access-Control-Allow-Methods)",
     )
-    exposed_headers: list[str] = Field(default_factory=list, description="Response headers the page's script may read besides the simple ones")
-    max_age: int = Field(default=5, ge=0, description="Seconds a browser may reuse a preflight answer")
+    allow_headers: list[str] | None = Field(
+        default=None,
+        description="Request headers a preflight answer allows; unset echoes the headers the preflight asks for",
+    )
+    expose_headers: list[str] = Field(default_factory=list, description="Response headers the page's script may read besides the simple ones")
+    max_age: int = Field(default=600, ge=0, description="Seconds a browser may reuse a preflight answer; 0 sends none")
 
     @model_validator(mode="after")
     def validate_credentials_origins(self) -> CORSConfig:
         """Credentials for any origin would let every site read a signed-in user's responses."""
-        if self.allow_credentials and "*" in self.allowed_origins:
-            raise ValueError("web.cors.allow_credentials cannot be used with allowed_origins *; list the origins instead")
+        if self.allow_credentials and "*" in self.origins:
+            raise ValueError("web.cors.allow_credentials cannot be used with origins *; list the origins instead")
         return self
 
 
@@ -1303,7 +1312,7 @@ class WebConfig(ConfigModel):
     media: MediaConfig = Field(default_factory=MediaConfig, description="Media asset settings")
     frontend: FrontendConfig = Field(default_factory=FrontendConfig, description="Frontend build settings")
     mcp: MCPConfig = Field(default_factory=MCPConfig, description="MCP endpoint settings, used by oldman.mcp.install_mcp()")
-    cors: CORSConfig = Field(default_factory=CORSConfig, description="Cross-origin (CORS) response headers; off while allowed_origins is empty")
+    cors: CORSConfig = Field(default_factory=CORSConfig, description="Cross-origin (CORS) policy; off while origins is empty")
 
 
 class DefaultSettings(YamlBaseSettings):
