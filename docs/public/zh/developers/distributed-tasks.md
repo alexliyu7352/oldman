@@ -24,7 +24,7 @@ AppConfig 的 `tasks_module` 默认 `"tasks"`，语义与 models/views 一致：
 | Worker 管理进程 | 静态发现/配置/模型后启动原生 ProcessManager；自己不打开 broker、数据库或 HTTP |
 | Worker 执行子进程 | spawn 后 bootstrap 自己的服务；先设置 is_worker_process，再初始化 Storage、加载 tasks；创建原生事件循环、startup、报告 ready、执行原生 Receiver；退出关闭 broker 和框架 DB/Cache/Redis |
 | Scheduler | TaskiqSchedulerApplication 继承 SimpleApplication，标记 is_scheduler_process、加载 tasks；原生标签来源和公共 Redis 来源交给原生 SchedulerLoop；只投递，不执行任务 |
-| 普通 Web | 每个 Sanic worker 的异步生命周期启动/关闭 broker，不自动扫描全部 tasks；业务视图按需显式 import 任务 |
+| 普通 Web | 每个 Web worker 的异步生命周期启动/关闭 broker，不自动扫描全部 tasks；业务视图按需显式 import 任务 |
 | 普通 SimpleApplication | 在已有 before_start/main/停止链路外包住 broker 生命周期，不替应用创建 Worker；业务显式 import |
 | 一次性 App Command | bootstrap、模型、命令阶段之后，异步命令执行的生命周期负责 broker；不启动 Web/Worker/Scheduler |
 | Shell/IDE | bootstrap 只准备配置和模型；调用者在实际事件循环中 `async with broker`，退出后关闭。干净关闭后可在新循环再用；不能嵌套或并发重复 startup |

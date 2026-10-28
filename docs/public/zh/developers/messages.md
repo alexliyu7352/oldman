@@ -112,7 +112,7 @@ notifications/NotificationPresentation 从 `oldman.web.messages.notifications` �
 
 同一函数 temporary 分支调用 `notifications.push` 并返回 `data={"mode": mode, "delivered": delivered}`。这里 delivered 只是 Redis 发布布尔结果，不是用户送达确认。两分支最终都返回 DefaultApiResponse，由页面通用 data-om-action 提交；实际 toast/modal 来自用户 SSE 事件，不是这个 HTTP 响应伪造的提示。
 
-对象 `notifications` 是公开进程级服务，内部按需取得 publisher。必须已完成服务 bootstrap、安装通知 App 并加载模型；后台进程不需要 Sanic request。读取用户语言发生在 SSE 或页面渲染时，不在后台 create 时。
+对象 `notifications` 是公开进程级服务，内部按需取得 publisher。必须已完成服务 bootstrap、安装通知 App 并加载模型；后台进程不需要请求对象。读取用户语言发生在 SSE 或页面渲染时，不在后台 create 时。
 
 `create(*, user_id, title, body=None, level=INFO, format=TEXT, presentation=NONE, href=None, icon=None)` 返回已提交的 Notification。它使用**自己的数据库事务**，不会加入调用者手中的其他 Session。先完成相关业务事务再调用；没有 outbox/跨数据库与 Redis 原子事务。
 

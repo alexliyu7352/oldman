@@ -44,14 +44,14 @@ install_admin(
 )
 ```
 
-挂载路径来自 Admin 的设置 `app_settings.admin.prefix`（默认 `/admin`；传了 `admin_settings` 时取它的 `prefix`），不是安装器参数；末尾的斜杠会被去掉，根路径 `/` 和站外地址会在加载配置时被拒绝。去掉斜杠后的值（默认 `/admin`）是首页的规范地址。Oldman Web 运行时以严格斜杠注册路由，Admin 因此额外把 `/admin/` 以 301 转到 `/admin` 并保留查询串；未开启严格斜杠的 Sanic 应用本来就两种写法都能命中，不会重复注册。
+挂载路径来自 Admin 的设置 `app_settings.admin.prefix`（默认 `/admin`；传了 `admin_settings` 时取它的 `prefix`），不是安装器参数；末尾的斜杠会被去掉，根路径 `/` 和站外地址会在加载配置时被拒绝。去掉斜杠后的值（默认 `/admin`）是首页的规范地址。Oldman Web 运行时以严格斜杠注册路由，Admin 因此额外把 `/admin/` 以 301 转到 `/admin` 并保留查询串；未开启严格斜杠的应用本来就两种写法都能命中，不会重复注册。
 
 除 app 外均为关键字参数，返回安装后的 `AdminSite`。默认使用框架数据库管理器和默认 site；Auth/Admin 配置分别来自已注册 App 的强类型 settings。通常不需要逐个传这三项。
 
 安装前提：
 
 1. 服务 bootstrap 已完成，当前服务显式安装 Auth 与 Admin，业务模型已由 Registry 加载。
-2. `WebApplication.init()` 已建立 Sanic、模板环境和 Session 等对象。
+2. `WebApplication.init()` 已建立服务器应用（OldmanServer）、模板环境和 Session 等对象。
 3. Session 配置启用，并有可访问的 Redis；正常使用前已执行数据库迁移。
 4. 生产静态目录中存在已收集的 Admin manifest 和文件，或明确使用 Vite 开发模式。
 
@@ -124,7 +124,7 @@ Admin Demo 同样不在启动钩子写数据：其25条项目在 `apps/demo/fixt
 
 `AdminUserModelAdmin` 提供 User 专用表单、密码和状态操作。希望扩展选定 User 的管理界面时，先用该类的子类注册，而不是普通 ModelAdmin；安装器会保留已经注册的专用管理器。自定义 User 的字段、真实外键和迁移归属见[数据库参考](database.md)。
 
-`createsuperuser`、`changepassword` 是 Auth App（`oldman.auth`）的异步命令，不装 Admin 的服务也有；执行命令需要该服务安装 Auth App，但不启动 Sanic。脚本和门禁用 `createsuperuser --noinput`：用户名（必须显式给 `--username`）和邮箱走参数，密码读环境变量 `OLDMAN_SUPERUSER_PASSWORD`（不放进命令行参数，避免进入进程列表和 shell 历史）。同名用户存在时两种模式都直接报错：`ensure_superuser` 会覆盖密码并把账号提成 active+staff+superuser，发布脚本重复执行会静默回滚管理员自己改过的密码，拿一个普通用户名执行则等于提权。确实要「有就更新」时显式加 `--update`。`change_user_password()` 本身只更新数据库密码；`changepassword` 与 `createsuperuser --update` 改完后调用 `end_user_logins(user_id)`，该用户已有的 Session 与访问令牌全部作废。Admin 里停用、删除用户，或保存时改变了启用/staff/超级用户标志，同样结束该用户的登录；只改资料（用户名、邮箱、显示名）不影响登录。
+`createsuperuser`、`changepassword` 是 Auth App（`oldman.auth`）的异步命令，不装 Admin 的服务也有；执行命令需要该服务安装 Auth App，但不启动 Web 服务器。脚本和门禁用 `createsuperuser --noinput`：用户名（必须显式给 `--username`）和邮箱走参数，密码读环境变量 `OLDMAN_SUPERUSER_PASSWORD`（不放进命令行参数，避免进入进程列表和 shell 历史）。同名用户存在时两种模式都直接报错：`ensure_superuser` 会覆盖密码并把账号提成 active+staff+superuser，发布脚本重复执行会静默回滚管理员自己改过的密码，拿一个普通用户名执行则等于提权。确实要「有就更新」时显式加 `--update`。`change_user_password()` 本身只更新数据库密码；`changepassword` 与 `createsuperuser --update` 改完后调用 `end_user_logins(user_id)`，该用户已有的 Session 与访问令牌全部作废。Admin 里停用、删除用户，或保存时改变了启用/staff/超级用户标志，同样结束该用户的登录；只改资料（用户名、邮箱、显示名）不影响登录。
 
 ## 资源与模板
 

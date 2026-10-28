@@ -155,7 +155,7 @@ get 先读内存，再读 Redis；默认用 Redis 剩余 TTL 回填内存，无�
 
 `@cache_async_response(timeout=3600, prefix="cache_fun_response")` 缓存异步函数返回值。key 使用 prefix、函数名及参数字符串拼接；不是函数参数的无碰撞结构编码。为业务设置独立 prefix，避免带复杂对象或不稳定 repr 的参数。缓存读写失败记录 warning 并继续执行业务；函数自身异常继续抛出。它不合并并发 miss，同一昂贵计算可能同时执行多次。
 
-`@cache_response(key_prefix="response", expiration=3600, invalidate_paths=(), vary_by=None, use_pickle=True)` 用于 Sanic 视图：
+`@cache_response(key_prefix="response", expiration=3600, invalidate_paths=(), vary_by=None, use_pickle=True)` 用于视图：
 
 - GET/HEAD 共用按原始路径、规范化查询参数和 vary_by 结果生成的 key。查询参数名排序，重复参数值顺序保留。
 - 只保存 handler 返回的状态 200、非流式、没有 Set-Cookie 的响应；只存正文、状态、content-type 和可保留的 headers，不存整个 Request。

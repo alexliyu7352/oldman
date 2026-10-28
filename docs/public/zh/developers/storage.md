@@ -119,7 +119,7 @@ upload_to 可以是目录字符串，也可以是同步函数 `(instance, filena
     )
 ```
 
-未显式声明时，ModelForm 自动将文件列转成 UploadField。字段绑定 request.files 中 Sanic 的 File 对象，渲染时使用 multipart enctype；不会把编辑记录中的旧字符串当成本次上传。非空文件列首次必须上传，编辑已有文件时允许不上传并保留原名——这条规则看的是模型列和 UploadField，显式声明字段（为了加尺寸、扩展名校验或 render_kw）不会让它失效，业务不用自己写 validate()。
+未显式声明时，ModelForm 自动将文件列转成 UploadField。字段绑定 request.files 中服务器的 File 对象，渲染时使用 multipart enctype；不会把编辑记录中的旧字符串当成本次上传。非空文件列首次必须上传，编辑已有文件时允许不上传并保留原名——这条规则看的是模型列和 UploadField，显式声明字段（为了加尺寸、扩展名校验或 render_kw）不会让它失效，业务不用自己写 validate()。
 
 上传控件由框架渲染：页面里 `form.render(...)` 输出的上传字段就是拖放区，带预览、移除，`accept` 和大小提示来自上面的验证器，`prompt` / `hint` 只是文案；编辑时显示当前文件（default 是媒体 storage，所以名字是链接），nullable 的 preview_path 还带「清除」勾选框。细节见[表单的渲染与响应](forms.md#渲染与响应)，项目不用自己写上传标记。
 
@@ -168,7 +168,7 @@ App Registry 加载模型时，识别 file_column 并安装已有生命周期；
 
 ## Web 下载与私有文件
 
-WebApplication 按 `web.media.storage` 和 `web.media.url` 发布一个只读媒体入口，默认 default 和 /media/；空 url 不安装该路由。文件系统后端使用 Sanic static（支持 Range），其他后端用 StoredFile 流式响应。
+WebApplication 按 `web.media.storage` 和 `web.media.url` 发布一个只读媒体入口，默认 default 和 /media/；空 url 不安装该路由。文件系统后端使用服务器的 static（支持 Range），其他后端用 StoredFile 流式响应。
 
 模板和视图里不要硬写 `/media/...`：`oldman.storage.media_url(name)` 把 `web.media.url` 和存储名拼起来（会做 URL 转义，已经带 scheme 或 `data:` 的值原样返回），没有配置媒体路由时返回空字符串。它不检查文件是否存在。
 

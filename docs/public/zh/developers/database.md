@@ -66,7 +66,7 @@ database:
 
 db_manager 是进程级惰性实例，第一次进入会话时初始化 engine，打开连接仍由实际数据库操作触发。`engine` 属性不会替你执行异步初始化，提前读取会报错；需要直接操作 engine 时先 `await db_manager.initialize()`。
 
-每个服务进程有自己的连接池，不是所有 Sanic worker 共用一个池。非 SQLite 的默认 pool_size=100、max_overflow=10、pool_timeout=30 秒、pool_recycle=1800 秒；部署时需要按进程数评估数据库连接上限。这些构造参数可覆盖，不是当前 YAML 的全部可配置字段。SQLite 不套用服务端连接池默认值，并为每个连接启用外键约束。
+每个服务进程有自己的连接池，不是所有 Web worker 共用一个池。非 SQLite 的默认 pool_size=100、max_overflow=10、pool_timeout=30 秒、pool_recycle=1800 秒；部署时需要按进程数评估数据库连接上限。这些构造参数可覆盖，不是当前 YAML 的全部可配置字段。SQLite 不套用服务端连接池默认值，并为每个连接启用外键约束。
 
 DatabaseManager 接受 DatabaseConfig 或返回它的同步函数，及可选 debug、pool_size、pool_class、max_overflow、pool_timeout、pool_recycle、enable_sql_logging、cache_pool_size、cache_pool_timeout；后三者不传时读 DatabaseConfig 的同名配置，最后两项是模型缓存专用连接池的大小和等待秒数，见[模型缓存](cache.md#缓存连接池)。DatabaseConfig 来自 `oldman.conf.schemas`。这些是构造接口说明；Demo 使用框架的 db_manager，没有在业务里另建一个 manager。确需显式创建时，由调用方管理 close；创建 manager 不创建表，也不自动注册模型。
 

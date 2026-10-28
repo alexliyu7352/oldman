@@ -224,7 +224,7 @@ there instead of building a collector or reporter service from scratch.
 - **A long-running service** (`services/nats_a.py`): a `SimpleApplication` subclass whose `prepare` does no network I/O
   and whose `main` awaits the work. It already has `self.task_manager`; do not add a second global manager. The framework
   closes the database, cache and Redis at stop; `after_stop` closes only what the service created itself. Sampling in a
-  web service runs once per Sanic worker; work that must run once belongs in its own `SimpleApplication` service.
+  web service runs once per Web worker; work that must run once belongs in its own `SimpleApplication` service.
 - **Short Python processes** (`apps/examples/process_jobs.py`, `process_examples.py::PythonProcessDemo`, command
   `python-process --scenario ...`): the parent queries and passes plain lists; the child module imports no ORM or
   settings. Targets, worker classes and synchronous task creators are top-level functions so spawn can pickle them. A

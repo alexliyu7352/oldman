@@ -232,7 +232,7 @@ AppConfig.events_module 默认 "events"，只从 settings.apps 显式安装的�
 | 入口 | 连接与接收顺序 | 退出顺序 |
 | --- | --- | --- |
 | 普通 Simple | init/模型、events 声明（启用且 consume）、prepare；异步 Core 连接 → Taskiq 发布连接 → before_start → Core 接收 → main | 停止 Core 收件并等 handler 退出 → before_stop/after_stop → Taskiq shutdown → Core 关闭 → 等模型缓存失效 → 关闭缓存/Redis/数据库 |
-| Web | 初始化阶段仅声明 events；实际 Sanic worker 内 Core → Taskiq → before_server_start；after_server_start 返回后才开始 Core 接收 | 实际 worker 内先结束 Core handler → before_server_stop/after_server_stop → Taskiq shutdown → Core 关闭 → 等模型缓存失效 → 关闭缓存/Redis/数据库 |
+| Web | 初始化阶段仅声明 events；实际 Web worker 内 Core → Taskiq → before_server_start；after_server_start 返回后才开始 Core 接收 | 实际 worker 内先结束 Core handler → before_server_stop/after_server_stop → Taskiq shutdown → Core 关闭 → 等模型缓存失效 → 关闭缓存/Redis/数据库 |
 | 普通异步 App Command | Storage → Core → Taskiq → before_command → handle；不自动加载 events、不接收 | after_command → Taskiq shutdown → Core 关闭 → 等模型缓存失效 → 关闭缓存/Redis/数据库 → 日志收尾 |
 | Taskiq Worker 执行子进程 | Core → Taskiq 原生 startup/WORKER_STARTUP → ready/Receiver；仅发送 | 原 Taskiq 执行/收尾及 WORKER_SHUTDOWN 完成后关闭 Core |
 | Taskiq Scheduler | Core → 原生 Taskiq startup/CLIENT_STARTUP → SchedulerLoop；仅发送 | 原 Scheduler/Taskiq CLIENT_SHUTDOWN 后关闭 Core |

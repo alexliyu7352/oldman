@@ -31,7 +31,7 @@ from oldman.mcp import install_mcp
         super().init()
         app = self.runtime_app
         if app is None:
-            raise RuntimeError("Sanic app was not initialized")
+            raise RuntimeError("Web app was not initialized")
         install_mcp(app)
 ```
 

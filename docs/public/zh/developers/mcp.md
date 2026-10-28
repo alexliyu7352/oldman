@@ -1,6 +1,6 @@
 # MCP 服务端
 
-`oldman.mcp` 把已安装 App 的工具（tool）、resource 和 prompt 通过 [Model Context Protocol](https://modelcontextprotocol.io/) 提供给 AI agent（Claude Code、Claude Desktop、Cursor 等 MCP 客户端）。MCP 是 Web 服务里的一个路由：服务器仍是 Sanic，请求照常经过认证流水线、中间件、日志和 `client_ip` 的代理设置，多 worker 照常工作。协议的数据模型来自 `mcp-types`；官方的 `mcp` SDK 不在运行依赖里，框架也不导入它。
+`oldman.mcp` 把已安装 App 的工具（tool）、resource 和 prompt 通过 [Model Context Protocol](https://modelcontextprotocol.io/) 提供给 AI agent（Claude Code、Claude Desktop、Cursor 等 MCP 客户端）。MCP 是 Web 服务里的一个路由：服务器仍是 oldman-server，请求照常经过认证流水线、中间件、日志和 `client_ip` 的代理设置，多 worker 照常工作。协议的数据模型来自 `mcp-types`；官方的 `mcp` SDK 不在运行依赖里，框架也不导入它。
 
 Agent 写代码前先读[MCP 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/mcp.md)（`docs/public/en/agents/mcp.md`），它按任务给出该用的接口、接线步骤和完成标准。
 
@@ -18,7 +18,7 @@ class WebService(WebApplication):
         super().init()
         app = self.runtime_app
         if app is None:
-            raise RuntimeError("Sanic app was not initialized")
+            raise RuntimeError("Web app was not initialized")
         install_mcp(app)
 ```
 
@@ -123,11 +123,11 @@ claude mcp add --transport http reports https://reports.example.com/mcp --header
 
 - 只回 JSON，不回 SSE 流：没有进度通知、日志消息、订阅（`subscriptions/listen`）、参数补全（`completion/complete`）。
 - 不保存会话：不发 `Mcp-Session-Id`；握手代客户端的 GET 流与 DELETE 得到 405。
-- 取消：客户端断开连接时 Sanic 取消处理任务，正在跑的工具收到 `CancelledError`，两代都一样（2026-07-28 的客户端本来就靠关闭回应流取消）。2025-11-25 的传输规范说断开 SHOULD NOT 当作取消，那是为了客户端能续传拿回结果；这里不保存会话、没有续传，断开后结果送不到，所以照样取消。握手代客户端 POST 的 `notifications/cancelled` 回 202 不处理：连接还开着时，正在跑的工具会跑完。
+- 取消：客户端断开连接时服务器取消处理任务，正在跑的工具收到 `CancelledError`，两代都一样（2026-07-28 的客户端本来就靠关闭回应流取消）。2025-11-25 的传输规范说断开 SHOULD NOT 当作取消，那是为了客户端能续传拿回结果；这里不保存会话、没有续传，断开后结果送不到，所以照样取消。握手代客户端 POST 的 `notifications/cancelled` 回 202 不处理：连接还开着时，正在跑的工具会跑完。
 - 不接受 JSON-RPC 批量（2025-06-18 起已从规范删除；2025-03-26 的客户端若发批量会被拒）。
 - 没有 OAuth：网页版的 MCP 连接器通常只支持 OAuth，接它们需要另外的认证方式。
 - 请求超时沿用 `web.response_timeout`（默认 120 秒），更久的工具会被断开。
 
 ## 测试
 
-工具、resource、prompt 是普通的 async 函数，单元测试直接调用它们，`request` 参数传一个带 `ctx.user` 的对象即可。框架自己的测试用官方 SDK 的客户端（只在开发依赖里）连真实的 Sanic 服务，覆盖两代协议；协议层的每条校验另有手工构造请求的反向测试，见 `tests/test_oldman_mcp_*.py`。
+工具、resource、prompt 是普通的 async 函数，单元测试直接调用它们，`request` 参数传一个带 `ctx.user` 的对象即可。框架自己的测试用官方 SDK 的客户端（只在开发依赖里）连真实的服务，覆盖两代协议；协议层的每条校验另有手工构造请求的反向测试，见 `tests/test_oldman_mcp_*.py`。

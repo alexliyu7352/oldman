@@ -81,7 +81,7 @@ manager.add_task("poll-inventory", asyncio.to_thread, poll_inventory, restart_de
 await manager.start_task("poll-inventory")
 ```
 
-`poll_inventory` 是业务模块里的同步函数；`manager` 是这个任务的生命周期所有者持有的管理器，例如独立 SimpleApplication 服务在 `main()` 里用 `self.task_manager`（Web 服务每个 Sanic worker 都会各跑一份，见上文）。默认 `PERSISTENT`，每次返回后重新启动；`restart_delay` 从上一次**启动**算起，一次执行超过 60 秒时下一次立即开始。停机时任务立即被取消，但已经在线程里执行的那一次调用无法中断，会执行到返回为止。只有这一个周期任务时，`main()` 里直接写 `while True: await asyncio.to_thread(poll_inventory); await asyncio.sleep(60)` 更简单，间隔从结束算起。
+`poll_inventory` 是业务模块里的同步函数；`manager` 是这个任务的生命周期所有者持有的管理器，例如独立 SimpleApplication 服务在 `main()` 里用 `self.task_manager`（Web 服务每个 worker 都会各跑一份，见上文）。默认 `PERSISTENT`，每次返回后重新启动；`restart_delay` 从上一次**启动**算起，一次执行超过 60 秒时下一次立即开始。停机时任务立即被取消，但已经在线程里执行的那一次调用无法中断，会执行到返回为止。只有这一个周期任务时，`main()` 里直接写 `while True: await asyncio.to_thread(poll_inventory); await asyncio.sleep(60)` 更简单，间隔从结束算起。
 
 ## 短期 Python 进程
 

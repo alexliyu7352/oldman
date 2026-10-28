@@ -228,7 +228,7 @@ ModelForm 从列生成字段时，标签与帮助文字按三层取值：显式�
 | `ColorPickerField` | 十六进制颜色；`allow_alpha` 控制透明度 |
 | `EmailField` | `type="email"` 输入；提交值去空白并转小写后再校验格式和 254 长度，写库前只保留一种写法，用户表单和找回密码都用它 |
 | `RichTextField` | HTML 字符串；渲染编辑器不等于可信 HTML，应在服务端按业务要求清理 |
-| `UploadField` | 普通 Form 中是 Sanic 上传文件对象；不是一个本地文件路径。渲染为拖放区，`prompt` / `hint` 覆盖文案，见「渲染与响应」 |
+| `UploadField` | 普通 Form 中是服务器的上传文件对象；不是一个本地文件路径。渲染为拖放区，`prompt` / `hint` 覆盖文案，见「渲染与响应」 |
 | `FileSize(max_bytes)`、`FileExtension(extensions)` | 上传大小与扩展名验证；扩展名不证明真实文件内容安全 |
 
 需要异步 Widget 的字段必须通过 `await form.render()` / `await form.render_field()` 或异步模板渲染，不直接同步调用 `field()`。
