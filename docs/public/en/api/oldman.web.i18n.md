@@ -229,27 +229,21 @@ def write_language_manifest_data(output_file: Path, default_language: str, langu
 
 Write a manifest from the same validated settings snapshot as catalogs.
 
-## Module `oldman.web.i18n.request`
+## Module `oldman.web.i18n.paths`
 
-Request subclass for language-prefixed routes.
+Language-prefixed paths: route ``/zh-hans/items/7`` as ``/items/7`` and remember the language.
 
-Import with `from oldman.web.i18n.request import <name>`.
+Import with `from oldman.web.i18n.paths import <name>`.
 
-### `I18nRequest`
+### `rewrite_language_prefix`
 
-class · defined in `oldman.web.i18n.request`
-
-```python
-class I18nRequest(Request)
-```
-
-Strip a configured language prefix before route matching.
-
-Constructor:
+function · defined in `oldman.web.i18n.paths`
 
 ```python
-I18nRequest(*args: Any, **kwargs: Any) -> None
+def rewrite_language_prefix(request: Request) -> str | None
 ```
+
+Return the path without a configured language prefix, recording the language on the request.
 
 ## Module `oldman.web.i18n.translation`
 

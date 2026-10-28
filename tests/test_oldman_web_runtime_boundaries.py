@@ -21,6 +21,8 @@ from types import SimpleNamespace
 from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, Mock, patch
 
+from oldman_server import Request
+
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
 
@@ -35,6 +37,7 @@ from oldman.runtime.web import (
     prepare_process_context,
 )
 from oldman.web.errors import ErrorPageHandler
+from oldman.web.i18n.paths import rewrite_language_prefix
 from oldman.web.session import Session, SessionData
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -311,6 +314,25 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                 [cast(Any, getattr(middleware, "func", middleware)).__name__ for middleware in web_app.request_middleware],
             )
             self.assertEqual(1, len(web_app.response_middleware))
+        finally:
+            OldmanServer.unregister_app(web_app)
+
+    def test_language_paths_keep_the_servers_request_class(self) -> None:
+        """With i18n paths on, a path rewriter removes the language prefix; the request class stays the server's.
+
+        原来换成 ``I18nRequest`` 子类，原生主机因此用不上快速路径（它只接受服务器自己的 Request）。
+        """
+        self.settings.i18n.use_i18n_path = True
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        application = ConcreteWebApplication("i18n-paths")
+
+        with patch.object(application, "_setup_system_signals"):
+            web_app = application.create_app()
+
+        try:
+            self.assertIs(Request, web_app.request_class)
+            self.assertEqual([rewrite_language_prefix], web_app.path_rewriters)
         finally:
             OldmanServer.unregister_app(web_app)
 

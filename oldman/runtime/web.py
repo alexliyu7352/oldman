@@ -8,7 +8,7 @@ from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from oldman_server import OldmanServer, Request
+from oldman_server import OldmanServer
 from oldman_server.mixins.listeners import ListenerEvent
 from oldman_server.worker.loader import AppLoader
 
@@ -93,24 +93,19 @@ class WebApplication(BaseApplication):
 
     def init(self) -> None:
         """Create and configure the OldmanServer application owned by this service."""
-        request_class: type[Request] | None = None
         settings = self.bootstrap_context.settings
-        if settings.i18n.use_i18n_path:
-            from oldman.web.i18n.request import I18nRequest
-
-            request_class = I18nRequest
-
-        app_options: dict[str, Any] = {
-            "strict_slashes": True,
-            "configure_logging": False,
-        }
-        if request_class is not None:
-            app_options["request_class"] = request_class
         self._app = OldmanServer(
             self.app_name,
             error_handler=ErrorPageHandler(),
-            **app_options,
+            strict_slashes=True,
+            configure_logging=False,
         )
+        if settings.i18n.use_i18n_path:
+            from oldman.web.i18n.paths import rewrite_language_prefix
+
+            # The language prefix comes off before routing; the request class stays the server's.
+            # 换成 Request 子类会让原生主机用不上快速路径，所以用路径改写而不是子类。
+            self._app.rewrite_path(rewrite_language_prefix)
         self._app.ctx.app_registry = self.bootstrap_context.apps
         # Handlers spawn fire-and-forget work here; the worker cancels it in before_server_stop.
         self._app.ctx.tasks = self.task_manager

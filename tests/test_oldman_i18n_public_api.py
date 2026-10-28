@@ -13,7 +13,8 @@ from unittest.mock import patch
 from babel.messages.catalog import Catalog
 from babel.messages.mofile import write_mo
 from jinja2 import DictLoader, Environment
-from oldman_server.compat import Header
+from oldman_server import OldmanServer
+from oldman_server.response import json
 from pydantic import ValidationError
 
 import oldman.conf as conf
@@ -31,7 +32,7 @@ from oldman.i18n import (
 from oldman.i18n.utils import normalize_lang_code as source_normalize_lang_code
 from oldman.runtime import ServiceDefinition
 from oldman.web.i18n import TranslationService, translation
-from oldman.web.i18n.request import I18nRequest
+from oldman.web.i18n.paths import rewrite_language_prefix
 from oldman.web.i18n.translation import translation as canonical_translation
 from oldman.web.template.i18n_extension import I18nExtension
 
@@ -407,8 +408,8 @@ class OldmanI18nPublicApiTest(unittest.TestCase):
         request.headers = {"accept-language": "zh-CN"}
         self.assertEqual(service.get_locale(request), "zh-Hans")
 
-    def test_request_subclass_delegates_the_first_path_segment_to_registry(self) -> None:
-        """Every Babel-supported tag shape must use the same Registry resolver."""
+    def test_a_language_prefix_is_removed_before_routing(self) -> None:
+        """Every Babel-supported tag shape must use the same Registry resolver; the route sees the path without it."""
         service = _new_translation_service()
         service.registry = LanguageRegistry(
             {
@@ -422,46 +423,34 @@ class OldmanI18nPublicApiTest(unittest.TestCase):
         )
         service.is_initialized = True
 
+        app = OldmanServer("i18n_language_prefix", configure_logging=False)
+        self.addCleanup(OldmanServer.unregister_app, app)
+        app.rewrite_path(rewrite_language_prefix)
+
+        async def show(request: Any) -> Any:
+            ctx = request.ctx
+            return json([request.path, ctx.detected_lang, ctx.clean_path, ctx.original_path, request.query_string])
+
+        for index, route in enumerate(("/dashboard", "/example", "/", "/products/dashboard")):
+            app.add_route(show, route, name=f"show_{index}")
+
         cases = {
-            b"/fil/dashboard": ("fil", "/dashboard"),
-            b"/es-419/dashboard": ("es-419", "/dashboard"),
-            b"/zh-Hant/dashboard": ("zh-Hant", "/dashboard"),
-            b"/sr-Latn-RS/dashboard": ("sr-Latn-RS", "/dashboard"),
-            b"/zh-hans/dashboard": ("zh-Hans", "/dashboard"),
-            b"/zh-CN/example?item=1": ("zh-Hans", "/example"),
-            b"/fil": ("fil", "/"),
+            "/fil/dashboard": ["/dashboard", "fil", "/dashboard", "/fil/dashboard", ""],
+            "/es-419/dashboard": ["/dashboard", "es-419", "/dashboard", "/es-419/dashboard", ""],
+            "/zh-Hant/dashboard": ["/dashboard", "zh-Hant", "/dashboard", "/zh-Hant/dashboard", ""],
+            "/sr-Latn-RS/dashboard": ["/dashboard", "sr-Latn-RS", "/dashboard", "/sr-Latn-RS/dashboard", ""],
+            "/zh-hans/dashboard": ["/dashboard", "zh-Hans", "/dashboard", "/zh-hans/dashboard", ""],
+            "/zh-CN/example?item=1": ["/example", "zh-Hans", "/example", "/zh-CN/example", "item=1"],
+            "/fil": ["/", "fil", "/", "/fil", ""],
+            # Not a configured language: routed as sent, and nothing is recorded.
+            "/products/dashboard": ["/products/dashboard", None, None, None, ""],
         }
         with patch("oldman.web.i18n.translation.translation", service):
-            for raw_path, (expected_language, expected_path) in cases.items():
-                with self.subTest(path=raw_path):
-                    request = I18nRequest(
-                        raw_path,
-                        Header({}),
-                        "1.1",
-                        "GET",
-                        None,
-                        SimpleNamespace(),
-                    )
-                    self.assertEqual(request.path, expected_path)
-                    self.assertEqual(request.ctx.detected_lang, expected_language)
-                    self.assertEqual(
-                        request.ctx.original_path,
-                        raw_path.decode().split("?", 1)[0],
-                    )
-
-            request = I18nRequest(
-                b"/products/dashboard",
-                Header({}),
-                "1.1",
-                "GET",
-                None,
-                SimpleNamespace(),
-            )
-
-        self.assertEqual(request.path, "/products/dashboard")
-        self.assertIsNone(request.ctx.detected_lang)
-        self.assertIsNone(request.ctx.clean_path)
-        self.assertIsNone(request.ctx.original_path)
+            for path, expected in cases.items():
+                with self.subTest(path=path):
+                    _request, response = asyncio.run(app.async_test_client.get(path))
+                    self.assertEqual(200, response.status)
+                    self.assertEqual(expected, response.json)
 
     def test_contextvar_keeps_concurrent_translations_isolated(self) -> None:
         """Concurrent async tasks must not overwrite each other's catalog."""
