@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 from jinja2 import BaseLoader, ChoiceLoader, DictLoader, Environment, PrefixLoader, TemplateNotFound, nodes
 from jinja2.ext import Extension
@@ -110,6 +111,31 @@ class OldmanWebPackageTemplatesTest(unittest.TestCase):
             environment = install_template_loaders(Environment(), tmp_dir)
 
             self.assertEqual(environment.get_template("sample.html").render(), "sample")
+
+    def test_a_second_directory_joins_after_the_first_and_before_the_framework(self) -> None:
+        """Passing another directory to an installed environment adds it; the same one again changes nothing."""
+        with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
+            first, second = Path(first_dir), Path(second_dir)
+            (first / "both.html").write_text("FIRST", encoding="utf-8")
+            (second / "both.html").write_text("SECOND", encoding="utf-8")
+            (second / "second-only.html").write_text("SECOND ONLY", encoding="utf-8")
+            override = second / "oldman" / "errors" / "404.html"
+            override.parent.mkdir(parents=True)
+            override.write_text("SECOND 404", encoding="utf-8")
+            environment = install_template_loaders(Environment(), first)
+            # Loaded once from the framework, so the cache holds it before the second directory exists.
+            self.assertNotEqual("SECOND 404", environment.get_template("oldman/errors/404.html").filename)
+
+            install_template_loaders(environment, second)
+            chain = cast(ChoiceLoader, environment.loader)
+            loader_count = len(chain.loaders)
+            install_template_loaders(environment, second)
+            install_template_loaders(environment, first)
+
+            self.assertEqual("SECOND ONLY", environment.get_template("second-only.html").render())
+            self.assertEqual("FIRST", environment.get_template("both.html").render())
+            self.assertEqual(str(override), environment.get_template("oldman/errors/404.html").filename)
+            self.assertEqual(loader_count, len(chain.loaders))
 
     def test_install_template_loaders_is_idempotent_for_the_same_environment(
         self,

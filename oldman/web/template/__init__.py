@@ -54,9 +54,16 @@ def build_template_loader(project_dir: str | Path | None = None) -> ChoiceLoader
 
 
 def install_template_loaders(environment: Environment, project_dir: str | Path | None = None) -> Environment:
-    """Install Oldman project/package template lookup on an existing environment."""
+    """Install Oldman project/package template lookup on an existing environment.
+
+    第一次调用建好查找链：传入的项目目录、环境原有的 loader、框架共享模板、`framework:` 前缀。已经装过时再传一个
+    目录，就把它加在已有的项目目录之后、框架模板之前（同一个目录不重复加），并清掉模板缓存，让它覆盖的框架模板立即生效。
+    """
     installed_loader = getattr(environment, _TEMPLATE_LOADERS_MARKER, None)
     if installed_loader is not None and installed_loader is environment.loader:
+        # The installed chain is always the ChoiceLoader this function built.
+        if project_dir is not None and isinstance(installed_loader, ChoiceLoader):
+            _add_project_dir(environment, installed_loader, Path(project_dir))
         register_component_filters(environment)
         return environment
 
@@ -78,6 +85,32 @@ def install_template_loaders(environment: Environment, project_dir: str | Path |
     register_component_filters(environment)
     setattr(environment, _TEMPLATE_LOADERS_MARKER, environment.loader)
     return environment
+
+
+def _add_project_dir(environment: Environment, chain: ChoiceLoader, directory: Path) -> None:
+    """Put one more project directory into an installed chain, right before the framework's templates."""
+    package_dir = str(package_template_dir())
+    position = len(chain.loaders)
+    project_paths: set[str] = set()
+    for index, loader in enumerate(chain.loaders):
+        if isinstance(loader, FileSystemLoader) and package_dir in loader.searchpath:
+            position = index
+            break
+        project_paths.update(_file_search_paths(loader))
+    if str(directory) in project_paths:
+        return
+    chain.loaders = [*chain.loaders[:position], FileSystemLoader(str(directory)), *chain.loaders[position:]]
+    if environment.cache is not None:
+        environment.cache.clear()
+
+
+def _file_search_paths(loader: BaseLoader) -> list[str]:
+    """The directories a project-side loader searches, through nested choice loaders."""
+    if isinstance(loader, FileSystemLoader):
+        return list(loader.searchpath)
+    if isinstance(loader, ChoiceLoader):
+        return [path for child in loader.loaders for path in _file_search_paths(child)]
+    return []
 
 
 def add_framework_template_dir(environment: Environment, directory: str | Path) -> None:
