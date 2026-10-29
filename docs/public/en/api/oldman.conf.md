@@ -1001,7 +1001,7 @@ Members:
 - `response_timeout: int = Field(default=120, description='Server response timeout in seconds')`
 - `request_timeout: int = Field(default=120, description='Server request timeout in seconds')`
 - `keep_alive_timeout: int = Field(default=120, description='Server keep-alive timeout in seconds')`
-- `real_ip_header: str = Field(default='X-Real-IP', description='Header containing the client IP address')`
+- `real_ip_header: str | None = Field(default=None, description="Header a proxy writes the client address into, such as X-Real-IP; …`
 - `proxies_count: int | None = Field(default=None, description='Number of trusted proxies that append to X-Forwarded-For; unset ig…`
 - `forwarded_secret: OptionalSecret = Field(default=None, description='Secret a trusted proxy places in the RFC 7239 Forwarded header; un…`
 - `fallback_error_format: Literal['auto', 'html', 'json', 'text'] = Field(default='auto', description='Server fallback error response format')`

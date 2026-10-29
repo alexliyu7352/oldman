@@ -65,7 +65,7 @@ class WebProxyConfigDefaultsTest(unittest.TestCase):
     def test_trusted_proxy_settings_default_to_disabled(self) -> None:
         config = WebConfig()
 
-        self.assertEqual("X-Real-IP", config.real_ip_header)
+        self.assertIsNone(config.real_ip_header)
         self.assertIsNone(config.proxies_count)
         self.assertIsNone(config.forwarded_secret)
 

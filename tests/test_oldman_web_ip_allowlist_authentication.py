@@ -38,7 +38,7 @@ class IPAllowlistTestCase(unittest.TestCase):
         self.enterContext(patch.dict(conf.__dict__, {"settings": allowlist_settings(entries)}))
 
     def serve(self) -> OldmanServer:
-        """A server app that believes X-Real-IP, as a service does with the default web.real_ip_header."""
+        """A server app that believes X-Real-IP, as a service behind a proxy does with web.real_ip_header set."""
         app = OldmanServer(f"ip_allowlist_{self._testMethodName}")
         self.addCleanup(lambda: OldmanServer.unregister_app(app))
         app.config.REAL_IP_HEADER = "X-Real-IP"

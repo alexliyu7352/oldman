@@ -1305,7 +1305,11 @@ class WebConfig(ConfigModel):
     response_timeout: int = Field(default=120, description="Server response timeout in seconds")
     request_timeout: int = Field(default=120, description="Server request timeout in seconds")
     keep_alive_timeout: int = Field(default=120, description="Server keep-alive timeout in seconds")
-    real_ip_header: str = Field(default="X-Real-IP", description="Header containing the client IP address")
+    real_ip_header: str | None = Field(
+        default=None,
+        description="Header a proxy writes the client address into, such as X-Real-IP; unset: no such header is read and "
+        "request.client_ip is the connection's address. Behind a proxy also list it in trusted_proxies",
+    )
     proxies_count: int | None = Field(
         default=None,
         description="Number of trusted proxies that append to X-Forwarded-For; unset ignores that header",

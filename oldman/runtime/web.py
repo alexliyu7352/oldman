@@ -345,6 +345,7 @@ class WebApplication(BaseApplication):
             logger.info("Listening on %s", primary.serve_location)
             logger.info("Data directory: %s", settings.core.data_dir)
             logger.info("Logs directory: %s", settings.logging.dir)
+            _warn_about_untrusted_proxy_headers(primary)
             OldmanServer.serve(primary=primary, app_loader=loader)
         except Exception:
             # With the traceback: the CLI only prints the message, and a startup error's repr says
@@ -354,6 +355,21 @@ class WebApplication(BaseApplication):
         finally:
             # OldmanServer.serve returns only after its WorkerManager joined workers.
             self._close_logging()
+
+
+def _warn_about_untrusted_proxy_headers(app: OldmanServer) -> None:
+    """Warn when a proxy header gives the client address while no proxy is listed as trusted.
+
+    这时能直接连上服务端口的人都能用这个头冒充任意地址，而登录、找回密码、MCP 的限流和 IP 白名单都按这个地址算。
+    项目 YAML 里常有 settings sync 早先写进去的 ``real_ip_header: X-Real-IP``，默认值改了也碰不到它。读的是服务器最终的配置，
+    ``OLDMAN_SERVER_*`` 环境变量给的值也算；``forwarded_secret`` 自带密钥，不在此列。
+    """
+    config = app.config
+    if (config.REAL_IP_HEADER or config.PROXIES_COUNT) and not config.TRUSTED_PROXIES:
+        logger.warning(
+            "web.real_ip_header or web.proxies_count gives the client address but web.trusted_proxies is empty: "
+            "anyone who reaches this port directly can claim any address. List the proxies in web.trusted_proxies"
+        )
 
 
 def _cors_settings(config: CORSConfig) -> dict[str, Any]:

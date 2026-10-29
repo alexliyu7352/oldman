@@ -294,7 +294,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.worker_health_timeout` | 不设：不监视。秒，至少 1：worker 的事件循环这么久没有心跳就由 worker manager 重启（对应服务器的 `WORKER_HEALTH_TIMEOUT`），见 [WebApplication](applications.md#webapplication) |
 | `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 都是 120 秒 |
 | `web.trusted_proxies` | 空：每个连接发来的代理头都算数（与没有这项时相同）。列出前面代理的地址或网段（unix socket 连接写 `"unix"`）后，只有来自它们的连接，`real_ip_header`、`proxies_count`、`forwarded_secret` 才生效，其他连接的 `request.client_ip`、协议和主机取实际连接（`TRUSTED_PROXIES`） |
-| `web.real_ip_header` | `X-Real-IP`；服务器直接采用该头的值作为 `request.client_ip`（设了 `trusted_proxies` 时只对受信连接） |
+| `web.real_ip_header` | 不设：不读这个头，`request.client_ip` 是连接的地址。服务在代理后面时设成代理写入客户端地址的头（如 `X-Real-IP`），服务器直接采用它的值作为 `request.client_ip`（设了 `trusted_proxies` 时只对受信连接）；设了它或 `proxies_count` 而 `trusted_proxies` 为空时，启动记一条 WARNING |
 | `web.proxies_count` / `forwarded_secret` | 都未设置；设置后服务器才解析 `X-Forwarded-For` 或 RFC 7239 `Forwarded`（设了 `trusted_proxies` 时只对受信连接），见[客户端地址与代理](web.md#客户端地址与代理) |
 | `web.fallback_error_format` | `auto`，也可设 `html`、`json`、`text` |
 | `web.websocket_max_size` | `1048576` 字节 |

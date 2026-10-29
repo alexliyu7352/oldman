@@ -32,12 +32,12 @@ from oldman_server.response import BaseHTTPResponse
 
 | oldman 设置 | 服务器设置 |
 | --- | --- |
-| `real_ip_header`（默认 `X-Real-IP`） | `REAL_IP_HEADER` |
+| `real_ip_header`（默认不设） | `REAL_IP_HEADER` |
 | `proxies_count` | `PROXIES_COUNT` |
 | `forwarded_secret` | `FORWARDED_SECRET` |
 | `trusted_proxies`（默认空） | `TRUSTED_PROXIES` |
 
-它们怎样解析代理头、为什么要配 `trusted_proxies`，见[代理头与客户端地址](../oldman-server/deployment.md#代理头与客户端地址)。要注意 oldman 的 `real_ip_header` 默认是 `X-Real-IP`（服务器本身默认不设），`trusted_proxies` 又默认为空：服务端口能被直接访问时，任何客户端都能用这个头冒充地址。服务在反向代理后面时，把代理的地址写进 `trusted_proxies`，并让代理覆盖而不是透传客户端发来的同名头。`X-Forwarded-For` 最左一段由客户端控制，可以伪造；这几项都不做"过滤内网、保留公网"的猜测。
+它们怎样解析代理头、为什么要配 `trusted_proxies`，见[代理头与客户端地址](../oldman-server/deployment.md#代理头与客户端地址)。默认什么都不设，`request.client_ip` 就是连接的地址。服务在反向代理后面时，设 `real_ip_header`（或 `proxies_count`、`forwarded_secret`），把代理的地址写进 `trusted_proxies`，并让代理覆盖而不是透传客户端发来的同名头。设了 `real_ip_header` 或 `proxies_count` 而 `trusted_proxies` 为空时，能直接连上服务端口的人都能用这个头冒充地址，服务启动时记一条 WARNING。`X-Forwarded-For` 最左一段由客户端控制，可以伪造；这几项都不做"过滤内网、保留公网"的猜测。
 
 `oldman.utils.http.first_public_ip(request)` 提供这种猜测：按 `FORWARDED_CLIENT_IP_HEADERS` 的顺序读取代理头，返回第一个全球可路由地址（`ipaddress.is_global`，同时支持 IPv4 和 IPv6），头里没有时返回公网的对端地址，否则 `None`。它适合日志、统计等接受误差的用途，不能用于鉴权或访问控制，也不会覆盖 `request.client_ip`。
 

@@ -601,6 +601,52 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                 finally:
                     OldmanServer.unregister_app(web_app)
 
+    def test_the_client_address_is_the_connection_until_a_proxy_header_is_configured(self) -> None:
+        """No proxy header is believed by default, as the server itself and most frameworks do; a configured one is handed over."""
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        for configured in (None, "X-Real-IP"):
+            with self.subTest(configured=configured):
+                if configured is not None:
+                    self.settings.web.real_ip_header = configured
+                application = ConcreteWebApplication(f"runtime-real-ip-{configured}")
+                with patch.object(application, "_setup_system_signals"):
+                    web_app = application.create_app()
+                try:
+                    self.assertEqual(configured, web_app.config.REAL_IP_HEADER)
+                finally:
+                    OldmanServer.unregister_app(web_app)
+
+    def test_proxy_headers_believed_from_every_connection_are_warned_about_at_startup(self) -> None:
+        """A proxy header with no trusted proxy listed lets anyone who reaches the port claim any address.
+
+        项目 YAML 里常有 settings sync 早先写进去的 real_ip_header: X-Real-IP，改默认值碰不到它，所以启动时提醒。读的是服务器最终的配置，
+        OLDMAN_SERVER_* 环境变量给的值也算。
+        """
+        cases = {
+            "header without trusted proxies": ({"REAL_IP_HEADER": "X-Real-IP"}, True),
+            "proxies_count without trusted proxies": ({"PROXIES_COUNT": 1}, True),
+            "header from a listed proxy": ({"REAL_IP_HEADER": "X-Real-IP", "TRUSTED_PROXIES": ["127.0.0.1"]}, False),
+            "forwarded secret only": ({"FORWARDED_SECRET": "edge-secret"}, False),
+            "nothing configured": ({}, False),
+        }
+        for name, (server_config, warned) in cases.items():
+            with self.subTest(name):
+                config = {"REAL_IP_HEADER": None, "PROXIES_COUNT": None, "FORWARDED_SECRET": None, "TRUSTED_PROXIES": None, **server_config}
+                application = ConcreteWebApplication("primary")
+                primary = Mock(serve_location="http://127.0.0.1:9000", config=SimpleNamespace(**config))
+                application.create_app = Mock(return_value=primary)  # type: ignore[method-assign]
+                application.prepare_server = Mock()  # type: ignore[method-assign]
+                application._close_logging = Mock()  # type: ignore[method-assign]
+                with patch("oldman.runtime.web.AppLoader"), patch("oldman.runtime.web.OldmanServer.serve"):
+                    if warned:
+                        with self.assertLogs("default", level="WARNING") as logs:
+                            application.run()
+                        self.assertIn("web.trusted_proxies is empty", "\n".join(logs.output))
+                    else:
+                        with self.assertNoLogs("default", level="WARNING"):
+                            application.run()
+
     def test_the_default_app_meets_the_native_fast_path_conditions(self) -> None:
         """The native host keeps its fast path only for the server's own request class, router and app class, TouchUp, no parameterized http signals.
 
