@@ -279,6 +279,8 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 这些字段多数原样交给服务器；超时、原生主机、代理头和 worker 的含义见服务器一章的[常用设置](../oldman-server/application.md#常用设置)、[原生主机](../oldman-server/native-host.md)和[部署](../oldman-server/deployment.md)，下表只列 oldman 的设置名、默认值和它替你定的部分。
 
+有值的设置由 oldman 交给服务器，盖过服务器的 `OLDMAN_SERVER_*` 环境变量；没设（`null`）的几项不交：`proxies_count`、`forwarded_secret`、`trusted_proxies`、`web.native.*`、`worker_health_timeout`、`web.cors.allow_headers`，以及 `web.cors.origins` 为空时的来源，这些由服务器取自己的默认值或对应的环境变量（例如 `OLDMAN_SERVER_NATIVE_SERVER=false` 临时换成 asyncio 服务器）。原来的 `SANIC_*` 环境变量不再读取。
+
 | 字段 | 默认 |
 | --- | --- |
 | `web.listen_host` / `listen_port` | `::` / `17998` |

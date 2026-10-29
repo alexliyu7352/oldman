@@ -1299,7 +1299,7 @@ class WebConfig(ConfigModel):
         default=None,
         ge=1,
         description="Seconds a worker's event loop may go without a heartbeat before the worker manager restarts it; "
-        "unset watches no worker. Needs the worker manager: more than one worker, or auto_reload",
+        "unset watches no worker. Applies with any number of workers: a Web service always runs under the worker manager",
     )
     access_log: bool = Field(default=False, description="Enable HTTP access logging")
     response_timeout: int = Field(default=120, description="Server response timeout in seconds")
