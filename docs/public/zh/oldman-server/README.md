@@ -37,3 +37,5 @@ if __name__ == "__main__":
 | [测试](testing.md) | 测试客户端 |
 
 性能数字见 oldman-server 仓库的[性能对照](https://github.com/alexliyu7352/oldman-server/blob/main/docs/zh/benchmarks.md)。
+
+oldman-server 是 Sanic 25.12.1 的分叉，路由器源自 sanic-routing 23.12.0，测试客户端源自 sanic-testing 24.6.0，均为 MIT 许可（许可文件随包发布）。
