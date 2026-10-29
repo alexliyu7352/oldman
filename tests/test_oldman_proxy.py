@@ -942,8 +942,8 @@ class ProxyRelayFailureTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_requester_that_stops_reading_gets_no_end_marker(self) -> None:
         """A requester that stops reading is cut off; whatever the route does with that, half a body is not ended.
 
-        原生主机按写出期限（KEEP_ALIVE_TIMEOUT + GRACEFUL_TCP_CLOSE_TIMEOUT，写出卡住时才计时）切断，asyncio 服务器按两次 send
-        之间的 RESPONSE_TIMEOUT；三项都设小，两种服务器都会在请求方停读的 3 秒里切断。上游 25 MiB 超过内核缓冲，写出一定会卡住。
+        两种服务器都按写出期限（KEEP_ALIVE_TIMEOUT + GRACEFUL_TCP_CLOSE_TIMEOUT，写出卡住时才计时）切断；两项都设小，
+        请求方停读的 3 秒里就会切断。上游 25 MiB 超过内核缓冲，写出一定会卡住。
         """
 
         async def flood(attempt: int, headers: dict[str, str]) -> AsyncIterator[bytes]:
@@ -1030,7 +1030,7 @@ class ProxyRelayFailureTest(unittest.IsolatedAsyncioTestCase):
                     async with _relay(RawOrigin(serving(key, content_type)), proxy_class=proxy_class) as address:
                         status, headers, body = await _fetch(address)
                     self.assertEqual((200, key), (status, body))
-                    # No type upstream: the server always writes one, so the generic binary type, never a guessed text type.
+                    # No type upstream: the proxy answers with the generic binary type rather than none, which a browser would sniff.
                     self.assertEqual(content_type or "application/octet-stream", headers.get("content-type"))
             with self.subTest(proxy=proxy_class.__name__, content_type="playlist"):
                 async with _relay(RawOrigin(serving(playlist, "application/vnd.apple.mpegurl")), proxy_class=proxy_class) as address:

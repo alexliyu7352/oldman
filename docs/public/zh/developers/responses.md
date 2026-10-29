@@ -81,7 +81,7 @@ def replace_html_response(
 ) -> BaseHTTPResponse: ...
 ```
 
-它只生成一个 replace_html 动作，要求 2xx。`Markup` 来自 `markupsafe`，`BaseHTTPResponse` 来自 `oldman_server.response`。复杂响应直接创建完整模型，不向辅助函数塞额外反馈或其他动作参数。真实 HTML HTTP 响应仍用 `html_response()`。
+它只生成一个 replace_html 动作，要求 2xx。`Markup` 来自 `markupsafe`，`BaseHTTPResponse` 来自 `oldman_server.response`。复杂响应直接创建完整模型，不向辅助函数塞额外反馈或其他动作参数。真实 HTML HTTP 响应仍用 `html()`（`from oldman_server import html`）。
 
 CSS selector 只在当前 Page 根节点内查找，不操作缓存中的别的页面。inner 卸载目标内部组件、写入 HTML、挂载新增组件；outer 连目标本身一起卸载和替换。替换后才执行下一个动作。不要自行 `innerHTML = ...` 绕过管理器处理包含组件的内容。
 

@@ -31,8 +31,9 @@ class IPAllowlistAuthentication:
     Two addresses are checked, and both must be in the same entry: the socket peer
     (``request.ip``) and the client address (``request.client_ip``, which the server takes from the
     proxy headers ``web.real_ip_header``, ``proxies_count`` and ``forwarded_secret`` describe).
-    Any client can send those headers, and the server believes them whoever sent them; requiring the
-    peer too means a forged header admits no one who could not already connect from the list.
+    Any client can send those headers, and unless ``web.trusted_proxies`` lists the proxies the server believes them
+    whoever sent them; requiring the peer too means a forged header admits no one who could not already connect
+    from the list.
     Behind a proxy the entry therefore lists the proxy's address beside the clients', and the peer is
     always the proxy: then a forged header is kept out only if the proxy overwrites
     ``real_ip_header`` (or only appends to ``X-Forwarded-For`` under ``proxies_count``) instead of

@@ -555,7 +555,7 @@ describe("httpErrorMessage", () => {
     expect(httpErrorMessage(refused(undefined), i18n)).toBe("t:Request failed");
   });
 
-  it("does not show the English diagnostics of Sanic's own error bodies", () => {
+  it("does not show the English diagnostics of the server's own error bodies", () => {
     // What the framework's error handler answers a JSON request with when an exception escapes a view.
     const sanic = (status: number, message: string) => refused(status, { description: "Error", status, message });
     expect(httpErrorMessage(sanic(503, "The permission store is unavailable"), i18n)).toBe("t:Request failed");

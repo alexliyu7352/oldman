@@ -216,12 +216,12 @@ from apps.customers.tables import CustomerTable
 from oldman.db import db_manager
 from oldman.i18n import gettext_lazy as _
 from oldman.web import render_template, router
-from oldman_server import Request, json
 from oldman.web.api import modal_response, modal_success_response
 from oldman.web.auth import login_required
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.shortcuts import get_object_or_404
 from oldman.web.template import render_fragment
+from oldman_server import Request, json
 
 TABLE_TARGET = "#customers-table"
 
