@@ -165,7 +165,7 @@ class TokenFlowTest(unittest.IsolatedAsyncioTestCase):
         for body in ({"username": "ops"}, {"username": "ops", "password": 7}, {}):
             with self.subTest(body=body):
                 response = await self.post("/token", body)
-                self.assertEqual(400, response.status)
+                self.assertEqual((400, 1000), (response.status, response.json["error_code"]))
         self.assertEqual(400, (await self.post("/token/refresh", {})).status)
 
     async def test_text_that_cannot_be_utf8_is_a_bad_request_not_a_server_error(self) -> None:
