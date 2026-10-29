@@ -14,7 +14,7 @@
 
 一个项目可以有多个服务。每个服务读自己的 YAML、安装自己需要的 App，但共用同一套强类型配置、模型、权限和生命周期：
 
-- **Web**：业务 Dashboard 和内置 Admin，Sanic + Jinja 后端渲染。
+- **Web**：业务 Dashboard 和内置 Admin，oldman-server + Jinja 后端渲染。
 - **API**：同一条认证流水线，支持 Session、JWT、API key、HTTP Basic 和 IP 白名单。
 - **后台工作**：同进程协程、子进程和常驻 Worker；Taskiq + NATS JetStream 的持久任务，带结果、广播和定时计划。
 - **服务间通信**：NATS 事件与 RPC。
@@ -92,7 +92,7 @@ Oldman 基于 Sanic，认证与中间层几乎不增加开销：
 - 安全：CSRF、登录与 MCP 限流、密码重置令牌、改密或停用后撤销全部会话和令牌。
 - 进程：Web、Worker、Scheduler 都有 PID 锁和整组停止，超时后强制结束并确认退出。
 - 内置简体、繁体中文翻译，项目自己的文案走同一条提取、翻译、编译流程。
-- 站在成熟实现上：Sanic、SQLAlchemy、Alembic、Jinja、Taskiq、NATS，表单核心改写自 WTForms，不另造一套底层。
+- 站在成熟实现上：oldman-server、SQLAlchemy、Alembic、Jinja、Taskiq、NATS，表单核心改写自 WTForms，不另造一套底层。
 
 ## 和常见组合比较
 

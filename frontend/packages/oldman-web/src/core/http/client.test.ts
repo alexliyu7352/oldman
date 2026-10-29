@@ -557,10 +557,10 @@ describe("httpErrorMessage", () => {
 
   it("does not show the English diagnostics of the server's own error bodies", () => {
     // What the framework's error handler answers a JSON request with when an exception escapes a view.
-    const sanic = (status: number, message: string) => refused(status, { description: "Error", status, message });
-    expect(httpErrorMessage(sanic(503, "The permission store is unavailable"), i18n)).toBe("t:Request failed");
-    expect(httpErrorMessage(sanic(403, "CSRF validation failed: Token expired"), i18n)).toBe("t:Permission denied");
-    expect(httpErrorMessage(sanic(500, "The application encountered an unexpected error and could not continue."), i18n)).toBe(
+    const serverBody = (status: number, message: string) => refused(status, { description: "Error", status, message });
+    expect(httpErrorMessage(serverBody(503, "The permission store is unavailable"), i18n)).toBe("t:Request failed");
+    expect(httpErrorMessage(serverBody(403, "CSRF validation failed: Token expired"), i18n)).toBe("t:Permission denied");
+    expect(httpErrorMessage(serverBody(500, "The application encountered an unexpected error and could not continue."), i18n)).toBe(
       "t:Request failed"
     );
   });

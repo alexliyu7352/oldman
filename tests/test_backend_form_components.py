@@ -811,11 +811,11 @@ class BackendFormComponentTest(unittest.TestCase):
         class TagsForm(TailwindForm):
             tags = TagsField("Tags", delimiter="|")
 
-        initial = TagsForm(data={"tags": " Python | sanic || Python | Redis "})
+        initial = TagsForm(data={"tags": " Python | jinja || Python | Redis "})
         submitted = TagsForm(formdata=RequestFormData({"tags": " 中文标签 | internal space | 中文标签 "}))
         case_sensitive = TagsForm(formdata=RequestFormData({"tags": "Python|python"}))
 
-        self.assertEqual("Python|sanic|Redis", initial.tags.data)
+        self.assertEqual("Python|jinja|Redis", initial.tags.data)
         self.assertEqual("中文标签|internal space", submitted.tags.data)
         self.assertEqual("Python|python", case_sensitive.tags.data)
 
@@ -836,7 +836,7 @@ class BackendFormComponentTest(unittest.TestCase):
             tags = TagsField(
                 "Tags",
                 delimiter="|",
-                default="Python|Sanic",
+                default="Python|Jinja",
                 render_kw={"placeholder": "Add tags", "disabled": True},
             )
 
@@ -846,7 +846,7 @@ class BackendFormComponentTest(unittest.TestCase):
         self.assertIn('data-om-tags-delimiter="|"', html)
         self.assertIn('name="tags"', html)
         self.assertIn('id="id_tags"', html)
-        self.assertIn('value="Python|Sanic"', html)
+        self.assertIn('value="Python|Jinja"', html)
         self.assertIn('placeholder="Add tags"', html)
         self.assertIn("disabled", html)
 

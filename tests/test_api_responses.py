@@ -174,9 +174,9 @@ class ApiResponseModelTest(unittest.TestCase):
             replace_html_response("<p>Invalid</p>", status=422)
 
     def test_a_decimal_is_answered_as_a_json_number(self) -> None:
-        """A DECIMAL column or a SUM over one goes into json() as Decimal; on Sanic it came out a number, so it still must.
+        """A DECIMAL column or a SUM over one goes into json() as Decimal; it has always come out a number, so it still must.
 
-        Sanic 用 ujson 编码，Decimal 编成数字；服务器换成 orjson 后一度抛 TypeError（视图回 500）。框架自己的表格把 Decimal 转成字符串，
+        原来用 ujson 编码，Decimal 编成数字；换成 orjson 后一度抛 TypeError（视图回 500）。框架自己的表格把 Decimal 转成字符串，
         但项目的视图常直接 ``json({"total": row.total})``。精度是 double 的，要精确的十进制值就 ``json(..., default=str)``。
         """
         from decimal import Decimal

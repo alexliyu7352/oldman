@@ -169,7 +169,7 @@ describe("Form", () => {
     for (const error of [
       // A role saved while the permission store is down: the framework's envelope, translated by the server.
       refused(503, { errors: {}, error_code: 1503, message: "权限存储暂时不可用", data: {}, actions: [] }),
-      // Sanic's own error body is an English diagnostic, not a message for users.
+      // The server's own error body is an English diagnostic, not a message for users.
       refused(503, { description: "Service Unavailable", status: 503, message: "The permission store is unavailable" }),
       refused(403, "<p>Forbidden</p>")
     ]) {

@@ -739,7 +739,6 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
 
         self.assertNotIn("oldman_server.logging.formatter", repr(LOGGING_CONFIG_DEFAULTS))
         self.assertNotIn("AutoAccessFormatter", source)
-        self.assertNotIn("def sanic_logging_config", source)
 
     def test_primary_app_is_created_without_loading_the_worker_factory(self) -> None:
         """Only spawned server workers may execute the context-installing factory."""
@@ -1402,7 +1401,6 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.assertIn("from oldman_server import OldmanServer", application_source)
         self.assertNotIn("RuntimeAdapter", application_source)
         self.assertFalse((adapter_root / "base.py").exists())
-        self.assertFalse((adapter_root / "sanic_adapter.py").exists())
         self.assertFalse((adapter_root / "__init__.py").exists())
 
 

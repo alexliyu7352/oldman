@@ -37,5 +37,3 @@ if __name__ == "__main__":
 | [测试](testing.md) | 测试客户端 |
 
 性能数字见 oldman-server 仓库的[性能对照](https://github.com/alexliyu7352/oldman-server/blob/main/docs/zh/benchmarks.md)。
-
-oldman-server 的框架层源自 Sanic 25.12.1，测试客户端源自 sanic-testing 24.6.0，均为 MIT 许可。

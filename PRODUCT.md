@@ -9,7 +9,7 @@ Oldman 面向两类人：用 Python 开发应用的人，以及每天在 Dashboa
 1. **后端渲染优先。** Python 处理数据、权限和主要 HTML。TypeScript 增强交互；简单页面不要求专门编写 Page 子类。
 2. **只有一套共享 UI。** Admin 与业务 Dashboard 可以有不同的业务页面和权限，但共用 `oldman.web`、`oldman-web` 的组件、DOM、样式和交互协议。
 3. **配置有类型，加载有顺序。** 项目只有一个根 Settings 类型；不同服务读取不同 YAML。App 的配置由 App 自己以明确类型提供。
-4. **成熟基础上做必要封装。** 使用 Sanic、SQLAlchemy、Alembic、Jinja、WTForms 等现有实现。增加接线和应用能力，不另造一整套等价底层。
+4. **成熟基础上做必要封装。** 使用 oldman-server、SQLAlchemy、Alembic、Jinja、WTForms 等现有实现。增加接线和应用能力，不另造一整套等价底层。
 5. **从安装后的包使用。** 用户不需要复制框架内部文件，不依赖作者的目录、数据库或工作环境。源码调试与包安装使用同一组公开接口。
 6. **按真实需求扩展。** 通用能力提供明确扩展点，业务逻辑保留在 App 或 Page 中。已有 Core NATS 事件/RPC、Taskiq 持久任务各自服务明确场景；不再套一层含糊的总线，也不预先增加表单 schema 引擎或插件框架来覆盖尚未出现的需求。
 

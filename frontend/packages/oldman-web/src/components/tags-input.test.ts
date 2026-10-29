@@ -5,23 +5,23 @@ describe("TagsInput", () => {
   afterEach(() => document.body.replaceChildren());
 
   it("normalizes text and commits keyboard and pasted tags to the native input", async () => {
-    document.body.innerHTML = '<input name="tags" value=" Python, sanic,,Python ">';
+    document.body.innerHTML = '<input name="tags" value=" Python, jinja,,Python ">';
     const input = document.querySelector<HTMLInputElement>("input")!;
     const component = new TagsInput(input);
 
     await component.start();
 
-    expect(input.value).toBe("Python,sanic");
+    expect(input.value).toBe("Python,jinja");
     const editor = visibleEditor();
     enter(editor, "Redis", "Enter");
     enter(editor, "python", ",");
     paste(editor, "API, worker,API");
 
-    expect(input.value).toBe("Python,sanic,Redis,python,API,worker");
+    expect(input.value).toBe("Python,jinja,Redis,python,API,worker");
 
     editor.value = "";
     editor.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Backspace" }));
-    expect(input.value).toBe("Python,sanic,Redis,python,API");
+    expect(input.value).toBe("Python,jinja,Redis,python,API");
 
     await component.stop();
     expect(document.querySelector(".choices")).toBeNull();
@@ -51,18 +51,18 @@ describe("TagsInput", () => {
   });
 
   it("restores the normalized initial value when the form resets", async () => {
-    document.body.innerHTML = '<form><input name="tags" value=" Python, Sanic "></form>';
+    document.body.innerHTML = '<form><input name="tags" value=" Python, Jinja "></form>';
     const form = document.querySelector<HTMLFormElement>("form")!;
     const input = document.querySelector<HTMLInputElement>("input")!;
     const component = new TagsInput(input);
     await component.start();
 
     enter(visibleEditor(), "Redis", "Enter");
-    expect(input.value).toBe("Python,Sanic,Redis");
+    expect(input.value).toBe("Python,Jinja,Redis");
 
     form.reset();
     await Promise.resolve();
-    expect(input.value).toBe("Python,Sanic");
+    expect(input.value).toBe("Python,Jinja");
 
     await component.stop();
   });
