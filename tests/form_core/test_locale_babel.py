@@ -6,6 +6,8 @@ import asyncio
 from decimal import ROUND_UP, Decimal
 from typing import Any, cast
 
+from babel.numbers import get_group_symbol
+
 from oldman.web.components.forms._core import Form
 from oldman.web.components.forms._core.fields import DecimalField, FieldList
 from oldman.web.components.forms._core.utils import unset_value
@@ -73,14 +75,16 @@ class TestLocaleBabel(UpstreamTestCase):
         _format_test("123.456,789", val, ["es_ES"])
         _format_test("123.456,789", val, ["de_DE"])
         _format_test("-5,2", neg, ["de_DE"])
-        _format_test("-12’345.2", "-12345.2", ["de_CH"])
+        # Babel's data decides the Swiss separator: ’ up to 2.18, ' from 2.19.
+        _format_test(f"-12{get_group_symbol('de_CH')}345.2", "-12345.2", ["de_CH"])
 
     def test_parsing(self):
         expected = Decimal("123456.789")
+        swiss = get_group_symbol("de_CH")
         _parse_test("1,23,456.789", expected)
         _parse_test("1,23,456.789", expected, ["en_US"])
         _parse_test("1.23.456,789", expected, ["de_DE"])
-        _parse_test("1’23’456.789", expected, ["de_CH"])
+        _parse_test(f"1{swiss}23{swiss}456.789", expected, ["de_CH"])
         _fail_parse("1,23,456.5", "Not a valid decimal value.", ["de_DE"])
         _fail_parse("1.234.567,5", "Not a valid decimal value.", ["en_US"])
 
