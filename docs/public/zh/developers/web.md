@@ -32,12 +32,20 @@ from oldman_server.response import BaseHTTPResponse
 
 | oldman 设置 | 服务器设置 |
 | --- | --- |
-| `real_ip_header`（默认不设） | `REAL_IP_HEADER` |
-| `proxies_count` | `PROXIES_COUNT` |
-| `forwarded_secret` | `FORWARDED_SECRET` |
 | `trusted_proxies`（默认空） | `TRUSTED_PROXIES` |
+| `real_ip_header`（默认不设） | `REAL_IP_HEADER` |
+| `proxies_count`（默认不设） | `PROXIES_COUNT` |
+| `forwarded_secret`（默认不设） | `FORWARDED_SECRET` |
 
-它们怎样解析代理头、为什么要配 `trusted_proxies`，见[代理头与客户端地址](../oldman-server/deployment.md#代理头与客户端地址)。默认什么都不设，`request.client_ip` 就是连接的地址。服务在反向代理后面时，设 `real_ip_header`（或 `proxies_count`、`forwarded_secret`），把代理的地址写进 `trusted_proxies`，并让代理覆盖而不是透传客户端发来的同名头。设了 `real_ip_header` 或 `proxies_count` 而 `trusted_proxies` 为空时，能直接连上服务端口的人都能用这个头冒充地址，服务启动时记一条 WARNING。`X-Forwarded-For` 最左一段由客户端控制，可以伪造；这几项都不做"过滤内网、保留公网"的猜测。
+它们怎样解析代理头、为什么要配 `trusted_proxies`，见[代理头与客户端地址](../oldman-server/deployment.md#代理头与客户端地址)。后三项都没设时，oldman 替你定读什么：
+
+- 列了 `trusted_proxies`：来自这些代理的连接取 `X-Forwarded-For` 最右一段，即代理自己追加的那一段（等于 `proxies_count: 1`）。
+- 没列，但服务监听 unix socket（`listen_unix`，或 `native.worker_listen` 写成路径）：信任经 socket 来的连接，同样取最右一段。能连上 socket 的只有本机进程，由 `unix_socket_mode` 限制是哪些账号。
+- 没列，监听 TCP：不读任何代理头，`request.client_ip` 就是连接的地址。
+
+取到客户端地址时，`request.scheme`、`request.host` 也改取 `X-Forwarded-Proto`、`X-Forwarded-Host`（有这些头时）；CSRF 来源检查和用它们拼出的绝对地址随之变化。
+
+后三项设了任何一项，就完全按写的来：有两层代理时设 `proxies_count: 2`；代理只发 `X-Real-IP` 时设 `real_ip_header`，并让代理覆盖而不是透传客户端发来的同名头；`proxies_count: 0` 表示不读。设了 `real_ip_header` 或 `proxies_count` 而 `trusted_proxies` 为空时，能直接连上服务端口的人都能用这个头冒充地址，服务启动时记一条 WARNING。`X-Forwarded-For` 最左一段由客户端控制，可以伪造；这几项都不做"过滤内网、保留公网"的猜测。
 
 `oldman.utils.http.first_public_ip(request)` 提供这种猜测：按 `FORWARDED_CLIENT_IP_HEADERS` 的顺序读取代理头，返回第一个全球可路由地址（`ipaddress.is_global`，同时支持 IPv4 和 IPv6），头里没有时返回公网的对端地址，否则 `None`。它适合日志、统计等接受误差的用途，不能用于鉴权或访问控制，也不会覆盖 `request.client_ip`。
 

@@ -617,6 +617,65 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                 finally:
                     OldmanServer.unregister_app(web_app)
 
+    def test_a_trusted_proxy_is_enough_for_the_client_address(self) -> None:
+        """Naming the proxy, or listening on a unix socket, reads X-Forwarded-For; a header setting is left as written.
+
+        取最右一段：那是可信代理自己加上的，左边的内容由客户端控制。兜底不用 X-Real-IP：代理没设这个头时，客户端写的会原样透传。
+        """
+        web = self.settings.web
+        web.static.url = ""
+        web.media.url = ""
+        cases: dict[str, tuple[dict[str, Any], tuple[Any, Any, Any]]] = {
+            "nothing": ({}, (None, None, None)),
+            "a listed proxy": ({"trusted_proxies": ["127.0.0.1"]}, (["127.0.0.1"], 1, None)),
+            "a unix socket": ({"listen_unix": "/run/app/app.sock"}, (["unix"], 1, None)),
+            "unix sockets of the workers": ({"worker_listen": "/run/app/{n}.sock"}, (["unix"], 1, None)),
+            "ports of the workers": ({"worker_listen": "127.0.0.1:81{n:02d}"}, (None, None, None)),
+            "a unix socket and a listed proxy": ({"listen_unix": "/run/app/app.sock", "trusted_proxies": ["10.0.0.1"]}, (["10.0.0.1"], 1, None)),
+            "a header": ({"trusted_proxies": ["127.0.0.1"], "real_ip_header": "X-Real-IP"}, (["127.0.0.1"], None, "X-Real-IP")),
+            "a header on a unix socket": ({"listen_unix": "/run/app/app.sock", "real_ip_header": "X-Real-IP"}, (None, None, "X-Real-IP")),
+            "two proxies": ({"trusted_proxies": ["127.0.0.1"], "proxies_count": 2}, (["127.0.0.1"], 2, None)),
+            "turned off": ({"trusted_proxies": ["127.0.0.1"], "proxies_count": 0}, (["127.0.0.1"], 0, None)),
+            "a forwarded secret": ({"trusted_proxies": ["127.0.0.1"], "forwarded_secret": "edge"}, (["127.0.0.1"], None, None)),
+        }
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("OLDMAN_SERVER_")}
+        for number, (name, (configured, expected)) in enumerate(cases.items()):
+            with self.subTest(name):
+                web.trusted_proxies = configured.get("trusted_proxies", [])
+                web.listen_unix = configured.get("listen_unix")
+                web.native.worker_listen = configured.get("worker_listen")
+                web.real_ip_header = configured.get("real_ip_header")
+                web.proxies_count = configured.get("proxies_count")
+                web.forwarded_secret = configured.get("forwarded_secret")
+                application = ConcreteWebApplication(f"runtime-proxy-default-{number}")
+                with patch.dict(os.environ, environment, clear=True), patch.object(application, "_setup_system_signals"):
+                    web_app = application.create_app()
+                try:
+                    config = web_app.config
+                    self.assertEqual(expected, (config.TRUSTED_PROXIES, config.PROXIES_COUNT, config.REAL_IP_HEADER))
+                finally:
+                    OldmanServer.unregister_app(web_app)
+
+    def test_a_trusted_proxy_from_the_environment_or_the_runtime_config_counts_too(self) -> None:
+        """The default follows the server's final configuration, not only the web settings."""
+        self.settings.web.static.url = ""
+        self.settings.web.media.url = ""
+        for source in ("environment", "runtime config"):
+            with self.subTest(source):
+                application = ConcreteWebApplication(f"runtime-proxy-{source.split()[0]}")
+                environment = {"OLDMAN_SERVER_TRUSTED_PROXIES": "127.0.0.1"} if source == "environment" else {}
+                runtime_config = None if source == "environment" else {"TRUSTED_PROXIES": "127.0.0.1"}
+                with (
+                    patch.dict(os.environ, environment),
+                    patch.object(application, "_setup_system_signals"),
+                    patch.object(application, "get_runtime_config", return_value=runtime_config),
+                ):
+                    web_app = application.create_app()
+                try:
+                    self.assertEqual(("127.0.0.1", 1), (web_app.config.TRUSTED_PROXIES, web_app.config.PROXIES_COUNT))
+                finally:
+                    OldmanServer.unregister_app(web_app)
+
     def test_proxy_headers_believed_from_every_connection_are_warned_about_at_startup(self) -> None:
         """A proxy header with no trusted proxy listed lets anyone who reaches the port claim any address.
 

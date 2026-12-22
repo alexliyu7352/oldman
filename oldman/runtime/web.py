@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Any, ClassVar, cast
 
 from oldman_server import OldmanServer
+from oldman_server.config import Config
 from oldman_server.mixins.listeners import ListenerEvent
+from oldman_server.native.listen import address as worker_listen_address
 from oldman_server.worker.loader import AppLoader
 
 import oldman.conf as conf
@@ -140,6 +142,7 @@ class WebApplication(BaseApplication):
         runtime_config = self.get_runtime_config()
         if runtime_config:
             self._app.update_config(runtime_config)
+        _read_forwarded_for_from_trusted_proxies(self._app.config, settings.web.listen_unix)
         # The server must not pre-color records that may also reach plain file sinks.
         self._app.update_config({"NO_COLOR": True})
 
@@ -355,6 +358,25 @@ class WebApplication(BaseApplication):
         finally:
             # OldmanServer.serve returns only after its WorkerManager joined workers.
             self._close_logging()
+
+
+def _read_forwarded_for_from_trusted_proxies(config: Config, listen_unix: str | None) -> None:
+    """Without a proxy header setting, take the client address from the X-Forwarded-For a trusted proxy sends.
+
+    列出可信代理就说明服务在代理后面，再要求写明读哪个头，漏写时所有访客会共用代理的地址。监听 unix socket 时连上来的只有本机的代理，
+    而且这种连接没有地址可以退回去用，所以没列可信代理时信任 unix 连接。
+
+    取最右一段（``PROXIES_COUNT = 1``）：它是代理自己加上的，左边的内容由客户端控制。不退回 X-Real-IP：代理没设这个头时，
+    客户端写的会原样透传。``REAL_IP_HEADER``、``PROXIES_COUNT``、``FORWARDED_SECRET`` 写了任何一项就不动（``PROXIES_COUNT = 0`` 即不读）。
+    看的是服务器最终的配置，``OLDMAN_SERVER_*`` 环境变量和 ``get_runtime_config()`` 给的值也算。
+    """
+    if config.REAL_IP_HEADER or config.PROXIES_COUNT is not None or config.FORWARDED_SECRET:
+        return
+    worker_listen = config.NATIVE_WORKER_LISTEN
+    if config.TRUSTED_PROXIES is None and (listen_unix or (worker_listen and worker_listen_address(worker_listen, 0)[0] == "unix")):
+        config.TRUSTED_PROXIES = ["unix"]
+    if config.TRUSTED_PROXIES:
+        config.PROXIES_COUNT = 1
 
 
 def _warn_about_untrusted_proxy_headers(app: OldmanServer) -> None:

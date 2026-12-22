@@ -1290,7 +1290,8 @@ class WebConfig(ConfigModel):
     trusted_proxies: list[str] = Field(
         default_factory=list,
         description='Addresses or networks of the proxies in front (and "unix" for unix socket connections): only their '
-        "connections' forwarded headers count; empty: every connection's, as without the setting",
+        "connections' forwarded headers count, and X-Forwarded-For is read unless a header setting below says otherwise. "
+        "Empty: a header setting counts for every connection; without one, only unix socket connections are trusted",
     )
     native: NativeConfig = Field(default_factory=NativeConfig, description="The native HTTP host of oldman-server")
     auto_reload: bool = Field(default=False, description="Enable source auto reload")
@@ -1307,12 +1308,13 @@ class WebConfig(ConfigModel):
     keep_alive_timeout: int = Field(default=120, description="Server keep-alive timeout in seconds")
     real_ip_header: str | None = Field(
         default=None,
-        description="Header a proxy writes the client address into, such as X-Real-IP; unset: no such header is read and "
-        "request.client_ip is the connection's address. Behind a proxy also list it in trusted_proxies",
+        description="Header a proxy writes the client address into, such as X-Real-IP, instead of X-Forwarded-For; the proxy "
+        "must overwrite what the client sent. Also list the proxy in trusted_proxies",
     )
     proxies_count: int | None = Field(
         default=None,
-        description="Number of trusted proxies that append to X-Forwarded-For; unset ignores that header",
+        description="Number of trusted proxies that append to X-Forwarded-For; unset: 1 with a trusted proxy and no other "
+        "header setting, otherwise the header is ignored, as with 0",
     )
     forwarded_secret: OptionalSecret = Field(
         default=None,

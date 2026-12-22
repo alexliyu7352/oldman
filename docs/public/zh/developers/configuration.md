@@ -279,7 +279,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 这些字段多数原样交给服务器；超时、原生主机、代理头和 worker 的含义见服务器一章的[常用设置](../oldman-server/application.md#常用设置)、[原生主机](../oldman-server/native-host.md)和[部署](../oldman-server/deployment.md)，下表只列 oldman 的设置名、默认值和它替你定的部分。
 
-有值的设置由 oldman 交给服务器，盖过服务器的 `OLDMAN_SERVER_*` 环境变量；没设（`null`）的几项不交：`proxies_count`、`forwarded_secret`、`trusted_proxies`、`web.native.*`、`worker_health_timeout`、`web.cors.allow_headers`，以及 `web.cors.origins` 为空时的来源，这些由服务器取自己的默认值或对应的环境变量（例如 `OLDMAN_SERVER_NATIVE_SERVER=false` 临时换成 asyncio 服务器）。
+有值的设置由 oldman 交给服务器，盖过服务器的 `OLDMAN_SERVER_*` 环境变量；没设（`null` 或空）的几项不交：`real_ip_header`、`proxies_count`、`forwarded_secret`、`trusted_proxies`、`web.native.*`、`worker_health_timeout`，以及 `web.cors` 的 `origins`、`allow_headers`、`expose_headers`，这些由服务器取自己的默认值或对应的环境变量（例如 `OLDMAN_SERVER_NATIVE_SERVER=false` 临时换成 asyncio 服务器）。
 
 | 字段 | 默认 |
 | --- | --- |
@@ -293,9 +293,9 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.workers` / `access_log` | `1` / `False` |
 | `web.worker_health_timeout` | 不设：不监视。秒，至少 1：worker 的事件循环这么久没有心跳就由 worker manager 重启（对应服务器的 `WORKER_HEALTH_TIMEOUT`），见 [WebApplication](applications.md#webapplication) |
 | `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 都是 120 秒 |
-| `web.trusted_proxies` | 空：每个连接发来的代理头都算数（与没有这项时相同）。列出前面代理的地址或网段（unix socket 连接写 `"unix"`）后，只有来自它们的连接，`real_ip_header`、`proxies_count`、`forwarded_secret` 才生效，其他连接的 `request.client_ip`、协议和主机取实际连接（`TRUSTED_PROXIES`） |
-| `web.real_ip_header` | 不设：不读这个头，`request.client_ip` 是连接的地址。服务在代理后面时设成代理写入客户端地址的头（如 `X-Real-IP`），服务器直接采用它的值作为 `request.client_ip`（设了 `trusted_proxies` 时只对受信连接）；设了它或 `proxies_count` 而 `trusted_proxies` 为空时，启动记一条 WARNING |
-| `web.proxies_count` / `forwarded_secret` | 都未设置；设置后服务器才解析 `X-Forwarded-For` 或 RFC 7239 `Forwarded`（设了 `trusted_proxies` 时只对受信连接），见[客户端地址与代理](web.md#客户端地址与代理) |
+| `web.trusted_proxies` | 空。服务在代理后面时列出代理的地址或网段（unix socket 连接写 `"unix"`）：只有来自它们的连接，代理头才算数，其他连接的 `request.client_ip`、协议和主机取实际连接（`TRUSTED_PROXIES`）。下面三项都没设时，列了它就读 `X-Forwarded-For`；它也没列而服务监听 unix socket（`listen_unix`，或 `native.worker_listen` 写成路径）时，等于写了 `["unix"]` |
+| `web.real_ip_header` | 不设。代理把客户端地址写在别的头（如 `X-Real-IP`）而不是 `X-Forwarded-For` 时设成那个头，服务器直接采用它的值；代理必须覆盖客户端自带的同名头。设了它或 `proxies_count` 而 `trusted_proxies` 为空时，每个连接的头都算数，启动记一条 WARNING |
+| `web.proxies_count` / `forwarded_secret` | 都不设。`proxies_count` 是访客前面可信代理的层数，取 `X-Forwarded-For` 从右数第几段：有可信代理而三项都没设时按 1，设成 `0` 则不读；`forwarded_secret` 改读 RFC 7239 的 `Forwarded`。见[客户端地址与代理](web.md#客户端地址与代理) |
 | `web.fallback_error_format` | `auto`，也可设 `html`、`json`、`text` |
 | `web.websocket_max_size` | `1048576` 字节 |
 | `web.websocket_ping_interval` / `websocket_ping_timeout` | 5 / 20 秒 |
