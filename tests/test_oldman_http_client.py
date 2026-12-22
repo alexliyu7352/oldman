@@ -764,6 +764,27 @@ class HttpResponseContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(cookie.domain_specified)
         self.assertFalse(cookie.domain_initial_dot)
 
+    async def test_aiohttp_export_keeps_a_host_only_cookie_off_subdomains(self) -> None:
+        """A cookie set without Domain stays host-only; one of the same name with Domain on another path does not.
+
+        aiohttp 3.14.4 起 host_only_cookies 的键多了路径。键对不上时不报错，只会把每个 Cookie 都导出成对子域名有效。
+        """
+
+        from yarl import URL
+
+        from oldman.contrib.http.backends.aiohttp import _export_cookie_jar, _to_aiohttp_cookie_jar
+
+        native = _to_aiohttp_cookie_jar(None)
+        native.update_cookies(SimpleCookie("sid=host; Path=/"), URL("https://example.test/"))
+        native.update_cookies(SimpleCookie("sid=wide; Path=/app; Domain=example.test"), URL("https://example.test/app"))
+        exported = CookieJar()
+        _export_cookie_jar(native, exported)
+
+        self.assertEqual(
+            {("host", "example.test", False), ("wide", ".example.test", True)},
+            {(cookie.value, cookie.domain, cookie.domain_specified) for cookie in exported},
+        )
+
 
 class HttpBackendMatrixTest(unittest.IsolatedAsyncioTestCase):
     """Run the same public contract against all three real backend libraries."""

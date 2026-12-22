@@ -109,13 +109,14 @@ def _import_cookie_jar(native_jar: aiohttp.CookieJar, cookies: CookieJar) -> Non
 def _export_cookie_jar(native_jar: aiohttp.CookieJar, destination: CookieJar) -> None:
     """把 aiohttp 原生 CookieJar 的有效状态导出到标准库 CookieJar。"""
 
-    # aiohttp 没有公开过期时间的导出接口；精确锁定 3.14.3 后把私有访问限制在此边界。
+    # aiohttp has no public way to export cookie expiry times.
+    # pyproject.toml 精确锁定 aiohttp 的版本，私有访问只限于此处；升级时核对这两个私有成员。
     native_jar._do_expiration()  # pyright: ignore[reportPrivateUsage]
     exported: list[Cookie] = []
     host_only_cookies = native_jar.host_only_cookies
     for (domain, storage_path), cookies in native_jar.cookies.items():
         for name, morsel in cookies.items():
-            host_only = (domain, name) in host_only_cookies
+            host_only = (domain, storage_path, name) in host_only_cookies
             domain_cookie = bool(domain) and not host_only
             cookie_domain = f".{domain.lstrip('.')}" if domain_cookie else domain
             expiration = native_jar._expirations.get(  # pyright: ignore[reportPrivateUsage]
