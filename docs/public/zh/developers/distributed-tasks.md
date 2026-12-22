@@ -119,7 +119,7 @@ broker 一次 startup 有总预算；启动异常也进入 shutdown 的五秒默
 
 实际适配文件为 [broker.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/tasks/distributed/broker.py)、[receiver.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/tasks/distributed/receiver.py)、[results.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/tasks/distributed/results.py)、[scheduler.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/tasks/distributed/scheduler.py)、[worker.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/tasks/distributed/worker.py) 和 [runtime/taskiq.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/runtime/taskiq.py)。协议用原生类型；内部私有字段/钩子不是用户扩展 API。
 
-pyproject.toml 固定 Taskiq 0.12.6、taskiq-nats 0.6.0、taskiq-redis 1.2.3、nats-py 2.15.0；Redis 的声明范围是 `>=8,<9`，本轮实际验证版本为 8.1.0，不能把验证版本误称为安装时的精确锁定。升级时重点核对 Receiver 接纳/ACK/结果失败语义、ProcessManager action 扩展、SchedulerLoop 刷新和停止、Redis 来源关闭，以及 nats-py TLS/close 实例修补；不能只通过 import 就升级。
+pyproject.toml 固定 Taskiq 0.12.6、taskiq-nats 0.6.0、taskiq-redis 1.2.3、nats-py 2.15.0；Redis 的声明范围是 `>=8,<9`，本轮实际验证版本为 8.2.1，不能把验证版本误称为安装时的精确锁定。升级时重点核对 Receiver 接纳/ACK/结果失败语义、ProcessManager action 扩展、SchedulerLoop 刷新和停止、Redis 来源关闭，以及 nats-py TLS/close 实例修补；不能只通过 import 就升级。
 
 `tests/test_oldman_distributed_tasks.py` 属于常规 Python 门禁，启动自己的 NATS 与 Redis，创建自己的端口、目录、namespace；程序从哪里找见[测试隔离约束](testing.md#真实服务检查)。`tests/taskiq_fault_checks.py` 是其故障辅助，不是生产运行器。Demo 的任务函数/真实 SQLite/Storage 测试在其 `tests/test_examples_tasks.py`；浏览器另验真正点击、权限、排队、结果、计划、退出和故障反馈。
 
