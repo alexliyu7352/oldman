@@ -217,9 +217,23 @@ def exercise(nats_port: int, redis_port: int, root: Path) -> None:
     from taskiq import TaskiqEvents
     from taskiq.exceptions import SendTaskError
 
+    from oldman.conf.schemas import RedisConnectionConfig
     from oldman.tasks.distributed import broker, schedule_source
     from oldman.tasks.distributed.broker import TaskiqBroker
     from oldman.tasks.distributed.receiver import RenewingReceiver
+    from oldman.tasks.distributed.results import binary_redis_options
+
+    # The byte-oriented pools drop only decode_responses, and a unix socket URL keeps its `unix://` form.
+    # redis-py 8.2 起拒绝 `unix:/path`，经 urlunsplit 重组的地址会让 broker 连建都建不起来。
+    for url, expected in {
+        "unix:///run/redis.sock": "unix:///run/redis.sock",
+        "unix:///run/redis.sock?db=2": "unix:///run/redis.sock?db=2",
+        "unix:///run/redis.sock?db=2&decode_responses=true": "unix:///run/redis.sock?db=2",
+        "unix:///run/redis.sock?decode_responses=true": "unix:///run/redis.sock",
+        "rediss://user:secret@redis.example:6380/4?decode_responses=true&ssl_cert_reqs=none": "rediss://user:secret@redis.example:6380/4?ssl_cert_reqs=none",
+    }.items():
+        pool_url, pool_options = binary_redis_options(RedisConnectionConfig(redis_url=url))
+        assert (pool_url, pool_options["decode_responses"]) == (expected, False), (url, pool_url)
 
     executed: list[str] = []
 

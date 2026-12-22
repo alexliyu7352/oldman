@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from redis.asyncio import BlockingConnectionPool, Redis
 from taskiq import TaskiqResult
@@ -21,9 +21,16 @@ def binary_redis_options(config: RedisConnectionConfig) -> tuple[str, dict[str, 
     options["max_connection_pool_size"] = options.pop("max_connections")
     # redis-py gives query parameters priority over kwargs. Remove only this one
     # override; credentials, database, TLS and other explicit URL options survive.
-    url = urlsplit(config.redis_url)
-    query = [(key, value) for key, value in parse_qsl(url.query, keep_blank_values=True) if key != "decode_responses"]
-    return urlunsplit(url._replace(query=urlencode(query))), options
+    url = config.redis_url
+    query = parse_qsl(urlsplit(url).query, keep_blank_values=True)
+    kept = [(key, value) for key, value in query if key != "decode_responses"]
+    if len(kept) == len(query):
+        return url, options
+    # Replace only the query and keep the rest of the URL as written.
+    # urlunsplit 会把 unix:///run/redis.sock 写回成 unix:/run/redis.sock，redis-py 8.2 起不再接受这种写法。
+    before_query, _, after_query = url.partition("?")
+    _, fragment_mark, fragment = after_query.partition("#")
+    return before_query + (f"?{urlencode(kept)}" if kept else "") + fragment_mark + fragment, options
 
 
 class OptionalResultBackend(RedisAsyncResultBackend[Any]):
