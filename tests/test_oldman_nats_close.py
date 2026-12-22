@@ -47,16 +47,21 @@ class ObservedConnection(NATSConnection):
     """Observe real provider callbacks without changing its connection or stop code."""
 
     def __init__(self, url: str, **kwargs: Any) -> None:
-        self.errors: list[Exception] = []
+        self.errors_after_close: list[Exception] = []
         self.closed_count = 0
         self.fail_error_callback = False
         super().__init__(servers=[url], name="close-test", namespace="close_test", **kwargs)
 
     async def _error_callback(self, error: Exception) -> None:
-        """Record errors; optionally exercise failure in final-flush error reporting."""
-        self.errors.append(error)
-        if self.fail_error_callback and isinstance(error, (TypeError, RuntimeError)):
-            raise RuntimeError("test error callback failed")
+        """Record the final-flush error; optionally exercise failure in reporting it.
+
+        最后一次 flush 的错误是唯一在关闭回调之后才回报的错误，所以按回报时机认它，不按类型：
+        类型取决于事件循环和 Python 版本（3.12 的 asyncio 是 TypeError，3.13 起是 ConnectionResetError）。
+        """
+        if self.closed_count:
+            self.errors_after_close.append(error)
+            if self.fail_error_callback:
+                raise RuntimeError("test error callback failed")
 
     async def _closed_callback(self) -> None:
         """Count the actual native close callback."""
@@ -374,7 +379,7 @@ class NatsCloseTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ConnectionReconnectingError):
             await self.provider.stop()
         await self.assert_released(client)
-        self.assertTrue(any(isinstance(error, (TypeError, RuntimeError)) for error in self.provider.errors))
+        self.assertEqual(1, len(self.provider.errors_after_close))
         self.assertIsNone(self.provider.broker._connection)
         await self.provider.stop()
         self.assertEqual(1, self.provider.closed_count)
