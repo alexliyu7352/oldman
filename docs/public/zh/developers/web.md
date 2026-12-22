@@ -43,7 +43,7 @@ from oldman_server.response import BaseHTTPResponse
 - 没列，但服务监听 unix socket（`listen_unix`，或 `native.worker_listen` 写成路径）：信任经 socket 来的连接，同样取最右一段。能连上 socket 的只有本机进程，由 `unix_socket_mode` 限制是哪些账号。
 - 没列，监听 TCP：不读任何代理头，`request.client_ip` 就是连接的地址。
 
-取到客户端地址时，`request.scheme`、`request.host` 也改取 `X-Forwarded-Proto`、`X-Forwarded-Host`（有这些头时）；CSRF 来源检查和用它们拼出的绝对地址随之变化。
+取到客户端地址时，`request.scheme`、`request.host` 也改取 `X-Forwarded-Proto`、`X-Forwarded-Host`（有这些头时）；CSRF 来源检查和用它们拼出的绝对地址随之变化。这些头没有“最右一段”可取，代理转发什么就是什么，所以代理要自己写上或清掉它们，见[反向代理与长连接](../users/deployment.md#反向代理与长连接)。
 
 后三项设了任何一项，就完全按写的来：有两层代理时设 `proxies_count: 2`；代理只发 `X-Real-IP` 时设 `real_ip_header`，并让代理覆盖而不是透传客户端发来的同名头；`proxies_count: 0` 表示不读。设了 `real_ip_header` 或 `proxies_count` 而 `trusted_proxies` 为空时，能直接连上服务端口的人都能用这个头冒充地址，服务启动时记一条 WARNING。`X-Forwarded-For` 最左一段由客户端控制，可以伪造；这几项都不做"过滤内网、保留公网"的猜测。
 

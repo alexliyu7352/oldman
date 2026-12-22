@@ -100,7 +100,19 @@ Taskiq Worker/Scheduler 另见[任务部署与停止](distributed-tasks.md#7-停
 
 ## 反向代理与长连接
 
-- 只允许可信代理访问内部监听端口，并把代理的地址写进 `web.trusted_proxies`。通常只要这一项：访客地址取代理追加在 `X-Forwarded-For` 最后的那一段（nginx 写 `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`），协议、主机取 `X-Forwarded-Proto`、`X-Forwarded-Host`。服务监听 unix socket（`web.listen_unix`，或 `web.native.worker_listen` 写成路径）时，经 socket 来的连接默认就受信任，这一项也不用写。
+- 只允许可信代理访问内部监听端口，并把代理的地址写进 `web.trusted_proxies`。服务这边通常只要这一项：访客地址取代理追加在 `X-Forwarded-For` 最后的那一段，协议取 `X-Forwarded-Proto`，主机和端口取 `X-Forwarded-Host`、`X-Forwarded-Port`（没有时取 `Host`）。
+- 受信任的代理发来的这些头都照单全收，而 nginx 会把访客自带的同名头原样转发，所以每一个都要由 nginx 写上或清掉，否则访客能让 `request.host` 和用它拼出的网址变成别的域名：
+
+  ```nginx
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Forwarded-Host "";   # 空值：不转发访客自带的
+  proxy_set_header X-Forwarded-Port "";
+  proxy_set_header X-Forwarded-Path "";
+  ```
+
+- 服务监听 unix socket（`web.listen_unix`，或 `web.native.worker_listen` 写成路径）时，经 socket 来的连接默认就受信任，`web.trusted_proxies` 可以不写；自己写的话要包含 `"unix"`，只写 `127.0.0.1` 时 socket 连接不受信任，访客地址是空的，按 IP 的限流不起作用。socket 默认本机任何账号都能连上，也就都能自报访客地址；把 `web.unix_socket_mode` 设成 `"0o660"`，只让 nginx 所在的组连接。
 - 监听 TCP 端口而没写 `web.trusted_proxies` 时，所有访客都算成代理的地址：登录与找回密码按 IP 的限流会变成全站共用一份，协议、主机取内部连接的，CSRF 来源检查也可能把正常的提交拒掉。
 - 访客前面有两层代理（例如 CDN 再到 nginx）时设 `web.proxies_count: 2`，从右数第二段才是访客。层数不能写得比实际多，否则取到的是访客自己写的内容。代理不发 `X-Forwarded-For`、只发 `X-Real-IP` 之类的头时设 `web.real_ip_header`，并让代理用真实地址覆盖它，不能转发客户端自带的。
 - nginx 的配置、每个 worker 一个地址（`web.native.worker_listen`）、unix socket 的权限（`web.listen_unix`、`web.unix_socket_mode`）见服务器一章的[放在 nginx 之后](../oldman-server/deployment.md#放在-nginx-之后)。
