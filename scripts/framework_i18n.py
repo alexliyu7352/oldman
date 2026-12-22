@@ -12,6 +12,9 @@ The template is built by the same extraction a project's ``i18n extract`` uses f
 half, so the two can never cover different messages. Locations are written without line numbers:
 moving code does not make the catalog stale, only adding, changing or removing a message does.
 
+表头里的 ``Generated-By`` 记录写出文件的 Babel 版本。检查时不比这一行：换一版 Babel 不会让目录显得过期，
+也不必为此重新生成。
+
 Run from the framework root, in this order:
 
     .venv/bin/python scripts/framework_i18n.py update    # rebuild the template, merge it into each language
@@ -25,18 +28,20 @@ runs the same check in the test suite.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from io import BytesIO
 from pathlib import Path
 
 from babel.messages.catalog import Catalog
-from babel.messages.mofile import write_mo
+from babel.messages.mofile import read_mo, write_mo
 from babel.messages.pofile import read_po, write_po
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "oldman" / "locales"
 TEMPLATE = LOCALES / "messages.pot"
 LANGUAGES = ("zh_Hans", "zh_Hant")
+GENERATED_BY = re.compile(rb'^"Generated-By: [^\n]*\n', re.MULTILINE)
 
 
 def catalog_path(language: str, suffix: str) -> Path:
@@ -63,6 +68,16 @@ def compiled_bytes(catalog: Catalog) -> bytes:
     buffer = BytesIO()
     write_mo(buffer, catalog, use_fuzzy=False)
     return buffer.getvalue()
+
+
+def without_generator(po: bytes) -> bytes:
+    """A ``.po`` without its ``Generated-By`` header line, the one line that changes with the Babel version."""
+    return GENERATED_BY.sub(b"", po)
+
+
+def mo_messages(mo: bytes) -> list[tuple[object, object, str | None]]:
+    """A ``.mo`` read back as (id, translation, context); this Babel rebuilds the header, so the version stamp cancels out."""
+    return [(message.id, message.string, message.context) for message in read_mo(BytesIO(mo))]
 
 
 def build_template() -> Catalog:
@@ -119,7 +134,7 @@ def problems() -> list[str]:
             found.append(f"{po_path.relative_to(ROOT)} is missing; run `scripts/framework_i18n.py update`")
             continue
         catalog = read_catalog(po_path, language)
-        if po_path.read_bytes() != catalog_bytes(catalog) or identities(catalog) != expected:
+        if without_generator(po_path.read_bytes()) != without_generator(catalog_bytes(catalog)) or identities(catalog) != expected:
             found.append(f"{po_path.relative_to(ROOT)} does not match the template; run `scripts/framework_i18n.py update`")
         for message in catalog:
             if not message.id:
@@ -129,7 +144,7 @@ def problems() -> list[str]:
             elif message.fuzzy:
                 found.append(f"{po_path.relative_to(ROOT)}: fuzzy, confirm the translation: {message.id!r}")
         mo_path = catalog_path(language, "mo")
-        if not mo_path.is_file() or mo_path.read_bytes() != compiled_bytes(catalog):
+        if not mo_path.is_file() or mo_messages(mo_path.read_bytes()) != mo_messages(compiled_bytes(catalog)):
             found.append(f"{mo_path.relative_to(ROOT)} does not match its .po; run `scripts/framework_i18n.py compile`")
     return found
 
