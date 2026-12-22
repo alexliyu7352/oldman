@@ -7,6 +7,7 @@ The suite owns its server and temporary storage and runs cases sequentially.
 from __future__ import annotations
 
 import asyncio
+import logging
 import socket
 import subprocess
 import tempfile
@@ -406,13 +407,20 @@ class NatsCloseTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_stop_logs_the_disconnect_as_information_and_a_lost_server_as_a_warning(self) -> None:
         """nats-py reports a close on purpose through the same callback as a lost server; only the latter is a fault."""
+
+        def disconnects(records: list[logging.LogRecord]) -> list[str]:
+            """Levels of the disconnect records."""
+            return [r.levelname for r in records if r.getMessage() == "NATS disconnected: close-test"]
+
         client = await self.connect()
         with self.assertLogs("default.close-test.nats", level="INFO") as lost:
             await self.stop_server()
+            # Wait for the record itself, not for client.is_reconnecting.
+            # nats-py 先改成重连状态，等旧连接关完才调用断开回调，看到状态时日志可能还没写。
             async with asyncio.timeout(5):
-                while not client.is_reconnecting:
+                while not disconnects(lost.records):
                     await asyncio.sleep(0.01)
-        self.assertIn(("WARNING", "NATS disconnected: close-test"), [(r.levelname, r.getMessage()) for r in lost.records])
+        self.assertEqual(["WARNING"], disconnects(lost.records))
 
         self.server = self.start_server()
         async with asyncio.timeout(10):
@@ -420,8 +428,7 @@ class NatsCloseTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.05)
         with self.assertLogs("default.close-test.nats", level="INFO") as stopped:
             await self.provider.stop()
-        disconnects = [r.levelname for r in stopped.records if r.getMessage() == "NATS disconnected: close-test"]
-        self.assertEqual(["INFO"], disconnects)
+        self.assertEqual(["INFO"], disconnects(stopped.records))
 
     async def test_error_callback_exception_happens_after_cleanup(self) -> None:
         """Reporting the failed flush may raise without leaving a subscription behind."""
