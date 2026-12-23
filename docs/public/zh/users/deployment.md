@@ -43,6 +43,7 @@ web:
   auto_reload: false
   listen_host: 127.0.0.1
   listen_port: 18080
+  trusted_proxies: ["127.0.0.1"]   # 本机代理连过来的地址
   domain: https://dashboard.example.com
   fallback_error_format: auto
   session:
@@ -51,7 +52,7 @@ web:
     cookie_samesite: Lax
 ```
 
-这是合并到已有配置的片段，域名必须替换；不能因此删除 session.enabled、Redis 等其他字段。开发机 HTTP 下不要开启 Secure Cookie 后又误判登录无效。
+这是合并到已有配置的片段，域名必须替换；不能因此删除 session.enabled、Redis 等其他字段。片段里 TLS 由同一台机器上的代理（如 nginx）终止；漏写 `trusted_proxies` 时，所有访客都算成代理的地址，共用一份登录限流。代理要写上哪些头，见[反向代理与长连接](#反向代理与长连接)。开发机 HTTP 下不要开启 Secure Cookie 后又误判登录无效。
 
 ## 数据库和静态资源
 
@@ -114,7 +115,7 @@ Taskiq Worker/Scheduler 另见[任务部署与停止](distributed-tasks.md#7-停
 
 - 服务监听 unix socket（`web.listen_unix`，或 `web.native.worker_listen` 写成路径）时，经 socket 来的连接默认就受信任，`web.trusted_proxies` 可以不写；自己写的话要包含 `"unix"`，只写 `127.0.0.1` 时 socket 连接不受信任，访客地址是空的，按 IP 的限流不起作用。socket 默认本机任何账号都能连上，也就都能自报访客地址；把 `web.unix_socket_mode` 设成 `"0o660"`，只让 nginx 所在的组连接。[IP 白名单](../developers/web.md#ip-白名单)认不出经 socket 来的请求，要用它就监听 TCP 端口，并把代理的地址写进 `web.trusted_proxies`。
 - 监听 TCP 端口而没写 `web.trusted_proxies` 时，所有访客都算成代理的地址：登录与找回密码按 IP 的限流会变成全站共用一份，协议、主机取内部连接的，CSRF 来源检查也可能把正常的提交拒掉；IP 白名单里列了代理的地址时，会放行所有访客。
-- 访客前面有两层代理（例如 CDN 再到 nginx）时设 `web.proxies_count: 2`，从右数第二段才是访客。层数不能写得比实际多，否则取到的是访客自己写的内容。代理不发 `X-Forwarded-For`、只发 `X-Real-IP` 之类的头时设 `web.real_ip_header`，并让代理用真实地址覆盖它，不能转发客户端自带的。
+- 访客前面有两层代理（例如 CDN 再到 nginx）时设 `web.proxies_count: 2`，从右数第二段才是访客。层数不能写得比实际多，否则取到的是访客自己写的内容。同样的原因，nginx 要只接受 CDN 的连接（用防火墙，或 `allow` CDN 的网段再 `deny all`）：绕过 CDN 直接连上 nginx 的访客少经过一层，他自己写的那一段正好排在右数第二，可以冒充任何地址，按 IP 的限流和 IP 白名单都拦不住。代理不发 `X-Forwarded-For`、只发 `X-Real-IP` 之类的头时设 `web.real_ip_header`，并让代理用真实地址覆盖它，不能转发客户端自带的。
 - nginx 的配置、每个 worker 一个地址（`web.native.worker_listen`）、unix socket 的权限（`web.listen_unix`、`web.unix_socket_mode`）见服务器一章的[放在 nginx 之后](../oldman-server/deployment.md#放在-nginx-之后)。
 - TLS、可信转发头和公开域名须一致，否则安全 Cookie、重定向和 CSRF 来源检查可能出错。
 - SSE 路径需要持续转发、不缓冲事件，并给连接留出足够空闲超时；心跳不能穿过一个一直缓存响应的代理。
