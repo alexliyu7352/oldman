@@ -53,9 +53,14 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host "";   # 空值：不转发访客自带的
+        proxy_set_header X-Forwarded-Port "";
+        proxy_set_header X-Forwarded-Path "";
     }
 }
 ```
+
+最后三行不能省：服务器信任 nginx 之后会读这几个头，nginx 没写的头会把访客自带的原样转发，访客就能决定 `request.host` 和用它拼出的网址。
 
 为什么要每个 worker 一个地址：nginx 默认对上游用 HTTP/1.1 并复用连接，且优先取最近释放的空闲连接。负载不高时少数几条“热”连接承担大部分请求，所以只给 nginx 一个地址时，请求集中在这几条连接所在的 worker。以 OpenResty 1.31 实测，约四成负载（2 万请求/秒，两个 worker 共约 5 万/秒的能力）时，较闲与较忙 worker 的请求比，TCP 地址最低 0.10，unix socket 最低 0.72，较忙 worker 的 Python 线程到 0.9 核；每个 worker 一个地址并用 `least_conn` 时为 0.97–1.0，两边各约 0.65 核。服务器只能决定连接落在哪个进程，决定不了 nginx 在已有连接上怎么分请求，所以要让 nginx 分别看待各 worker。
 
@@ -101,6 +106,9 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host "";   # 空值：不转发访客自带的
+        proxy_set_header X-Forwarded-Port "";
+        proxy_set_header X-Forwarded-Path "";
     }
 }
 ```
