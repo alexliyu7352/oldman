@@ -46,7 +46,7 @@ finally:
 By default, logging writes to both terminal and files. Filenames use the application name lowercased with spaces replaced by underscores as their prefix:
 
 - `<prefix>.log`: ordinary and error logs.
-- `<prefix>_access.log`: Sanic access logs.
+- `<prefix>_access.log`: the server's access log (for the logger names and format, see [logging](../oldman-server/errors-and-logging.md#logging) in the server chapter).
 - `<prefix>_database.log`: SQLAlchemy logs.
 
 Files rotate daily by default, retaining three backups. At ordinary INFO level, SQLAlchemy engine/pool/orm thresholds rise to WARNING. Detailed internal SQL logs appear only at DEBUG. Terminal output can use color; file output strips color-control sequences.
@@ -57,10 +57,10 @@ Each application should use its own log prefix/directory to prevent independent 
 
 ## Child processes
 
-`runtime.child_context` is a serializable `ChildLoggingContext`. Framework Sanic workers, `AsyncProcessManager`, and `BaseManager` already pass and install it, so applications need no duplicate wiring.
+`runtime.child_context` is a serializable `ChildLoggingContext`. The framework's Web workers, `AsyncProcessManager`, and `BaseManager` already pass and install it, so applications need no duplicate wiring.
 
 When using multiprocessing yourself, explicitly pass it to the top-level child function, call `context.install()` at the start of the child, and close the returned runtime before exit. Children do not take rotation ownership. Do not pass parent Logger handlers, file descriptors, or thread objects as logging configuration.
 
 Raw `print()` differs from structured logging. Short-lived Python child processes forward stdout/stderr through pipes to the parent terminal; arbitrary external-command output does not automatically become application logs. Callers decide how to capture, decode, and log external commands; see [Processes and background tasks](background.md).
 
-<!-- source: zh/developers/logging.md @ ad8aee01 -->
+<!-- source: zh/developers/logging.md @ b4dba9ed -->

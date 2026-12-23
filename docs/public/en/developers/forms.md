@@ -21,21 +21,22 @@ Class field, Meta, and method excerpts cannot run independently. Retain the orig
 
 Public base classes live in `oldman.web.components.forms`. `Form` / `ModelForm` are unthemed; `TailwindForm` / `TailwindModelForm` serve dashboards; `TableFilterForm` / `TailwindTableFilterForm` filter Tables. The demo's BasicFieldsForm, ExampleProjectForm, and ExampleProjectFilterForm demonstrate the latter three respectively.
 
-Ordinary fields and synchronous validators come directly from WTForms. Oldman supplies request binding, asynchronous cleaning, database choices, ModelForm, layout, and rendering, without requiring duplicate field-wrapper subclasses. Tailwind subclasses use shared `om-*` styles for dashboard/Admin use. Unthemed bases suit applications providing their own renderers.
+Fields, synchronous validators, and HTML widgets come from the framework's own form core. Import fields (`StringField`, `IntegerField`, `SelectField`, `FieldList`, and others) and `ValidationError` from `oldman.web.components.forms`, validators (`DataRequired`, `Length`, `URL`, and others) from `oldman.web.components.forms.validators`, and widgets such as `TextInput` and `Select` from `oldman.web.components.forms.widgets`. The core is adapted from WTForms 3.2.2 (the license is in the repository's `LICENSES/`) and is used the same way as WTForms, but the framework neither depends on nor accepts WTForms objects. A form class that holds a field from `from wtforms import ...`, or a field whose validators include a wtforms validator, raises TypeError with a message saying where to import from instead. WTForms' built-in CSRF was not brought over, and `Meta.csrf = True` raises an error too; use `@csrf_protect()` for CSRF in form views. On top of the core, Oldman supplies request binding, asynchronous cleaning, database choices, ModelForm, layout, and rendering, without requiring you to subclass a duplicate set of field wrappers. Tailwind subclasses use shared `om-*` styles for dashboard and Admin use. Unthemed bases suit applications that provide their own renderers.
 
 A form instance belongs to one request and must not be a process-wide singleton.
 
 ## Binding and cleaning
 
-Common constructor parameters are `request`, `data`, `files`, `obj`, `session`, `initial`, `prefix`, `csrf_token`, and `select_secret_key`. `data` is submitted data; `initial` supplies initial values. Do not pass both `data=` and WTForms `formdata=`. ModelForm uses `instance=` rather than `obj=`.
+Common constructor parameters are `request`, `data`, `files`, `obj`, `session`, `initial`, `prefix`, `csrf_token`, and `select_secret_key`. `data` is submitted data; `initial` supplies initial values. Do not pass both `data=` and `formdata=`. ModelForm uses `instance=` rather than `obj=`.
 
 - `Form.from_request(request, ...)` binds `request.form` and `request.files` for POST/PUT/PATCH; GET remains unbound.
+- Uploaded files go only to file fields (`FileField`, `MultipleFileField`, `UploadField`), and ordinary values go only to other fields. The client decides whether a part counts as a file (a part with `filename=` goes into `request.files`), so the other kind of submission under the same name is ignored: a text field never receives a `File`, and an upload field never receives a string. A file field replaced with a text input cannot read the text either; use `StringField` to accept text. In a browser, an upload input with no file selected submits a part with `filename=""` and empty content. That is not an upload: the field gets `None` (`MultipleFileField` gets an empty list), and a ModelForm keeps the original file when editing.
 - `Form.from_query(request, ...)` binds query parameters even when empty, making it suitable for filters.
 - `await form.validate()` / `await form.is_valid()` run the same validation lifecycle.
 - Validating an unbound form returns False without generating errors or running asynchronous choices queries.
 - `form.data` is the stored input mapping. Read valid values from `form.cleaned_data`; do not write all user input directly to models.
 
-For example, the following complete ExampleProjectForm methods handle unique slugs and date ranges. They remain inside the original class. `select` comes from SQLAlchemy, `ValidationError` from WTForms, `_` is `oldman.i18n.gettext_lazy`, and ExampleProject is the demo model:
+For example, the following complete ExampleProjectForm methods handle unique slugs and date ranges. They remain inside the original class. `select` comes from SQLAlchemy, `ValidationError` from `oldman.web.components.forms`, `_` is `oldman.i18n.gettext_lazy`, and ExampleProject is the demo model:
 
 ```python
     async def clean_slug(self) -> str:
@@ -60,15 +61,17 @@ For example, the following complete ExampleProjectForm methods handle unique slu
 
 This query provides a friendly message; it does not replace the model's unique constraint. Concurrent submissions can still fail during database writes. Do not turn every database exception into an invalid-field error.
 
-The order is asynchronous field preparation → WTForms synchronous validation → `clean_<name>()` for fields without errors → form-wide `clean()`. Field cleaners must be asynchronous and return the final value; returning None sets the value to None. Even validation-only cleaners should return the original value. The framework cannot infer a forgotten return.
+The order is asynchronous field preparation → synchronous field validation → `clean_<name>()` for fields without errors → form-wide `clean()`. Field cleaners must be asynchronous and return the final value; returning None sets the value to None. Even validation-only cleaners should return the original value. The framework cannot infer a forgotten return.
 
 Form `clean()` still runs when some fields fail. Its `cleaned_data` contains only values that passed field validation. Returning None retains existing data; returning a dict **merges** its keys, overriding matching names. Thus `return {"extra": 1}` adds a key without discarding other fields. The `cleaned_data` property returns a copy; modifying that copy does not alter internal state.
 
-Hidden-field values **do** enter `cleaned_data`, consistent with WTForms `form.data`: `HiddenField("record_id")` exists to read that value back. Renderers skip them by type only because `hidden_fields()` renders them together. That is a rendering rule, not a data rule.
+Hidden-field values **do** enter `cleaned_data`, like other fields: `HiddenField("record_id")` exists to read that value back. Renderers skip them by type only because `hidden_fields()` renders them together. That is a rendering rule, not a data rule.
 
 `ValidationError` means ordinary validation failure: field-cleaner exceptions become field errors, while form `clean()` exceptions populate the single `error_message`. `add_error(field_name, message)` also adds an actual field error and excludes that field from cleaned_data; the demo's StreamProfileForm.clean_name uses it. Invalid field names and `__all__` raise errors. Programming failures such as TypeError or database exceptions propagate without becoming validation errors.
 
-Python `form.errors` retains complete error lists. HTML and `to_api_response()` display/output only the first error per field. Attach cross-field errors to their relevant field where possible; otherwise raise ValidationError from `clean()`. There is no separate non-field-error list.
+Python `form.errors` retains complete error lists. HTML and `to_api_response()` display or output only the first error for each error key (child fields and entries of nested forms and lists have their own keys; see below). Attach cross-field errors to their relevant field where possible; otherwise raise ValidationError from `clean()`. There is no separate non-field-error list.
+
+Nested forms and lists are validated together with the outer form. If a required field in a `FormField(SubForm)` is empty, the outer form fails too. Every entry of a `FieldList(...)` is validated, including each child form in `FieldList(FormField(...))`. Their errors are listed in `form.errors` under HTML input names (such as `address-city` and `stops-1-city`), and `to_api_response()` uses the same names. Errors from the list's own validators stay under the list field's name. A `ValidationError` raised by the `clean_<name>()` of a `FormField` field, and messages added to it with `add_error()`, are listed under that field's name (such as `address`) together with the errors of the child form's `clean()`. When the child form fails, the outer form does not run that field's `clean_<name>()`, and the field is not in `cleaned_data` either. In `cleaned_data`, the value of a `FormField` is the child form's `cleaned_data` (a dict), and the value of a `FieldList` is a list of the entry values. `populate_obj()` writes only `cleaned_data`. A `FormField`, and a `FieldList` whose entries are `FormField`, write their values into the child objects that already exist on the object instead of replacing them; other fields are assigned directly. When there is no child object to write to, `populate_obj()` raises `TypeError` and does not assign a dict to a model attribute. When you create a record, or when a list has more entries than the object already holds, give `FormField(SubForm, default=ChildClass)` (`default` can also be a factory function, called when the field has no object data). When you edit a record whose child object is None, None is the field's object data and `default` does not apply, so create the child object before calling `populate_obj()`. A nested form added with `append_entry()` that has no input is unbound, and it makes outer validation fail without an error message. Child forms (including those in list entries and in several levels of nesting) are created when the outer form is constructed, using its `request`, `session`, and `select_secret_key`. Pass these three when you construct the outer form, because child forms do not receive values that you set afterwards. As a result, a `ModelChoiceField` in a child form can query the database, and the `allowed_values` of a remote field receives the current request. Form validation and the preparation of choices before rendering also reach list entries and child forms: every entry of `FieldList(ModelChoiceField(...))` and every `ModelChoiceField` in a child form has choices. When a file field is anywhere in the form (including child forms and lists), the whole form is submitted as multipart.
 
 ## Rendering and responses
 
@@ -83,6 +86,24 @@ Python `form.errors` retains complete error lists. HTML and `to_api_response()` 
 | `component_name` | `"form"`; None omits the browser Form declaration for native browser submission |
 | `validate` | False; True enables browser validation enhancement; backend validation is still required |
 | `feedback_target`, `form_class`, `extra_buttons` | Explicit feedback target, container classes, and additional button HTML |
+
+A `FormField` renders as a fieldset. The legend is the field label, and the child form's fields are arranged by the child form's own `layout` (or `field_layout`). `FieldGroup`, `Row`, and widths work as they do in a top-level form, fields not listed in the layout are not rendered, and the child form's hidden fields are output with them. Each field has its own error box. A child form cannot use `FormStep`, and rendering it raises an error (multiple steps apply only to a whole form). Messages about the whole child form (from the child form's `clean()`, the outer `clean_<name>()`, or `add_error()`) appear below the legend and before the child fields. A `FieldList` is also a fieldset that renders the existing entries one by one, and when the entries are `FormField`, each one is another child-form fieldset. It has no add or remove buttons; for a list of scalars that users add to or remove from in the browser, use `JSONListField`. The `data-om-error-for` of an error box is the HTML input name (such as `address-city` or `stops-1`), which matches the keys of `to_api_response()`, and in JSON mode the frontend uses it to put each message back in place. The appearance is set by the field renderer's `container_class`, `container_title_class`, and `list_entry_class` and by the template `container_field.html`, and the field's `render_kw` goes on the fieldset. When you give a `FormField` or `FieldList` a widget (`widget=...`, or a subclass's own `widget`), it renders with that widget, with a label, help text, and an error box for the field as a whole, like an ordinary field; the widget decides how to show child-field errors. In a nested form, the `source_field` of a `SlugField` refers to a field in the same child form.
+
+A file field (`UploadField`, `MultipleFileField`, and a `FileField` that keeps its file input) renders as the drop zone of the oldman-web upload component. The drop zone is the `<label>` of the file input, so clicking it makes the browser open the file picker, and the component handles drag and drop, previews, and removal. The Tailwind renderers (`TailwindForm`, `TailwindModelForm`) give the input the class `om-upload-input`: the input is only visually hidden and can be focused with the keyboard, the drop zone is highlighted while it has keyboard focus, and the drop zone border turns red when validation fails. The unthemed `FieldRenderer` gives the input no style class, so the input is shown as usual below the drop zone.
+
+- The limits come from the field's validators. `FileExtension` supplies `accept` (an `accept` that you write in `render_kw` takes precedence) and the file types in the hint. `FileSize` supplies the size check in the frontend: a file over the limit is marked as an error in the preview and is not put into the input, and the server still validates it. A field that accepts only image extensions previews thumbnails; other fields show a file icon.
+- `UploadField(prompt=..., hint=...)` overrides the prompt in the drop zone and the line below it that describes the limits. Without `hint`, the validators generate that line, for example `PDF, TXT up to 1 MiB`; `hint=""` hides it.
+- When you edit a record, the stored file name appears above the drop zone. When the file's storage is `web.media.storage` (the one the media route publishes), the name is a link, and images also get a thumbnail. Other storages may be private, so only the name is shown, and your own views are responsible for downloads. `oldman.storage.media_url_for(storage, name)` generates the link.
+- A "Clear" checkbox appears next to the name when the model's file column is nullable, the field is not required (it has no `DataRequired` or `InputRequired`), and a file already exists. The checkbox name is the field name plus `-clear`, as in Django. If it is checked and no new file is uploaded, `save()` sets the column to None, and the old file is deleted after the commit according to the [file lifecycle](storage.md#model-file-replacement-and-deletion). If it is checked and a new file is uploaded, validation fails. Non-nullable columns and required fields have no checkbox, and a submitted `-clear` is ignored: as in Django, the form field decides whether a value can be cleared, and a nullable column is only a precondition. An `UploadField` on a plain Form cannot be cleared; `clear_requested` indicates that the checkbox was checked on a clearable field.
+- When you give a file field a different widget, it renders with that widget.
+
+A file input of your own page (for example, an upload that is only previewed in the browser and never submitted) uses the same macro. `input_html` is an `<input type="file">` with an `id` and `data-om-upload-input`, and without a `name` it is not submitted:
+
+```jinja
+{% from "oldman/forms/default/upload_dropzone.html" import upload_dropzone %}
+{% set logo_input %}<input type="file" id="logo-preview" accept="image/*" class="om-upload-input" data-om-upload-input>{% endset %}
+{{ upload_dropzone(logo_input, "logo-preview", _("Drop a logo here or click to choose."), hint=_("PNG or SVG up to 1 MB."), image=true, max_size=1048576, remove_label=_("Remove")) }}
+```
 
 `render_field(field_or_name)` renders a field's label, control, help, and errors. `render_actions()` renders the action area. Custom whole-form templates must retain actual field names, error locations, the top message, and CSRF fields. Use distinct prefixes for multiple forms to avoid id/name collisions.
 
@@ -200,19 +221,19 @@ Import all the following from `oldman.web.components.forms`:
 | `SwitchCardWidget` / `SwitchWidget` / `CheckboxWidget` | Three BooleanField presentations: bordered switch card (label/help left, switch right; Tailwind default), inline switch, or checkbox row. All submit ordinary checkbox values. Help comes from field `description`, equivalent to Django help_text |
 | `TagsInputWidget` | Adds tags-input DOM to an ordinary text field; use TagsField for normalization |
 | `TagsSelectWidget` | Enhances an existing Select for local multiple selection; submits an option list rather than a delimited string |
-| `CheckboxGroupField` | List selecting multiple fixed choices, rendered as checkboxes rather than a multi-select listbox. WTForms-style grouped choices (dict of group name → choices) show group subheadings. Like other multiple-selection fields, only listed values are accepted. `DataRequired()` requires at least one selection without making every checkbox required. Render through `await form.render()` / `render_field()`; direct field calls still produce a multi-select listbox |
+| `CheckboxGroupField` | List selecting multiple fixed choices, rendered as checkboxes rather than a multi-select listbox. Choices can be grouped (dict of group name → choices), and each group has a subheading. Like other multiple-selection fields, only listed values are accepted. `DataRequired()` requires at least one selection without making every checkbox required. Render through `await form.render()` / `render_field()`; direct field calls still produce a multi-select listbox |
 | `JSONListField` | JSON array in Text ↔ a one-dimensional scalar-field list; form-repeater handles additions/removals |
 | `InputSpinnerWidget` | Increment/decrement controls for Integer/Decimal fields; still a number input underneath |
 | `DateTimePickerWidget` | Adds a picker to existing date/time fields; fields validate actual formats |
 | `ColorPickerField` | Hex color; `allow_alpha` controls transparency |
 | `EmailField` | `type="email"` input; trims/lowercases submissions before format and 254-character validation, preserving one database representation; used by user forms and password reset |
 | `RichTextField` | HTML string; an editor does not make HTML trusted; sanitize server-side according to business requirements |
-| `UploadField` | A Sanic upload object on ordinary Forms, not a local file path |
+| `UploadField` | An upload object of the server on ordinary Forms, not a local file path. Renders as a drop zone; `prompt` and `hint` override its text (see "Rendering and responses") |
 | `FileSize(max_bytes)`, `FileExtension(extensions)` | Upload-size/extension validation; extensions do not prove actual content safety |
 
 Fields needing asynchronous Widgets must render through `await form.render()`, `await form.render_field()`, or asynchronous templates, not synchronous `field()` calls.
 
-The demo's StreamProfileForm field excerpt follows. StringField, DataRequired, and URL still come from WTForms:
+The demo's StreamProfileForm field excerpt follows. StringField comes from `oldman.web.components.forms`, and DataRequired and URL come from `oldman.web.components.forms.validators`:
 
 ```python
     sources_json = JSONListField(
@@ -227,6 +248,24 @@ Its model is [ExampleStreamProfile](https://github.com/alexliyu7352/oldman-epg-d
 An ordinary Form's cleaned_data contains a list. ModelForm encodes it as JSON text for the corresponding model field and decodes it on reading. StreamProfileForm.clean() also trims URLs, rejects duplicates, and returns replacement cleaned_data. Creation/edit routes in views/forms.py above both use real database transactions.
 
 Only one-dimensional scalars are supported, not nested FieldList/FormField. Item errors target exact names; list-size/JSON errors populate the top message. Do not silently truncate excessive input and report success.
+
+### Custom fields
+
+When you subclass a field and add your own parameters, pass the remaining arguments to the parent class unchanged and annotate `**kwargs` as `Unpack[FieldOptions]`. A type checker then checks the keywords at every place the field is declared, so a misspelled argument is a type error while you write the code, instead of a `TypeError` only when the form is instantiated and the field is bound:
+
+```python
+from typing import Unpack
+
+from oldman.web.components.forms import FieldOptions, StringField
+
+
+class PhoneField(StringField):
+    def __init__(self, label=None, validators=None, *, region: str = "CN", **kwargs: Unpack[FieldOptions]) -> None:
+        super().__init__(label, validators, **kwargs)
+        self.region = region
+```
+
+`FieldOptions` lists the keywords that every field accepts (`default`, `description`, `render_kw`, `widget`, `filters`, `id`, `name`). It exists only for type checkers and does nothing at runtime. When the parent class has parameters of its own (for example, the `choices`, `coerce`, and `validate_choice` of `SelectField`), derive a `class MySelectOptions(FieldOptions, total=False)` from it and add those keys. Do not add the parameters that your subclass names itself. The arguments that the framework passes when a form binds a field (`_form`, `_prefix`, `_translations`, `_meta`) are not in `FieldOptions`, so a declaration that writes them is flagged.
 
 ## Database choices and remote selection
 
@@ -277,6 +316,8 @@ LogoSelectForm's field excerpt from the same forms.py:
 
 Meta.model is ExampleStreamProfile, and Meta.fields contains only `logo_id`. country_code is a query condition, not a saved model field. Fields generate their provider endpoint through the registered route_name.
 
+`dependent_fields` holds the names of fields in the same form. Both the signature and the `depends[name]` sent to the provider use these names. The browser reads the value from the field's actual input name, which the framework supplies at render time (`data-om-select-dependent-inputs`), so the value is also read when the form has a prefix (`edit-country_code`) or the field is in a child form (`location-country_code`). A name that is not a field of the form is looked up as written among the inputs of the same `<form>` on the page.
+
 `render_remote_form_page()` loads profile and its current logo from the database, then calls this complete helper, also in views/data_inputs.py:
 
 ```python
@@ -301,7 +342,7 @@ LogoSelectForm's own `__init__()` sets the initial_logo country and selected val
 
 `AjaxSelectField.initial_choice(value, label)` inserts/selects one option. `AjaxSelectMultipleField.initial_choices([(value, label), ...])` displays multiple selections in supplied order. `AjaxAutocompleteField.initial_choice(value, label)` puts the ID in the field value and label in the input. All three skip empty values and forms already processed with submitted data (`raw_data is not None`), so call them unconditionally in `__init__` without checking `is_bound`. The check is whether submission happened, not what was submitted. When a user clears every multiple-selection option, browsers omit the key and `raw_data` is an empty list; restoring old values would discard that clearing. Initial HTML thus includes selections, and remote initial-value queries can continue displaying them. The first search page must not replace selected-value lookup. Without profile, return None and ask the user to prepare fixtures rather than fabricating a saved object.
 
-Remote fields **do not validate submitted values by default**. Without local choices, WTForms cannot compare them, so any browser-submitted integer is accepted. To validate, declare field `allowed_values`: an `async (request, values) -> iterable of allowed values` callable returning values permitted for this request. Other submissions fail with `Not a valid choice.`.
+Remote fields **do not validate submitted values by default**. Without local choices, the field has nothing to compare them with, so any browser-submitted integer is accepted. To validate, declare field `allowed_values`: an `async (request, values) -> iterable of allowed values` callable returning values permitted for this request. Other submissions fail with `Not a valid choice.`.
 
 ```python
 async def my_logos(request, values):
@@ -361,6 +402,6 @@ ExampleLogoProvider.get_option() returns plain-text labels and trusted Markup th
 
 LogoMultipleSelectForm demonstrates multiple initial selections, image/text search, and further loading on the same page. It does not claim to save multiple Logos to one logo_id foreign key and introduces no new many-to-many persistence API.
 
-Remote choices are absent from initial HTML choices, so fields disable WTForms local-choice validation. **Saving must still verify that submitted IDs exist and are selectable by the current user**. Signatures prove Widget binding rather than object permissions. A filtered search list does not justify trusting a hand-crafted POST.
+Remote choices are absent from initial HTML choices, so fields disable local-choice validation. **Saving must still verify that submitted IDs exist and are selectable by the current user**. Signatures prove Widget binding rather than object permissions. A filtered search list does not justify trusting a hand-crafted POST.
 
-<!-- source: zh/developers/forms.md @ 84e6ddf1 -->
+<!-- source: zh/developers/forms.md @ f3ecc21a -->

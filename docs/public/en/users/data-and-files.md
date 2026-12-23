@@ -40,13 +40,13 @@ When running through run.sh in the demo root, this relative directory resolves t
 
 - `display_name` is required, with a maximum of 160 characters.
 - `document_path` accepts txt/pdf up to 1 MiB. Creation requires an upload; editing without an upload preserves the existing file.
-- `preview_path` accepts png/jpg/jpeg/webp up to 512 KiB; uploading is optional.
+- `preview_path` accepts png/jpg/jpeg/webp up to 512 KiB; uploading is optional, and when editing you can check "Clear" to delete an existing preview image.
 - `description` is optional.
 - Meta.fields exposes only these four fields, rather than exposing all model fields such as project_id to requests.
 
 These are the demo's current field rules, not universal upload limits. Browser accept attributes help select files; server FileSize/FileExtension validators enforce the corresponding checks. Extension validation is not content security scanning.
 
-Rendering uses [storage/_asset_form.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/storage/_asset_form.html). It puts upload interactions, fields, messages, and submission state in an ordinary Form mounted by the shared loader, without a separate fetch upload implementation.
+The page renders this form with `form.render(...)`. The framework renders the upload fields as drop zones where you can drag in or click to choose a file, preview it, and remove it. When editing, the current file is shown, and the optional preview image has a "Clear" checkbox next to it. Submission follows the ordinary Form path, without a separate fetch upload implementation.
 
 ## 3. Complete save entry point
 
@@ -118,4 +118,4 @@ The function owns these demonstration files and cleans them up in finally. It ne
 
 Fixture exports contain database fields only. File columns remain logical names; files are not copied. Before importing file-column fixtures elsewhere, prepare matching storage contents and understand that replacement can trigger cleanup. See [JSON data import and export](../developers/fixtures.md).
 
-<!-- source: zh/users/data-and-files.md @ d06f9281 -->
+<!-- source: zh/users/data-and-files.md @ 7439cf99 -->

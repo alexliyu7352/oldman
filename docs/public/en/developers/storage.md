@@ -108,18 +108,20 @@ The corresponding [ExampleAssetForm](https://github.com/alexliyu7352/oldman-epg-
     document_path = UploadField(
         _("Document"),
         validators=[FileSize(1024 * 1024), FileExtension(("txt", "pdf"))],
-        render_kw={"class": "hidden", "data-om-upload-input": True, "accept": ".txt,.pdf"},
+        prompt=_("Drop the required document here or click to choose."),
+        hint=_("TXT or PDF up to 1 MiB."),
     )
     preview_path = UploadField(
         _("Preview image"),
         validators=[FileSize(512 * 1024), FileExtension(("png", "jpg", "jpeg", "webp"))],
-        render_kw={"class": "hidden", "data-om-upload-input": True, "accept": "image/png,image/jpeg,image/webp"},
+        prompt=_("Drop an optional image preview here or click to choose."),
+        hint=_("PNG, JPG or WebP up to 512 KiB."),
     )
 ```
 
-Unless explicitly declared, ModelForm converts file columns to UploadField automatically. The field binds Sanic File objects from request.files and renders with multipart enctype. It does not interpret the old string from an edited record as a new upload. A non-nullable file column requires an upload initially; editing a record with an existing file permits no upload and retains the old name. This rule depends on the model column and UploadField. Explicit field declarations for size/extension validation or render_kw do not disable it, so business code need not implement validate() itself.
+Unless explicitly declared, ModelForm converts file columns to UploadField automatically. The field binds the server's File objects from request.files and renders with multipart enctype. It does not interpret the old string from an edited record as a new upload. A non-nullable file column requires an upload initially; editing a record with an existing file permits no upload and retains the old name. This rule depends on the model column and UploadField. Explicit field declarations for size/extension validation or render_kw do not disable it, so business code need not implement validate() itself.
 
-[_asset_form.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/storage/_asset_form.html) places the actual upload control inside an ordinary Form, including messages, field errors, CSRF, and submission state. The hidden input above works with that template's upload enhancement. Copying a hidden input alone does not create a complete upload UI.
+The framework renders the upload control. The upload field that `form.render(...)` outputs on the page is a drop zone with preview and removal, `accept` and the size check come from the validators above, and `prompt` and `hint` are only text. When editing, it shows the current file (default is the media storage, so the name is a link), and the nullable preview_path also has a "Clear" checkbox. For details, see [form rendering and responses](forms.md#rendering-and-responses). Your project does not need to write any upload markup.
 
 An UploadField on an ordinary `Form` (rather than `ModelForm`) only returns the upload object. It does not save it automatically and has no model column to determine requiredness, so implement that rule yourself. FileSize(max_bytes) and FileExtension(("pdf", "txt")) provide validation. An extension does not prove content authenticity, and no virus scan runs automatically. Do not apply DataRequired to every edit request and thereby reject requests that retain the existing file.
 
@@ -156,7 +158,7 @@ When the App Registry loads models, it recognizes file_column and installs the e
 
 Thus a committed replacement deletes the old file. Rollback retains the old name still in the database and removes registered new files not referenced by the final record. Actual ORM deletion or setting a field to None cleans up the original file. Reads/writes without file candidates add no queries. File updates/deletions add original-value reads, final reads, and deletion I/O; these operations are not promised to have zero overhead.
 
-In the same demo file, `example_asset_clear_preview()` only sets the nullable preview_path to None; `example_asset_delete()` calls session.delete(asset). Neither repeats Storage deletion calls. `example_asset_rollback()` deliberately raises a local `_ExpectedRollback` after form.save, lets it propagate through the write Session, catches it outside, and checks whether candidate new files were cleaned up. It catches only the expected demonstration exception, without hiding real database or Storage errors.
+When "Clear" is checked on the edit form, `ModelForm.save()` likewise only sets that column to None. `example_asset_clear_preview()` in the same demo file does this without a form and also only sets the nullable preview_path to None; `example_asset_delete()` calls session.delete(asset). Neither repeats Storage deletion calls. `example_asset_rollback()` deliberately raises a local `_ExpectedRollback` after form.save, lets it propagate through the write Session, catches it outside, and checks whether candidate new files were cleaned up. It catches only the expected demonstration exception, without hiding real database or Storage errors.
 
 Multiple file columns are handled per field. One snapshot/final query obtains every file column on the record. **This is not database-wide reference counting across tables and records**: each file field should exclusively own its file. Do not manually copy the same alias/name to other fields or records and expect automatic cleanup to discover every reference. For shared resources, design references around a separate file entity rather than sharing one physical file through multiple file_column fields.
 
@@ -166,7 +168,7 @@ This is an immediate check at the end of the current request, not a Redis delaye
 
 ## Web downloads and private files
 
-WebApplication publishes one read-only media endpoint according to `web.media.storage` and `web.media.url`, defaulting to default and /media/. An empty url disables the route. Filesystem backends use Sanic static with Range support; other backends stream through StoredFile.
+WebApplication publishes one read-only media endpoint according to `web.media.storage` and `web.media.url`, defaulting to default and /media/. An empty url disables the route. Filesystem backends use the server's static with Range support; other backends stream through StoredFile.
 
 Do not hardcode `/media/...` in templates or views. `oldman.storage.media_url(name)` joins `web.media.url` with the storage name and URL-escapes it. Values already carrying a scheme or `data:` pass through unchanged. It returns an empty string when no media route is configured and does not check whether the file exists.
 
@@ -178,4 +180,4 @@ Subclass `Storage` and implement five asynchronous methods: `_save(name, content
 
 Set the alias's backend to the full class path so the Registry can instantiate it. The current Registry has no universal close/aclose hook. If a custom backend holds a remote client, the application must explicitly manage its lifecycle. Configuring backend does not automatically close all connections.
 
-<!-- source: zh/developers/storage.md @ 84e6ddf1 -->
+<!-- source: zh/developers/storage.md @ f3ecc21a -->

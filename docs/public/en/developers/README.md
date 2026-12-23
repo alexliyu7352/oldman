@@ -16,7 +16,7 @@ A name is public when included in its exporting package/module's `__all__`; impo
 | [Remote files](remote.md) | Remote Python files/scripts in operations menus: base URLs, cache/refresh, conventions, credentials |
 | [Web requests, templates, and permissions](web.md) | Routes, template loading, Session, permissions, CSRF, error pages |
 | [Permissions](permissions.md) | Code declarations, naming/startup checks, roles, role cache |
-| [Forms, fields, and remote choices](forms.md) | WTForms responsibilities, binding/validation, ModelForm, layouts, remote choices |
+| [Forms, fields, and remote choices](forms.md) | Where fields and validators come from, binding/validation, ModelForm, layouts, remote choices |
 | [Static, HTML, and JSON Tables](tables.md) | HTML/JSON data, queries, column paths, sorting, stable DOM |
 | [Chart](charts.md) | Data endpoints, shells, request allowlists, time windows, result objects |
 | [Browser responses and ordered actions](responses.md) | JSON/Form/HTML boundaries, ordered actions, targets, errors |
@@ -48,4 +48,4 @@ Before extending, decide whether code belongs to a service, App, or request. Ser
 
 Start from [Demo page and source index](../users/demo-examples.md) for complete usage scenarios, then consult topic-specific APIs. Examples should come from actual demo files and identify excerpts/dependencies. ExampleProjectForm and similar names are demo business classes, not public framework APIs. Inspect specific implementations only for highly customized behavior not covered here.
 
-<!-- source: zh/developers/README.md @ 84e6ddf1 -->
+<!-- source: zh/developers/README.md @ f4444964 -->

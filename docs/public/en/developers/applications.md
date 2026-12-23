@@ -1,6 +1,6 @@
 # Applications and lifecycle
 
-Oldman distinguishes two objects: **Application is the runtime that starts a service; App is a reusable feature package installed by that service.** The `app` exported by an App's `apps.py` is an AppConfig instance, not a Sanic application. In views, `from oldman.web import router` supplies a route registration entry point, not AppConfig.
+Oldman distinguishes two objects: **Application is the runtime that starts a service; App is a reusable feature package installed by that service.** The `app` exported by an App's `apps.py` is an AppConfig instance, not a server application. In views, `from oldman.web import router` supplies a route registration entry point, not AppConfig.
 
 Agents: before writing code, read the [services and endpoints guide](../agents/create-service.md). It says which interface the task needs, how to wire it and what counts as done.
 
@@ -36,7 +36,7 @@ Service modules may import already loaded business models, but must not import e
 
 Commands load only required phases. Configuration checks do not start Web:
 
-| Entry point | Read settings and App metadata | Load models | Load App commands | Create Sanic / load views |
+| Entry point | Read settings and App metadata | Load models | Load App commands | Create the server application / load views |
 | --- | --- | --- | --- | --- |
 | `settings init/sync/check` | Yes | No | No | No |
 | `bootstrap_service()` / `shell` | Yes | Yes | No | No |
@@ -58,9 +58,9 @@ Discover services/<name>.py
 → Load the configured User and all App models
 → CLI loads App commands and imports the selected service class
 → Construct and start Application
-→ WebApplication creates Sanic and installs enabled base extensions
+→ WebApplication creates the server application (OldmanServer) and installs enabled base extensions
 → Import each App's views
-→ Enter the Sanic runtime lifecycle
+→ Enter the server's runtime lifecycle
 ```
 
 Loading models before views establishes common model ownership and lets non-Web commands use the database. It does not rescan project directories. Registry stores the explicit App list and tracks completed phases.
@@ -154,7 +154,9 @@ All models share `Base.metadata`. Registry assigns ownership from registered App
 
 The demo defines `WebService(WebApplication)` in `web.py`, so its command is `./run.sh web start`.
 
-The base `prepare_server()` takes listening parameters from `web`: host, port, debug, auto_reload, workers, and access_log all come from YAML. `single_process` is derived from having neither multiple workers nor auto_reload (Sanic rejects combining these modes). Increase YAML `workers` to enable multiple processes without code changes.
+The base `prepare_server()` takes listening parameters from `web`: host, port, debug, auto_reload, workers, and access_log all come from YAML. `single_process` is derived from having neither multiple workers nor auto_reload (the server rejects combining these modes). `single_process` takes part only in this validation: oldman starts through `OldmanServer.serve()`, and the worker manager always decides the process model. Even when `workers` is 1, there is one main process and one managed worker. This is not the single-process run of `app.run()` described in the server chapter. For how the manager behaves, see [multiple workers](../oldman-server/getting-started.md#multiple-workers). Increase YAML `workers` to enable multiple processes without code changes.
+
+The server's worker manager restarts a worker process that exits. A process can also stay alive while its event loop is stuck, for example when a handler runs a long synchronous computation. For that case, set `web.worker_health_timeout` (in seconds, at least 1). Every timeout/4 seconds (at least 0.5 seconds), each worker writes a time from its own event loop into shared memory that the main process provides. When the manager finds that a started worker has not written for longer than the timeout, it logs a WARNING on `oldman_server.root`, tells the worker to write the call stacks of its threads to stderr, then ends it and starts a replacement process. New workers from scaling up or restarting are covered automatically, and nothing is restarted once shutdown has begun. An oldman Web service always has a worker manager (see above), so this also works when `workers` is 1. When the setting is absent, workers are not monitored.
 
 Override this method only for extra work, retaining the parent call:
 
@@ -172,22 +174,7 @@ def prepare_server(self, app: OldmanServer) -> None:
 
 ### Wiring templates and base capabilities
 
-The demo's complete `get_ext_config()` supplies Sanic-Ext settings. The original file also imports `Any` from `typing`:
-
-```python
-def get_ext_config(self) -> dict[str, Any]:
-    """Return Sanic-Ext settings."""
-    return {
-        "oas": False,
-        "oas_autodoc": False,
-        "templating_path_to_templates": settings.web.template.dir,
-        "templating_enable_async": True,
-        "logging": False,
-        "cors": True,
-    }
-```
-
-Templates use the same global Settings, with asynchronous rendering explicitly enabled. Oldman still manages logging; Sanic-Ext does not install another logging system.
+The parent `init()` builds the template environment. The project template directory comes from `settings.web.template.dir` (see [template environment](web.md#template-environment)), so a service writes no configuration for templates.
 
 After base initialization, the demo's `init()` follows the dashboard scaffold generated by `startproject`: CSRF, notifications, templates/frontend bundles, then account pages. It then adds project-specific token endpoints and the built-in Admin:
 
@@ -197,7 +184,7 @@ def init(self) -> None:
     super().init()
     app = self.runtime_app
     if app is None:
-        raise RuntimeError("Sanic app was not initialized")
+        raise RuntimeError("Web app was not initialized")
     StatelessCSRFManager(app)
     notification_routes = install_notifications(app)
     install_dashboard_templates(app)
@@ -211,11 +198,11 @@ These names come from the same service file:
 
 - `StatelessCSRFManager` is imported from `oldman.web.security.csrf`.
 - `install_notifications` is the import alias of `oldman.web.messages.notifications.init_app`, not another subscriber. Its returned routes let account pages install the notification center.
-- `install_dashboard_templates()` matches the scaffold: it installs shared/project template loaders, wires static bundles through `register_project_bundle()` and `registry.install_template_globals()` (see [Frontend assets, styles, icons, and translation](assets.md)), then registers `app_main_bundle`, menu checks `can_manage_users`/`can_manage_roles`, and demo business notifications in the top bar. Language menus, CSRF tokens, and account URLs `account_urls` are framework globals, not supplied here.
+- `install_dashboard_templates()` matches the scaffold: it gets the app's template environment with `app_template_environment(app)`, wires static bundles through `register_project_bundle()` and `registry.install_template_globals()` (see [Frontend assets, styles, icons, and translation](assets.md)), then registers `app_main_bundle`, menu checks `can_manage_users`/`can_manage_roles`, and demo business notifications in the top bar. Language menus, CSRF tokens, and account URLs `account_urls` are framework globals, not supplied here.
 - `install_account_pages()` (apps/accounts/routes.py) installs framework sign-in, profile, notification center, user management, role management, and password reset flows at `web.account` addresses. It also installs `/user-events` when SSE is enabled.
 - `install_token_routes()` (apps/accounts/tokens.py) adds token endpoints absent from the scaffold; `install_admin()` installs the built-in Admin.
 
-Base `init()` creates Sanic and the extension environment, installs messages/Session according to switches, initializes Storage and the SSE output extension, then asks Registry to load models/views. Bootstrap already completed models, so this does not load them twice. The demo override adds its capabilities afterward; all wiring is complete before requests are handled. Do not assume project template globals/CSRF helpers exist while importing `apps.py`, models, or views. Register project globals with `template_globals(environment)["name"] = value` (`from oldman.web.template import template_globals`). Jinja does not annotate `environment.globals`; type checkers infer a narrow dictionary from its defaults, so direct `environment.globals[...]` assignment triggers Pyrefly errors despite identical runtime behavior.
+Base `init()` creates the server application and the app's template environment, installs messages/Session according to switches, initializes Storage and the SSE output extension, then asks Registry to load models/views. Bootstrap already completed models, so this does not load them twice. The demo override adds its capabilities afterward; all wiring is complete before requests are handled. Do not assume project template globals/CSRF helpers exist while importing `apps.py`, models, or views. Register project globals with `template_globals(environment)["name"] = value` (`from oldman.web.template import template_globals`). Jinja does not annotate `environment.globals`; type checkers infer a narrow dictionary from its defaults, so direct `environment.globals[...]` assignment triggers Pyrefly errors despite identical runtime behavior.
 
 Register project request/response middleware in this `init()` override too. See [custom middleware](web.md#custom-middleware) for signatures, short-circuit behavior, and ordering relative to base middleware.
 
@@ -225,11 +212,9 @@ Override as needed:
 
 | Method | Timing / requirements |
 | --- | --- |
-| `get_ext_config()` | Sanic-Ext settings mapping, default `None`; enable asynchronous templates if needed and keep `logging` false |
-| `get_extension()` | Sanic-Ext extension collection; defaults include injection, OpenAPI, HTTP, health, and templating |
-| `get_runtime_config()` | Optional low-level Sanic overrides; prefer `settings.web` for ordinary settings |
-| `init()` | Creates Sanic, configures base extensions, and loads views; call `super().init()` first when overriding |
-| `async main_process_ready(app)` | After the Sanic main process is ready |
+| `get_runtime_config()` | Optional low-level server configuration overrides (keys of `app.config`; see [common settings](../oldman-server/application.md#common-settings)). Prefer `settings.web` for ordinary settings |
+| `init()` | Creates the server application, configures base extensions, and loads views; call `super().init()` first when overriding |
+| `async main_process_ready(app)` | After the server's main process is ready |
 | `async before_server_start(app)` | Before worker startup; the base initializes Web i18n here |
 | `async after_server_start(app)` | After worker startup |
 | `async before_server_stop(app)` | Before stopping; the base cancels registered background tasks |
@@ -237,11 +222,11 @@ Override as needed:
 
 Listener methods receive only `app`; do not add `loop`. Retain required `super()` calls in lifecycle overrides. Initialize resources needing an event loop in asynchronous lifecycle hooks, not imports or constructors.
 
-Startup errors exit nonzero so process supervisors can restart the service. Sanic workers report startup after before_server_start, before after_server_start runs. In Sanic 25.12.1, a subsequent startup-failure report makes the main process treat it as a restart request and spin without exiting. The framework patches Sanic's `WorkerManager` until Sanic fixes this. Put connections and configuration checks in before_server_start wherever possible to fail early.
+Startup errors exit nonzero so process supervisors can restart the service. A worker reports to the main process that it has started once before_server_start completes, and after_server_start runs only after that. A failure at this point also ends the whole service (see [when a listener fails](../oldman-server/middleware-and-listeners.md#when-a-listener-fails) in the server chapter). Put work that can finish in before_server_start, such as connections and configuration checks, there so that it fails as early as possible.
 
-With nats_bus enabled, the framework opens Core in the **actual Sanic worker**, then enabled Taskiq publication connections, then runs user before_server_start. Core consumption starts only after user after_server_start completes. Shutdown stops receiving and awaits handlers' finally blocks before user before_server_stop/after_server_stop, then closes Taskiq/Core, cache, Redis, and database engines. Cleanup still completes after business hook failures. If before_server_stop fails, Sanic skips after_server_stop and cleanup happens in that earlier step. The main process loads declarations only, without creating cross-process shared clients. Do not repeat bus start/stop in subclass hooks. See [the NATS lifecycle](providers.md#app-and-runtime-lifecycle) for budgets, exceptions, and separately owned resources.
+With nats_bus enabled, the framework opens Core in the **actual Web worker**, then enabled Taskiq publication connections, then runs user before_server_start. Core consumption starts only after user after_server_start completes. Shutdown stops receiving and awaits handlers' finally blocks before user before_server_stop/after_server_stop, then closes Taskiq/Core, cache, Redis, and database engines. These cleanups also complete when business hooks fail. The server runs listeners in pairs, so after_server_stop still runs when before_server_start, after_server_start, or before_server_stop fails, and the cleanup happens in that step. The main process loads declarations only, without creating cross-process shared clients. Do not repeat bus start/stop in subclass hooks. See [the NATS lifecycle](providers.md#app-and-runtime-lifecycle) for budgets, exceptions, and separately owned resources.
 
-`runtime_app` is `None` before initialization and a Sanic instance afterward. It stays `None` on non-Web services (SimpleApplication and Taskiq services). Registering AppConfig alone does not install all built-in routes: `install_admin(...)`, for example, is an extra wiring step, not replaced by the package list.
+`runtime_app` is `None` before initialization and the server application (`OldmanServer`) afterward. It stays `None` on non-Web services (SimpleApplication and Taskiq services). Registering AppConfig alone does not install all built-in routes: `install_admin(...)`, for example, is an extra wiring step, not replaced by the package list.
 
 Services must close custom pools and clients. Do not assume the base discovers arbitrary business resources automatically. Tutorials show database cleanup; request Sessions use context managers without destroying shared pools per request.
 
@@ -249,7 +234,7 @@ Services must close custom pools and clients. Do not assume the base discovers a
 
 These ordinary SimpleApplication interfaces come from [oldman/runtime/simple.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/runtime/simple.py). Actual examples are services/nats_a.py and nats_b.py, two independent Core receivers in the demo; see [Let running services communicate with each other](../users/service-communication.md). They share a receiving App instead of copying brokers or collection/scheduling loops.
 
-It creates neither Sanic nor App views. Implement:
+It creates no server application and loads no App views. Implement:
 
 ```python
 def prepare(self) -> None:
@@ -275,7 +260,7 @@ The demo provides task_worker and task_scheduler. task_worker extends TaskiqWork
 
 ## Access services outside service classes
 
-Use `self` inside service methods. Views, background tasks, and App commands use the service class's `current()` to obtain this process's running service. Like Sanic's `get_app()`, this retrieves the whole service rather than only one part.
+Use `self` inside service methods. Views, background tasks, and App commands use the service class's `current()` to obtain this process's running service. Like the server's `OldmanServer.get_app()`, this retrieves the whole service rather than only one part.
 
 `current()` retrieves without constructing: it returns the process's service if it is an instance of this class or a subclass, otherwise `None`. The actual object retains IDE completion for subclass attributes.
 
@@ -295,13 +280,13 @@ def cache_page_path() -> str:
 
 Reusable Apps do not know the project's service class. Use `BaseApplication.current()` for any service or `WebApplication.current()` for Web services only. Import both from `oldman.runtime`.
 
-Every service has `runtime_app`. It is `None` when the service creates no Web server or before Web initialization. App commands construct service objects without creating Sanic.
+Every service has `runtime_app`. It is `None` when the service creates no Web server or before Web initialization. App commands construct service objects without creating the server application.
 
-**Where `current()` returns `None`.** The CLI constructs services before running them or App commands; each Sanic worker also constructs its own. Taskiq execution children, Shells, and scripts calling only `bootstrap_service()` do not construct a service. There `current()` returns `None` without error, so importing modules using it does not fail. Use `oldman.conf.settings` and the context returned by `bootstrap_service()` when you need settings.
+**Where `current()` returns `None`.** The CLI constructs services before running them or App commands; each Web worker also constructs its own. Taskiq execution children, Shells, and scripts calling only `bootstrap_service()` do not construct a service. There `current()` returns `None` without error, so importing modules using it does not fail. Use `oldman.conf.settings` and the context returned by `bootstrap_service()` when you need settings.
 
 **Call it inside functions.** A top-level `svc = WebService.current()` freezes the value at import time. Views load after service construction and can retrieve it; App commands and modules imported by service modules load earlier, so their cached `None` does not change after startup. Top-level access suits only cases where `None` is acceptable. One `current()` call takes about 75 ns; caching it to save that step is unnecessary.
 
-**Each process has its own.** Each Sanic worker constructs its service and application. It retrieves the application handling its current request; `runtime_app.ctx` and `request.app.ctx` are the same object. With multiple workers, the main process has its own non-request-handling service/application. Attributes added to `ctx` in `main_process_ready` are not visible to workers.
+**Each process has its own.** Each Web worker constructs its service and application. It retrieves the application handling its current request; `runtime_app.ctx` and `request.app.ctx` are the same object. With multiple workers, the main process has its own non-request-handling service/application. Attributes added to `ctx` in `main_process_ready` are not visible to workers.
 
 `runtime_app` is the underlying server object, outside Oldman's own interface. Prefer Oldman entry points for capabilities it provides, such as `router` for routes and `BackgroundTaskManager()` for background tasks.
 
@@ -321,7 +306,7 @@ In the EPG demo root, run:
 ./run.sh web shell
 ```
 
-Shell supplies `context`, `settings`, and `apps`; import service models directly. It creates no Sanic, views, or business background tasks.
+Shell supplies `context`, `settings`, and `apps`; import service models directly. It does not create a server application, load views, or start business background tasks.
 
 IDE Python Shells use the same public entry point. This interactive example references existing demo settings/models, rather than another demo script. Set working directory and import paths to the application root first:
 
@@ -353,4 +338,4 @@ Repeated calls with the same service and resolved path return the existing conte
 
 Pure functions without configuration dependencies remain directly importable in ordinary Python Shells. Run asynchronous database operations inside the debugging session's event loop and close used connections. Bootstrap itself is not a database connection entry point.
 
-<!-- source: zh/developers/applications.md @ 84e6ddf1 -->
+<!-- source: zh/developers/applications.md @ 4991d599 -->

@@ -8,6 +8,7 @@ This documentation covers the current `oldman` and `oldman-web`: what they are, 
 | --- | --- |
 | Build your first project with Oldman | [User guide](users/README.md) |
 | Look up interfaces or loading order, or write extensions | [Developer reference](developers/README.md) |
+| Write an HTTP service with oldman-server alone, or look up server-level behavior (routing, requests, middleware, the native host, deployment) | [oldman-server](oldman-server/README.md) |
 | Have an agent develop an application from requirements | [Agent guide: application development](agents/README.md) |
 
 ## Common questions
@@ -39,4 +40,4 @@ Commands run in the root of the referenced demo unless stated otherwise; a `cd` 
 
 The API reference defines interfaces; tutorials and Agent Guides connect them. Links refer to the same reference, without describing the same API with a different set of parameters or behavior.
 
-<!-- source: zh/README.md @ 1147cb3f -->
+<!-- source: zh/README.md @ c6d10751 -->

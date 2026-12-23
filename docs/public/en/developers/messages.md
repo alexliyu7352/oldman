@@ -112,7 +112,7 @@ Import notifications/NotificationPresentation from `oldman.web.messages.notifica
 
 The same function's temporary branch calls `notifications.push` and returns `data={"mode": mode, "delivered": delivered}`. delivered is only the Redis publish boolean, not user-delivery acknowledgment. Both branches ultimately return DefaultApiResponse through general data-om-action submission. Actual toast/modal presentation comes from user SSE events, not a fabricated HTTP-response notification.
 
-`notifications` is a public process-wide service obtaining its publisher on demand. Service bootstrap, notification App installation, and model loading must already be complete. Background processes need no Sanic request. User language is read during SSE/page rendering rather than background create.
+`notifications` is a public process-wide service obtaining its publisher on demand. Service bootstrap, notification App installation, and model loading must already be complete. Background processes need no request object. User language is read during SSE/page rendering rather than background create.
 
 `create(*, user_id, title, body=None, level=INFO, format=TEXT, presentation=NONE, href=None, icon=None)` returns a committed Notification. It uses **its own database transaction** rather than joining another Session held by the caller. Complete the related business transaction before calling. There is no outbox or database/Redis atomic transaction.
 
@@ -159,4 +159,4 @@ The topbar uses shared `dashboard_topbar` with `user_notification_urls={"topbar"
 
 Wire user SSE routes and `<meta name="oldman-user-events-url">` according to [the SSE reference](sse.md). Reuse DashboardPage notification/Feedback/connection handling rather than listening to Redis, parsing binary messages, copying notification DOM, or adding an independent subscriber.
 
-<!-- source: zh/developers/messages.md @ c47d6711 -->
+<!-- source: zh/developers/messages.md @ f3ecc21a -->

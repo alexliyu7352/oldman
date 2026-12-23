@@ -81,7 +81,7 @@ def replace_html_response(
 ) -> BaseHTTPResponse: ...
 ```
 
-It generates exactly one replace_html action and requires 2xx. `Markup` comes from `markupsafe`, `BaseHTTPResponse` from `oldman_server.response`. Construct complete models for complex responses instead of passing extra feedback or other action parameters to this helper. Actual HTML HTTP responses still use `html_response()`.
+It generates exactly one replace_html action and requires 2xx. `Markup` comes from `markupsafe`, `BaseHTTPResponse` from `oldman_server.response`. Construct complete models for complex responses instead of passing extra feedback or other action parameters to this helper. Actual HTML HTTP responses still use `html()` (`from oldman_server import html`).
 
 CSS selectors search only the current Page root, without touching other cached pages. inner unmounts target contents, writes HTML, then mounts new components. outer also unmounts/replaces the target itself. The next action runs only after replacement. Do not bypass the manager with `innerHTML = ...` for content containing components.
 
@@ -113,7 +113,7 @@ Business success requires `error_code == 0` and empty `errors`. `om:form:success
 
 Field errors enter `[data-om-error-for="submitted-field-name"]`; the top message enters `[data-om-form-message]`. `[data-om-form-status]` holds only transient state such as submission progress. Network failure does not generate another business message.
 
-On request failure, Form first stops loading and dispatches one `om:form:error`, then reuses `showResponseActionFailure` from ordinary `data-om-action` to notify through current Page Feedback. As with tables, dropdowns, and charts, `httpErrorMessage` supplies the text. If the server rejects using the framework response shape (numeric `error_code`, nonempty `message`, such as 503 + 1503 for unavailable permission storage), its request-language-translated `message` is shown. Otherwise, 403 shows "Permission denied" and other errors show "Request failed". Sanic's English diagnostic bodies are not shown. Non-request failures, such as action exceptions, also show only "Request failed", without exposing exception text. Shared components own this behavior; demo pages need no extra `onError` popups. HTTP Client retains the original rejection and installs no additional global popup by default, avoiding duplicate HTTP/component notifications. Custom application `onError` handlers should likewise avoid repeat popups for existing UI consumers.
+On request failure, Form first stops loading and dispatches one `om:form:error`, then reuses `showResponseActionFailure` from ordinary `data-om-action` to notify through current Page Feedback. As with tables, dropdowns, and charts, `httpErrorMessage` supplies the text. If the server rejects using the framework response shape (numeric `error_code`, nonempty `message`, such as 503 + 1503 for unavailable permission storage), its request-language-translated `message` is shown. Otherwise, 403 shows "Permission denied" and other errors show "Request failed". The server's own error bodies are English diagnostics and are not shown. Non-request failures, such as action exceptions, also show only "Request failed", without exposing exception text. Shared components own this behavior; demo pages need no extra `onError` popups. HTTP Client retains the original rejection and installs no additional global popup by default, avoiding duplicate HTTP/component notifications. Custom application `onError` handlers should likewise avoid repeat popups for existing UI consumers.
 
 Explicit cancellation and page-navigation aborts do not show this error. HTML 422 and JSON business errors remain form content rather than network failures, without another "Request failed" popup. Request exceptions fabricate neither top messages nor field errors and do not clear user-entered values.
 
@@ -191,4 +191,4 @@ These existing-page operations let developers recheck changes. This documentatio
 - `/examples/forms/basics`: compare HTML/JSON validation failures: 422 HTML versus 200 plus a business code. Browser constraints may prevent submission first. Inspect Network to distinguish "not requested yet" from "backend validation failed."
 - `/examples/tables/json`: creation/editing completes the actual transaction before executing the three actions in this chapter's first function. Distinguish network, database, and action failures. A reload error, for example, does not undo the preceding database transaction.
 
-<!-- source: zh/developers/responses.md @ 84e6ddf1 -->
+<!-- source: zh/developers/responses.md @ f694165e -->

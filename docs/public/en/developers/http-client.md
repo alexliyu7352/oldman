@@ -1,6 +1,6 @@
 # Backend HTTP client
 
-`oldman.contrib.http.MultiHttpClient` lets Python services make outbound requests to other HTTP services. It does not handle inbound Sanic requests or interpret browser DefaultApiResponse.actions. Business code chooses a backend but consumes the common HttpResponse/HttpStreamResponse interfaces.
+`oldman.contrib.http.MultiHttpClient` lets Python services make outbound requests to other HTTP services. It is not the server's handling of inbound requests, and it does not interpret browser DefaultApiResponse.actions. Business code chooses a backend but consumes the common HttpResponse/HttpStreamResponse interfaces.
 
 Agents: before writing code, read the [caching and networking guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/cache-and-network.md) (`docs/public/zh/agents/cache-and-network.md`). It says which interface the task needs, how to wire it and what counts as done.
 
@@ -183,6 +183,8 @@ Default retry_count=3 means the initial attempt plus at most three retries, with
 
 Retries currently do not assess idempotency by HTTP method: POST may also be resent. Ordinary writes, payments, and resource creation should explicitly use `retries=0`, or an instance with retry_count=0. Business code must establish idempotency before enabling retries. error_code is a business field in response JSON; the HTTP client neither interprets it nor retries based on it.
 
+A non-2xx response that is returned as is gets logged as follows. A status code in no_retry_statuses (including a per-request override) is an answer the caller expects, so it is logged only at DEBUG. When a retryable status code has used up its attempts (including when retries=0), one WARNING is logged that says retries exhausted. Before each retry, another WARNING states the status code and the attempt number, and the backoff wait is logged only at DEBUG. stream() logs nothing when it hands over a non-2xx response as is.
+
 aiohttp also performs its own resend for idempotent requests when the server closes without any response, retrying on another connection. This does not count toward retry_count. If the upstream always closes without responding, retry_count=N sends 2×(N+1) requests with aiohttp, versus N+1 with httpx/curl. After the budget is exhausted, connection/read failures usually propagate as native backend exceptions; cancellation propagates too. Catching only HTTPClientError does not cover all network errors, and RequestFailedError does not inherit it. Protocol-defined status, decoding, stream-consumption, and Range errors are HttpStatusError, HttpContentDecodingError, HttpStreamConsumedError, and HttpRangeError. reconnect_stream adds two cases: a declared live stream repeatedly ending by connection close raises built-in ConnectionError after exhausting retries; an actively read stream attempting to resume after close_client() raises RuntimeError.
 
 ## Reading the two response types
@@ -236,4 +238,4 @@ aiohttp uses its own runtime jar and writes back to the supplied standard-librar
 
 BaseHttpClient defines the common init_client/reset_client/close_client/request/stream interfaces. Concrete backend constructors receive MultiHttpClient. The factory recognizes only three ClientType values; it has no configuration-path plugin registration interface for arbitrary backends. Prefer composing existing clients for application extensions rather than copying Cookie, streaming, or retry implementations.
 
-<!-- source: zh/developers/http-client.md @ 84e6ddf1 -->
+<!-- source: zh/developers/http-client.md @ f3ecc21a -->

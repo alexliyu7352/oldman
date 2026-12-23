@@ -155,7 +155,7 @@ The actual function example is CachedStats in [cache_functions.py](https://githu
 
 `@cache_async_response(timeout=3600, prefix="cache_fun_response")` caches asynchronous return values. Keys concatenate the prefix, function name, and argument strings; this is not a collision-free structural argument encoding. Give business functions distinct prefixes and avoid complex objects or unstable repr values in arguments. Cache read/write failures log warnings and continue with business execution; the function's own exceptions still propagate. Concurrent misses are not coalesced, so expensive computation may run several times simultaneously.
 
-`@cache_response(key_prefix="response", expiration=3600, invalidate_paths=(), vary_by=None, use_pickle=True)` decorates Sanic views:
+`@cache_response(key_prefix="response", expiration=3600, invalidate_paths=(), vary_by=None, use_pickle=True)` decorates views:
 
 - GET/HEAD share keys built from the raw path, normalized query parameters, and vary_by results. Parameter names are sorted; repeated-value order is retained.
 - Only status-200, non-streaming handler responses without Set-Cookie are saved. Stored data includes the body, status, content-type, and eligible headers, not the entire Request.
@@ -360,4 +360,4 @@ Inspect actual hit rates through `Programme.get_cache_manager().stats`. It retur
 
 Counters only increase. Compare snapshots to measure an interval; each process counts independently. Counter overhead is about 0.1 µs per increment, with no observable effect on measured hit time.
 
-<!-- source: zh/developers/cache.md @ 84e6ddf1 -->
+<!-- source: zh/developers/cache.md @ f3ecc21a -->

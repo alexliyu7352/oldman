@@ -106,7 +106,7 @@ register_project_bundle(
     dev_server_url=settings.web.frontend.vite_dev_server_url,
     passthrough_prefixes=("theme/",),
 )
-registry.install_template_globals(app.ext.environment)
+registry.install_template_globals(app_template_environment(app))
 ```
 
 `app_bundle_registry(app)` returns that app's unique registry, also used by built-in Admin. `register_project_bundle()` reads `<static_root>/dist/.vite/manifest.json` in production and serves URLs under `<static_url>/dist`, failing immediately without `web.static.root`/`web.static.url`. Development URLs all point to `dev_server_url`. `dev_mode_requested()` reads `OLDMAN_DEV`, set by `oldman <service> dev`. `install_template_globals()` registers seven `bundle_*` globals, including `bundle_entry` and `bundle_styles`, in Jinja. `prepare_server()` then calls `app_bundle_registry(app).ensure_build_available(APP_MAIN_BUNDLE)` to check production entries. Missing manifests/entries fail rather than treating a scriptless page as successful startup.
@@ -340,4 +340,4 @@ Account templates live in the framework (`oldman/dashboard/account/*`). Replace 
 
 For new dashboard projects, follow the generated README. Existing API projects can add a minimal frontend entry following this chapter/tutorial without recreating the project, changing database identity, or copying the entire demo.
 
-<!-- source: zh/developers/assets.md @ e4ae4bd4 -->
+<!-- source: zh/developers/assets.md @ bb67a35d -->

@@ -232,7 +232,7 @@ AppConfig.events_module defaults to "events" and loads only from packages explic
 | Entry point | Connection and receiving order | Shutdown order |
 | --- | --- | --- |
 | Ordinary Simple | init/models, events declarations (enabled and consume), prepare; asynchronous Core connection → Taskiq publishing connection → before_start → Core reception → main | Stop Core reception and wait for handlers → before_stop/after_stop → Taskiq shutdown → close Core → await model-cache invalidation → close caches/Redis/database |
-| Web | Initialization only declares events; inside actual Sanic workers: Core → Taskiq → before_server_start; Core reception begins only after after_server_start returns | Inside actual workers: finish Core handlers → before_server_stop/after_server_stop → Taskiq shutdown → close Core → await model-cache invalidation → close caches/Redis/database |
+| Web | Initialization only declares events; inside actual Web workers: Core → Taskiq → before_server_start; Core reception begins only after after_server_start returns | Inside actual workers: finish Core handlers → before_server_stop/after_server_stop → Taskiq shutdown → close Core → await model-cache invalidation → close caches/Redis/database |
 | Ordinary asynchronous App Command | Storage → Core → Taskiq → before_command → handle; no automatic events loading or reception | after_command → Taskiq shutdown → close Core → await model-cache invalidation → close caches/Redis/database → close logging |
 | Taskiq Worker execution child process | Core → native Taskiq startup/WORKER_STARTUP → ready/Receiver; send-only | Close Core after original Taskiq execution/shutdown and WORKER_SHUTDOWN complete |
 | Taskiq Scheduler | Core → native Taskiq startup/CLIENT_STARTUP → SchedulerLoop; send-only | Close Core after original Scheduler/Taskiq CLIENT_SHUTDOWN |
@@ -263,7 +263,7 @@ This does not guarantee the entire service exits in 10 seconds. Python cancellat
 
 Core provides online events/RPC without durable offline messages, processing ACKs, retry queues, group RPC, node directories, or replay. publish returning means only that the local sending step completed. Use [Taskiq](distributed-tasks.md) for durable queuing, delayed/periodic execution, and task results; use [SSE](sse.md) for browser delivery.
 
-Native extensions were verified with FastStream 0.7.1, fast-depends 3.0.8, and nats-py 2.15.0; the nats-py dependency is pinned. Shutdown, request-Future cleanup, and TLS downgrade-prevention patches install only on Clients owned by Oldman, without modifying native classes or other clients. Upgrades must recheck the relevant private extension points and real-connection tests. Known native TLS-failure cleanup can still produce timeout/old StreamWriter warnings. Not every failed object is promised warning-free graceful reuse. These versions and limits define the actual acceptance scope.
+Native extensions were verified with FastStream 0.7.9, fast-depends 3.0.11, and nats-py 2.15.0; the nats-py dependency is pinned. Shutdown, request-Future cleanup, and TLS downgrade-prevention patches install only on Clients owned by Oldman, without modifying native classes or other clients. Upgrades must recheck the relevant private extension points and real-connection tests. Known native TLS-failure cleanup can still produce timeout/old StreamWriter warnings. Not every failed object is promised warning-free graceful reuse. These versions and limits define the actual acceptance scope.
 
 ### Shell, IDE, and independent connections
 
@@ -301,4 +301,4 @@ connection = NATSConnection(
 
 Use async with connection and connection.request in the same query function. Demo receiving services and message structures stay unchanged; a communication-only script need not bootstrap Web. For reception, declare @connection.subscriber before starting, prepare business resources, await connection.start(), then in finally await connection.stop() before closing handler dependencies. async with does not replace receiver startup, and Application must not assume global bus owns an independent object.
 
-<!-- source: zh/developers/providers.md @ 84e6ddf1 -->
+<!-- source: zh/developers/providers.md @ 7c3407a8 -->

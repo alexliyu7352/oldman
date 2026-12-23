@@ -89,10 +89,10 @@ Projects must not copy these scripts into their own `scripts/`: copies do not fo
 | `duplicate_functions(left, right, min_lines=6)` | This finds same-named functions with structurally identical bodies across two source trees. Copies usually retain names, so false positives are uncommon. |
 | `identical_files(left, right, suffixes=...)` | This finds byte-identical files, such as copied scripts, templates, and type declarations. |
 | `forbidden_imports(root, modules=..., allowed_names=...)` | This finds imports that bypass public APIs, such as importing functionality unrelated to Admin business from `oldman.apps.admin`. |
-| `forbidden_attributes(root, attributes=("app.ext.environment",))` | This finds attribute access that bypasses public entry points. |
+| `forbidden_attributes(root, attributes=("app.ctx.template_environment",))` | This finds attribute access that bypasses public entry points (get the template environment with `app_template_environment(app)`). |
 
 The framework compares Admin against `oldman.web` and `oldman.auth`; projects compare their own code against framework packages. Checks read source without importing the inspected modules.
 
 When duplication is found, **first determine who owns the capability**. Framework functionality belongs in the framework, with documentation and tests, leaving only calls in project code. Keep code in the project only when it is genuinely project-specific business logic. Changing duplicate implementations to look different merely to pass a test is exactly what this guard is intended to prevent.
 
-<!-- source: zh/developers/testing.md @ 60ab2b58 -->
+<!-- source: zh/developers/testing.md @ bb67a35d -->

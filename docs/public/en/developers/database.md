@@ -66,7 +66,7 @@ Common driver combinations are SQLite/aiosqlite, MySQL/aiomysql, and PostgreSQL/
 
 db_manager is a process-wide lazy instance. It initializes the engine when a session is first entered; an actual database operation still triggers the connection. The `engine` property does not perform asynchronous initialization and raises an error if read too early. Before using the engine directly, call `await db_manager.initialize()`.
 
-Each service process has its own connection pool; Sanic workers do not share one pool. For non-SQLite databases, the defaults are pool_size=100, max_overflow=10, pool_timeout=30 seconds, and pool_recycle=1800 seconds. Assess database connection limits against the process count when deploying. These constructor parameters can be overridden; they are not all configurable through the current YAML schema. SQLite does not use the server-database pool defaults and enables foreign-key constraints on every connection.
+Each service process has its own connection pool; Web workers do not share one pool. For non-SQLite databases, the defaults are pool_size=100, max_overflow=10, pool_timeout=30 seconds, and pool_recycle=1800 seconds. Assess database connection limits against the process count when deploying. These constructor parameters can be overridden; they are not all configurable through the current YAML schema. SQLite does not use the server-database pool defaults and enables foreign-key constraints on every connection.
 
 DatabaseManager accepts a DatabaseConfig or a synchronous factory returning one, plus optional debug, pool_size, pool_class, max_overflow, pool_timeout, pool_recycle, enable_sql_logging, cache_pool_size, and cache_pool_timeout parameters. The last three read their corresponding DatabaseConfig settings when omitted. The last two set the size and wait timeout in seconds for the dedicated model-cache connection pool; see [model caching](cache.md#cache-connection-pool). DatabaseConfig comes from `oldman.conf.schemas`. This describes the constructor interface: the demo uses the framework's db_manager rather than creating another manager in business code. If an explicit manager is needed, its caller owns close. Creating a manager neither creates tables nor registers models.
 
@@ -184,4 +184,4 @@ The creator of an explicit DatabaseManager likewise owns its shutdown. `enable_s
 
 `create_db_and_tables()` only creates current managed metadata for isolated low-level tests. It neither upgrades existing tables nor establishes migration history. Production and tutorial deployments use db migrate. For additional handling of file replacement, deletion, and rollback, see [the file lifecycle](storage.md#model-file-replacement-and-deletion).
 
-<!-- source: zh/developers/database.md @ 84e6ddf1 -->
+<!-- source: zh/developers/database.md @ f3ecc21a -->

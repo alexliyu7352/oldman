@@ -144,7 +144,7 @@ async def example_project_create(request: Request):
     return modal_success_response(_("Project created."), table_target="#example-projects-table")
 ```
 
-`ExampleProjectForm.Meta.fields` is the allowlist of editable fields; requests cannot use it to update arbitrary model fields. Form retains WTForms fields and synchronous validation, adding actual business cleaning:
+`ExampleProjectForm.Meta.fields` is the allowlist of editable fields; requests cannot use it to update arbitrary model fields. The Form uses the framework's fields and synchronous validation and adds actual business cleaning:
 
 - `clean_slug()` checks for duplicate slugs using the current Session, excluding the current instance when editing.
 - `clean()` checks that the end date is not before the start date. This is a form-wide error, displayed in the message area at the top of the form.
@@ -231,4 +231,4 @@ Client-side required validation may block submission before a request is sent. U
 
 Next, choose file, realtime data, dynamic input, or UI pages from the [Demo page and source index](demo-examples.md). The existence of a page does not make explicitly missing advanced table features implemented.
 
-<!-- source: zh/users/tutorial-dashboard.md @ 6a3c1971 -->
+<!-- source: zh/users/tutorial-dashboard.md @ 7439cf99 -->

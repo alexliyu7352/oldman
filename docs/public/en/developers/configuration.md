@@ -243,7 +243,7 @@ Auth's `user_model` and password-reset `password_reset` settings (`expiry` 24 ho
 | `core.namespace` | Falls back to `core.app_name`. First segment of all service Redis keys/channels (sessions, token revocation, caches, rate limits, SSE, locks, etc.). Related services sharing sessions/tokens/cache, such as a public site and dashboard, use the same value; independent services use different values. If omitted everywhere, sharing requires matching `app_name`. With different `app_name` values, a password change in one service does not end the other's sessions/tokens or invalidate its cache. Colons and whitespace are forbidden, including in fallback `core.app_name`; invalid values fail startup and ask for `core.namespace`. `startproject` defaults it to the project name in `config/schemas.py` (`CoreSettings`), so all project services, including later additions, share it while other projects on the same Redis remain isolated |
 | `core.data_dir` | `data` under project root |
 | `core.time_zone` | `Asia/Singapore` |
-| `core.debug` | `False`. Shared debug switch: Web passes it to Sanic (debug mode and detailed error pages); unset `logging.level` defaults to DEBUG when debugging is enabled; unset `database.echo` follows it; streaming proxy errors log full tracebacks |
+| `core.debug` | `False`. The debug switch shared by all services. A Web service passes it to the server, which enables debug mode and shows details on error pages. When `logging.level` is unset, turning it on gives DEBUG logs. When `database.echo` is unset, SQL logging follows it. A streaming proxy logs the full traceback when it fails |
 | `core.id_alphabet` | Unset. Per-deployment alphabet for public IDs (`oldman.utils.hash_ids` `encode_id` / `decode_id`). **Only Web services** generate it automatically during `init/sync/write`. Copy the same value to other project services encoding/decoding IDs, such as Workers; separate alphabets decode incorrectly in Web. Missing values make `encode_id` / `decode_id` fail with setup instructions. Existing alphabets do not rotate automatically; changing one invalidates all published IDs |
 | `logging.level` | Unset: DEBUG with `core.debug`, otherwise INFO. Explicit values take precedence; level names such as `INFO` are accepted |
 | `logging.dir` | `logs` under project root |
@@ -277,14 +277,25 @@ See [Mail](mail.md) for mail fields and built-in backends. Explicit `storages` m
 
 ## Web defaults and switches
 
+Most of these fields are passed to the server unchanged. For the meaning of timeouts, the native host, proxy headers, and workers, see [common settings](../oldman-server/application.md#common-settings), [native host](../oldman-server/native-host.md), and [deployment](../oldman-server/deployment.md) in the server chapter. The table below lists only the oldman setting names, their defaults, and what oldman decides for you.
+
+Oldman passes every setting that has a value to the server, and it overrides the server's `OLDMAN_SERVER_*` environment variables. The following are not passed when they are unset (`null` or empty): `real_ip_header`, `proxies_count`, `forwarded_secret`, `trusted_proxies`, `web.native.*`, `worker_health_timeout`, and the `origins`, `allow_headers`, and `expose_headers` of `web.cors`. For these, the server uses its own defaults or the corresponding environment variables (for example, `OLDMAN_SERVER_NATIVE_SERVER=false` temporarily switches to the asyncio server).
+
 | Field | Default |
 | --- | --- |
 | `web.listen_host` / `listen_port` | `::` / `17998` |
+| `web.listen_unix` | Unset: the service listens on TCP. When set to a unix socket path, it listens on the socket instead, and `listen_host` / `listen_port` no longer apply |
+| `web.unix_socket_mode` | `0o666`: the permissions of the unix socket the server binds (`UNIX_SOCKET_MODE`), written in octal, such as `0o660`; settings sync also writes it back in octal. A value greater than `0o777` (most likely `660` written as a decimal number) raises an error when the configuration is loaded |
+| `web.native.server` | Unset: on Linux, the native host serves when the native extension is installed. `true`: the native host is required (startup fails when the extension is missing). `false`: the asyncio server (`NATIVE_SERVER`) |
+| `web.native.shards` / `worker_cpus` | Both unset, so the server allocates by physical cores (at most 3 shards per worker); see [CPU allocation](../oldman-server/native-host.md#cpu-allocation). `worker_cpus` takes CPU groups, such as `"0,1,2;3,4,5"`, and the first CPU of each group goes to Python (`NATIVE_SHARDS`, `NATIVE_WORKER_CPUS`) |
+| `web.native.worker_listen` | Unset. An additional address that each worker listens on, where `{n}` is the worker number: `/run/app/{n}.sock` or `127.0.0.1:81{n:02d}`. The proxy in front lists all of them in its upstream. It takes effect only on the native host (`NATIVE_WORKER_LISTEN`) |
 | `web.auto_reload` | `False` |
 | `web.workers` / `access_log` | `1` / `False` |
+| `web.worker_health_timeout` | Unset: no monitoring. A number of seconds, at least 1: when a worker's event loop has had no heartbeat for this long, the worker manager restarts it (the server's `WORKER_HEALTH_TIMEOUT`); see [WebApplication](applications.md#webapplication) |
 | `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 120 seconds each |
-| `web.real_ip_header` | `X-Real-IP`; Sanic directly uses its value as `request.client_ip` |
-| `web.proxies_count` / `forwarded_secret` | Both unset; only when configured does Sanic parse `X-Forwarded-For` or RFC 7239 `Forwarded`; see [client addresses and proxies](web.md#client-addresses-and-proxies) |
+| `web.trusted_proxies` | Empty. When the service is behind proxies, list their addresses or networks here (write `"unix"` for unix socket connections). Proxy headers count only on connections from them; for other connections, `request.client_ip`, the scheme, and the host come from the actual connection (`TRUSTED_PROXIES`). When the three settings below are all unset, listing it makes the server read `X-Forwarded-For`. When it is not listed either and the service listens on a unix socket (`listen_unix`, or `native.worker_listen` written as a path), this is the same as writing `["unix"]` |
+| `web.real_ip_header` | Unset. When the proxy writes the client address into another header (such as `X-Real-IP`) instead of `X-Forwarded-For`, set this to that header, and the server uses its value directly. The proxy must overwrite any header of the same name that the client sends. When this or `proxies_count` is set while `trusted_proxies` is empty, the headers of every connection count, and startup logs a WARNING |
+| `web.proxies_count` / `forwarded_secret` | Both unset. `proxies_count` is the number of trusted proxy layers between the visitor and the service, and it selects which value of `X-Forwarded-For`, counted from the right, is used: when there is a trusted proxy and all three settings are unset, it counts as 1, and setting it to `0` means the header is not read. `forwarded_secret` reads the RFC 7239 `Forwarded` header instead. See [client addresses and proxies](web.md#client-addresses-and-proxies) |
 | `web.fallback_error_format` | `auto`; also `html`, `json`, `text` |
 | `web.websocket_max_size` | `1048576` bytes |
 | `web.websocket_ping_interval` / `websocket_ping_timeout` | 5 / 20 seconds |
@@ -295,7 +306,7 @@ See [Mail](mail.md) for mail fields and built-in backends. Explicit `storages` m
 | `web.media.storage` / `url` | `default` / `/media/` |
 | `web.frontend.vite_dev_server_url` | `http://localhost:5173` |
 
-Web runtime or concrete services consume these fields. `prepare_server()` still selects Sanic worker parameter combinations, and services must enable the template environment. Configuration is not an automatic installation inventory bypassing runtime wiring.
+The Web runtime or concrete services consume these fields. `prepare_server()` still decides which combination of worker parameters is passed to the server, and `web.template.dir` determines the project's template directory in the app's template environment. The configuration is not an automatic installation list that bypasses the runtime wiring.
 
 A real-IP header does not make every request trustworthy. Production reverse proxies must overwrite it and restrict routes bypassing the proxy.
 
@@ -317,7 +328,20 @@ Used only when `init()` calls `oldman.mcp.install_mcp(app)` and `web.mcp.enabled
 
 When enabled, `install_mcp` fails startup if `web.auth.authenticators` omits `jwt`, `callers` is empty, and `allow_anonymous` is false, leaving no possible clients.
 
-With `core.debug` true, Web Sanic calls `set_debug(True)` on the event loop. In this mode uvloop may raise `AttributeError` or segfault while collecting unclosed async generators ([uvloop#699](https://github.com/MagicStack/uvloop/issues/699), [uvloop#715](https://github.com/MagicStack/uvloop/issues/715); unfixed in 0.22.1 and 0.23.0 as of 2026-10-01). Both conditions are required: debugging enabled and an async generator left unclosed for garbage collection, for example by using `break` to leave `async for`. Changing Python versions does not avoid it. The upstream #715 reproduction fails in debug mode on Python 3.12 patch versions and 3.13.11, 3.13.15, and 3.14.2 (segfault or an ignored `AttributeError`). That script succeeds on 3.14.7, but framework tests crash there. All work with debugging disabled. Framework tests do not trigger it on 3.13.11 and 3.14.2, so CI pins those versions. Default production with debugging disabled is unaffected. Collection errors or segfaults during debugging indicate this issue. Explicitly close your generators with `contextlib.aclosing` instead of leaving garbage collection to close them.
+When `core.debug` is true, the server calls `set_debug(True)` on the event loop. In this mode uvloop may raise `AttributeError` or segfault while collecting unclosed async generators ([uvloop#699](https://github.com/MagicStack/uvloop/issues/699), [uvloop#715](https://github.com/MagicStack/uvloop/issues/715); unfixed in 0.22.1 and 0.23.0 as of 2026-10-01). Both conditions are required: debugging enabled and an async generator left unclosed for garbage collection, for example by using `break` to leave `async for`. Changing Python versions does not avoid it. The upstream #715 reproduction fails in debug mode on Python 3.12 patch versions and 3.13.11, 3.13.15, and 3.14.2 (segfault or an ignored `AttributeError`). That script succeeds on 3.14.7, but framework tests crash there. All work with debugging disabled. Framework tests do not trigger it on 3.13.11 and 3.14.2, so CI pins those versions. Default production with debugging disabled is unaffected. Collection errors or segfaults during debugging indicate this issue. Explicitly close your generators with `contextlib.aclosing` instead of leaving garbage collection to close them.
+
+### Cross-origin requests (web.cors)
+
+The whole feature is off when `origins` is empty. The fields correspond one to one to the server's CORS settings (the server's setting names are in parentheses); for the behavior, see [cross-origin requests (CORS)](web.md#cross-origin-requests-cors).
+
+| Field | Default |
+| --- | --- |
+| `web.cors.origins` (`CORS_ORIGINS`) | Empty: off. Write full origins, such as `https://app.example.com`. `https://*.example.com` means any subdomain of example.com, and `*` means any origin |
+| `web.cors.allow_credentials` (`CORS_ALLOW_CREDENTIALS`) | `False`. When true, it cannot be used together with the origin `*`, and loading the configuration raises an error |
+| `web.cors.allow_methods` (`CORS_ALLOW_METHODS`) | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`: the methods a preflight answer allows |
+| `web.cors.allow_headers` (`CORS_ALLOW_HEADERS`) | Unset: the request headers that the preflight asks for are copied back |
+| `web.cors.expose_headers` (`CORS_EXPOSE_HEADERS`) | Empty |
+| `web.cors.max_age` (`CORS_MAX_AGE`) | 600 seconds: how long a browser reuses one preflight result; 0 means it is not sent |
 
 ### Web security settings
 
@@ -355,7 +379,7 @@ Security token and Session expiry are separate settings. Do not substitute one f
 | `web.auth.jwt.issuer` / `audience` | Unset. If configured, written as `iss` / `aud` and required to match validation. Tokens with `aud` are rejected if no audience is configured |
 | `web.auth.api_keys` | Empty. Named keys accepted by `api_key`; names become `request.ctx.auth.caller`. Each requires `secret`; `query_param` is unset (when set, also reads that query parameter); `authorization` false (true also accepts `Authorization: Bearer <key>`). Names must not share a key. Listing `api_key` without keys fails startup |
 | `web.auth.http_basic.realm` / `accounts` | `oldman` / empty. `http_basic` realm shown in browser prompts (no quotes, backslashes, or control characters), and fixed accounts (username → plaintext password; usernames have no colon). Listing `http_basic` without accounts fails startup |
-| `web.auth.ip_allowlist` | Empty. Named address/CIDR lists accepted by `ip_allowlist`; names become `request.ctx.auth.caller`. TCP peer and proxy-resolved client addresses must match the same entry, so proxied deployments include the proxy address. Networks must have no host bits; entries must not be empty. Listing `ip_allowlist` without entries fails startup; see [the IP allowlist](web.md#ip-allowlist) |
+| `web.auth.ip_allowlist` | Empty. The networks that the `ip_allowlist` authenticator accepts, configured by name (name → list of addresses or CIDR networks); the name becomes `request.ctx.auth.caller`. The TCP peer address and the client address resolved according to the proxy settings must fall in the same entry. When the service is behind a proxy, the entry must list the proxy's own address, and the proxy must also be listed in `web.trusted_proxies`; otherwise every visitor counts as the proxy's address and is let in. Networks must not have host bits set, and entries must not be empty. Listing `ip_allowlist` without any entry fails startup; see [the IP allowlist](web.md#ip-allowlist) |
 | `web.auth.login_backends` | `[users]`. Credential backends for sign-in/token issuance, tried in order with first recognition decisive. Built-in `users` queries the user table; project classes use import paths |
 | `web.messages.enabled` | false; Cookie flash messages |
 | `web.sse.enabled` | false; Redis-backed distributed SSE |
@@ -586,4 +610,4 @@ Both remain usable but emit `DeprecationWarning` on construction. New code shoul
 | `RedisSettings` set methods | `RedisSet` |
 | `RedisSettings` list methods, `set_value(..., ttl=)` | Not provided |
 
-<!-- source: zh/developers/configuration.md @ e4ae4bd4 -->
+<!-- source: zh/developers/configuration.md @ 8bd0c97a -->

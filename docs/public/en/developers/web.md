@@ -6,7 +6,7 @@ Agents: before writing code, read the guide for the task: the [services and endp
 
 ## Routes and request objects
 
-Internally this uses Sanic directly. Common public imports:
+The server is [oldman-server](../oldman-server/README.md). Its chapter explains how to write routes, requests, and responses themselves: see [routing](../oldman-server/routing.md), [requests](../oldman-server/request.md), and [responses](../oldman-server/response.md). This page covers only what oldman adds on top. Common public imports:
 
 ```python
 from oldman.web import api_response, render_template, replace_html_response, router
@@ -14,9 +14,11 @@ from oldman_server import OldmanServer, Request, html, json, redirect
 from oldman_server.response import BaseHTTPResponse
 ```
 
-`oldman.web` holds only what oldman adds on top of the server; the request, the application, response functions and HTTP exceptions (`NotFound`, `Forbidden`...) are imported from `oldman_server`.
+`oldman.web` holds only what oldman adds on top of the server. Import the request, the application, the response functions, and the HTTP exceptions (`NotFound`, `Forbidden`, and so on) directly from `oldman_server`.
 
-In installed App `views.py`, import `from oldman.web import router` and use `@router.get()`, `@router.post()`, and related decorators. Registry loads views after the Web runtime exists. Do not import views in `apps.py`, models, or settings, or create another Sanic instance.
+In the `views.py` of an installed App, write `from oldman.web import router` and then use decorators such as `@router.get()` and `@router.post()`. Registry loads these views after the Web runtime exists. Do not import views in `apps.py`, model modules, or settings modules, and do not create another `OldmanServer`.
+
+Every path with a GET route also answers HEAD, and every path with a route answers OPTIONS. The server answers these itself without registering extra routes; see [registering routes](../oldman-server/routing.md#registering-routes).
 
 Importing a view module does not fail merely because no Web server exists yet. If this process's Web service has already created its application, registrations take effect immediately. Otherwise, registrations are saved until the Web service creates its application, then applied once before views load. This covers Shell, scripts that only call `bootstrap_service()`, App commands, and modules imported before service construction. In a process without a Web service, those registrations never take effect. Errors such as duplicate route names therefore surface when the application is created, still during startup.
 
@@ -24,23 +26,32 @@ Importing a view module does not fail merely because no Web server exists yet. I
 
 ## Client addresses and proxies
 
-`request.ip` is the TCP peer. `request.client_ip` is Sanic's proxy-resolved client address, falling back to `request.ip` without trusted proxy headers. [The IP allowlist](#ip-allowlist) requires both in one entry. Sign-in records and sign-in/reset rate limits use `request.client_ip`. Security decisions should use only these properties.
+`request.ip` is the address of the TCP peer. `request.client_ip` is the client address resolved according to the proxy settings, and it equals `request.ip` when there are no trusted proxy headers. The server chapter explains both under [client and server addresses](../oldman-server/request.md#client-and-server-addresses). Oldman uses them in these places: [the IP allowlist](#ip-allowlist) requires both addresses to fall in the same entry, and the IP recorded at sign-in and the rate limits for sign-in and password reset use `request.client_ip`. Security decisions should use only these two properties.
 
-Sanic trusts only the proxy topology you declare. WebApplication writes three `settings.web` fields into Sanic config during `init()`:
+All proxy settings come from `settings.web`, and WebApplication passes them to the server in `init()`:
 
-| Field | Sanic behavior |
+| oldman setting | Server setting |
 | --- | --- |
-| `real_ip_header` (default `X-Real-IP`) | Uses the header directly regardless of sender. Proxies must overwrite client-supplied copies, not forward them. Direct service-port access otherwise lets anyone forge addresses |
-| `proxies_count` | Selects the Nth `X-Forwarded-For` value from the right, added by the final N trusted proxies. Unset ignores the header |
-| `forwarded_secret` | Accepts RFC 7239 `Forwarded` only with matching `by=`/`secret=` |
+| `trusted_proxies` (default empty) | `TRUSTED_PROXIES` |
+| `real_ip_header` (unset by default) | `REAL_IP_HEADER` |
+| `proxies_count` (unset by default) | `PROXIES_COUNT` |
+| `forwarded_secret` (unset by default) | `FORWARDED_SECRET` |
 
-Clients control the leftmost `X-Forwarded-For` value and can forge it. None of these settings guesses which private addresses to discard or public addresses to retain.
+For how the server parses proxy headers and why you need to configure `trusted_proxies`, see [proxy headers and the client address](../oldman-server/deployment.md#proxy-headers-and-the-client-address). When the last three are all unset, oldman decides what to read:
+
+- `trusted_proxies` is listed: for connections from these proxies, the server takes the rightmost value of `X-Forwarded-For`, which is the one the proxy appended itself. This is the same as `proxies_count: 1`.
+- It is not listed, but the service listens on a unix socket (`listen_unix`, or `native.worker_listen` written as a path): connections arriving through the socket are trusted, and the server likewise takes the rightmost value. Only local processes can connect to the socket, and `unix_socket_mode` limits which accounts they run as.
+- It is not listed and the service listens on TCP: the server reads no proxy headers, and `request.client_ip` is the address of the connection.
+
+When the server obtains the client address this way, `request.scheme` and `request.host` also come from `X-Forwarded-Proto` and `X-Forwarded-Host`, if those headers are present. CSRF origin checks and absolute URLs built from these properties change accordingly. These headers have no "rightmost value" to take: whatever the proxy forwards is used. The proxy must therefore set or clear them itself; see [reverse proxies and long-lived connections](../users/deployment.md#reverse-proxies-and-long-lived-connections).
+
+As soon as any of the last three settings is set, the server does exactly what you wrote. With two layers of proxies, set `proxies_count: 2`. If the proxy sends only `X-Real-IP`, set `real_ip_header`, and make the proxy overwrite any header of the same name that the client sent instead of passing it through. `proxies_count: 0` means the header is not read. If `real_ip_header` or `proxies_count` is set while `trusted_proxies` is empty, anyone who can connect directly to the service port can use this header to forge an address, and the service logs a WARNING at startup. The client controls the leftmost value of `X-Forwarded-For` and can forge it. None of these settings guesses by "filtering out private addresses and keeping public ones".
 
 `oldman.utils.http.first_public_ip(request)` provides that heuristic: read `FORWARDED_CLIENT_IP_HEADERS` in order and return the first globally routable IPv4/IPv6 address (`ipaddress.is_global`), otherwise a public peer address, otherwise `None`. Use it for error-tolerant logging/statistics, not authentication or access control. It does not overwrite `request.client_ip`.
 
 ## Custom middleware
 
-Use native Sanic middleware; there is no separate registration interface. Request middleware `async def fn(request)` returns `None` to continue or a response to bypass views. Response middleware `async def fn(request, response)` modifies/replaces responses and still runs after short-circuiting. Both functions below were verified with actual Sanic 25.12 requests:
+Middleware is the server's middleware; there is no separate registration interface. For signatures, responding early, execution order, and exceptions in middleware, see [middleware](../oldman-server/middleware-and-listeners.md#middleware) in the server chapter. Request middleware, `async def fn(request)`, skips the view when it returns a response. Response middleware, `async def fn(request, response)`, can modify or replace the response. This section covers only where to register middleware in an oldman service and how it is ordered relative to the framework's own middleware:
 
 ```python
 from oldman_server import Request, json
@@ -59,7 +70,7 @@ async def add_no_store(request: Request, response: BaseHTTPResponse) -> None:
     response.headers.setdefault("Cache-Control", "no-store")
 ```
 
-Register inside the service's `init()` override: call `super().init()`, then obtain Sanic through `self.runtime_app`. The demo's `init()` override that installs CSRF and notification routes in [the application lifecycle](applications.md#wiring-templates-and-base-capabilities) uses this location:
+Register middleware in the service class's `init()` override: call `super().init()` first, then get the server application (`OldmanServer`) through `self.runtime_app`. The demo's `init()` override that installs CSRF and notification routes, shown in [the application lifecycle](applications.md#wiring-templates-and-base-capabilities), is this location:
 
 ```python
 from oldman.runtime import WebApplication
@@ -70,43 +81,30 @@ class WebService(WebApplication):
         super().init()
         app = self.runtime_app
         if app is None:
-            raise RuntimeError("Sanic app was not initialized")
+            raise RuntimeError("Web app was not initialized")
         app.register_middleware(block_legacy_api, "request")
         app.register_middleware(add_no_store, "response")
 ```
 
-When `super().init()` returns, the base class has installed messages, Session, Storage, SSE, and i18n middleware and loaded views according to their settings. Request middleware registered afterwards follows them and can read `request.ctx.locale`, `request.ctx.translations`, and the open Session. Do not register middleware while importing `apps.py`, models, or views: the Sanic instance may not exist yet, and views should not depend on import-order side effects.
+When `super().init()` returns, the base class has installed the messages, Session, Storage, SSE, and i18n middleware according to their switches and has loaded the views. Request middleware that you register afterwards runs after these and can read `request.ctx.locale`, `request.ctx.translations`, and the open Session. Do not register middleware while importing `apps.py`, models, or views: the server application may not exist yet at that point, and views should not depend on import order to produce side effects.
 
-When multiple middleware functions are registered at the same location, higher `priority` runs first. At equal priority, request middleware follows registration order, and response middleware runs in reverse order. The base Session, messages, and i18n middleware all use `priority=0`, so request middleware registered in `init()` with the default priority follows them. Pass a higher `priority` explicitly when middleware needs to run before Session opens. In actual tests, request middleware registered as `first`, `second`, and `high(priority=10)` ran in the order `high, first, second`; response middleware registered as `resp_a` and `resp_b` ran in the order `resp_b, resp_a`.
+When several middleware functions are registered at the same location, they follow the server's [execution order](../oldman-server/middleware-and-listeners.md#execution-order): a higher `priority` is on the outer layer, and at equal priority request middleware runs in registration order and response middleware in reverse registration order. The Session, messages, and i18n middleware installed by the base class all use the default `priority=0`, so request middleware that you register in `init()` runs after them by default. Pass a higher `priority` explicitly when your middleware needs to run before the Session is opened.
 
 The framework's own middleware demonstrates this mechanism. Session registers middleware to open and save sessions in `oldman/web/session/__init__.py`; its request middleware returns 503 directly if Redis fails. In `WebApplication.init()`, i18n registers `install_i18n` and `cleanup_i18n` first, before Session, messages, and authentication. Rejections from those middleware functions, such as a 503 for unavailable storage, therefore use the request's language. Language comes only from paths, query parameters, Cookies, and Accept-Language, independently of sign-in; see [which language a request uses](assets.md#which-language-a-request-uses). Under the reverse response ordering described above, `cleanup_i18n` runs last, so translations remain bound while other response middleware runs. Settings control their installation. Do not register them again in service classes.
 
-## Enable templates
+## Template environment
 
-`WebApplication.get_ext_config()` defaults to `None`. This complete method comes from demo [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py); Any is from typing and settings from project config.settings:
+Each app has exactly one Jinja environment. `WebApplication.init()` builds it before it installs messages and Session and loads the views, so you do not need to enable anything. The project template directory (`settings.web.template.dir`) comes first and the framework's shared templates follow. Rendering is asynchronous, html, htm, and xml templates are autoescaped, and `url_for` is the app's `url_for` (replaced by the version with a language prefix when `i18n.use_i18n_path` is enabled). When `web.auto_reload` is enabled, changes in the template directory also reload the service.
 
-```python
-    def get_ext_config(self) -> dict[str, Any]:
-        """Return Sanic-Ext settings."""
-        return {
-            "oas": False,
-            "oas_autodoc": False,
-            "templating_path_to_templates": settings.web.template.dir,
-            "templating_enable_async": True,
-            "logging": False,
-            "cors": True,
-        }
-```
-
-Service `init()` first calls `super().init()`, checks `self.runtime_app`, then installs CSRF, notifications, `install_dashboard_templates`, and account pages. `install_dashboard_templates` wires shared templates through `install_template_loaders(app.ext.environment, settings.web.template.dir)` and registers translation, bundle, and menu globals. Tutorials provide the complete service. Do not construct a second Jinja Environment or Sanic-Ext wrapper. cors above is a demo-specific choice; templates do not require cross-origin access.
+The service's `init()` calls `super().init()` first and then gets this environment with `app_template_environment(app)` (`from oldman.web.template import app_template_environment`) to register the project's own template globals. In `init()`, the demo's [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) installs CSRF, notifications, `install_dashboard_templates`, and the account pages, in that order. `install_dashboard_templates` gets the environment this way and then registers the globals used by translation, bundles, and menus. Do not instantiate a Jinja Environment yourself, and do not read `app.ctx.template_environment` directly.
 
 `settings.web.template.dir` selects the project template directory. Ordinary projects use one directory, without automatically searching every installed App's `templates/`. The demo organizes business templates under templates/pages and templates/partials.
 
-Lookup order is explicit project directories, existing environment loaders, then framework shared templates. Same-relative-path project files override shared templates, such as `templates/oldman/forms/default/message.html`. Component renderers reuse the request's template environment rather than maintaining another theme.
+Lookup order is the explicitly passed project directories, the existing environment loaders, and then the framework's shared templates. You can call `install_template_loaders(environment, another_directory)` again on an environment that is already set up, such as `app_template_environment(app)`. The new directory then comes after the existing project directories and before the framework templates, the same directory is not added twice, and cached templates are discarded. Users can override a shared template by placing a file at the same relative path in the project directory, such as `templates/oldman/forms/default/message.html`. Component rendering also reuses the template environment associated with the request, rather than maintaining a separate theme.
 
 To override only part of a page, inherit its framework original. Prefix `framework:` searches only framework directories: shared templates and registered framework App directories such as installed Admin. Project `templates/oldman/dashboard/account/login.html` can use `{% extends "framework:oldman/dashboard/account/login.html" %}` and override `auth_description`. Ordinary parent names in originals, such as `base.html`, still prefer project directories. Jinja caches by name; restart after adding overrides. For all templates, use `./run.sh <service> templates copy` (see [CLI reference](cli.md)). Framework Apps register directories through `oldman.web.template.add_framework_template_dir(environment, directory)`; `framework_template_dirs(environment)` returns the list.
 
-Distinguish full HTTP responses from HTML content. This home view comes from demo [apps/dashboard/views.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/dashboard/views.py); router, Request, `login_required`, and render_template are imported there, and `dashboard_page_context()` is defined in the same file:
+Do not confuse a full HTTP response with HTML content. `render_template(template_name, status=200, headers=None, content_type="text/html; charset=utf-8", app=None, environment=None, context=None, *, template_source="")` returns an HTTP response. Pass exactly one of `template_name` and `template_source`; passing both or neither raises `ValueError`. The current request is written as `request` into the `context` you pass in (`{% csrf_token %}` and the shell partials read it from there), and `environment` defaults to the app's environment. This home page entry point comes from the demo's [apps/dashboard/views.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/dashboard/views.py). The original module imports router, Request, `login_required`, and render_template, and `dashboard_page_context()` is in the same file:
 
 ```python
 @router.get("/", name="dashboard")
@@ -117,7 +115,7 @@ async def dashboard(request: Request):
     return await render_template("pages/dashboard.html", context=await dashboard_page_context(request, "dashboard_overview"))
 ```
 
-In contrast, public `oldman.web.template.render_component_template(owner, template_name, context)` returns `Markup`, using `owner.request` for the current environment. Form/Table renderers and custom components use it; it sends no HTTP response. Views render fragments with `await render_fragment(request, template_name, **context)`, returning `Markup` from the installed environment with `request` in context. Initial demo Modals build title/html JSON this way; see [the Modal tutorial](../users/tutorial-dashboard.md#4-modal-only-loads-content). Views must not access `request.app.ext.environment` directly. All environments provide shell globals `current_language(request)`, `language_menu_items(request)` (`oldman.web.i18n`, for language menus/`<html lang>`), and `csrf_token_for(request)` (`oldman.web.security.csrf`, for `csrf-token` meta). `oldman/dashboard/partials/language_switcher.html` uses these when no arguments are supplied, hiding itself for one language. `site_name()` returns `core.site_name` or `core.app_name` for error/authentication pages and dashboard sidebar branding when `dashboard_sidebar` has no `brand_name`. Still supply required template context explicitly. Async Jinja may call `{{ form.render() }}`; Python requires `await form.render()`.
+In contrast, `oldman.web.template.render_component_template(owner, template_name, context)` is a public interface that returns `Markup` content; it uses `owner.request` to get the current environment. The Form and Table renderers use it, and business code can use it for its own component templates. It does not send an HTTP response by itself. To render a fragment in a view function, use `await render_fragment(request, template_name, **context)`: it renders with the template environment the application has installed and returns `Markup`, and `request` enters the context automatically. The demo's Modal renders its initial content this way and then assembles the title/html JSON; see [the Modal tutorial](../users/tutorial-dashboard.md#4-modal-only-loads-content) for the code. When you already have a Jinja template and only need a string, use `await render_to_string(template, context)`: it calls `render_async` if the environment is asynchronous and `render` if it is synchronous, and every place in the framework that renders a template goes through it. Views must not read `app.ctx.template_environment` directly; use `app_template_environment(app)` when you need the environment. All template environments have three shell globals: `current_language(request)` and `language_menu_items(request)` (`oldman.web.i18n`, used by the language menu and `<html lang>`), and `csrf_token_for(request)` (`oldman.web.security.csrf`, used by the `csrf-token` meta tag). `oldman/dashboard/partials/language_switcher.html` uses them when you pass no arguments, and renders nothing when there is only one language. In addition, `site_name()` returns the site name shown to people (`core.site_name`, or `core.app_name` when it is unset), and the branding of error pages, authentication pages, and the dashboard sidebar (when `dashboard_sidebar` receives no `brand_name`) uses it. The context you pass in must still provide the variables the template needs. In an asynchronous Jinja template you can call an asynchronous method with `{{ form.render() }}`; in Python you must write `await form.render()`.
 
 ## Session and authentication are not automatic sign-in systems
 
@@ -232,7 +230,7 @@ Dashboard paths come from [account-page addresses](configuration.md#account-page
 
 For a dashboard, `startproject` generates `apps/accounts/routes.py` with four flows wired according to this table: sign-in, profile and notifications, user management, and role management. The service calls it in `init()`. To restrict sign-in to certain accounts, pass `accept_user` to `LoginFlow`; to support password recovery, install `PasswordResetFlow` alongside it. The EPG demo's [apps/accounts/routes.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/accounts/routes.py) is this same source with `PasswordResetFlow` added at the end. See [dashboard scaffold scope](assets.md#dashboard-scaffold-scope) for the rest of the scaffold.
 
-Install flows in the service's `init()` after `super().init()`, at the same location as `install_admin`; `app` is `self.runtime_app`. Setting `template_prefix="oldman/dashboard/account"` uses the bundled dashboard account pages. Sign-in and password-reset pages (`PasswordResetFlow` uses `oldman/dashboard/account/password_reset`) inherit `oldman/dashboard/account/auth_base.html`, which wraps the shared standalone authentication page `oldman/auth/base.html`. They have no sidebar or top bar, use `data-om-page="login"`, and load the project's `app_main_bundle`. Profile, notification-center, user-management, and role-management pages inherit the project's own `base.html`. Override same-name templates in the project directory or inherit `framework:` originals to change part of a page; see [enabling templates](#enable-templates). In the browser, `startDashboard` uses `AuthPage` to mount authentication pages; see [the frontend reference](frontend.md#framework-startup-entry-point).
+Install flows in the service's `init()` after `super().init()`, at the same location as `install_admin`; `app` is `self.runtime_app`. Setting `template_prefix="oldman/dashboard/account"` uses the bundled dashboard account pages. Sign-in and password-reset pages (`PasswordResetFlow` uses `oldman/dashboard/account/password_reset`) inherit `oldman/dashboard/account/auth_base.html`, which wraps the shared standalone authentication page `oldman/auth/base.html`. They have no sidebar or top bar, use `data-om-page="login"`, and load the project's `app_main_bundle`. Profile, notification-center, user-management, and role-management pages inherit the project's own `base.html`. Override same-name templates in the project directory or inherit `framework:` originals to change part of a page; see [template environment](#template-environment). In the browser, `startDashboard` uses `AuthPage` to mount authentication pages; see [the frontend reference](frontend.md#framework-startup-entry-point).
 
 Account links in project templates use the template global `account_urls(request)`, rather than hardcoded paths. It returns `home` (`web.account.login_redirect_url`, the destination after sign-in), `login`, `logout`, `profile`, `users` (`web.account.users_url`, user management), `roles` (`web.account.roles_url`, role management), `password_reset`, `user_events` (populated only when `web.sse.enabled` is on), and `notifications` (`{"center": ..., "topbar": ...}` when notifications are installed, otherwise None). The earlier sign-in submission handler is installed by `LoginFlow`: validation of `next`, error display, rate limits, and remember-me handling are all part of the flow, so sites do not rewrite them.
 
@@ -367,24 +365,35 @@ web:
 
 ```yaml
 web:
+  trusted_proxies: ["127.0.0.1", "::1"]   # The service is behind local nginx; without this line, the list below lets every visitor in
   auth:
     authenticators: [session, api_key, ip_allowlist]   # ip_allowlist must be last
     ip_allowlist:
       local: ["127.0.0.1/32", "::1/128"]
-      office: ["10.0.0.0/8", "127.0.0.1"]   # Behind local nginx, include the proxy's address too
+      office: ["10.0.0.0/8", "127.0.0.1", "::1"]   # List the proxy's own addresses too
 ```
 
-- Callers are recognized by source networks; entry names become `request.ctx.auth.caller`. Entries contain individual addresses or CIDRs. Host bits such as `10.0.0.1/8`,
-  invalid addresses, and empty entries fail configuration rather than silently broadening access. Listing `ip_allowlist` without entries fails startup.
-- Both addresses must belong to the **same entry**: TCP peer `request.ip` and proxy-resolved `request.client_ip`.
-  Any client can send proxy headers, and Sanic does not verify `real_ip_header` senders (see [client addresses and proxies](#client-addresses-and-proxies)). Requiring peer membership
-  prevents direct-port clients spoofing only headers. Behind a reverse proxy, include its address and permitted client networks together. The TCP peer is always the proxy there,
-  so spoof resistance depends on it overwriting `real_ip_header` with the real address (or appending only to `X-Forwarded-For` when `proxies_count` is configured).
-  It must not forward client headers unchanged or outside clients could claim allowlisted addresses. This deployment prerequisite cannot be verified by the framework.
-- ip_allowlist must be last in `web.auth.authenticators` or startup fails. Earlier placement treats signed-in internal users as anonymous allowlisted callers,
-  masking their sign-in state.
-- Dual-stack listening (default `listen_host: "::"`) presents IPv4 peers as `::ffff:a.b.c.d`. Matching converts them to IPv4 first, so configure IPv4 entries.
-  Requests without IPs, such as UNIX sockets or anonymized proxy identifiers, are not recognized.
+- Callers are recognized by the network a request comes from, and the entry name becomes `request.ctx.auth.caller`. Each entry holds individual addresses or CIDR networks. A network with host bits set (such as `10.0.0.1/8`),
+  a mistyped address, or an empty entry raises an error when the configuration is loaded, so nothing is silently loosened. Listing `ip_allowlist` without entries fails startup.
+- Two addresses are checked, and both must fall in the **same entry**: the TCP peer address `request.ip` and `request.client_ip`, which is resolved according to the proxy settings.
+  Any client can send proxy headers, and when `trusted_proxies` is unset the server does not check who sent `real_ip_header` (see [client addresses and proxies](#client-addresses-and-proxies)). Because the peer address must also be in the list,
+  someone who connects directly to the service port cannot get in by forging proxy headers. When the service is behind a reverse proxy, an entry must list the proxy's own address together with the client networks you want to admit.
+- Behind a reverse proxy, the peer address is always the proxy, so whether the list works depends on whether `request.client_ip` is the visitor's real address. When the visitor's address cannot be obtained, it falls back to the proxy's own address,
+  and because the proxy is in the list, **everyone is let in**. This is a deployment prerequisite that the framework cannot check, and both the service and the proxy must be set up correctly:
+  - On the service side, the trusted proxies and the number of layers must both match reality, or a correctly configured proxy does not help:
+    - `trusted_proxies` must list every address the proxy connects from. Local nginx may connect from `127.0.0.1` or from `::1`. If an address is missing or wrong, or if the setting is absent
+      and no other proxy header setting is configured, the headers the proxy writes do not count.
+    - Set `proxies_count` to the number of proxy layers in front of the service; with only one layer you can leave it unset. If it is too small, the server takes the address of an outer proxy, and when that address falls in a network on the list, every visitor passing through it is let in.
+      If it is too large or set to `0`, the server cannot obtain the visitor's address, or it takes a value that the visitor wrote.
+  - On the proxy side: when only `trusted_proxies` is listed, or when `proxies_count` is set, the proxy must append the real address to `X-Forwarded-For`; in nginx, write
+    `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. When `real_ip_header` is set, the proxy must overwrite that header with the real address.
+    If the proxy does not write it, a header sent by the visitor is forwarded unchanged, and someone outside the list can get in by writing an address that is on it.
+- `ip_allowlist` must be last in `web.auth.authenticators`, or startup fails. If it came earlier, a user on the internal network with a signed-in session would be treated as an anonymous allowlisted caller,
+  and their sign-in state would be hidden.
+- With dual-stack listening (the default `listen_host: "::"`), the address of an IPv4 caller is `::ffff:a.b.c.d`. It is converted back to IPv4 before matching, so write entries in IPv4 form.
+  When the proxy gives an anonymous identifier (such as `_hidden`) instead of an IP address, the request is not recognized. `unknown`, however, counts as writing nothing: the client address falls back to the proxy's own address, and the request is let in.
+- When the service listens on a unix socket (`listen_unix`, or `native.worker_listen` written as a path), requests arriving through the socket are never recognized: such a connection has no peer address,
+  so `request.ip` is empty, even if the proxy headers are correct. To use the IP allowlist, have the proxy connect to the service over a TCP port and list the proxy's address in `trusted_proxies`.
 - Browsers always originate from their networks, so CSRF applies as with HTTP Basic.
 
 ### authenticated_by
@@ -423,7 +432,7 @@ Anonymous browser HTML navigation redirects 302 to sign-in. JSON or `X-Requested
 
 Business queries still enforce object scope. Do not trust arbitrary URL IDs because users are signed in. The ExampleProject tutorial shares projects among signed-in users without implying user/tenant isolation. For private data, restrict list and save/delete lookups together, not only button visibility.
 
-`HTTPMethodView` from `oldman.web` subclasses the Sanic class of the same name and adds the sign-in protocol and permission hooks. When `require_authenticated` is true, anonymous requests follow the sign-in protocol, receiving 401 or a redirect. Next, asynchronous `check_permission(request, *, method_name, route_kwargs)` returns `(allowed, message)`; denial returns 403. By default, `require_authenticated` is off and `check_permission` allows access, preserving native Sanic behavior. Register the view with `as_view()`. The `check_permission` hook runs before parameter parsing or database sessions open, so put rules requiring no data query there: check `request_user(request).is_staff` for staff or `await has_perm(...)` for a permission. Table, Chart, and Select bases require only sign-in by default; endpoints add staff or permission requirements. See [permission layers in data components](permissions.md#permission-layers-in-data-components) for the other layers. Admin tables put admission and model permissions in `check_permission`. Calling an instance's `get()` directly bypasses the authentication and `check_permission` checks in `dispatch_request()`. Applications must therefore use `as_view()` or call `dispatch_request()` as Admin does.
+`HTTPMethodView`, imported from `oldman.web`, is a subclass of the server class of the same name (see [class-based views](../oldman-server/blueprints-and-views.md#class-based-views)) that adds the sign-in protocol and permission hooks in `before_dispatch`. When `require_authenticated` is true, anonymous requests follow the sign-in protocol (401 or a redirect to the sign-in page). Then the asynchronous `check_permission(request, *, method_name, route_kwargs)` returns `(allowed, message)`, and a denial returns 403. `require_authenticated` is off by default and `check_permission` allows access by default, in which case the behavior is the same as that of the server's original class. You can register the view with `as_view()`. `check_permission` runs before parameters are parsed and database sessions are opened, so put rules there that can be decided without querying data: check `request_user(request).is_staff` to require staff, or call `await has_perm(...)` to require a permission. The Table, Chart, and Select base classes require only sign-in by default, and each endpoint adds its own staff or permission requirement. For the other layers inside components, see [permission layers in data components](permissions.md#permission-layers-in-data-components). The tables of the built-in Admin put their admission and model permissions in `check_permission`. Calling an instance's `get()` directly skips the sign-in and `check_permission` checks in `dispatch_request()`, so applications should use `as_view()`, or call `dispatch_request()` as the built-in Admin does.
 
 ## CSRF
 
@@ -458,6 +467,12 @@ the `timezone` Cookie, and writes `request.ctx.timezone`. Missing both falls bac
 `core.time_zone`. **Not registered by default**: most services do not use it and should not pay per-request header/timezone parsing costs.
 Invalid timezone names fall back to configured defaults without exceptions.
 
+## Cross-origin requests (CORS)
+
+To let pages from another origin read this site's responses with scripts (for example, a frontend deployed separately at `https://app.example.com` that calls this site's token endpoints), list those origins in `web.cors.origins`. The feature is off when the list is empty, which is the default. The fields correspond one to one to the server's CORS settings (see [configuration](configuration.md#cross-origin-requests-webcors)), and WebApplication passes them to the server unchanged. Oldman registers no middleware for this: the policy is compiled at startup, and no request does extra work in Python. For the rules (how to write origins and wildcard subdomains, `Vary` on every response, these headers also appearing on error pages, preflight being answered before routing, and no header being sent as `*` for requests with credentials), see [cross-origin requests (CORS)](../oldman-server/cors.md) in the server chapter.
+
+`allow_credentials` lets the listed origins read responses with the user's Cookies, which hands the data available after sign-in to those pages. It therefore cannot be combined with the origin `*` (an error is raised when the configuration is loaded); list only origins you trust. CSRF validation still applies, so cross-origin form submissions still need a token.
+
 ## Error pages and content negotiation
 
 Primary keys in URLs come from browsers, and missing records are normal. Read objects inside your transaction with `await get_object_or_404(session, Model, object_id)` from `oldman.web.shortcuts`. If the record does not exist, it raises `NotFound` for the error handling below, so each view need not repeat a None check and raise. Pass `message=` for a custom message.
@@ -475,7 +490,7 @@ A project's `errors/default.html` does not override a framework template that ha
 
 Exception handlers and shared permission-denial helpers use the same template flow. `await permission_denied_response(request, response_mode)` returns HTML 403 or standard JSON 403 according to the resolved mode; explicit modes are not reinterpreted through Accept. HTTPMethodView, staff/superuser decorators, and Admin already use it; callers must await asynchronous rendering.
 
-A view's own `return text(..., status=403)` is not globally rewritten into an error page. API errors retain JSON or their negotiated format; 500 errors in debug mode retain Sanic debugging behavior. A missing template environment or a failing error template logs the exception and falls back to Sanic HTML. Custom templates are therefore not guaranteed under every condition.
+A view's own `return text(..., status=403)` is still not globally rewritten into an error page. API errors keep JSON or their negotiated format, and a 500 error in debug mode keeps the server's debugging behavior. When the template environment is missing or the error template itself fails, the exception is logged and the server's own error page is used as a fallback, so you cannot claim that a custom template is displayed in every situation.
 
 ## HTML trust boundaries
 
@@ -483,4 +498,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 84e6ddf1 -->
+<!-- source: zh/developers/web.md @ e4e67ca0 -->

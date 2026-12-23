@@ -1,6 +1,6 @@
 # MCP server
 
-`oldman.mcp` exposes tools, resources, and prompts from installed Apps to AI agents through the [Model Context Protocol](https://modelcontextprotocol.io/). Clients include Claude Code, Claude Desktop, and Cursor. MCP is a route within a Web service: Sanic remains the server, and requests still pass through authentication, middleware, logging, and proxy settings for `client_ip`. Multiple workers continue to work normally. Protocol data models come from `mcp-types`. The official `mcp` SDK is not a runtime dependency, and the framework does not import it.
+`oldman.mcp` exposes tools, resources, and prompts from installed Apps to AI agents through the [Model Context Protocol](https://modelcontextprotocol.io/). Clients include Claude Code, Claude Desktop, and Cursor. MCP is a route within a Web service: the server is still oldman-server, and requests still pass through authentication, middleware, logging, and proxy settings for `client_ip`. Multiple workers continue to work normally. Protocol data models come from `mcp-types`. The official `mcp` SDK is not a runtime dependency, and the framework does not import it.
 
 Agents: before writing code, read the [MCP guide](../agents/mcp.md). It says which interface the task needs, how to wire it and what counts as done.
 
@@ -18,7 +18,7 @@ class WebService(WebApplication):
         super().init()
         app = self.runtime_app
         if app is None:
-            raise RuntimeError("Sanic app was not initialized")
+            raise RuntimeError("Web app was not initialized")
         install_mcp(app)
 ```
 
@@ -123,13 +123,13 @@ The server supports both MCP 2026-07-28 and the handshake generations 2024-11-05
 
 - Responses use JSON, not SSE streams. There are no progress notifications, log messages, subscriptions through `subscriptions/listen`, or argument completion through `completion/complete`.
 - Sessions are not stored, and no `Mcp-Session-Id` is issued. Handshake clients receive 405 for GET streams and DELETE.
-- When a client disconnects, Sanic cancels the handler and running tools receive `CancelledError` in both generations. Clients using 2026-07-28 already cancel by closing the response stream. The 2025-11-25 transport specification says disconnection SHOULD NOT imply cancellation so clients can resume and retrieve results. This server stores no sessions and supports no resumption, so disconnected results cannot be delivered and tools are still cancelled. A handshake client's POST of `notifications/cancelled` returns 202 without processing it; a running tool finishes if its connection remains open.
+- When a client disconnects, the server cancels the handler and running tools receive `CancelledError` in both generations. Clients using 2026-07-28 already cancel by closing the response stream. The 2025-11-25 transport specification says disconnection SHOULD NOT imply cancellation so clients can resume and retrieve results. This server stores no sessions and supports no resumption, so disconnected results cannot be delivered and tools are still cancelled. A handshake client's POST of `notifications/cancelled` returns 202 without processing it; a running tool finishes if its connection remains open.
 - JSON-RPC batches are not accepted. The specification removed them in 2025-06-18; batches from 2025-03-26 clients are rejected too.
 - OAuth is not supported. Browser-based MCP connectors often support only OAuth, so connecting them requires another authentication approach.
 - Requests use `web.response_timeout`, default 120 seconds. Longer-running tools are disconnected.
 
 ## Testing
 
-Tools, resources, and prompts are ordinary async functions that unit tests can call directly. Supply an object with `ctx.user` as the `request` argument. The framework's own tests use official SDK clients, available only in development dependencies, against real Sanic services for both protocol generations. Handcrafted negative requests additionally cover every protocol validation. See `tests/test_oldman_mcp_*.py`.
+Tools, resources, and prompts are ordinary async functions that unit tests can call directly. Supply an object with `ctx.user` as the `request` argument. The framework's own tests use official SDK clients, available only in development dependencies, against real services for both protocol generations. Handcrafted negative requests additionally cover every protocol validation. See `tests/test_oldman_mcp_*.py`.
 
-<!-- source: zh/developers/mcp.md @ 84e6ddf1 -->
+<!-- source: zh/developers/mcp.md @ f3ecc21a -->

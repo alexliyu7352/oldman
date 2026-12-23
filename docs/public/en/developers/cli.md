@@ -93,7 +93,7 @@ Static collection copies incrementally by default. `--clear` removes tracked out
 ./run.sh web templates copy
 ```
 
-Copy framework templates into `web.template.dir` (default `templates/`) with original relative paths, then edit project copies. Sources are shared `oldman/web/templates` plus installed framework Apps' `templates` directories (Admin templates only when installed). Missing files copy directly; identical files are skipped. Different existing files are listed before one overwrite-all confirmation (default no; unattended variable `OLDMAN_ANSWER_TEMPLATES_COPY_OVERWRITE`). Copies do not follow future framework upgrades. For one or two pages, same-name overrides or `framework:` inheritance are simpler; see [enabling templates](web.md#enable-templates).
+Copy framework templates into `web.template.dir` (default `templates/`) with original relative paths, then edit project copies. Sources are shared `oldman/web/templates` plus installed framework Apps' `templates` directories (Admin templates only when installed). Missing files copy directly; identical files are skipped. Different existing files are listed before one overwrite-all confirmation (default no; unattended variable `OLDMAN_ANSWER_TEMPLATES_COPY_OVERWRITE`). Copies do not follow future framework upgrades. For one or two pages, same-name overrides or `framework:` inheritance are simpler; see [template environment](web.md#template-environment).
 
 The demo's `WebService.get_default_commands()` retains parent commands and adds `dev`. `dev()` selects Vite assets then calls `start()`; it does not start Vite. Demo [scripts/dev.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/scripts/dev.py) manages both development processes; see [the asset-development workflow](assets.md) for wiring. Frontend dashboard scaffolds also provide dev; ordinary API/Web and Simple services do not acquire it automatically.
 
@@ -263,4 +263,4 @@ App command help uses `gettext_lazy()` and translates at runtime. Python, Jinja,
 
 Missing translations fall back to original text. After command-copy changes, extract, complete simplified/traditional Chinese translations, and compile. Framework CLI messages live in `oldman/locales`; see instructions at the start of [scripts/framework_i18n.py](https://github.com/alexliyu7352/oldman/blob/main/scripts/framework_i18n.py).
 
-<!-- source: zh/developers/cli.md @ 84e6ddf1 -->
+<!-- source: zh/developers/cli.md @ bb67a35d -->

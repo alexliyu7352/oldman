@@ -44,14 +44,14 @@ install_admin(
 )
 ```
 
-The mount path comes from Admin `app_settings.admin.prefix` (default `/admin`, or the `prefix` from supplied `admin_settings`), not an installer argument. Trailing slashes are stripped; root `/` and external addresses are rejected during configuration loading. The stripped value (default `/admin`) is the canonical home URL. Oldman Web registers strict-slash routes, so Admin additionally redirects `/admin/` to `/admin` with 301, preserving the query. Sanic apps without strict slashes already accept both forms and receive no duplicate registration.
+The mount path comes from Admin `app_settings.admin.prefix` (default `/admin`, or the `prefix` from supplied `admin_settings`), not an installer argument. Trailing slashes are stripped; root `/` and external addresses are rejected during configuration loading. The stripped value (default `/admin`) is the canonical home URL. Oldman Web registers strict-slash routes, so Admin additionally redirects `/admin/` to `/admin` with 301, preserving the query. Applications without strict slashes already accept both forms and receive no duplicate registration.
 
 All arguments except app are keyword-only. The result is the installed `AdminSite`. Defaults use framework database management and site; typed registered-App settings supply Auth/Admin configuration. Usually these three need no explicit arguments.
 
 Prerequisites:
 
 1. Service bootstrap is complete, Auth/Admin are explicitly installed, and Registry has loaded business models.
-2. `WebApplication.init()` has created Sanic, Sessions, and related objects, and `get_ext_config()` enables asynchronous templates.
+2. `WebApplication.init()` has created the server application (OldmanServer), the template environment, Sessions, and related objects.
 3. Sessions are enabled with reachable Redis, and database migrations have been applied before normal use.
 4. Collected Admin manifests/assets exist in production static storage, or Vite development mode is explicitly selected.
 
@@ -124,7 +124,7 @@ Built-in permissions do not automatically filter tenant rows. For user-isolated 
 
 `AdminUserModelAdmin` supplies User-specific forms, passwords, and state operations. To extend the selected User's management UI, register a subclass of it rather than ordinary ModelAdmin; the installer retains an existing dedicated manager. See [Models and database sessions](database.md) for custom fields, real foreign keys, and migration ownership.
 
-`createsuperuser` and `changepassword` are asynchronous Auth App (`oldman.auth`) commands, available without Admin. The service must install Auth, but Sanic does not start. Scripts/gates use `createsuperuser --noinput`: username (explicit `--username` required) and email are arguments; passwords come from `OLDMAN_SUPERUSER_PASSWORD`, not command-line arguments exposed in process lists/history. Both modes fail if the username exists. `ensure_superuser` would overwrite passwords and promote to active+staff+superuser; repeated release scripts would silently undo administrator password changes, while ordinary usernames would be elevated. Explicitly add `--update` when update-if-present is intended. `change_user_password()` only updates the database password. After changing it, `changepassword` and `createsuperuser --update` call `end_user_logins(user_id)`, invalidating existing Sessions/access tokens. Admin deactivation/deletion and changed active/staff/superuser flags likewise end sign-ins. Profile-only changes (username, email, display name) do not.
+`createsuperuser` and `changepassword` are asynchronous Auth App (`oldman.auth`) commands, available without Admin. The service must install Auth, but no Web server starts. Scripts/gates use `createsuperuser --noinput`: username (explicit `--username` required) and email are arguments; passwords come from `OLDMAN_SUPERUSER_PASSWORD`, not command-line arguments exposed in process lists/history. Both modes fail if the username exists. `ensure_superuser` would overwrite passwords and promote to active+staff+superuser; repeated release scripts would silently undo administrator password changes, while ordinary usernames would be elevated. Explicitly add `--update` when update-if-present is intended. `change_user_password()` only updates the database password. After changing it, `changepassword` and `createsuperuser --update` call `end_user_logins(user_id)`, invalidating existing Sessions/access tokens. Admin deactivation/deletion and changed active/staff/superuser flags likewise end sign-ins. Profile-only changes (username, email, display name) do not.
 
 ## Assets and templates
 
@@ -134,10 +134,12 @@ Admin has two base templates. Sign-in/password reset inherit `admin/auth_base.ht
 
 To override one page block while inheriting the framework original, prefix the template name with `framework:`. Lookup then searches only framework-provided shared/installed Admin directories. For example, project `admin/login.html` can use `{% extends "framework:admin/login.html" %}` and replace selected blocks. Jinja caches by name; restart after adding overrides.
 
+Overridden templates, and forms returned by `get_form_class`, can use any framework component (`data-om-component` takes a component name published by oldman-web), and the same applies to the sign-in and password-reset pages. The Admin frontend registers all oldman-web components (`createDashboardComponentLoaders()`) on both the shell pages and the authentication pages. The few components that the shell itself uses (feedback, history-back, back-to-top) are in the entry file, and the others are downloaded the first time a page uses them. Components written by your project cannot be added to Admin: the project does not rebuild the build files in the release package, and an extension bundle can only be CSS (see below).
+
 Production normally uses Admin build files from the current release package and runs service `static collect`. `dev_mode=True` requires a valid HTTP(S) `dev_server_url` pointing to a running Admin Vite service. Production must not depend on development servers.
 
 For CSS extensions, register an application `StaticBundle` with current `app.ctx.static_bundle_registry`, then pass `extension_bundle_name="app:admin-style"`. Its entry must be `.css` with an available build. Default Admin entry remains `oldman:admin`; do not replace shared interactions with another private JS runtime.
 
 Static directories, global Settings, App Settings, bundles, and templates are distinct objects. Do not add another Settings to app.ctx to resolve missing configuration/builds.
 
-<!-- source: zh/developers/admin.md @ 84e6ddf1 -->
+<!-- source: zh/developers/admin.md @ f3ecc21a -->

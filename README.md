@@ -14,7 +14,7 @@ English | [简体中文](https://github.com/alexliyu7352/oldman/blob/main/README
 
 A project can run several services. Each reads its own YAML and installs the Apps it needs, while all of them share one typed settings model, the same models, permissions and lifecycle:
 
-- **Web**: business dashboards and the built-in Admin, rendered on the server with Sanic and Jinja.
+- **Web**: business dashboards and the built-in Admin, rendered on the server with oldman-server and Jinja.
 - **APIs**: one authentication pipeline for sessions, JWT, API keys, HTTP Basic and IP allowlists.
 - **Background work**: in-process coroutines, subprocesses and long-lived workers; durable Taskiq tasks on NATS JetStream with results, broadcasts and schedules.
 - **Service-to-service messaging**: NATS events and RPC.
@@ -92,7 +92,7 @@ Setup: one AMD Ryzen 7 3800X, Python 3.13.11; each service ran one worker pinned
 - Security: CSRF, rate limits on sign-in and MCP, password-reset tokens, and every session and token revoked after a password change or deactivation.
 - Processes: Web services, workers and schedulers hold a PID lock and stop as a whole process group, forced and confirmed after a timeout.
 - Simplified and Traditional Chinese translations built in; a project's own text goes through the same extract, translate and compile pipeline.
-- Built on proven libraries: Sanic, SQLAlchemy, Alembic, Jinja, Taskiq and NATS, with a form core adapted from WTForms, not a second set of foundations.
+- Built on proven libraries: oldman-server, SQLAlchemy, Alembic, Jinja, Taskiq and NATS, with a form core adapted from WTForms, not a second set of foundations.
 
 ## Compared with the usual stack
 
@@ -163,3 +163,5 @@ website/                      documentation site
 ```
 
 See [PRODUCT.md](https://github.com/alexliyu7352/oldman/blob/main/PRODUCT.md) for product trade-offs.
+
+<!-- source: README.zh-CN.md @ 8c81865c -->

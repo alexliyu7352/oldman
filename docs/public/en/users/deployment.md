@@ -63,7 +63,7 @@ Create a recoverable backup and verify the current connection before database mi
 ./run.sh db status
 ```
 
-Deployment must include migration files for every registered App, rather than models.py alone. Do not run migrations independently at startup in each Sanic worker. Fixtures provide preset data, not database backups; dumpdata does not replace full backups for business data recovery.
+Deployment must include migration files for every registered App, rather than models.py alone. Do not run migrations independently at startup in each Web worker. Fixtures provide preset data, not database backups; dumpdata does not replace full backups for business data recovery.
 
 Business Dashboard performs its own installation and construction in the application frontend project, and then collects resources from the application root. For example when using the tutorial script:
 
@@ -84,15 +84,15 @@ Using only the built-in Admin requires its ready-made assets in the release pack
 
 This is a foreground process. `run.sh` selects the project environment and passes arguments unchanged. It does not start other services, Redis, databases, or frontend builds automatically.
 
-In an ordinary terminal, use Ctrl+C. When launched by a script, the service takes foreground control only if stdin is a terminal, so Ctrl+C reaches it; this applies when the script runs it directly without redirecting input. With `&` or redirected input (`< /dev/null`, a pipe, or `nohup`), the script retains terminal control and you must use `stop`. From another terminal, `./run.sh web stop` first verifies `pids/web.identity.json` beside `pids/web.pid`, signals the main process to terminate, and waits for the entire process group, including Sanic workers and processes created during shutdown, to exit before returning and printing the main PID. If the group remains after `process.stop_timeout` (60 seconds by default), it receives SIGKILL. `restart` performs this stop before starting again.
+In an ordinary terminal, use Ctrl+C. When launched by a script, the service takes foreground control only if stdin is a terminal, so Ctrl+C reaches it; this applies when the script runs it directly without redirecting input. With `&` or redirected input (`< /dev/null`, a pipe, or `nohup`), the script retains terminal control and you must use `stop`. From another terminal, `./run.sh web stop` first verifies `pids/web.identity.json` beside `pids/web.pid`, signals the main process to terminate, and waits for the entire process group, including Web workers and processes created during shutdown, to exit before returning and printing the main PID. If the group remains after `process.stop_timeout` (60 seconds by default), it receives SIGKILL. `restart` performs this stop before starting again.
 
 Running state comes from the PID file lock. The lock is released however the process ends, including `kill -9` or power loss. A leftover PID file does not block startup, and PID reuse does not cause an unrelated process to be stopped. The identity record is replaced as a whole. If it cannot be read (for example, after manual corruption or disk failure), `stop` removes it as stale when no instance holds the lock and treats the service as stopped. If an instance is running, `stop` sends no signal, reports an error, and provides the main PID for manual termination. Forked children close inherited locks (the framework's own children already use spawn), ensuring release after main process exit. If the main process is killed while its children survive, both `start` and `stop` list those processes and refuse to proceed. Terminate them first with `kill -TERM -<process-group-id>`. Children moved into their own process groups through `setsid` or `setpgid` are outside the service group; `stop` neither waits for nor terminates them, so the service must handle them on exit. Do not delete a running service's PID file to force a fix: `start` still detects the running service and refuses to start. Use `stop` as usual; it finds the service through the identity record.
 
 When the service runs as a container's entry process (PID 1), let the container stop/restart it. `docker stop` and `docker restart` send SIGTERM, and the service exits normally. Running `stop`/`restart` inside the container is rejected without sending signals, because signaling process group 1 would affect every process in the container.
 
-In production, a system process manager can supervise the same foreground command. Explicitly configure the application root as working directory, a user with data-directory permissions, the project's `.venv/bin/oldman web start` command, the exit signal, and a reasonable stop timeout. The supervisor restarts the service main process; do not add another main-process watchdog. Taskiq's internal supervision of its execution children is a separate responsibility; retain that keepalive mechanism.
+In production, a system process manager can supervise the same foreground command. Explicitly configure the application root as working directory, a user with data-directory permissions, the project's `.venv/bin/oldman web start` command, the exit signal, and a reasonable stop timeout (for how to write a systemd unit, see [running under systemd](../oldman-server/deployment.md#running-under-systemd) in the server chapter). The supervisor restarts the service main process; do not add another main-process watchdog. Taskiq's internal supervision of its execution children is a separate responsibility; retain that keepalive mechanism.
 
-`prepare_server()` determines how to hand over settings such as workers to Sanic. Check the database pool, background tasks per worker, memory cache, and SSE subscriptions before adding workers; do not assume that in-process objects are automatically shared.
+`prepare_server()` determines how to hand over settings such as workers to the server. Check the database pool, background tasks per worker, memory cache, and SSE subscriptions before adding workers; do not assume that in-process objects are automatically shared.
 
 ## Distributed task service
 
@@ -100,9 +100,25 @@ See [task deployment and shutdown](distributed-tasks.md#7-stopping-troubleshooti
 
 ## Reverse proxies and long-lived connections
 
-- Allow only trusted proxies to reach internal listening ports. The proxy must overwrite client-supplied real-IP headers; do not trust X-Real-IP supplied directly by Internet requests.
+- Allow only trusted proxies to reach the internal listening port, and write the proxy's address in `web.trusted_proxies`. On the service side, this is usually the only setting you need: the visitor's address is the last value the proxy appended to `X-Forwarded-For`, the scheme comes from `X-Forwarded-Proto`, and the host and port come from `X-Forwarded-Host` and `X-Forwarded-Port` (or from `Host` when those are absent).
+- All of these headers are accepted as they are when a trusted proxy sends them, and nginx forwards headers of the same name that the visitor sends. nginx must therefore set or clear every one of them; otherwise a visitor can turn `request.host`, and the URLs built from it, into another domain:
+
+  ```nginx
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Forwarded-Host "";   # Empty value: do not forward what the visitor sends
+  proxy_set_header X-Forwarded-Port "";
+  proxy_set_header X-Forwarded-Path "";
+  ```
+
+- When the service listens on a unix socket (`web.listen_unix`, or `web.native.worker_listen` written as a path), connections that arrive through the socket are trusted by default, so you can leave `web.trusted_proxies` unset. If you set it yourself, it must include `"unix"`: if it lists only `127.0.0.1`, socket connections are not trusted, the visitor's address is empty, and rate limits by IP do not work. By default any account on the machine can connect to the socket, and so can report any visitor address it likes. Set `web.unix_socket_mode` to `"0o660"` so that only nginx's group can connect. [The IP allowlist](../developers/web.md#ip-allowlist) cannot recognize requests that arrive through a socket; to use it, listen on a TCP port and write the proxy's address in `web.trusted_proxies`.
+- When the service listens on a TCP port and `web.trusted_proxies` is not set, every visitor counts as the proxy's address: the per-IP rate limits for sign-in and password reset become one limit shared by the whole site, the scheme and host come from the internal connection, and the CSRF origin check may reject legitimate submissions. If the IP allowlist lists the proxy's address, it lets every visitor in.
+- When visitors reach the service through two layers of proxies (for example, a CDN and then nginx), set `web.proxies_count: 2`, so that the second value from the right is the visitor. Do not set a number of layers larger than the real one, or the server takes what the visitor wrote. When the proxy does not send `X-Forwarded-For` but only a header such as `X-Real-IP`, set `web.real_ip_header`, and have the proxy overwrite that header with the real address; it must not forward the one the client sent.
+- For the nginx configuration, one address per worker (`web.native.worker_listen`), and unix socket permissions (`web.listen_unix`, `web.unix_socket_mode`), see [behind nginx](../oldman-server/deployment.md#behind-nginx) in the server chapter.
 - TLS, trusted forwarding headers, and public domain names must be consistent, otherwise secure cookies, redirects, and CSRF origin checks may fail.
 - The SSE path needs to forward continuously, not buffer events, and allow sufficient idle timeout for connections; heartbeats cannot pass through a proxy that caches responses all the time.
+- Each long-lived connection uses one file descriptor. The number of connections one worker can keep open is about 90% of the process's soft limit (`ulimit -n`); once it is full, new connections have to wait, and the log contains a warning. The default soft limit of a systemd service is 1024. When there are many long-lived connections, raise it with `LimitNOFILE=` in the unit; `/etc/security/limits.conf` applies only to programs started after a login and has no effect on systemd system services. See [file descriptors](../oldman-server/native-host.md#file-descriptors).
 - The WebSocket path must also correctly forward Upgrade. SSE is not the same proxy protocol as WebSocket.
 - Static directories can be public; attachment directories must not all be public. Default framework media routes do not enforce download permissions; private attachments need protected views.
 
@@ -125,4 +141,4 @@ The default health extension or an open port does not establish database, Redis,
 
 Passing documentation examples does not establish production readiness. The deployer must still complete backup restoration drills, capacity assessment, monitoring and alerts, permission review, and application-specific failure paths.
 
-<!-- source: zh/users/deployment.md @ 8c13fdcf -->
+<!-- source: zh/users/deployment.md @ 8bd0c97a -->

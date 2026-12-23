@@ -238,7 +238,7 @@ Let [backend fields and Widgets](../developers/forms.md) render DOM instead of h
 
 | Need | Backend/frontend capability | Actual page |
 | --- | --- | --- |
-| Normal input, synchronous/asynchronous validation | WTForms field + TailwindForm + form / form-validator | /examples/forms/basics, validation |
+| Normal input, synchronous/asynchronous validation | Framework field + TailwindForm + form / form-validator | /examples/forms/basics, validation |
 | Date and time, color, number addition and subtraction, input mask | DateTimePickerWidget, ColorPickerField, InputSpinnerWidget, form-mask | /examples/forms/date-time, color-picker, input-spinner, masks |
 | slug and delimiter-separated tags | SlugField / slug-input; TagsField / tags-input; do not interchange them | /examples/forms/slug, tags |
 | Fixed option multi-select tags | TagsSelectWidget; still submit the multi-select value list | /examples/forms/tags |
@@ -255,7 +255,7 @@ Frontend code may create business HTML dynamically, but must use Page's dynamic 
 
 Open `/examples/forms/sliders`. This page uses a shared Slider to write the utilization value in the form.
 
-The complete field class of [forms.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/examples/forms.py) is as follows. TailwindForm comes from oldman.web.components.forms, IntegerField comes from WTForms, InputRequired/NumberRange comes from wtforms.validators, _ is gettext_lazy:
+The complete field class of [forms.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/examples/forms.py) is as follows. TailwindForm and IntegerField come from oldman.web.components.forms, InputRequired and NumberRange come from oldman.web.components.forms.validators, and _ is gettext_lazy:
 
 ```python
 class SliderExampleForm(TailwindForm):
@@ -481,4 +481,4 @@ In the demo, open a page directly, enter it through sidebar navigation, then lea
 
 If an interaction does nothing, check assets, Page entry point, its loader, DOM structure, request URL, and response format in that order. Static demonstration buttons intentionally make no business requests. Distinguish mount failures from backend data errors. Do not begin by copying plugins, adding global listeners, or changing shared lifecycles to repair one page.
 
-<!-- source: zh/users/components.md @ b639a724 -->
+<!-- source: zh/users/components.md @ f4444964 -->

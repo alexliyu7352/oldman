@@ -54,7 +54,7 @@ web:
 
 Merge these into existing service YAML and run service `settings sync/check`. SimpleApplication configuration tools do not automatically add Web subtrees; background publishers needing them must declare the nodes explicitly. Redis DB numbers do not isolate Pub/Sub. The channel is `<core.namespace>:events:v1`, isolated by service namespace. Background publishers and SSE Web services must share `core.namespace`; different projects/environments need different namespaces.
 
-Web initialization validates local settings only. After startup, every Sanic worker starts one subscriber coroutine; first Redis access connects. Redis failure logs ERROR and reconnects with backoff without stopping Web. Recovery logs too. Messages before subscription or during disconnection may be lost.
+Web initialization checks only the local settings. After the server starts, each Web worker starts one subscriber coroutine, which connects when it first accesses Redis. When Redis fails, the subscriber logs an ERROR and reconnects with backoff without shutting down the whole Web service, and it logs the recovery too. Messages published before the subscription is established or while it is disconnected may be lost.
 
 ## Where publishers come from
 
@@ -96,7 +96,7 @@ async def example_realtime_chart_publish(request: Request):
 
 It exits the database context to commit before publishing. Failure must not be described as no database write and does not roll back the committed sample. In the same file, browser endpoint `example_realtime_chart_events()` first receives at most six recent historical samples, then calls `await stream.subscribe(services.realtime_chart_stream(server_id))` for new metrics. The page button invokes this actual POST rather than browser-simulated counts.
 
-Publishers own no separate pool. Each demo request creates a lightweight object through `from_settings()` while reusing Redis provider connections underneath. Ordinary background processes can create/reuse one after `bootstrap_service()`/Application initialization. The API also accepts explicit `SSEPublisher(config: SSEConfig, *, registry=None)`, defaulting to the global provider. It is not a Sanic extension and needs neither request nor `app.ctx.sse`. There is no separate close API; provider/Application lifecycle closes connections.
+Publishers own no separate pool. Each demo request creates a lightweight object through `from_settings()` while reusing Redis provider connections underneath. Ordinary background processes can create/reuse one after `bootstrap_service()`/Application initialization. The API also accepts explicit `SSEPublisher(config: SSEConfig, *, registry=None)`, defaulting to the global provider. It is not a server extension and needs neither request nor `app.ctx.sse`. There is no separate close API; provider/Application lifecycle closes connections.
 
 - `publish_stream(*, stream, event, payload) -> bool` targets connections authorized to subscribe to a business stream.
 - `publish_user(*, user_id: int, event, payload) -> bool` targets all subscribed online tabs/devices for that user.
@@ -186,6 +186,6 @@ async def echo(request: Request, ws: WebSocket) -> None:
         await ws.send(message)
 ```
 
-Register during App view loading. `websocket(path, *, name=None, subprotocols=None, strict_slashes=None)` delegates to Sanic. Connections support recv/send/close, asynchronous iteration, and ping/pong. WebSocket size/ping settings live in `settings.web`. The example is echo only, without business permissions. Real endpoints must validate identity, Origin, and resource access before handshake and validate input too. It has no built-in Redis routing, reliable offline delivery, or SSE-style periodic Session checks.
+Register it while the App's views are loading. `websocket(path, *, name=None, subprotocols=None, strict_slashes=None)` passes the registration on to the server (see [WebSocket](../oldman-server/websockets.md) in the server chapter). A connection supports recv, send, and close, asynchronous iteration, and ping/pong. The WebSocket size and ping settings are in `settings.web`. The example above only echoes messages and includes no business permissions. A real endpoint must verify the identity, the Origin, and the access to the resource before the handshake, and must still validate the input. It has no built-in Redis routing, no reliable offline delivery, and no periodic Session check like the one SSE has.
 
-<!-- source: zh/developers/sse.md @ 84e6ddf1 -->
+<!-- source: zh/developers/sse.md @ b4dba9ed -->
