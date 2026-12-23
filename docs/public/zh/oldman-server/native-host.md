@@ -148,6 +148,8 @@ app.add_fixed_response("/gone", b"", status=410, headers={"Cache-Control": "no-s
 
 可选参数：`status`（200–599）、`content_type`（默认 `text/plain; charset=utf-8`）、`headers`。要在服务器启动之前设置，启动之后再调用会抛 `OldmanServerException`；路径必须以 `/` 开头、不带查询字符串，否则抛 `ValueError`。
 
+固定响应只说明进程还在、端口连得上：shard 用自己的线程时，worker 的事件循环卡住了，它照样回答。要知道 worker 能不能处理请求，就探测一条普通路由。
+
 ### 原生微缓存
 
 `@native_cache(seconds)` 加在 handler 上、路由装饰器之下。这个 handler 对 GET 的完整 200 响应满足下面的条件时，原生主机保存 `seconds` 秒，期间同一请求目标（路径加查询字符串）的 GET 直接由它回答，不进 Python：

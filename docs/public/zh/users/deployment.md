@@ -128,7 +128,9 @@ Taskiq Worker/Scheduler 另见[任务部署与停止](distributed-tasks.md#7-停
 
 资源由持有它的服务负责收尾。进程共享的缓存、Redis 和数据库引擎由框架在服务停止时关闭；Demo 的 WebService 在 `after_server_stop()` 关闭它的 HTTP 示例客户端。收尾都在可 await 的服务生命周期中，不在每个请求结束时销毁进程级连接池。SimpleApplication 使用自己的 before_stop/after_stop；HTTP/NATS 连接、定时任务和订阅也不能依靠框架猜测后自动关闭。实际方法见 [HTTP 客户端](../developers/http-client.md#创建初始化关闭)，完整关系见[生命周期](../developers/applications.md)及[后台参考](../developers/background.md)。
 
-默认健康扩展或“端口已打开”不能证明数据库、Redis和第三方接口可用。部署检查按应用实际需要做一次只读数据库请求、一次登录/退出及一条代表性业务操作；不要为探活不断写业务数据。
+框架不自带健康检查的网址。负载均衡或监控要探测时，在项目里写一条普通路由（`api` 骨架的 `/` 就是）：它答得出来，说明接到探测的那个 worker 的事件循环还在转。不要用服务器的[固定响应](../oldman-server/native-host.md#固定响应)，它不经过 Python，worker 卡住时仍可能回答正常。要让卡住的 worker 自动重启，设 `web.worker_health_timeout`，见[生命周期](../developers/applications.md)。
+
+探测成功或“端口已打开”都不能证明数据库、Redis 和第三方接口可用。部署检查按应用实际需要做一次只读数据库请求、一次登录/退出及一条代表性业务操作；不要为探活不断写业务数据。
 
 | 故障 | 先检查 |
 | --- | --- |
