@@ -177,9 +177,9 @@ async def news(request):
 
 ## Files
 
-The native host's file thread does the stat and the reading for `file()`, `file_stream()`, and `app.static()`. The file thread runs on the CPUs available to the shards, and reading from disk does not block a shard.
+The native host's file threads do the stat and the reading for `file()`, `file_stream()`, and `app.static()`. The file threads run on the CPUs available to the shards, and reading from disk does not block a shard.
 
-- `file_stream()`, and `file()` for files of 128 KiB or more: the file thread reads the file contents and the shard writes them straight to the connection, without going through Python.
+- `file_stream()`, and `file()` for files of 128 KiB or more: the file threads read the file contents and the shard writes them straight to the connection, without going through Python.
 - `file()` reads smaller files into `response.body`, which is cheaper.
 - Response headers, 304 and 206, and error types behave as usual.
 
@@ -232,13 +232,13 @@ A deadline below 0.1 s (including 0) counts as 0.1 s, one above 24 h counts as 2
 |---|---|
 | `NATIVE_MAX_REQUESTS` | The maximum number of requests being processed at the same time, split evenly among the shards. Open streaming responses and WebSockets count too. Not set by default (`None`, the same as `0`), which means no limit. When set, the native host answers requests over the limit with 503 directly, without going through the error handler, and logs a warning (at most one per minute) |
 | `NATIVE_MAX_RESPONSE_SIZE` | The maximum size of a single complete response or stream chunk, 128 MiB by default. A `file()` written directly from a file is not limited by it. When a complete response or the start of a streaming response exceeds it, the error handler takes over (500). When a chunk exceeds it after a streaming response has started, the connection is closed after the data already sent |
-| `NATIVE_MAX_MEMORY` | The memory that request bodies of in-flight requests that arrive together with their headers may occupy. The default is the larger of 1 GiB and "number of shards × (2 × min(`REQUEST_MAX_SIZE`, 128 MiB) + 1 MiB)", split evenly among the shards. Each request counts as twice its body size plus 8 KiB, so with no request bodies 1 GiB holds about 130,000 in-flight requests. Exceeding it also gets a 503 and a logged warning. Parts that arrive later are flow-controlled by `REQUEST_BUFFER_SIZE` |
+| `NATIVE_MAX_MEMORY` | The memory available for the parts of in-flight request bodies that arrive together with the request headers. The default is the larger of 1 GiB and "number of shards × (2 × min(`REQUEST_MAX_SIZE`, 128 MiB) + 1 MiB)", split evenly among the shards. Each request counts as twice its body size plus 8 KiB, so with no request bodies 1 GiB holds about 130,000 in-flight requests. Exceeding it also gets a 503 and a logged warning. Parts that arrive later are flow-controlled by `REQUEST_BUFFER_SIZE` |
 | `REQUEST_BUFFER_SIZE` | For a request body that is still arriving: the part handed to Python that the handler has not read yet does not exceed this size, so when the handler reads slowly, the connection receives slowly |
 | Response headers | At most 128 fields and about 8 KiB in total. Exceeding this goes to the error handler (500). Behind nginx, the default `proxy_buffer_size` of nginx also holds only 4 or 8 KiB of upstream response headers |
 
 ### File descriptors
 
-Each connection uses one file descriptor, and the soft limit of the process (`RLIMIT_NOFILE`, that is, `ulimit -n`) determines how many connections can be open at the same time. The native host leaves one tenth of it to the application for opening files, making database connections, and so on. When usage reaches the other nine tenths, it stops accepting new connections and logs a warning (at most one per minute). New connections wait in the kernel's listen queue, and accepting resumes once other connections close. While new connections are waiting, the native host closes keep-alive connections that have been idle for more than 1 second, the longest idle first. Requests being processed, streaming responses, and WebSockets are not affected. The queue length is set by `run(backlog=...)`, 2048 by default, and is capped by `net.core.somaxconn`.
+Each connection uses one file descriptor, and the soft limit of the process (`RLIMIT_NOFILE`, that is, `ulimit -n`) determines how many connections can be open at the same time. The native host leaves one tenth of it to the application for opening files, making database connections, and so on. When usage reaches nine tenths of the limit, it stops accepting new connections and logs a warning (at most one per minute). New connections wait in the kernel's listen queue, and accepting resumes once other connections close. While new connections are waiting, the native host closes keep-alive connections that have been idle for more than 1 second, the longest idle first. Requests being processed, streaming responses, and WebSockets are not affected. The queue length is set by `run(backlog=...)`, 2048 by default, and is capped by `net.core.somaxconn`.
 
 The limit is counted per process. With multiple workers, a worker that is about to run out of descriptors temporarily stops taking part in accepting connections, and the other workers accept the new ones. Raise the limit for services with many connections. Where you change it depends on how the service is started:
 

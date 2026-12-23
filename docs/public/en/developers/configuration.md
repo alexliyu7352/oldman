@@ -341,7 +341,7 @@ The whole feature is off when `origins` is empty. The fields correspond one to o
 | `web.cors.allow_methods` (`CORS_ALLOW_METHODS`) | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`: the methods a preflight answer allows |
 | `web.cors.allow_headers` (`CORS_ALLOW_HEADERS`) | Unset: the request headers that the preflight asks for are copied back |
 | `web.cors.expose_headers` (`CORS_EXPOSE_HEADERS`) | Empty |
-| `web.cors.max_age` (`CORS_MAX_AGE`) | 600 seconds: how long a browser reuses one preflight result; 0 means it is not sent |
+| `web.cors.max_age` (`CORS_MAX_AGE`) | 600 seconds: how long a browser reuses one preflight result; 0 means no max-age is sent |
 
 ### Web security settings
 

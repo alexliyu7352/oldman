@@ -149,7 +149,7 @@ An exception raised by request middleware goes to the error handler, just like o
 
 ## Rewriting the path
 
-A function registered with `@app.rewrite_path` runs for every request before routing and all middleware. It returns a new path (starting with `/`) or None (keep the original path). Several rewrite functions run one after another in the order of registration, and each one sees the path as rewritten by the previous one. After that, the `path` of the request and routing both use the new path. The query string is kept, and `raw_url` is still exactly what the requester sent.
+A function registered with `@app.rewrite_path` runs for every request before routing and all middleware. It returns a new path (starting with `/`) or None (keep the original path). Several rewrite functions run one after another in the order of registration, and each one sees the path as rewritten by the previous one. After that, the `path` of the request and routing both use the new path. The query string is kept, and `raw_url` is still exactly what the client sent.
 
 ```python
 from oldman_server import OldmanServer
@@ -197,7 +197,7 @@ A listener is a function that runs at a fixed point when the server starts and s
 | `before_server_stop` | Every server process | When shutdown begins, before the server closes |
 | `after_server_stop` | Every server process | After the server has stopped |
 | `reload_process_start`, `reload_process_stop` | Auto-reload process | Only when `auto_reload` (or `dev`) is on, when the reload process starts and stops |
-| `before_reload_trigger`, `after_reload_trigger` | Auto-reload process | Before and after a file change is detected and the server processes are restarted; an `after_reload_trigger` listener also receives a keyword argument `changed`, the changed files |
+| `before_reload_trigger`, `after_reload_trigger` | Auto-reload process | After a file change is detected: before and after the server processes are restarted; an `after_reload_trigger` listener also receives a keyword argument `changed`, the changed files |
 
 When the server runs as a single process, that process is both the main process and the only server process, and both groups of listeners run in it. The order is `main_process_start`, `main_process_ready`, `before_server_start`, `after_server_start`, `before_server_stop`, `after_server_stop`, `main_process_stop`. With multiple workers, the four events such as `before_server_start` run once in each worker process, and run again when a worker is restarted.
 
@@ -339,7 +339,7 @@ async def pay(request, order_id):
     return text("ok")
 ```
 
-`dispatch("shop.order.paid")` matches `shop.order.<status>`, and the handler receives `status="paid"`. `await app.event(event_name)` waits until the event is next sent and returns the context of that dispatch (which also contains the values of the parameters). When you wait for an event with a parameter, write `*` as the third part to wait for any value, or write a specific value (`shop.order.paid`) to wait only for that one. Waiting for an event that has no registered handler raises `NotFound`. With `EVENT_AUTOREGISTER = True`, the event is registered automatically before waiting. `event()` also accepts `timeout` (in seconds). Waiting blocks until the event arrives, so put it in a background task and not in a handler.
+`dispatch("shop.order.paid")` matches `shop.order.<status>`, and the handler receives `status="paid"`. `await app.event(event_name)` waits until the event is next sent and returns the context of that dispatch (which also contains the values of the parameters). When you wait for an event with a parameter, write `*` as the third part to wait for any value, or write a specific value (`shop.order.paid`) to wait only for that one. Waiting for an event that has no registered handler raises `NotFound`. With `EVENT_AUTOREGISTER = True`, the event is registered automatically before waiting. `event()` also accepts `timeout` (in seconds). The wait stays pending until the event arrives, so put it in a background task and not in a handler.
 
 A condition can be given at registration: `@app.signal("shop.stock.changed", condition={"warehouse": "east"})` runs only on `dispatch(..., condition={"warehouse": "east"})`, and does not run when there is no condition or the condition differs. If you add `exclusive=False` at registration, a `dispatch()` without a condition runs it too.
 

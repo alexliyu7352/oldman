@@ -42,7 +42,7 @@ The common exceptions are all in `oldman_server.exceptions`:
 | `ServiceUnavailable` | 503 |
 | `OldmanServerException` (the base class of all of the above) | 500 by default |
 
-Apart from `ServerError` and `OldmanServerException` itself, the exceptions in the table above are quiet: with the default handling, no traceback is logged to `oldman_server.error`. Other exceptions that are not framework exceptions (such as `ValueError` and `KeyError`) end with 500. In production, the description on the error page is replaced with the fixed text "The application encountered an unexpected error and could not continue.", and the content of the exception only goes to the log and is not sent to the requester.
+Apart from `ServerError` and `OldmanServerException` itself, the exceptions in the table above are quiet: with the default handling, no traceback is logged to `oldman_server.error`. Other exceptions that are not framework exceptions (such as `ValueError` and `KeyError`) end with 500. In production, the description on the error page is replaced with the fixed text "The application encountered an unexpected error and could not continue.", and the content of the exception only goes to the log and is not sent to the client.
 
 `Unauthorized` can take an authentication scheme and parameters, which produce the `WWW-Authenticate` response header:
 
@@ -105,8 +105,8 @@ Each attribute can be written on the class or passed as an argument when you rai
 | `status_code` | The status code of the response |
 | `quiet` | When true, the default handling logs no traceback. With `NOISY_EXCEPTIONS = True`, it is logged anyway |
 | `headers` | Response headers added to the error response |
-| `context` | Additional information for the requester; it always appears on the error page |
-| `extra` | Appears only on the full error page in debug mode and is not sent to the requester in production. It is suited for assembling the error description and writing logs |
+| `context` | Additional information for the client; it always appears on the error page |
+| `extra` | Appears only on the full error page in debug mode and is not sent to the client in production. It is suited for assembling the error description and writing logs |
 
 ## Error handlers
 
@@ -182,7 +182,7 @@ class JSONErrorHandler(ErrorHandler):
 app = OldmanServer("shop", error_handler=JSONErrorHandler())
 ```
 
-`self.log()` logs the traceback to `oldman_server.error` according to the `quiet` and `NOISY_EXCEPTIONS` rules above. If you do not call it, nothing is logged. The example above replaces the description of 5xx errors with a fixed text, to avoid sending internal information to the requester.
+`self.log()` logs the traceback to `oldman_server.error` according to the `quiet` and `NOISY_EXCEPTIONS` rules above. If you do not call it, nothing is logged. The example above replaces the description of 5xx errors with a fixed text, to avoid sending internal information to the client.
 
 ## Error page formats
 
@@ -320,7 +320,7 @@ The access log is off by default. Turn it on with `ACCESS_LOG = True` or `app.ru
 app.config.ACCESS_LOG = True
 ```
 
-Each request logs one record to `oldman_server.access`. The record has the fields `host` (the address and port of the requester), `request` (the method and the full URL), `status`, `byte` (the number of bytes of the response body; for a streaming response it is taken from `Content-Length`, and is `chunked` when there is none), and `duration` (the processing time). With the default format it looks like this:
+Each request logs one record to `oldman_server.access`. The record has the fields `host` (the address and port of the client), `request` (the method and the full URL), `status`, `byte` (the number of bytes of the response body; for a streaming response it is taken from `Content-Length`, and is `chunked` when there is none), and `duration` (the processing time). With the default format it looks like this:
 
 ```text
 Main |2026-10-27 15:41:11 -0700 INFO: 127.0.0.1:54960 GET http://shop/?page=2 200 5  0.1ms
