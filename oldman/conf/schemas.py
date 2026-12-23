@@ -1117,7 +1117,8 @@ class AuthConfig(ConfigModel):
         default_factory=dict,
         description=(
             "Networks the ip_allowlist method accepts, by name; the name is request.ctx.auth.caller. The socket "
-            "peer and the client address must both fall in one entry, so a proxy in front lists its own address too"
+            "peer and the client address must both fall in one entry, so a proxy in front lists its own address too; "
+            "list that proxy in web.trusted_proxies as well, or every visitor counts as the proxy and is admitted"
         ),
     )
 

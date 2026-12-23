@@ -33,10 +33,12 @@ class IPAllowlistAuthentication:
     设了 ``real_ip_header`` 或 ``proxies_count`` 而没列 ``trusted_proxies`` 时，服务器不看是谁发的；同时要求对端在名单里，
     能直连服务端口的人伪造代理头也进不来。
 
-    服务在代理后面时，条目要把代理的地址和客户端的写在一起，而对端总是代理，挡不挡得住全看代理写没写真实地址：只列了
-    ``trusted_proxies`` 或设了 ``proxies_count`` 时要追加到 ``X-Forwarded-For``，设了 ``real_ip_header`` 时要覆盖那个头。
-    代理没写时，客户端自带的头原样传进来就能冒充；客户端什么都不带时 ``client_ip`` 退回成代理的地址，所有人都会被认出。
-    这是部署前提，这里检查不了。unix socket 连接没有对端地址，永远不会被认出。
+    服务在代理后面时，条目要把代理的地址和客户端的写在一起，而对端总是代理，挡不挡得住要看 ``client_ip`` 是不是真实的客户端地址：
+    取不到时它退回成代理的地址，所有人都会被认出。这是部署前提，这里检查不了，两边都要对。服务要把代理列进 ``trusted_proxies``，
+    ``proxies_count`` 不能是 0 或比实际层数多；代理要写上真实地址：只列了 ``trusted_proxies`` 或设了 ``proxies_count`` 时追加到
+    ``X-Forwarded-For``，设了 ``real_ip_header`` 时覆盖那个头，没写的话客户端自带的头原样传进来就能冒充。
+
+    unix socket 连接没有对端地址，永远不会被认出。
 
     调用方不是用户：``request.ctx.user`` 仍是匿名，``request.ctx.auth.caller`` 是条目名。名单内的浏览器每个请求都带着自己的地址，
     所以凭据是自动带上的（ambient），照常校验 CSRF。排在别的方式前面时，名单内的已登录用户会被当成这个网段，

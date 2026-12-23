@@ -365,11 +365,12 @@ web:
 
 ```yaml
 web:
+  trusted_proxies: ["127.0.0.1"]   # 服务在本机 nginx 后面；漏了这一行，下面的名单会放行所有访客
   auth:
     authenticators: [session, api_key, ip_allowlist]   # ip_allowlist 必须排最后
     ip_allowlist:
       local: ["127.0.0.1/32", "::1/128"]
-      office: ["10.0.0.0/8", "127.0.0.1"]   # 服务在本机 nginx 后面：代理自己的地址也要列上
+      office: ["10.0.0.0/8", "127.0.0.1"]   # 代理自己的地址也要列上
 ```
 
 - 按请求来自哪个网段认出调用方，条目名即 `request.ctx.auth.caller`。每个条目写单个地址或 CIDR 网段；网段带主机位（如 `10.0.0.1/8`）、
@@ -377,18 +378,19 @@ web:
 - 同时检查两个地址，两个都落在**同一个条目**里才算：TCP 对端地址 `request.ip`，和按代理配置解析出的 `request.client_ip`。
   代理头任何客户端都能发，没设 `trusted_proxies` 时服务器对 `real_ip_header` 又不看是谁发的（见[客户端地址与代理](#客户端地址与代理)）；要求对端地址也在名单里，
   能直连服务端口的人伪造代理头也进不来。服务在反向代理后面时，条目里要把代理自己的地址和放行的客户端网段写在一起。
-- 在反向代理后面，对端地址总是代理，名单管不管用全看代理有没有写上访客的真实地址。这是部署前提，框架检查不了：
-  - 只列了 `trusted_proxies`，或者设了 `proxies_count`：代理必须把真实地址追加到 `X-Forwarded-For` 后面，nginx 要写
-    `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`。
-  - 设了 `real_ip_header`：代理必须用真实地址覆盖那个头。
-  - 代理没写时，访客自带的头会原样转发，名单外的人写上一个名单内的地址就能进来；访客什么都不带时，`request.client_ip` 退回成代理自己的地址，
-    而它就在名单里，所有人都会被放行。
+- 在反向代理后面，对端地址总是代理，名单管不管用要看 `request.client_ip` 是不是访客的真实地址。取不到访客地址时它退回成代理自己的地址，
+  而代理就在名单里，**所有人都会被放行**。这是部署前提，框架检查不了，服务和代理两边都要设对：
+  - 服务这边：`trusted_proxies` 要列上代理连过来的地址。列错了，或者没列、也没设别的代理头设置，代理写的头就不算数；`proxies_count` 是 `0`
+    或比实际层数多时，取不到访客地址，或者取到访客自己写的内容。这些情况下代理写对了也没用。
+  - 代理这边：只列了 `trusted_proxies`，或者设了 `proxies_count` 时，必须把真实地址追加到 `X-Forwarded-For` 后面，nginx 要写
+    `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`；设了 `real_ip_header` 时，必须用真实地址覆盖那个头。
+    代理没写时，访客自带的头会原样转发，名单外的人写上一个名单内的地址就能进来。
 - 必须排在 `web.auth.authenticators` 的最后，否则启动报错：排在前面时，一个从内网访问、带着登录会话的用户会被当成匿名的白名单调用方，
   登录态被遮住。
 - 双栈监听（默认 `listen_host: "::"`）时 IPv4 调用方的地址是 `::ffff:a.b.c.d`，比对前先还原成 IPv4，所以条目里写 IPv4 形式。
-  代理给的是匿名标识而不是 IP 地址时，请求不会被认出。
+  代理给的是匿名标识（如 `_hidden`）而不是 IP 地址时，请求不会被认出；但 `unknown` 等于没写，客户端地址退回成代理自己的，会被放行。
 - 服务监听 unix socket（`listen_unix`，或 `native.worker_listen` 写成路径）时，经 socket 来的请求一律不会被认出：这种连接没有对端地址，
-  `request.ip` 是空的，代理头写得对也一样。要用 IP 白名单，就让代理走 TCP 端口连服务。
+  `request.ip` 是空的，代理头写得对也一样。要用 IP 白名单，就让代理走 TCP 端口连服务，并把代理的地址列进 `trusted_proxies`。
 - 浏览器每个请求都来自它所在的网段，所以照常校验 CSRF，与 HTTP Basic 相同。
 
 ### authenticated_by

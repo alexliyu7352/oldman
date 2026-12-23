@@ -379,7 +379,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.auth.jwt.issuer` / `audience` | 未设置。设置后写进令牌的 `iss` / `aud`，校验时要求一致；未设置受众时，带 `aud` 的令牌一律拒绝 |
 | `web.auth.api_keys` | 空。`api_key` 认证方式接受的 key，按名字配置，名字即 `request.ctx.auth.caller`。每个 key：`secret` 必填；`query_param` 未设置（设置后也从该查询参数读）；`authorization` 为 false（为 true 时也接受 `Authorization: Bearer <key>`）。两个名字不能共用一个 key；列了 `api_key` 却没有 key 时启动报错 |
 | `web.auth.http_basic.realm` / `accounts` | `oldman` / 空。`http_basic` 认证方式的领域名（浏览器登录框上显示，不能含引号、反斜杠或控制字符）与固定账号（用户名 → 密码，原样存放；用户名不能含冒号）。列了 `http_basic` 却没有账号时启动报错 |
-| `web.auth.ip_allowlist` | 空。`ip_allowlist` 认证方式接受的网段，按名字配置（名字 → 地址或 CIDR 网段列表），名字即 `request.ctx.auth.caller`。TCP 对端地址和按代理配置解析出的客户端地址必须落在同一个条目里，服务在代理后面时条目要列上代理自己的地址。网段不能带主机位，条目不能为空；列了 `ip_allowlist` 却没有条目时启动报错，见 [IP 白名单](web.md#ip-白名单) |
+| `web.auth.ip_allowlist` | 空。`ip_allowlist` 认证方式接受的网段，按名字配置（名字 → 地址或 CIDR 网段列表），名字即 `request.ctx.auth.caller`。TCP 对端地址和按代理配置解析出的客户端地址必须落在同一个条目里，服务在代理后面时条目要列上代理自己的地址，代理还要列进 `web.trusted_proxies`，否则所有访客都算成代理的地址而被放行。网段不能带主机位，条目不能为空；列了 `ip_allowlist` 却没有条目时启动报错，见 [IP 白名单](web.md#ip-白名单) |
 | `web.auth.login_backends` | `[users]`。登录与取令牌时核对凭据的登录后端，按顺序尝试，第一个认出的说了算；内置 `users` 查用户表，项目类写导入路径 |
 | `web.messages.enabled` | false；控制 Cookie 一次性页面提示 |
 | `web.sse.enabled` | false；控制 Redis 支持的分布式 SSE |
