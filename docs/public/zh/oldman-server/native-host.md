@@ -238,7 +238,13 @@ async def report(request):
 
 每个连接占用一个文件描述符，同时能开多少连接由进程的软上限（`RLIMIT_NOFILE`，即 `ulimit -n`）决定。原生主机把它的十分之一留给应用，用于打开文件和建立数据库等连接；用量达到其余九成时停止接受新连接，并在日志里记一条警告（每分钟最多一条）。新连接在内核的监听队列里等待，其他连接关闭后继续接受。有新连接在等待时，原生主机会关闭空闲超过 1 秒的 keep-alive 连接，空闲最久的先关；处理中的请求、流式响应与 WebSocket 不受影响。队列长度由 `run(backlog=...)` 指定，默认 2048，以 `net.core.somaxconn` 为上限。
 
-上限按进程计算。多 worker 时，描述符快用完的 worker 暂时不参与接受连接，新连接由其他 worker 接受。连接较多的服务应调高上限：在 shell 里用 `ulimit -n`，systemd 服务用 `LimitNOFILE=`。
+上限按进程计算。多 worker 时，描述符快用完的 worker 暂时不参与接受连接，新连接由其他 worker 接受。连接较多的服务应调高上限，改哪里取决于服务怎样启动：
+
+- 登录后在 shell 里启动（SSH、终端、tmux）：`/etc/security/limits.conf`，重新登录后生效；`ulimit -n` 只改当前 shell，不能超过硬上限。
+- systemd 系统服务：单元里的 `LimitNOFILE=`，或 `/etc/systemd/system.conf` 的 `DefaultLimitNOFILE=`。`limits.conf` 由登录时的 PAM 套用，对它们无效，单元里写了 `User=` 也一样。
+- Docker：`docker run --ulimit nofile=65535:65535`。
+
+实际生效的值看 `/proc/<PID>/limits` 的 `Max open files`。
 
 ## I/O 后端：epoll 与 io_uring
 
