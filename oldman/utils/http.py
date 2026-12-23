@@ -96,11 +96,8 @@ def append_query(url: str, query: str | Mapping[str, Any], exclude: Collection[s
 def first_public_ip(request: Any) -> str | None:
     """Return the first globally routable address found in proxy headers.
 
-    This is a best-effort guess for logging and analytics. Every header it reads
-    can be set by the client, so never use the result for authentication or
-    access decisions; ``request.client_ip`` with ``web.real_ip_header``,
-    ``web.proxies_count`` or ``web.forwarded_secret`` gives the trusted address.
-    Falls back to the peer address when that is public, otherwise ``None``.
+    只是给日志和统计用的猜测：它读的每个头客户端都能自己写，所以结果不能用于认证或访问控制。可信的地址是 ``request.client_ip``，
+    服务在代理后面时把代理列进 ``web.trusted_proxies``。头里没有公网地址时，对端地址是公网的就返回它，否则返回 ``None``。
     """
     headers = getattr(request, "headers", None)
     if headers is not None:

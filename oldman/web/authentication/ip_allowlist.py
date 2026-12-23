@@ -28,22 +28,19 @@ def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
 class IPAllowlistAuthentication:
     """A request whose addresses fall in one entry of ``web.auth.ip_allowlist``.
 
-    Two addresses are checked, and both must be in the same entry: the socket peer
-    (``request.ip``) and the client address (``request.client_ip``, which the server takes from the
-    proxy headers ``web.real_ip_header``, ``proxies_count`` and ``forwarded_secret`` describe).
-    Any client can send those headers, and unless ``web.trusted_proxies`` lists the proxies the server believes them
-    whoever sent them; requiring the peer too means a forged header admits no one who could not already connect
-    from the list.
-    Behind a proxy the entry therefore lists the proxy's address beside the clients', and the peer is
-    always the proxy: then a forged header is kept out only if the proxy overwrites
-    ``real_ip_header`` (or only appends to ``X-Forwarded-For`` under ``proxies_count``) instead of
-    passing on what the client sent. That is a deployment precondition this code cannot check (G1-9).
+    检查两个地址，两个都要落在同一个条目里：连接的对端 ``request.ip``，和服务器按代理设置（``web.trusted_proxies``、
+    ``real_ip_header``、``proxies_count``、``forwarded_secret``）得出的客户端地址 ``request.client_ip``。代理头任何客户端都能发，
+    设了 ``real_ip_header`` 或 ``proxies_count`` 而没列 ``trusted_proxies`` 时，服务器不看是谁发的；同时要求对端在名单里，
+    能直连服务端口的人伪造代理头也进不来。
 
-    The caller is not a user: ``request.ctx.user`` stays anonymous and ``request.ctx.auth.caller``
-    is the entry's name. A browser on an allowed network sends its address with every request,
-    so the credential is ambient and CSRF protection applies. Listed before another method, a
-    signed-in user on an allowed network would be taken for the network, so
-    ``resolve_authenticators`` requires this one to come last.
+    服务在代理后面时，条目要把代理的地址和客户端的写在一起，而对端总是代理，挡不挡得住全看代理写没写真实地址：只列了
+    ``trusted_proxies`` 或设了 ``proxies_count`` 时要追加到 ``X-Forwarded-For``，设了 ``real_ip_header`` 时要覆盖那个头。
+    代理没写时，客户端自带的头原样传进来就能冒充；客户端什么都不带时 ``client_ip`` 退回成代理的地址，所有人都会被认出。
+    这是部署前提，这里检查不了。unix socket 连接没有对端地址，永远不会被认出。
+
+    调用方不是用户：``request.ctx.user`` 仍是匿名，``request.ctx.auth.caller`` 是条目名。名单内的浏览器每个请求都带着自己的地址，
+    所以凭据是自动带上的（ambient），照常校验 CSRF。排在别的方式前面时，名单内的已登录用户会被当成这个网段，
+    所以 ``resolve_authenticators`` 要求它排在最后。
     """
 
     name = IP_ALLOWLIST_METHOD
