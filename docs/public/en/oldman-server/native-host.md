@@ -148,6 +148,8 @@ app.add_fixed_response("/gone", b"", status=410, headers={"Cache-Control": "no-s
 
 The optional parameters are `status` (200–599), `content_type` (`text/plain; charset=utf-8` by default), and `headers`. Call it before the server starts: calling it after startup raises `OldmanServerException`. The path must start with `/` and have no query string, otherwise a `ValueError` is raised.
 
+A fixed response shows only that the process exists and its port accepts connections: when the shards have threads of their own, it still answers while the worker's event loop is stuck. To find out whether a worker can process requests, probe an ordinary route.
+
 ### Native micro-cache
 
 Put `@native_cache(seconds)` on a handler, below the route decorator. When the handler's complete 200 response to a GET meets the conditions below, the native host keeps it for `seconds` seconds. During that time, it answers GET requests for the same request target (path plus query string) directly, without entering Python:
@@ -306,4 +308,4 @@ When `app.run()` (and `app.prepare()`) finds that `LD_PRELOAD` lacks these libra
 
 For comparisons with other Python frameworks, and the throughput and CPU per request in each scenario, see the [performance comparison](https://github.com/alexliyu7352/oldman-server/blob/main/docs/en/benchmarks.md) in the oldman-server repository.
 
-<!-- source: zh/oldman-server/native-host.md @ b6062a2a -->
+<!-- source: zh/oldman-server/native-host.md @ 4b58639b -->

@@ -43,6 +43,7 @@ web:
   auto_reload: false
   listen_host: 127.0.0.1
   listen_port: 18080
+  trusted_proxies: ["127.0.0.1"]   # the address the local proxy connects from
   domain: https://dashboard.example.com
   fallback_error_format: auto
   session:
@@ -51,7 +52,7 @@ web:
     cookie_samesite: Lax
 ```
 
-Merge this excerpt into existing configuration and replace the domain. Do not remove other fields such as session.enabled or Redis settings. On a development machine using HTTP, do not enable Secure Cookies and then mistake the resulting behavior for failed sign-in.
+Merge this excerpt into existing configuration and replace the domain. Do not remove other fields such as session.enabled or Redis settings. In this excerpt, a proxy on the same machine (such as nginx) terminates TLS. If you leave out `trusted_proxies`, every visitor counts as the proxy's address and they all share one sign-in rate limit. For the headers the proxy must set, see [reverse proxies and long-lived connections](#reverse-proxies-and-long-lived-connections). On a development machine using HTTP, do not enable Secure Cookies and then mistake the resulting behavior for failed sign-in.
 
 ## Databases and static resources
 
@@ -114,7 +115,7 @@ See [task deployment and shutdown](distributed-tasks.md#7-stopping-troubleshooti
 
 - When the service listens on a unix socket (`web.listen_unix`, or `web.native.worker_listen` written as a path), connections that arrive through the socket are trusted by default, so you can leave `web.trusted_proxies` unset. If you set it yourself, it must include `"unix"`: if it lists only `127.0.0.1`, socket connections are not trusted, the visitor's address is empty, and rate limits by IP do not work. By default any account on the machine can connect to the socket, and so can report any visitor address it likes. Set `web.unix_socket_mode` to `"0o660"` so that only nginx's group can connect. [The IP allowlist](../developers/web.md#ip-allowlist) cannot recognize requests that arrive through a socket; to use it, listen on a TCP port and write the proxy's address in `web.trusted_proxies`.
 - When the service listens on a TCP port and `web.trusted_proxies` is not set, every visitor counts as the proxy's address: the per-IP rate limits for sign-in and password reset become one limit shared by the whole site, the scheme and host come from the internal connection, and the CSRF origin check may reject legitimate submissions. If the IP allowlist lists the proxy's address, it lets every visitor in.
-- When visitors reach the service through two layers of proxies (for example, a CDN and then nginx), set `web.proxies_count: 2`, so that the second value from the right is the visitor. Do not set a number of layers larger than the real one, or the server takes what the visitor wrote. When the proxy does not send `X-Forwarded-For` but only a header such as `X-Real-IP`, set `web.real_ip_header`, and have the proxy overwrite that header with the real address; it must not forward the one the client sent.
+- When visitors reach the service through two layers of proxies (for example, a CDN and then nginx), set `web.proxies_count: 2`, so that the second value from the right is the visitor. Do not set a number of layers larger than the real one, or the server takes what the visitor wrote. For the same reason, nginx must accept connections only from the CDN (use a firewall, or `allow` the CDN's networks and then `deny all`): a visitor who bypasses the CDN and connects directly to nginx passes through one layer fewer, so the value they wrote themselves is the second from the right. They can then pose as any address, and neither the rate limits by IP nor the IP allowlist stops them. When the proxy does not send `X-Forwarded-For` but only a header such as `X-Real-IP`, set `web.real_ip_header`, and have the proxy overwrite that header with the real address; it must not forward the one the client sent.
 - For the nginx configuration, one address per worker (`web.native.worker_listen`), and unix socket permissions (`web.listen_unix`, `web.unix_socket_mode`), see [behind nginx](../oldman-server/deployment.md#behind-nginx) in the server chapter.
 - TLS, trusted forwarding headers, and public domain names must be consistent, otherwise secure cookies, redirects, and CSRF origin checks may fail.
 - The SSE path needs to forward continuously, not buffer events, and allow sufficient idle timeout for connections; heartbeats cannot pass through a proxy that caches responses all the time.
@@ -128,7 +129,9 @@ The framework will not automatically verify your public network boundaries again
 
 Resources are cleaned up by the service that owns them. The framework closes process-shared caches, Redis, and database engines on shutdown. The demo's WebService closes its HTTP example client in `after_server_stop()`. Cleanup runs in awaitable service lifecycle hooks, without destroying process-level pools after every request. SimpleApplication has its own before_stop/after_stop. Do not rely on the framework guessing how to close HTTP/NATS connections, scheduled tasks, or subscriptions. See [the HTTP client](../developers/http-client.md#creation-initialization-and-shutdown), [the lifecycle reference](../developers/applications.md), and [the background-work reference](../developers/background.md) for actual methods and relationships.
 
-The default health extension or an open port does not establish database, Redis, or third-party availability. According to application needs, deployment checks should perform a read-only database request, a sign-in/sign-out, and a representative business operation. Do not repeatedly write business data for probes.
+The framework has no built-in health check URL. When a load balancer or a monitor needs something to probe, write an ordinary route in the project (`/` in the `api` skeleton is one): if it answers, the event loop of the worker that received the probe is still running. Do not use the server's [fixed responses](../oldman-server/native-host.md#fixed-responses) for this. They do not go through Python, so they may still answer normally while the worker is stuck. To have a stuck worker restarted automatically, set `web.worker_health_timeout`; see [the lifecycle reference](../developers/applications.md).
+
+Neither a successful probe nor an open port proves that the database, Redis, or third-party services are available. According to application needs, deployment checks should perform a read-only database request, a sign-in/sign-out, and a representative business operation. Do not repeatedly write business data for probes.
 
 | Failure | Check first |
 | --- | --- |
@@ -141,4 +144,4 @@ The default health extension or an open port does not establish database, Redis,
 
 Passing documentation examples does not establish production readiness. The deployer must still complete backup restoration drills, capacity assessment, monitoring and alerts, permission review, and application-specific failure paths.
 
-<!-- source: zh/users/deployment.md @ 8bd0c97a -->
+<!-- source: zh/users/deployment.md @ bbe8095e -->
