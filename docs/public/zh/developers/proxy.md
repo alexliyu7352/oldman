@@ -8,7 +8,7 @@
 
 经过 `stream_response` 的响应，上游的状态码和响应头原样转给播放器：200、206（带上游的 Content-Range）、304、404 连同错误页正文都一样。逐跳头（Connection、Transfer-Encoding、Keep-Alive 等，以及 Connection 点名的头）不转，同名的头（例如多个 Set-Cookie）逐条保留。发给播放器的响应在读到第一块正文时才创建；上游没有正文时照常发状态码和响应头。
 
-原生主机的一个响应最多 128 个头字段、合计 8 KiB。上游的响应头超过时播放器收到 500，日志里是 `response headers exceed the native limit`；确实要转发这么大的响应头，就设 `web.native.server: false` 换成 asyncio 服务器，它没有这个限制。上游发来超过 128 个头时，aiohttp 客户端自己就拒收，换服务器也是 500。
+原生主机的一个响应最多 128 个头字段、合计 8 KiB。上游的响应头超过时播放器收到 500，日志里是 `response headers exceed the native limit`；确实要转发这么大的响应头，就设 `web.native.server: false` 换成 asyncio 服务器，它没有这个限制。上游发来超过 128 个头，或者单个头的值超过 8190 字节时，aiohttp 客户端自己就拒收，换服务器也是 500。
 
 `SimpleStreamProxy` 只有音视频内容（Content-Type 含 video、audio 或 octet-stream）走这条路。上游回 200、206 以外的状态码时，它只回状态码和响应头、不带正文（404 收到的是 `Content-Length: 0`）；上游跳转时回一个指向自己代理路径的 302。其余内容先整份读完：是播放清单（m3u8；`SimpleStreamProxy` 还有 mpd）就把里面的地址改写成代理地址、回 200；不是播放清单的（字幕、JSON、被标成文字类型或没有类型的密钥……）字节、状态码和 Content-Type 照上游原样回，上游没写类型时回 `application/octet-stream`。`fetch_sub_manifest_or_stream` 的 m3u8 分支走 `process_sub_manifest`，回 200 或 404 "Content expired"，也不经过 `stream_response`。
 
