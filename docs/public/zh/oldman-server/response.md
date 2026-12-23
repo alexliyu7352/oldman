@@ -178,7 +178,7 @@ async def report(request: Request):
         return json({"error": "报表还没有生成"}, status=404)
 ```
 
-在原生主机上，文件的 stat 与读取由原生主机的文件线程完成（在 shard 的 CPU 上，读盘时不阻塞 shard）。128 KiB 以上的文件，内容不读进 Python：handler 里只打开文件（打不开时照样在 handler 里抛出），送出响应时由原生主机从文件读出、直接写入连接。这时响应中间件看到的 `response.body` 是 `None`；中间件设了别的 body，就送出那个 body。`Content-Length` 是打开时的文件大小，之后文件变短的话，连接在已送出的数据之后关闭。这种响应不受 `NATIVE_MAX_RESPONSE_SIZE` 限制。更小的文件读进 `response.body`，这样更省。
+在原生主机上，文件的 stat 与读取由原生主机的文件线程完成（在 shard 可用的 CPU 上，读盘时不阻塞 shard）。128 KiB 以上的文件，内容不读进 Python：handler 里只打开文件（打不开时照样在 handler 里抛出），送出响应时由原生主机从文件读出、直接写入连接。这时响应中间件看到的 `response.body` 是 `None`；中间件设了别的 body，就送出那个 body。`Content-Length` 是打开时的文件大小，之后文件变短的话，连接在已送出的数据之后关闭。这种响应不受 `NATIVE_MAX_RESPONSE_SIZE` 限制。更小的文件读进 `response.body`，这样更省。
 
 `await file_stream(path)`（`from oldman_server.response import file_stream`）分块发送文件，不带 `Content-Length`、用 chunked 编码，适合大文件或要给客户端尽早开始接收的场合；`chunk_size=` 是每块的字节数（默认 4096），`mime_type=`、`filename=`、`headers=` 同 `file()`，猜不出类型时为 `text/plain`。在原生主机上文件由文件线程读出、shard 直接写入连接，分块大小不变。它返回的是 `ResponseStream`（`from oldman_server.response import ResponseStream`）：响应中间件可以改它的状态与响应头；它的 `body` 是 None（内容在送出时才从文件读出），`processed_headers` 是它将要送出的响应头。
 

@@ -287,7 +287,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.listen_unix` | 不设：监听 TCP。设成 unix socket 路径时改为监听它，`listen_host` / `listen_port` 不再生效 |
 | `web.unix_socket_mode` | `0o666`：服务器绑定的 unix socket 的权限（`UNIX_SOCKET_MODE`），按八进制写，如 `0o660`；同步配置时也写回八进制。大于 `0o777` 的值（多半是把 `660` 写成了十进制）加载配置时报错 |
 | `web.native.server` | 不设：Linux 上装了原生扩展就由原生主机服务；`true`：必须用原生主机（缺扩展启动报错）；`false`：asyncio 服务器（`NATIVE_SERVER`） |
-| `web.native.shards` / `worker_cpus` | 都不设，由服务器决定（每个进程最多 2 个 shard、每个 worker 一个 CPU）；`worker_cpus` 写 CPU 组，如 `"0,1,2;3,4,5"`，每组第一个给 Python（`NATIVE_SHARDS`、`NATIVE_WORKER_CPUS`） |
+| `web.native.shards` / `worker_cpus` | 都不设，由服务器按物理核分配（每个 worker 最多 3 个 shard），见 [CPU 分配](../oldman-server/native-host.md#cpu-分配)；`worker_cpus` 写 CPU 组，如 `"0,1,2;3,4,5"`，每组第一个给 Python（`NATIVE_SHARDS`、`NATIVE_WORKER_CPUS`） |
 | `web.native.worker_listen` | 不设。每个 worker 另外监听的地址，`{n}` 是 worker 编号：`/run/app/{n}.sock` 或 `127.0.0.1:81{n:02d}`；前面的代理把它们都列进 upstream。只在原生主机上生效（`NATIVE_WORKER_LISTEN`） |
 | `web.auto_reload` | `False` |
 | `web.workers` / `access_log` | `1` / `False` |

@@ -118,6 +118,7 @@ Taskiq Worker/Scheduler 另见[任务部署与停止](distributed-tasks.md#7-停
 - nginx 的配置、每个 worker 一个地址（`web.native.worker_listen`）、unix socket 的权限（`web.listen_unix`、`web.unix_socket_mode`）见服务器一章的[放在 nginx 之后](../oldman-server/deployment.md#放在-nginx-之后)。
 - TLS、可信转发头和公开域名须一致，否则安全 Cookie、重定向和 CSRF 来源检查可能出错。
 - SSE 路径需要持续转发、不缓冲事件，并给连接留出足够空闲超时；心跳不能穿过一个一直缓存响应的代理。
+- 一条长连接占一个文件描述符，一个 worker 能开着的连接数约为进程软上限（`ulimit -n`）的九成，满了之后新连接要排队，日志里有警告。systemd 服务的软上限默认是 1024，长连接多时用 `LimitNOFILE=` 调高，见[文件描述符](../oldman-server/native-host.md#文件描述符)。
 - WebSocket 路径还要正确转发 Upgrade。SSE 与 WebSocket 不是同一种代理协议。
 - 静态目录可以公开；附件目录不能一概公开。框架默认 media 路由不替你验证下载权限，私有附件应使用受保护视图。
 

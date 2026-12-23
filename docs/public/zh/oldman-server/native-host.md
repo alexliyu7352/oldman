@@ -38,29 +38,27 @@ app.config.NATIVE_SERVER = False        # 或环境变量 OLDMAN_SERVER_NATIVE_S
 
 `app.run()` 不带 `workers`、`fast`、`dev`、`auto_reload` 时，原生主机就在当前进程里服务，不经 worker manager，所以没有 `app.m`。 进程里有一个 Python 线程（一个普通 GIL 解释器、一个 uvloop 事件循环）和若干 shard 线程：
 
-- `NATIVE_SHARDS`：shard 线程的数量，默认最多 2 个，取进程 CPU 集合中最后几个 CPU。
+- `NATIVE_SHARDS`：shard 线程的数量，默认按物理核数决定，1 到 3 个（见 [CPU 分配](#cpu-分配)）。
 - `NATIVE_SHARD_CPUS`：直接指定 shard 线程用的 CPU（如 `"6,7"`），只用于单进程。
 
-一个 Python 线程大约能让两个 shard 保持忙碌，所以单进程的吞吐取决于 Python 线程：它总是接近满一核。
+响应很小时，一个 Python 线程最多让约 3 个 shard 保持忙碌，所以单进程的吞吐取决于 Python 线程：它总是接近满一核。
 
 ### 同线程模式
 
-同线程模式（`NATIVE_SAME_THREAD`）不另开 shard 线程：进程唯一的 shard 在 Python 线程上运行，一个进程只占一个 CPU，省掉两个线程之间交接请求与响应。
+同线程模式（`NATIVE_SAME_THREAD`）不另开 shard 线程：进程唯一的 shard 在 Python 线程上运行，省掉两个线程之间交接请求与响应。
 
-- 不设（默认）：worker 进程的 CPU 不够每个再配一个 shard CPU 时自动启用（`fast=True` 即每个 CPU 一个 worker，或 `workers` 多于 CPU 数的一半），除非设了 `NATIVE_SHARDS`；单进程默认不用。
+- 不设（默认）：物理核不够每个进程再配一个 shard 时自动启用（包括 `fast=True`，即每个 CPU 一个 worker），除非设了 `NATIVE_SHARDS`。
 - `True` / `False`：总是 / 从不。
 
-同样的核上，同线程模式让跑 Python 的进程多了一倍，所以多 worker 默认用它。
+同样的核上，同线程模式让跑 Python 的进程多了一倍。同时到达的请求一起解析，handler 依次执行（事件循环每一轮最多 64 个），响应再一起写出；handler 占着线程期间到达的请求，等它做完才读取。
 
 ### 多个 worker
 
-带 `workers > 1`、`fast`、`auto_reload` 或 `dev` 的运行由 worker manager 管理（重启、扩缩、`app.m`），每个 worker 进程各自运行原生主机。主进程把 CPU 分成每个 worker 一组：
+带 `workers > 1`、`fast`、`auto_reload` 或 `dev` 的运行由 worker manager 管理（重启、扩缩、`app.m`），每个 worker 进程各自运行原生主机。主进程为每个 worker 分配 CPU（见 [CPU 分配](#cpu-分配)）：
 
-- 每组第一个 CPU 给 worker 的 Python 线程，其余给它的 shard；同线程模式每组只有一个 CPU。
-- 默认由主进程按 1 + `NATIVE_SHARDS` 个 CPU 一组依次切分；同线程模式每个 CPU 一组。
-- `NATIVE_WORKER_CPUS` 指定每组的 CPU：`"0,1,2;3,4,5"`（每组一个 Python CPU 加 shard CPU），或每组一个 CPU（`"0;1;2;3"`，同线程模式）。两种写法不能混用。
-- worker 按编号取组（编号见[部署](deployment.md#每个-worker-一个地址)）；worker 数多于 CPU 组时，多出的 worker 与前面的共用 CPU 组，并记一条警告。
-- `fast=True` 启动的 worker 数：同线程模式下每个 CPU 一个；设了 `NATIVE_SHARDS` 时为 CPU 数 ÷ (1 + `NATIVE_SHARDS`)。
+- `NATIVE_WORKER_CPUS` 指定每组的 CPU：`"0,1,2;3,4,5"`（每组第一个给 Python，其余各给一个 shard），或每组一个 CPU（`"0;1;2;3"`，同线程模式）。两种写法不能混用。
+- 分配按 worker 编号（编号见[部署](deployment.md#每个-worker-一个地址)），重启的 worker 接着用原来的。设了 `NATIVE_WORKER_CPUS` 而 worker 多于组数时，多出的 worker 与前面的共用，并记一条警告。
+- `fast=True` 启动的 worker 数：每个 CPU 一个（同线程模式）；设了 `NATIVE_SHARDS` 时为 CPU 数 ÷ (1 + `NATIVE_SHARDS`)。
 
 下面两个 worker 各占一个 CPU（同线程模式）。设置要写在模块的顶层：worker 进程重新导入这个模块，`if __name__ == "__main__":` 里的代码不会在 worker 里执行。
 
@@ -80,6 +78,29 @@ async def cpus(request):
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=8000, workers=2)
 ```
+
+### CPU 分配
+
+请求在 Python 线程与 shard 线程之间传递。两者各有自己的物理核、又共用同一组末级缓存（通常是 L3）时最快，所以默认按物理核分配：
+
+1. 每个 worker 在一组末级缓存之内分到几个物理核，最多 4 个。Python 线程用其中一个，shard 线程共用其余的，每个 shard 平均有一个物理核。相邻编号的 worker 尽量分在不同的缓存组。
+2. shard 数是分到的物理核数减一。handler 自己的计算越多，需要的 shard 越少。
+3. 分不到两个物理核时用同线程模式，不限制 CPU。
+
+一台 8 个物理核、分成两组 L3 的机器：
+
+| `workers` | 每个 worker |
+|---|---|
+| 1、2 | 1 个 Python 线程 + 3 个 shard |
+| 3、4 | 1 个 Python 线程 + 1 个 shard |
+| 5 个以上，或 `fast=True` | 同线程模式，不限制 CPU |
+
+- 固定在 Python 那个核上的只有 worker 里运行事件循环的线程。应用创建的线程（`asyncio.to_thread`、线程池、`threading.Thread`）与启动的子进程（`subprocess`、`multiprocessing`、`os.fork` 等）可以使用所有 CPU。C 扩展自行创建的线程与进程沿用创建者的 CPU。
+- 同一台机器上的几个服务各自占用不同的核，停止后释放。剩下的核不够时，后启动的服务不限制 CPU。不同容器里的服务互相看不到：没有 CPU 配额的多个容器放在同一台机器上时，用 `--cpuset-cpus` 或 `NATIVE_WORKER_CPUS` 分开。
+- 有 CPU 配额（cgroup，如容器的 `--cpus`）时按配额计算线程数，不限制 CPU。系统没有提供缓存与物理核的信息时（部分虚拟机）也不限制。
+- 扩容超出启动时 `workers` 数的 worker 不限制 CPU。
+- 没有 worker 进程的运行（默认的 `workers=1`、`single_process=True`、`app.create_server()`）只限制 shard 线程，Python 线程属于应用自己的程序，不受限制。
+- `NATIVE_SHARDS` 指定的数量分不到各自的物理核时，照指定的数量启动，不限制 CPU。
 
 ### 多个 worker 共用监听 socket
 
@@ -154,7 +175,7 @@ async def news(request):
 
 ## 文件
 
-`file()`、`file_stream()` 与 `app.static()` 的 stat 和读取由原生主机的文件线程完成：文件线程在 shard 的 CPU 上，读盘时不阻塞 shard。
+`file()`、`file_stream()` 与 `app.static()` 的 stat 和读取由原生主机的文件线程完成：文件线程在 shard 可用的 CPU 上，读盘时不阻塞 shard。
 
 - `file_stream()` 与 128 KiB 以上的 `file()`：文件内容由文件线程读出、shard 直接写入连接，不经 Python。
 - 更小的文件由 `file()` 读进 `response.body`，这样更省。
@@ -207,11 +228,17 @@ async def report(request):
 
 | 设置或限额 | 含义 |
 |---|---|
-| `NATIVE_MAX_REQUESTS` | 同时在处理的请求上限，默认 4096。超出时原生主机直接回 503，不经错误处理器：这时 Python 已经满载 |
+| `NATIVE_MAX_REQUESTS` | 同时在处理的请求上限，由各 shard 平分；开着的流式响应与 WebSocket 也算在内。默认不设（`None`，与 `0` 相同），即不限制。设置后，超出的请求由原生主机直接回 503，不经错误处理器，并在日志里记一条警告（每分钟最多一条） |
 | `NATIVE_MAX_RESPONSE_SIZE` | 单个完整响应或流片段的上限，默认 128 MiB；从文件直接写出的 `file()` 不受它限制。完整响应或流式响应的开头超出时交给错误处理器（500）；流式响应开始之后的片段超出时，连接在已送出的数据之后关闭 |
-| `NATIVE_MAX_MEMORY` | 在途请求随请求头一起到达的请求体可占用的内存；默认为 1 GiB 与“shard 数 × (2 × min(`REQUEST_MAX_SIZE`, 128 MiB) + 1 MiB)”中较大的一个。之后到达的部分按 `REQUEST_BUFFER_SIZE` 流控 |
+| `NATIVE_MAX_MEMORY` | 在途请求随请求头一起到达的请求体可占用的内存；默认为 1 GiB 与“shard 数 × (2 × min(`REQUEST_MAX_SIZE`, 128 MiB) + 1 MiB)”中较大的一个，由各 shard 平分。每个请求按请求体大小的两倍加 8 KiB 计算，没有请求体时 1 GiB 可容纳约 13 万个在途请求。超出时同样回 503 并记警告。之后到达的部分按 `REQUEST_BUFFER_SIZE` 流控 |
 | `REQUEST_BUFFER_SIZE` | 还在到达的请求体：交给 Python 而 handler 还没读走的部分不超过它，handler 读得慢，连接就收得慢 |
 | 响应头 | 最多 128 个字段、合计约 8 KiB，超出时交给错误处理器（500）。放在 nginx 之后时，nginx 默认的 `proxy_buffer_size` 也只容纳 4 或 8 KiB 的上游响应头 |
+
+### 文件描述符
+
+每个连接占用一个文件描述符，同时能开多少连接由进程的软上限（`RLIMIT_NOFILE`，即 `ulimit -n`）决定。原生主机把它的十分之一留给应用，用于打开文件和建立数据库等连接；用量达到其余九成时停止接受新连接，并在日志里记一条警告（每分钟最多一条）。新连接在内核的监听队列里等待，其他连接关闭后继续接受。有新连接在等待时，原生主机会关闭空闲超过 1 秒的 keep-alive 连接，空闲最久的先关；处理中的请求、流式响应与 WebSocket 不受影响。队列长度由 `run(backlog=...)` 指定，默认 2048，以 `net.core.somaxconn` 为上限。
+
+上限按进程计算。多 worker 时，描述符快用完的 worker 暂时不参与接受连接，新连接由其他 worker 接受。连接较多的服务应调高上限：在 shell 里用 `ulimit -n`，systemd 服务用 `LimitNOFILE=`。
 
 ## I/O 后端：epoll 与 io_uring
 

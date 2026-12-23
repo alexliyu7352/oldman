@@ -9,7 +9,7 @@ oldman-server 只服务明文 HTTP/1.1。TLS、HTTP/2 与静态资源的缓存�
 - `app.run()` 要放在 `if __name__ == "__main__":` 之下；
 - 设置（`app.config.X = ...`）、路由、监听器都写在模块的顶层，worker 才看得到。
 
-CPU 怎样分给各 worker、同线程模式何时启用，见[原生主机](native-host.md#多个-worker)。
+CPU 怎样分给各 worker、同线程模式何时启用，见[原生主机](native-host.md#cpu-分配)。
 
 主进程收到 SIGTERM 或 SIGINT 时让各 worker 优雅停止，等它们退出后自己退出；停止期间再收到一次信号，就直接杀掉 worker。信号到达时正在重启的 worker（`app.m.restart()`、自动重载、扩缩）也一样：主进程处理完手上这一步，再停止全部进程，包括刚启动的新进程，停止开始之后不再启动新进程。 worker 收到 SIGTERM 或 SIGINT 同样优雅停止；在启动期间收到的，取消正在执行的启动监听器（在它的下一个 await 处），之后的启动步骤不再执行，与已执行部分配对的停止监听器照常执行（如 `after_server_stop`），记一条 INFO “Startup interrupted by a stop signal” 后正常退出，主进程不把它当作启动失败。所以启动卡在等待上（例如数据库连接挂起）时，停止不用等到被强制结束。不 await 的启动代码无法取消，它返回之后再停止。 主进程意外退出（包括被 SIGKILL）时，worker 收到 SIGTERM 而停止，不会成为无人管理、仍占着端口的进程（Linux）。
 
@@ -61,7 +61,7 @@ server {
 
 `NATIVE_WORKER_LISTEN` 是一个模板，`{n}` 换成 worker 编号：
 
-- 单进程为 0；n 个 worker 的编号是 0 到 n−1。缩减后再扩容的新 worker 取空出的编号，所以各地址与 CPU 组不变。
+- 单进程为 0；n 个 worker 的编号是 0 到 n−1。缩减后再扩容的新 worker 取空出的编号，所以各地址不变，用 `NATIVE_WORKER_CPUS` 指定的 CPU 组也不变。
 - unix socket 路径（`"/run/app/{n}.sock"`，也可加 `unix:` 前缀，路径最长 63 字节），或 `host:port`（`"127.0.0.1:81{n:02d}"` 即 8100、8101……）。同机部署用 unix socket，省掉 loopback TCP 的开销。
 - 模板里必须有 `{n}`，不能有别的字段；格式错误在主进程启动时报 `ValueError`。
 - 运行本身的地址（上例的 `/run/app/app.sock`）照常服务，可用于健康检查与直接访问。

@@ -56,7 +56,7 @@ curl http://127.0.0.1:8000/          # {"hello":"world"}
 开始服务时，主进程在 `oldman_server.root` 记一行 INFO：
 
 ```
-oldman-server 0.1.0: hello on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.1.1: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 在终端里运行、又没有打开 debug 时，还会警告正以生产模式运行。 按 Ctrl+C 或向主进程发 SIGTERM 停止服务：不再接受新连接、关闭空闲连接，等在途请求在 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）内结束，之后取消剩下的。
@@ -117,14 +117,14 @@ if __name__ == "__main__":
 
 各个 worker 在主进程绑定的同一个 socket 上接受连接，worker 的名字是 `Oldman-Server-0-0`、`Oldman-Server-1-0` 这样的形式。
 
-`fast=True` 按 CPU 数决定 worker 数：由原生主机服务时，每个 CPU 一个 worker，每个 worker 只占一个 CPU（同线程模式）；设了 `NATIVE_SHARDS` 时为 CPU 数 ÷ (1 + `NATIVE_SHARDS`)，每个 worker 占一组 CPU；由 asyncio 服务器服务时，每个 CPU 一个 worker。这里的 CPU 数是进程可用的 CPU（`os.sched_getaffinity`）。
+`fast=True` 按 CPU 数决定 worker 数：由原生主机服务时，每个 CPU 一个 worker（同线程模式）；设了 `NATIVE_SHARDS` 时为 CPU 数 ÷ (1 + `NATIVE_SHARDS`)；由 asyncio 服务器服务时，每个 CPU 一个 worker。这里的 CPU 数是进程可用的 CPU（`os.sched_getaffinity`）。
 
 ```python
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8000, fast=True)
 ```
 
-worker 怎样分配 CPU、什么时候用同线程模式，见[原生主机](native-host.md)。
+worker 怎样分配 CPU、什么时候用同线程模式，见[原生主机](native-host.md#cpu-分配)。
 
 ### worker 的启动确认
 

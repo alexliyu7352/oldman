@@ -1265,10 +1265,11 @@ class NativeConfig(ConfigModel):
         description="Unset: the native host serves on Linux when its extension is installed; true: it must (an error otherwise); "
         "false: the asyncio server",
     )
-    shards: int | None = Field(default=None, description="Shards per serving process; unset: the server's choice, up to 2")
+    shards: int | None = Field(default=None, description="Shards per serving process; unset: the server's choice, up to 3")
     worker_cpus: str | None = Field(
         default=None,
-        description='CPU groups for the workers, such as "0,1,2;3,4,5"; the first CPU of each group runs Python',
+        description='CPU groups for the workers, such as "0,1,2;3,4,5"; the first CPU of each group runs Python. '
+        "Unset: the server allots physical cores",
     )
     worker_listen: str | None = Field(
         default=None,

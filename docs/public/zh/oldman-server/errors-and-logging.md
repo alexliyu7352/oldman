@@ -307,7 +307,7 @@ app = OldmanServer("shop", log_config=config)
 主进程开始服务时在 `oldman_server.root` 记一行 INFO，写出应用名、地址、运行方式与 worker 数，例如：
 
 ```text
-oldman-server 0.1.0: shop on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.1.1: shop on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 这一行只在启动服务的进程里记一次，worker 进程和自动重载之后不再记。
