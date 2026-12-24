@@ -2,7 +2,7 @@
 
 [English](https://github.com/alexliyu7352/oldman/blob/main/README.md) | 简体中文
 
-**用一个 Python 框架做完整的业务后台。** Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。框架基于 Sanic，同一台机器上实测，每秒处理的请求约为 FastAPI 的 1.8 倍。
+**用一个 Python 框架做完整的业务后台。** Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。0.8.0 在同一台机器上实测，每秒处理的请求约为 FastAPI 的 1.8 倍。
 
 ![EPG Dashboard 示例的频道列表：带搜索、列与导出菜单、分页的表格，位于带侧栏的 Dashboard 外壳中](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
@@ -75,7 +75,7 @@ async def count_reports(request: Request, status: str) -> int:
 
 ### 快
 
-Oldman 基于 Sanic，认证与中间层几乎不增加开销：
+Oldman 的认证与中间层几乎不增加开销。下表是 0.8.0 的实测，那时的服务器是 Sanic；0.9.0 起换成了自己维护的 [oldman-server](https://github.com/alexliyu7352/oldman-server)，还没有重新测量：
 
 | 单个 worker，返回同一份 JSON | 每秒请求 | p99 延迟 |
 | --- | ---: | ---: |

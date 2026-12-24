@@ -186,7 +186,7 @@
     "message": "直接使用"
   },
   "home.fast.text": {
-    "message": "速度来自 Sanic，Oldman 的认证与中间层在它上面几乎不增加开销：每秒处理的请求约为 FastAPI 默认写法的 1.8 倍，用 orjson 的 FastAPI 的 1.6 倍。"
+    "message": "Oldman 的认证与中间层几乎不增加开销：0.8.0 实测，每秒处理的请求约为 FastAPI 默认写法的 1.8 倍，用 orjson 的 FastAPI 的 1.6 倍。那时的服务器是 Sanic；0.9.0 起换成了自己维护的 oldman-server，还没有重新测量。"
   },
   "home.fast.title": {
     "message": "快"
@@ -222,7 +222,7 @@
     "message": "在 GitHub 上查看"
   },
   "home.hero.lead": {
-    "message": "Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。框架基于 Sanic，每秒处理的请求约为 FastAPI 的 1.8 倍。"
+    "message": "Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。0.8.0 实测，每秒处理的请求约为 FastAPI 的 1.8 倍。"
   },
   "home.hero.requirements": {
     "message": "Linux · Python 3.12 到 3.14 · MIT 许可证"

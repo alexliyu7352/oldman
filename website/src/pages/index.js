@@ -174,8 +174,8 @@ function Hero() {
         <p className={styles.lead}>
           <Translate id="home.hero.lead">
             Dashboards, the admin site, APIs, background jobs, messaging between services, terminal ops tools and an MCP endpoint for
-            AI agents share one set of settings, permissions and UI. It runs on Sanic and serves about 1.8 times as many requests per
-            second as FastAPI.
+            AI agents share one set of settings, permissions and UI. Measured with 0.8.0, it serves about 1.8 times as many requests
+            per second as FastAPI.
           </Translate>
         </p>
         <div className={styles.actions}>
@@ -407,8 +407,9 @@ function Why() {
       >
         <p className={styles.featureLead}>
           <Translate id="home.fast.text">
-            The speed comes from Sanic, and Oldman's authentication and middleware add next to no overhead on top of it: Oldman serves
-            about 1.8 times the requests per second of FastAPI's default style, and 1.6 times FastAPI with orjson.
+            Oldman's authentication and middleware add next to no overhead: measured with 0.8.0, Oldman serves about 1.8 times the
+            requests per second of FastAPI's default style, and 1.6 times FastAPI with orjson. The server was Sanic then. Since 0.9.0
+            it is oldman-server, which we maintain ourselves, and it has not been measured again yet.
           </Translate>
         </p>
       </Feature>
