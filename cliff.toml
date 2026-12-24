@@ -37,6 +37,30 @@ commit_preprocessors = [
     # below); one entry describes the site a reader gets.
     { pattern = "^docs\\(site\\): the documentation site takes the framework's look: slate neutrals, blue links, DM Sans and the Oldman brand mark", replace = "docs(site): the documentation site is redesigned in the framework's look, with a home page, local search in English and Chinese, and a 404 page that points to the documentation; each final release publishes it to GitHub Pages" },
     { pattern = "^feat\\(mcp\\): Apps can declare MCP tools, and the protocol layer answers both the 2026-07-28 and the handshake revisions", replace = "feat(mcp): Apps can declare MCP tools, and the protocol layer answers both the 2026-07-28 and the handshake revisions; a tool's arguments and return value are checked against its type hints, and a return value that does not match is logged instead of sent" },
+    # 0.9.0
+    # The move to oldman-server took several commits (7439cf99, a4f2753d and 4614c5f4 are turned into chores below); one entry names what changes for a project.
+    { pattern = "^refactor\\(web\\)!: oldman runs on oldman-server instead of Sanic", replace = "refactor(web)!: oldman runs on oldman-server, its own fork of Sanic with a native HTTP host, instead of Sanic; Request, responses and HTTP errors are imported from oldman_server and no longer from oldman.web, and RequestFormData replaces SanicFormData" },
+    # db8445ac (skipped below) settled the rule before release.
+    { pattern = "^fix\\(web\\)!: request\\.client_ip is the connection's address unless a proxy header is configured, and a header believed from every connection is warned about at startup", replace = "fix(web)!: request.client_ip no longer believes X-Real-IP from every connection: web.real_ip_header is unset by default, and the address is the connection's, or the last one in X-Forwarded-For when a proxy in web.trusted_proxies or a unix socket delivers the request" },
+    # web.cors and web.worker_health were never released in their first form (3078eccf, 982c0655, skipped below), so neither entry is a breaking change.
+    { pattern = "^refactor\\(web\\)!: the server answers HEAD, OPTIONS and CORS itself; web\\.cors maps one to one onto its CORS settings", replace = "feat(web): web.cors lists the origins that may call the service from a browser, with the methods, headers and credentials they may use" },
+    { pattern = "^refactor\\(web\\)!: the server's worker manager restarts a stuck worker; web\\.worker_health becomes web\\.worker_health_timeout", replace = "feat(web): web.worker_health_timeout restarts a Web worker whose event loop is stuck" },
+    # Six commits, one per subsystem; the other five are skipped below.
+    { pattern = "^refactor\\(http\\): HTTP client log messages are in English", replace = "refactor: the framework's log messages are in English" },
+    # bb91793e gave nested forms their own layout before release.
+    { pattern = "^fix\\(forms\\): nested forms and lists render each field and entry with its own error, instead of failing or printing a list", replace = "fix(forms): nested forms and lists render each field and entry with its own label and error, in the nested form's own layout, instead of failing or printing a list" },
+    { pattern = "^fix\\(forms\\): a list ignores entry indices it would never write, such as an index too long for int\\(\\)", replace = "fix(forms): a list ignores entry indices it would never write, such as phone-007 or a number too long to count with" },
+    # The sign-in pages followed in 36cc0eed.
+    { pattern = "^fix\\(admin\\): Admin loads every framework component, so an overridden template or a custom form can use any of them", replace = "fix(admin): every Admin page, sign-in and password reset included, loads every framework component, so an overridden template or a custom form can use any of them" },
+    # The English documentation was translated and revised in many commits; the docs(en) rule below skips them all.
+    { pattern = "^docs\\(en\\): translate the User Guide and documentation indexes", replace = "docs: the User Guide, the Developer Reference and the READMEs are available in English" },
+    { pattern = "^docs: an oldman-server chapter: the server on its own, from a first app to deployment", replace = "docs: a chapter on oldman-server, from a first app to deployment, for using the server on its own" },
+    # Nine commits on running behind a proxy; the others are skipped below.
+    { pattern = "^docs\\(deployment\\): the HTTPS example trusts the local proxy, and nginx behind a CDN must accept only the CDN", replace = "docs(deployment): what nginx must send and clear, what a CDN in front of it needs, which file-descriptor limit applies, and how to probe a service's health" },
+    # Parts of bde7dcfd's entry. protect_breaking_commits keeps a commit with "!" whatever the parsers say, so its subject has to change first.
+    { pattern = "^refactor\\(web\\)!: oldman\\.web no longer re-exports the server's names; import Request, responses and HTTP errors from oldman_server", replace = "chore(web): part of the move to oldman-server" },
+    { pattern = "^refactor!: the server is named oldman-server throughout; RequestFormData replaces SanicFormData", replace = "chore: part of the move to oldman-server" },
+    { pattern = "^fix\\(web\\)!: oldman\\.web\\.routing no longer lists OldmanServer among its exports", replace = "chore(web): part of the move to oldman-server" },
 ]
 commit_parsers = [
     # afad4457's rule was replaced before release by c9869a81; listing both would contradict.
@@ -54,6 +78,96 @@ commit_parsers = [
     { sha = "2b34b17df2efcb9b9644df39197669aa1133ae9a", skip = true },
     { sha = "aa8e36e2d2210fde3523517ae73e409e2a131331", skip = true },
     { sha = "035b29647685780814532f09ba95d76d484db24d", skip = true },
+    # 0.9.0
+    # The move to oldman-server: folded into bde7dcfd's entry above, or never visible outside the framework.
+    { sha = "8c96bbee45f9362533df022d3c47a38d72ea948b", skip = true },
+    { sha = "4956fb1e31af29984c92f58265a90606b5927c73", skip = true },
+    { sha = "4ad305600855ab2373453a3f792584a9a1679224", skip = true },
+    { sha = "c119943aef52a89489724ef9bcc649d8eae2fa62", skip = true },
+    # Faults and first forms of 0.9.0's own features, never released: CORS, worker health, large files on the native host, settings passed to the server, the client address.
+    { sha = "3078eccfc17ad17d00448126d34740adf580b406", skip = true },
+    { sha = "982c06558c1a021d4d6925e6394744c4c90f0498", skip = true },
+    { sha = "5d7b71d89676fdc7a44932e2e6484e56f9795501", skip = true },
+    { sha = "74514518342ab30551fb3c09ad879df21b6f6da3", skip = true },
+    { sha = "db8445acd86373f613a138c49869e5d27ee6b59b", skip = true },
+    # The log messages of the other subsystems: a8b70572's entry above.
+    { sha = "c112fcc412457ec3332192b81b2b482a27715b26", skip = true },
+    { sha = "948c9387bbc232e020b2f60c3cb085565b6406b0", skip = true },
+    { sha = "04e09373c42075b1a53c5d8f367f075e45c276f5", skip = true },
+    { sha = "8ac1c5440beb58f107fbc090792ed282e1342ebc", skip = true },
+    { sha = "56a4f785db0a3386ca8bf1bec5eba9906cc9d37e", skip = true },
+    # Faults of the new form core and of its rendering, never released.
+    { sha = "29b134a34182ad9eb9cb20615bf63e5d7528dee2", skip = true },
+    { sha = "7fca325482dc7312dacc8b78271ac82ae325164a", skip = true },
+    { sha = "07888cc90bd869a3b1e5bd956717fe2d9b80a8bc", skip = true },
+    { sha = "698db3f21a2d43855a434d90a2793a00c81be4ee", skip = true },
+    { sha = "41c610869000e4529f78ce722c87d47b00fbf58d", skip = true },
+    { sha = "967ac39076fc4a440b1b681ab6e5a46880e9d2de", skip = true },
+    { sha = "772ade6228203df732dddb3726c9f8362353bea5", skip = true },
+    { sha = "bb91793e67e51b0c6ae3441ffa2998bfd724f3d9", skip = true },
+    { sha = "63178ffce6ce62edd38682c039d75e83a0ce1ee1", skip = true },
+    { sha = "896843f14d3da0a7179da0bb698cd2a99287153d", skip = true },
+    { sha = "92f69909eb1bc58f35c095c9b432cbd6f8276153", skip = true },
+    { sha = "0dd156dd3d63fe7cb8bc5165130d5b38a474b5c6", skip = true },
+    # Refinements of the drop zone (6a613589, 4079acee) before its first release; 138154fe was reverted by 43788aef.
+    { sha = "f165aa9e2109605cc5dcdb9e6924a6bff5f1c8d5", skip = true },
+    { sha = "0ff1c756238495a7db7593dc6531614b0e502b98", skip = true },
+    { sha = "2f616d092792f147f3cd497529cef72c81ff6929", skip = true },
+    { sha = "3e5b2edfa1e3e6e52cca3d3f1faa747ed042ba46", skip = true },
+    { sha = "dc6d570f018c2e96ffbd43b20b6675a998cd51a2", skip = true },
+    { sha = "221da160e3ea945c6edfcca9ab41d701e9c9dd64", skip = true },
+    { sha = "0b741f65327f8318922c124a562533a1dd316262", skip = true },
+    { sha = "4e5339a44f6cd24284d51c3bd733a5127a471a8d", skip = true },
+    { sha = "12e8e7b5b45b640e05386da7245caf688b3199a1", skip = true },
+    { sha = "138154fe710957be9f5c13f728920e751295f089", skip = true },
+    { sha = "43788aef2fde5deb2a5f82e58253d74f6493c32c", skip = true },
+    # Single components the Admin lacked: cbb7fba5's entry above covers them all.
+    { sha = "1f1ce2d423221168fa4a5e009ea4cf9d6b07ee6e", skip = true },
+    { sha = "2d4a705aa5182c2d920c39c02cc180f5a82ee879", skip = true },
+    { sha = "36cc0eedc43c16297e2a196f12e27a5669c33234", skip = true },
+    # Corrections of the documentation, and pages that go with a feature listed above.
+    { sha = "32ddab3c74ed99054f87c112cd24ce89d79ced47", skip = true },
+    { sha = "7dfc0480c5720b910dd9d7480867a024ba6e31ae", skip = true },
+    { sha = "d06f9281f8038130d7804668623072bfdd188ae6", skip = true },
+    { sha = "e52681327c20f56e131ef056664ebbb571a2afb1", skip = true },
+    { sha = "e4ae4bd44643a33fbdda79c8090326bc66a4ed6c", skip = true },
+    { sha = "eb6d1968bf251492f931e51beeb844793edac4c6", skip = true },
+    { sha = "1cf6f7dcb9ab52c4fbb5b9e57270da562d790d4f", skip = true },
+    { sha = "28a1d32fdbd4aa613dd1eb3be50e48357f082cb2", skip = true },
+    { sha = "81c308b1f8c350ff0e626e6a9955ac88862104dc", skip = true },
+    { sha = "84e6ddf14a023344dfe7d00513e3679e31af8ad0", skip = true },
+    { sha = "eb01bd54b60ff7da3a6b87b05af1e997466ce5dd", skip = true },
+    { sha = "90c4e9339e3a31d87bf1bef0d7696365ade67493", skip = true },
+    { sha = "ca0e04f1b88f85c21d69ba43b3b857494891f9ff", skip = true },
+    { sha = "f44449647733331e4bbbcc13b76ed9de6014b6f7", skip = true },
+    { sha = "a0516f7fb0f6c618a78a53f53490c14d9f51b940", skip = true },
+    { sha = "8ff5453b2420db6289ecf747177dceac57ea2803", skip = true },
+    { sha = "f352a0ee58fde76e0c1ffcf9d6291069c4233d8e", skip = true },
+    { sha = "d0ed421c14724cb69bf5b9dfdf10d75e0c7c8e6c", skip = true },
+    { sha = "734399f474f3e00fa75653abf00953d07a5cf492", skip = true },
+    { sha = "6b40e3e49eb0a9972792492c192df5ffe19507d5", skip = true },
+    { sha = "412cb22a48813a2b5f885c84faebb322d4d6f0c3", skip = true },
+    { sha = "f3ecc21ac8fa7e71f412e0f70efe84247cd4767a", skip = true },
+    { sha = "6fad807b792662b43a06374ffd0ac1e9c9ab4839", skip = true },
+    { sha = "b4dba9ed4911b6e38efa07fff1eda6b7da0255d4", skip = true },
+    { sha = "4991d5992cb29c3de783bda35d5689dfb0edc69c", skip = true },
+    { sha = "f694165e62ea06f7cf7d8569b8daf0dd7682eb38", skip = true },
+    { sha = "8c81865c07d203ec65adc9109f59ed3f52a57f18", skip = true },
+    { sha = "f0f566aa95c6825fc5c26a61c573613b4c886896", skip = true },
+    { sha = "7c3407a8b7731a73a7daf171c2a651b3e027851c", skip = true },
+    { sha = "4d0942d40de1b71a056c3a2e95272f2a89168d5e", skip = true },
+    { sha = "0867610566f7652f570a575454213be577fc4882", skip = true },
+    # Running behind a proxy: bbe8095e's entry above.
+    { sha = "53efc6a435da44f3635b6f6ec6810398b6a93e62", skip = true },
+    { sha = "b6062a2ae3132cd182da138457a54f35e0f1beb6", skip = true },
+    { sha = "02739321c43d4e032b26be42f42aadc253e67452", skip = true },
+    { sha = "e039a636d16984ec8518051f0c60f385b4169833", skip = true },
+    { sha = "c6141f22758d3d3c10e9c27d30540c3f32457146", skip = true },
+    { sha = "8bd0c97ad6bbe6350270ee356d215733d5ea92ab", skip = true },
+    { sha = "e4e67ca087eed23d51721ee20e4a7aeca96c66a3", skip = true },
+    { sha = "4b58639b7df479ea6f5918d26be9a2ebea4dff49", skip = true },
+    # Translations follow the Chinese pages; no reader needs an entry for each.
+    { message = "^docs\\(en\\)", skip = true },
     { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
     { message = "^feat", group = "<!-- 1 -->Added" },
     { message = "^fix", group = "<!-- 2 -->Fixed" },
