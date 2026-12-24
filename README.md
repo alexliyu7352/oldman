@@ -2,7 +2,7 @@
 
 English | [简体中文](https://github.com/alexliyu7352/oldman/blob/main/README.zh-CN.md)
 
-**The whole back end of a business application, in one Python framework.** Dashboards, the admin site, APIs, background jobs, service-to-service messaging, terminal ops tools and an MCP endpoint for AI agents share one set of settings, permissions and UI. Oldman runs on Sanic; measured on the same machine, it serves about 1.8 times as many requests per second as FastAPI.
+**The whole back end of a business application, in one Python framework.** Dashboards, the admin site, APIs, background jobs, service-to-service messaging, terminal ops tools and an MCP endpoint for AI agents share one set of settings, permissions and UI. Version 0.8.0, measured on the same machine, serves about 1.8 times as many requests per second as FastAPI.
 
 ![The channel list in the EPG dashboard demo: a table with search, column and export menus and pagination, in the dashboard shell with its sidebar](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
@@ -75,7 +75,7 @@ async def count_reports(request: Request, status: str) -> int:
 
 ### Fast
 
-Oldman runs on Sanic, and its authentication and middleware add next to no overhead:
+Oldman's authentication and middleware add next to no overhead. The table shows measurements of 0.8.0, whose server was Sanic. Since 0.9.0 the server is [oldman-server](https://github.com/alexliyu7352/oldman-server), which we maintain ourselves, and it has not been measured again yet:
 
 | One worker, returning the same JSON | Requests per second | p99 latency |
 | --- | ---: | ---: |
@@ -164,4 +164,4 @@ website/                      documentation site
 
 See [PRODUCT.md](https://github.com/alexliyu7352/oldman/blob/main/PRODUCT.md) for product trade-offs.
 
-<!-- source: README.zh-CN.md @ 8c81865c -->
+<!-- source: README.zh-CN.md @ 08676105 -->
