@@ -149,6 +149,30 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
 
         self.round_trip(models("shop"), models("store"), check='assert source.count("op.rename_table(") == 6, source')
 
+    def test_a_new_table_may_point_to_what_changes_in_the_same_migration(self) -> None:
+        """The key gets another type, another name, becomes unique or is new; a table may also point to its own unique index."""
+        before = [
+            table("owner", "note: Mapped[int]"),
+            table("brand", text_column("code", ", unique=True")),
+            table("city", text_column("code")),
+            table("team", "note: Mapped[int]"),
+        ]
+        after = [
+            table("owner", "id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True)", "note: Mapped[int]"),
+            table("brand", text_column("label", ", unique=True")),
+            table("city", text_column("code", ", unique=True, index=True")),
+            table("team", "note: Mapped[int]", "code: Mapped[str | None] = mapped_column(sa.String(20), unique=True)"),
+            table("item", points_to("owner.id", kind="sa.BigInteger, ")),
+            table("shoe", text_column("brand", ', sa.ForeignKey("brand.label")')),
+            table("shop", text_column("city", ', sa.ForeignKey("city.code")')),
+            table("member", text_column("team", ', sa.ForeignKey("team.code")')),
+            table("tree", text_column("code", ", unique=True, index=True"), points_to("tree.code", name="parent", kind="sa.String(20), ")),
+        ]
+        self.round_trip("".join(before), "".join(after))
+
+    def test_a_table_that_points_to_its_own_primary_key_is_created_in_one_step(self) -> None:
+        self.step(table("tree", points_to("tree.id")), """assert "create_foreign_key" not in generate()""")
+
     def test_a_foreign_key_finds_a_column_whose_key_is_not_its_name(self) -> None:
         code = 'code_key: Mapped[str] = mapped_column("code", sa.String(20), key="code_key", unique=True)'
         models = "".join(

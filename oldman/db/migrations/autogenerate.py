@@ -887,7 +887,7 @@ def _with_separate_circular_foreign_keys(operations: Sequence[ops.MigrateOperati
     """Take the foreign keys of tables that point to each other out of CREATE TABLE and DROP TABLE.
 
     两张表互相指向时，先建的那张指向的表还不存在，先删的那张还被另一张指着。`use_alter=True` 的外键也一样：
-    SQLAlchemy 不把它写进 CREATE TABLE，要单独加。
+    SQLAlchemy 不把它写进 CREATE TABLE，要单独加。表指向自己的唯一索引时，索引要等表建好才有，外键也只能后加。
     """
     created = [operation.table_name for operation in operations if isinstance(operation, ops.CreateTableOp)]
     dropped = [operation.table_name for operation in operations if isinstance(operation, ops.DropTableOp)]
@@ -897,11 +897,21 @@ def _with_separate_circular_foreign_keys(operations: Sequence[ops.MigrateOperati
             result.append(operation)
             continue
         creates = isinstance(operation, ops.CreateTableOp)
-        order = created[created.index(operation.table_name) + 1 :] if creates else dropped[: dropped.index(operation.table_name)]
+        order = set(created[created.index(operation.table_name) + 1 :] if creates else dropped[: dropped.index(operation.table_name)])
         # A copy made by to_table() knows the other tables by name only, so a column whose key differs from its name gets lost.
         items = operation.columns if creates else list(operation.to_table().constraints)
+        keys = [{column.name for column in item.columns} for item in items if isinstance(item, PrimaryKeyConstraint | UniqueConstraint)]
         separate = sorted(
-            (item for item in items if isinstance(item, ForeignKeyConstraint) and (item.use_alter or not _referenced_tables(item).isdisjoint(order))),
+            (
+                item
+                for item in items
+                if isinstance(item, ForeignKeyConstraint)
+                and (
+                    item.use_alter
+                    or not _referenced_tables(item).isdisjoint(order)
+                    or (_referenced_tables(item) == {operation.table_name} and {column for _, column in _remote_columns(item)} not in keys)
+                )
+            ),
             key=lambda constraint: tuple(constraint.column_keys),
         )
         if not separate:
@@ -993,16 +1003,19 @@ def _same_kind(old: Any, new: Any) -> bool:
 
 
 def _ordered_around_other_tables(operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
-    """Remove foreign keys first, then drop tables, rename tables, change the rest, and add foreign keys last.
+    """Remove foreign keys first, then drop, rename, change and create tables, and add foreign keys to existing tables last.
 
     降级是同一串操作倒过来，所以这个顺序两个方向都成立：外键总是最先拿掉、最后加回，中间怎么改都不会被它挡住。
+    新表的外键写在 CREATE TABLE 里，它指向的列可能是这次才加、才改名或才变成唯一的，所以新表排在已有的表改完之后。
     """
+    created = {operation.table_name for operation in operations if isinstance(operation, ops.CreateTableOp)}
     dropped = {operation.table_name for operation in operations if isinstance(operation, ops.DropTableOp)}
     old_names = {operation.new_table_name: operation.table_name for operation in operations if isinstance(operation, ops.RenameTableOp)}
     detached: list[ops.MigrateOperation] = []
     drops: list[ops.MigrateOperation] = []
     renames: list[ops.MigrateOperation] = []
     rest: list[ops.MigrateOperation] = []
+    creations: list[ops.MigrateOperation] = []
     attached: list[ops.MigrateOperation] = []
     indexes: dict[str, list[ops.MigrateOperation]] = {name: [] for name in dropped}
     for operation in operations:
@@ -1016,7 +1029,7 @@ def _ordered_around_other_tables(operations: Sequence[ops.MigrateOperation]) -> 
                 child.table_name = old_name
             for target, table_name, children in (
                 (detached, old_name, leaving),
-                (indexes.get(operation.table_name, rest), operation.table_name, others),
+                (creations if operation.table_name in created else indexes.get(operation.table_name, rest), operation.table_name, others),
                 (attached, operation.table_name, coming),
             ):
                 if children:
@@ -1024,10 +1037,11 @@ def _ordered_around_other_tables(operations: Sequence[ops.MigrateOperation]) -> 
         elif isinstance(operation, ops.DropTableOp):
             drops.append(operation)
         else:
-            (renames if isinstance(operation, ops.RenameTableOp) else rest).append(operation)
+            target = renames if isinstance(operation, ops.RenameTableOp) else creations if isinstance(operation, ops.CreateTableOp) else rest
+            target.append(operation)
     # The indexes of a table go right before it, so a downgrade creates them right after the table.
     dropping = [item for drop in drops for item in (*indexes[cast(ops.DropTableOp, drop).table_name], drop)]
-    return [*detached, *dropping, *renames, *rest, *attached]
+    return [*detached, *dropping, *renames, *rest, *creations, *attached]
 
 
 def _with_constraint_names(connection: Connection, metadata: MetaData, operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
