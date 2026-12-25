@@ -96,7 +96,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: startsWith(matrix.python, '3.12')
         with:
-          node-version-file: website/package.json
+          node-version-file: website/.nvmrc
       - name: Documentation site
         if: startsWith(matrix.python, '3.12')
         run: pnpm verify:docs
