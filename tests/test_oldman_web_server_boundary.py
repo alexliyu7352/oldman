@@ -198,6 +198,24 @@ class OldmanWebServerBoundaryTest(unittest.TestCase):
 
         app.blueprint.assert_called_once_with(blueprint)
 
+    def test_autodiscover_registers_blueprints_in_the_order_it_finds_them(self) -> None:
+        """Two blueprints may answer the same URL; each worker process has to pick the same one."""
+        modules, expected = [], []
+        for module_name in ("second_views", "first_views"):
+            module = ModuleType(module_name)
+            module.__file__ = None
+            for index in range(8):
+                blueprint = Blueprint(f"{module_name}_{index}")
+                setattr(module, f"blueprint_{index}", blueprint)
+                expected.append(blueprint)
+            modules.append(module)
+        app = Mock()
+        app.__module__ = "sample"
+
+        web.autodiscover(app, *modules)
+
+        self.assertEqual(expected, [call.args[0] for call in app.blueprint.call_args_list])
+
     def test_production_code_has_no_runtime_adapter_reference(self) -> None:
         """The deleted adapter cannot survive through a deferred production import."""
         references = []

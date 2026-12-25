@@ -165,14 +165,15 @@ router = Router()
 def autodiscover(app: OldmanServer, *module_names: str | ModuleType, recursive: bool = False) -> None:
     """Discover and register blueprints from one or more modules."""
     package = app.__module__
-    blueprints: set[Blueprint] = set()
+    # A dict keeps the order of discovery: when two blueprints answer the same URL, every worker has to pick the same one.
+    blueprints: dict[Blueprint, None] = {}
     imported_paths: set[str] = set()
 
     def find_blueprints(module: ModuleType) -> None:
         """Collect Blueprint instances defined or imported by one module."""
         for _, member in getmembers(module):
             if isinstance(member, Blueprint):
-                blueprints.add(member)
+                blueprints[member] = None
 
     for module in module_names:
         if isinstance(module, str):
@@ -184,7 +185,7 @@ def autodiscover(app: OldmanServer, *module_names: str | ModuleType, recursive: 
 
         if recursive and module.__file__:
             base = Path(module.__file__).parent
-            for path in glob(f"{base}/**/*.py", recursive=True):
+            for path in sorted(glob(f"{base}/**/*.py", recursive=True)):
                 if path in imported_paths:
                     continue
                 name = "module"
