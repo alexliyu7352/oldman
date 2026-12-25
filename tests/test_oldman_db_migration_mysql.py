@@ -288,8 +288,8 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         )
         return {str(row[0]) for row in rows}
 
-    def test_names_too_long_for_mysql_are_shortened_the_same_way_every_time(self) -> None:
-        """MySQL allows 64 characters; the shortened names have to be found again to compare, drop and restore them."""
+    def test_names_too_long_for_mysql_are_shortened(self) -> None:
+        """MySQL allows 64 characters; the shortened names are in the migration, so they can be dropped and restored."""
         owner = """
             class Owner(DatabaseModel):
                 __tablename__ = "shop_owner"
@@ -311,7 +311,7 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         names = f"SELECT constraint_name FROM information_schema.table_constraints WHERE table_name = '{table}' AND constraint_type != 'PRIMARY KEY' AND constraint_schema = DATABASE()"
         self.step(constrained, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
         created = set(self.server.query(self.database, names))
-        self.assertEqual([61, 61], [len(str(row[0])) for row in created], created)
+        self.assertEqual([60, 60], [len(str(row[0])) for row in created], created)
         self.step(plain, """generate(); migrate(project, Answers("all")); assert differences() == set(), differences()""")
         self.assertEqual([], self.server.query(self.database, names))
         self.step(constrained, """downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))""")
@@ -455,6 +455,7 @@ class MySQLMigrationTests(MigrationProjectTestCase):
             """
             source = generate("adopt")
             assert "oldman_adoption_tables" in source, source
+            assert "'shop_ibfk_1'" in source and "'shop_ibfk_2'" in source, "an empty database has to get the same names: " + source
             migrate(project, Answers("first use", "all"))
             assert differences() == set(), differences()
             """,

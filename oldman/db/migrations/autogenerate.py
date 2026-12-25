@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -48,6 +49,9 @@ from oldman.db.migrations.state import (
     SchemaOwnership,
 )
 from oldman.i18n import gettext
+
+# PostgreSQL keeps 63 characters of a name, MySQL 64.
+_MAX_NAME_LENGTH = 60
 
 
 class MigrationSchemaDriftError(RuntimeError):
@@ -574,7 +578,8 @@ def resolve_schema_intent(
         operations,
         interaction,
     )
-    upgrade_ops = ops.UpgradeOps(ops=_detached_from_renamed_tables(operations))
+    operations = _with_constraint_names(connection, metadata.metadata, _detached_from_renamed_tables(operations))
+    upgrade_ops = ops.UpgradeOps(ops=operations)
     return AppSchemaChanges(
         app_label=changes.app_label,
         upgrade_ops=upgrade_ops,
@@ -882,6 +887,61 @@ def _detached_from_renamed_tables(operations: Sequence[ops.MigrateOperation]) ->
                 operation = ops.ModifyTableOps(operation.table_name, kept, schema=operation.schema)
         rest.append(operation)
     return [*first, *rest]
+
+
+def _with_constraint_names(connection: Connection, metadata: MetaData, operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
+    """Name the unique constraints and foreign keys that the model leaves unnamed, in the migration only.
+
+    名字写进迁移文件就固定了：每个数据库都一样，以后改名也不跟着变，所以比较模型和数据库时只看列，不看名字。
+    没有名字的约束，SQLite 上删不掉，其他数据库上不能降级。接管已有的表时照抄数据库里的名字，空库重放才会得到同一个。
+    """
+    inspector = sqlalchemy_inspect(connection)
+    taken = {name.casefold() for name in (*inspector.get_table_names(), *_declared_names(metadata))}
+    taken.update(str(item["name"]).casefold() for items in inspector.get_multi_indexes().values() for item in items)
+    unique, foreign = inspector.get_multi_unique_constraints(), inspector.get_multi_foreign_keys()
+    existing = {
+        **{("uq", table, tuple(item["column_names"])): item["name"] for (_, table), items in unique.items() for item in items if item["name"]},
+        **{
+            ("fk", table, tuple(item["constrained_columns"])): item["name"] for (_, table), items in foreign.items() for item in items if item["name"]
+        },
+    }
+    taken.update(name.casefold() for name in existing.values())
+
+    def named(prefix: str, table: str, columns: Sequence[str]) -> str:
+        name = f"{prefix}_{table}_{'_'.join(columns)}"
+        attempt = 0
+        while (attempt == 0 and len(name) > _MAX_NAME_LENGTH) or name.casefold() in taken:
+            digest = hashlib.sha256(f"{prefix}.{table}.{','.join(columns)}.{attempt}".encode()).hexdigest()[:8]
+            name = f"{prefix}_{table}_{'_'.join(columns)}"[: _MAX_NAME_LENGTH - 9] + f"_{digest}"
+            attempt += 1
+        taken.add(name.casefold())
+        return name
+
+    def with_names(operation: ops.MigrateOperation) -> ops.MigrateOperation:
+        if isinstance(operation, ops.ModifyTableOps):
+            return ops.ModifyTableOps(operation.table_name, [with_names(child) for child in operation.ops], schema=operation.schema)
+        if isinstance(operation, ops.DropConstraintOp):
+            taken.discard(str(operation.constraint_name).casefold())
+        elif isinstance(operation, ops.CreateUniqueConstraintOp) and operation.constraint_name is None:
+            operation.constraint_name = named("uq", operation.table_name, operation.columns)
+        elif isinstance(operation, ops.CreateForeignKeyOp) and operation.constraint_name is None:
+            operation.constraint_name = named("fk", operation.source_table, operation.local_cols)
+        elif isinstance(operation, ops.CreateTableOp):
+            table = operation.to_table()
+            for constraint in sorted(table.constraints, key=lambda item: ",".join(column.name for column in getattr(item, "columns", ()))):
+                if constraint.name is None and isinstance(constraint, UniqueConstraint | ForeignKeyConstraint):
+                    prefix = "uq" if isinstance(constraint, UniqueConstraint) else "fk"
+                    columns = tuple(column.name for column in constraint.columns)
+                    constraint.name = existing.get((prefix, table.name, columns)) or named(prefix, table.name, columns)
+            return ops.CreateTableOp.from_table(table)
+        return operation
+
+    return [with_names(operation) for operation in operations]
+
+
+def _declared_names(metadata: MetaData) -> list[str]:
+    """Every constraint and index name the models state themselves."""
+    return [str(item.name) for table in metadata.tables.values() for item in (*table.constraints, *table.indexes) if item.name is not None]
 
 
 def _table_shapes_match(

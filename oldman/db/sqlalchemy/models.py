@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Self
 
 import orjson
-from sqlalchemy import TIMESTAMP, Boolean, Column, DateTime, MetaData, Select, Uuid, func, inspect, select
+from sqlalchemy import TIMESTAMP, Boolean, Column, DateTime, Select, Uuid, func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.ext.declarative import declared_attr
@@ -158,17 +158,6 @@ class SoftDeleteMixin:
 
 class Base(DeclarativeBase):
     """Base class for all database models"""
-
-    # Constraints a model leaves unnamed get these names; without one SQLite cannot drop them, nor can a downgrade.
-    # 主键和 CHECK 不在内：主键有了名字，整表改名就要连主键一起重建；CHECK 本来就要求模型自己取名，写进来会给那个名字再加前缀。
-    # 外键名不带它指向的表，那张表改名时外键名不变。
-    metadata = MetaData(
-        naming_convention={
-            "ix": "ix_%(column_0_label)s",
-            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
-            "fk": "fk_%(table_name)s_%(column_0_N_name)s",
-        }
-    )
 
     if TYPE_CHECKING:
         # Type checkers see the plain string every model assigns. Declaring the descriptor
