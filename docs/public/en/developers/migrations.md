@@ -38,7 +38,7 @@ All nonempty database.url values must be **exactly identical strings**. Services
 
 `[tool.oldman].migration_apps` can add App packages whose migrations are still needed even though no service currently enables them. It does not replace actual Auth configuration. Normally, maintain only service apps lists rather than keeping a second list for every App.
 
-App order does not determine database dependency order. The generator analyzes actual table foreign keys for structural dependencies. The executor uses standard down_revision and depends_on graphs rather than inferring execution order from YAML order.
+App order does not determine database dependency order. The generator analyzes actual table foreign keys for structural dependencies. The executor looks at down_revision and depends_on first, and runs those that do not depend on each other in the order of the `Create Date` in each file, rather than inferring execution order from YAML order.
 
 ## One project owns database maintenance
 
@@ -70,9 +70,14 @@ The following migrations get `depends_on` automatically, so they wait for the cu
 
 - Adding a foreign key that points to another App: it waits for that App. When the foreign key points to an extension column of a custom User, it also waits for the App that adds that column.
 - Adding extension columns to `oldman_user`: it waits for Auth.
-- Dropping a table, renaming a table, or changing a key that a foreign key may point to (renaming, retyping, or dropping a primary key or unique column, or removing a unique constraint): it waits for every App whose tables point, or once pointed, to this App. On replay on an empty database, they have to create their own tables first.
 
-With such a dependency, the other App can no longer be retired (`retire`) or downgraded to an earlier revision on its own. When you are sure the dependency is no longer needed, remove that revision ID by hand from the migration file that depends on it.
+While an App that depends on it is still there, the other App cannot be retired (`retire`) or downgraded to before that head; first downgrade or `retire` the App that depends on it.
+
+`migrate` runs the pending migrations in the order of the `Create Date` at the top of each file, and whatever `down_revision` and `depends_on` name always runs first. The database must have applied all existing migrations when a migration is generated, so this is the order in which the database was actually changed, and an empty database can follow it too. Therefore:
+
+- Do not change or delete the `Create Date` line. A handwritten file without this line runs right after the migrations it depends on.
+- Choose `all` on an empty database. If you choose only one App, only its migrations and those they depend on run, so it may drop a table that an older migration of another App still needs.
+- When several Apps have had foreign keys between them, downgrade in the reverse order: the one changed later goes back first. Otherwise, when the foreign key is added back, the table it points to may already be gone, and the database reports an error.
 
 If the target App has no migrations, has not reached its head, or has multiple heads, resolve that App first. Reordering apps does not resolve a missing dependency.
 
@@ -105,7 +110,7 @@ Managed tables currently do not support explicit SQL schemas: Table.schema must 
 
 ## Order of foreign key operations
 
-A generated migration always removes the foreign keys to be dropped first, then drops tables, renames tables, and changes columns and indexes of existing tables, then creates new tables, and finally adds the new foreign keys to existing tables; a downgrade runs in the reverse order. So one migration can drop a table together with the foreign keys pointing to it, can point a new table to a column that is only added or renamed in this migration, or can create two tables that point to each other (`use_alter=True` is optional).
+A generated migration always removes the foreign keys to be dropped first, then drops tables, renames tables, and creates new tables, then changes columns and indexes of existing tables, and only at the end adds the new foreign keys; a downgrade runs in the reverse order. So one migration can drop a table together with the foreign keys pointing to it, can point a new table to a column that is only added or renamed in this migration, or can create two tables that point to each other (`use_alter=True` is optional). When you split a column out into a new table, write the statement that moves the data between creating the new table and dropping the old column.
 
 Some changes are blocked by a foreign key that has not itself changed. The migration removes it first and adds it back unchanged afterwards. The database checks the data of the whole table when adding it back, which takes a while on a large table:
 
@@ -120,7 +125,7 @@ PostgreSQL does not convert text back to numbers automatically: a migration that
 If the foreign key is on another App's table, running the migration reports the database's error, and the change takes three steps. On SQLite, renaming a column may succeed, and `NoReferencedColumnError` appears only when you generate a migration later; this also takes three steps. For example, a table in `stock` points to a table in `shop`, and you now want to change the `shop` end:
 
 1. While the models are still unchanged, generate an empty revision for `stock`, handwrite the removal of the foreign key (adding it back in the downgrade), and run it.
-2. Change the models on both sides, generate the `shop` migration, and run it. `depends_on` in that file is set to the revision ID from step 1 automatically. Do not remove it: without it, replay on an empty database fails.
+2. Change the models on both sides, generate the `shop` migration, and run it.
 3. Generate the `stock` migration, which adds the foreign key back automatically, and run it.
 
 ## Migrations for User extensions
@@ -170,4 +175,4 @@ MySQL needs additional care:
 - An index that a foreign key is using cannot be dropped on its own (error 1553). A generated migration removes the foreign key first, swaps the index, then adds the foreign key back; MySQL checks the data of the whole table when adding it back, which takes a while on a large table. A handwritten operation must follow the same order, or create the new index before dropping the old one.
 - MySQL rewrites the definitions it stores: `true` reads back as `1`, `0` in a decimal column reads back as `0.00`, and `NOT (a > 3)` in a CHECK reads back as `a <= 3`. When generating a migration, detecting a rename, or adopting an existing table, the framework creates a temporary table from the model (`CREATE TEMPORARY TABLE`, visible only to the current connection and dropped after use), reads it back, and compares against that, so these rewrites produce no extra migrations. The account that runs `makemigrations` and `migrate` needs the `CREATE TEMPORARY TABLES` privilege.
 
-<!-- source: zh/developers/migrations.md @ d058e49a -->
+<!-- source: zh/developers/migrations.md @ 1715a119 -->
