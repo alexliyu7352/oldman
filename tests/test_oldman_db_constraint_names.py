@@ -43,9 +43,7 @@ class ConstraintNameTests(MigrationProjectTestCase):
             self.PLAIN,
             """
             downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
-            for path in Path("shop/migrations").glob("*.py"):
-                if not path.name.startswith(("_", first_revision())):
-                    path.unlink()
+            keep_first_revision()
             assert differences() == set(), differences()
             """,
         )

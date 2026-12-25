@@ -460,9 +460,59 @@ class SteppedRenameTests(MigrationProjectTestCase):
             self.MODELS,
             """
             downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
-            next(Path("shop/migrations").glob("*rename*.py")).unlink()
+            keep_first_revision()
             assert differences() == set(), differences()
             """,
+        )
+
+    def test_renaming_a_table_leaves_the_foreign_keys_that_point_to_it_alone(self) -> None:
+        """The database lets them follow; replacing them failed on the way back, when the old name does not exist yet."""
+        models = """
+            class Owner(DatabaseModel):
+                __tablename__ = "shop_owner"
+                id: Mapped[int] = mapped_column(primary_key=True)
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+                owner_id: Mapped[int] = mapped_column(sa.ForeignKey("shop_owner.id", ondelete="CASCADE"), index=True)
+                note: Mapped[str] = mapped_column(sa.String(20))
+        """
+        self.step(models, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            models.replace("shop_owner", "owner").replace("sa.String(20)", "sa.String(40)"),
+            """
+            source = generate(confirm=True)
+            assert "op.rename_table('shop_owner', 'owner')" in source, source
+            assert "foreignkey" not in source and "foreign_key" not in source, source
+            assert "sa.String(length=40)" in source, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.step(
+            models,
+            """
+            downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
+            keep_first_revision()
+            assert differences() == set(), differences()
+            """,
+        )
+
+    def test_a_foreign_key_changed_beside_the_rename_is_still_replaced(self) -> None:
+        """Only the new name of the table is no reason to replace it; another delete rule is."""
+        models = """
+            class Owner(DatabaseModel):
+                __tablename__ = "shop_owner"
+                id: Mapped[int] = mapped_column(primary_key=True)
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+                owner_id: Mapped[int] = mapped_column(sa.ForeignKey("shop_owner.id", ondelete="CASCADE"))
+        """
+        self.step(models, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            models.replace("shop_owner", "owner").replace("CASCADE", "RESTRICT"),
+            """source = generate(confirm=True); assert "ondelete='RESTRICT'" in source, source""",
         )
 
     def test_a_table_with_a_computed_column_is_compared(self) -> None:

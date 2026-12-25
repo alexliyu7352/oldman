@@ -370,11 +370,73 @@ class MySQLMigrationTests(MigrationProjectTestCase):
             self.RENAMED,
             """
             downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
-            Path(next(Path("shop/migrations").glob("*rename*.py"))).unlink()
+            keep_first_revision()
             assert differences() == set(), differences()
             """,
         )
         self.assertEqual([("a", 0)], self.server.query(self.database, "SELECT code, active FROM shop"))
+
+    def test_renaming_a_table_leaves_the_foreign_keys_that_point_to_it_alone(self) -> None:
+        self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.fill_shop()
+        self.step(
+            self.RENAMED.replace("shop_owner", "owner"),
+            """
+            source = generate(confirm=True)
+            assert "op.rename_table('shop_owner', 'owner')" in source, source
+            assert "foreignkey" not in source and "foreign_key" not in source, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.step(
+            self.RENAMED,
+            """
+            downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
+            keep_first_revision()
+            assert differences() == set(), differences()
+            """,
+        )
+
+    def test_foreign_keys_changed_beside_a_rename_run_in_both_directions(self) -> None:
+        """On the way back a foreign key can only return once the table it points to has its old name again."""
+        column = 'owner_id: Mapped[int] = mapped_column(sa.ForeignKey("shop_owner.id", ondelete="CASCADE"), index=True)'
+        changed = {
+            "no_index": column.replace(", index=True", ""),
+            "other_rule": column.replace("CASCADE", "RESTRICT"),
+            "no_key": "owner_id: Mapped[int] = mapped_column(index=True)",
+            "renamed_column": column.replace("owner_id:", "holder_id:"),
+        }
+
+        def models(columns: dict[str, str]) -> str:
+            tables = {"shop_owner": "code: Mapped[str] = mapped_column(sa.String(9), unique=True)", **columns}
+            tables["node"] = 'parent_id: Mapped[int | None] = mapped_column(sa.ForeignKey("node.id"), index=True)'
+            return "".join(
+                f'class T{index}(DatabaseModel):\n    __tablename__ = "{table}"\n    id: Mapped[int] = mapped_column(primary_key=True)\n    {line}\n'
+                for index, (table, line) in enumerate(tables.items())
+            )
+
+        before = models(dict.fromkeys(changed, column))
+        self.step(before, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step(
+            models(changed).replace("shop_owner", "owner").replace('"node', '"tree'),
+            """
+            source = generate(confirm=True)
+            assert "op.rename_table('shop_owner', 'owner')" in source and "op.rename_table('node', 'tree')" in source, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.assertEqual({"no_index", "renamed_column"}, self.cascading_tables())
+        self.step(
+            before,
+            """
+            downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
+            keep_first_revision()
+            assert differences() == set(), differences()
+            """,
+        )
+        self.assertEqual(set(changed), self.cascading_tables())
 
     def test_an_existing_table_can_be_adopted(self) -> None:
         """An exact table made elsewhere is taken over without running CREATE."""

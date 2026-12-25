@@ -574,7 +574,7 @@ def resolve_schema_intent(
         operations,
         interaction,
     )
-    upgrade_ops = ops.UpgradeOps(ops=operations)
+    upgrade_ops = ops.UpgradeOps(ops=_detached_from_renamed_tables(operations))
     return AppSchemaChanges(
         app_label=changes.app_label,
         upgrade_ops=upgrade_ops,
@@ -776,6 +776,14 @@ def _resolve_table_intent(
             if not all(isinstance(child, ops.DropIndexOp) for child in operation.ops):
                 raise RuntimeError(f"Dropped table {operation.table_name!r} has operations other than dropping its indexes.")
             continue
+        if isinstance(operation, ops.ModifyTableOps):
+            children = _without_followed_foreign_keys(operation.ops, rename_pairs)
+            if len(children) != len(operation.ops):
+                summaries = [summary for summary in summaries if summary.operation is not operation]
+                if not children:
+                    continue
+                operation = ops.ModifyTableOps(operation.table_name, children, schema=operation.schema)
+                summaries.append(_summarize(operation))
         rewritten.append(operation)
     if set(rename_pairs) != inserted_renames:
         raise RuntimeError("Every confirmed table rename must replace one DROP TABLE operation.")
@@ -813,6 +821,67 @@ def _resolve_table_intent(
         for old_name, new_name in rename_pairs.items()
     )
     return rewritten, new_ownership, new_summaries
+
+
+def _without_followed_foreign_keys(children: Sequence[ops.MigrateOperation], renamed: Mapping[str, str]) -> list[ops.MigrateOperation]:
+    """Leave out replacing a foreign key only because the table it points to is renamed.
+
+    改表名时数据库自己让外键跟着指过去，不用「删掉再建」。同时还要换索引的除外：MySQL 换外键的索引时要先拿掉外键。
+    """
+    if any(
+        isinstance(child, ops.DropIndexOp) or (isinstance(child, ops.DropConstraintOp) and child.constraint_type == "unique") for child in children
+    ):
+        return list(children)
+
+    def shape(constraint: ForeignKeyConstraint) -> tuple[Any, ...]:
+        remote = tuple(element.target_fullname.rsplit(".", 1) for element in constraint.elements)
+        return (
+            tuple(constraint.column_keys),
+            tuple((renamed.get(table, table), column) for table, column in remote),
+            constraint.ondelete,
+            constraint.onupdate,
+        )
+
+    kept = list(children)
+    for drop in [child for child in children if isinstance(child, ops.DropConstraintOp) and child.constraint_type == "foreignkey"]:
+        old = cast(ForeignKeyConstraint, drop.to_constraint())
+        for create in [child for child in kept if isinstance(child, ops.CreateForeignKeyOp)]:
+            new = cast(ForeignKeyConstraint, create.to_constraint())
+            points_to_renamed = any(element.target_fullname.rsplit(".", 1)[0] in renamed for element in old.elements)
+            if points_to_renamed and shape(old) == shape(new) and new.name in {None, old.name}:
+                kept.remove(drop)
+                kept.remove(create)
+                break
+    return kept
+
+
+def _detached_from_renamed_tables(operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
+    """Drop a foreign key to a renamed table before the rename instead of after it.
+
+    降级是同一串操作倒过来：排在改名之前删，降级时就在旧表名回来之后才加回，否则会指向一张还不存在的表。
+    """
+    renames = {operation.table_name: operation.new_table_name for operation in operations if isinstance(operation, ops.RenameTableOp)}
+    first: list[ops.MigrateOperation] = []
+    rest: list[ops.MigrateOperation] = []
+    for operation in operations:
+        if isinstance(operation, ops.ModifyTableOps) and operation.table_name not in renames.values():
+            drops = [
+                child
+                for child in operation.ops
+                if isinstance(child, ops.DropConstraintOp)
+                and child.constraint_type == "foreignkey"
+                and not {
+                    element.target_fullname.rsplit(".", 1)[0] for element in cast(ForeignKeyConstraint, child.to_constraint()).elements
+                }.isdisjoint(renames)
+            ]
+            if drops:
+                first.append(ops.ModifyTableOps(operation.table_name, drops, schema=operation.schema))
+                kept = [child for child in operation.ops if child not in drops]
+                if not kept:
+                    continue
+                operation = ops.ModifyTableOps(operation.table_name, kept, schema=operation.schema)
+        rest.append(operation)
+    return [*first, *rest]
 
 
 def _table_shapes_match(
