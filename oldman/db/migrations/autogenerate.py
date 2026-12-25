@@ -609,10 +609,13 @@ def attach_cross_app_dependencies(
     tables_by_name = {item.table.name: item for item in metadata.tables.values()}
     referenced_apps: set[str] = set()
     for operation in changes.upgrade_ops.ops:
+        if metadata.user is not None and isinstance(operation, ops.ModifyTableOps) and operation.table_name == metadata.user.table.name:
+            referenced_apps.add(USER_TABLE_OWNER_LABEL)
         for table_name in _introduced_foreign_key_tables(operation):
             referenced = tables_by_name.get(table_name)
             if referenced is not None and referenced.managed and referenced.app_label != changes.app_label:
                 referenced_apps.add(referenced.app_label)
+    referenced_apps.discard(changes.app_label)
 
     if not referenced_apps:
         return changes

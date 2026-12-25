@@ -9,6 +9,9 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from typing import Any
+
+from tests.migration_support import MigrationProjectTestCase
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -271,6 +274,24 @@ class AuthMigrationTests(unittest.TestCase):
             0,
             completed.stdout + completed.stderr,
         )
+
+
+class ExtendedUserMigrationTests(MigrationProjectTestCase):
+    """The columns an App adds to the user table need the table that Auth creates."""
+
+    def database_url(self) -> str:
+        return f"sqlite+aiosqlite:///{self.root / 'migration.db'}"
+
+    def test_an_empty_database_gets_the_user_table_before_the_columns_an_app_adds(self) -> None:
+        """Nothing but the table itself says so when the added columns hold no foreign key."""
+        models = """
+            class Member(AbstractUser):
+                nickname: Mapped[str | None] = mapped_column(sa.String(20))
+        """
+        project: dict[str, Any] = {"framework_apps": ("oldman.auth",), "user_model_path": "shop.models.Member"}
+        self.step(models, """migrate(project, Answers("first use", "all")); generate(); migrate(project, Answers("all"))""", **project)
+        (self.root / "migration.db").unlink()
+        self.step(models, """migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""", **project)
 
 
 if __name__ == "__main__":
