@@ -9,7 +9,17 @@ Production usually runs several workers: `app.run(..., workers=N)`, or `fast=Tru
 - put `app.run()` under `if __name__ == "__main__":`;
 - write settings (`app.config.X = ...`), routes, and listeners at the top level of the module, so that workers can see them.
 
-For how CPUs are divided among workers and when same-thread mode is enabled, see [Native host](native-host.md#cpu-allocation).
+Each worker has only one thread that runs Python code, and the business logic, the ORM, and the templates all run on that thread, so the number of workers determines how much CPU can be used. Network IO and HTTP parsing are only a small part of the work, and you do not need to reserve cores for them:
+
+| Situation | Setting |
+|---|---|
+| The service has a machine to itself | `fast=True`, or `workers` equal to the number of physical cores |
+| A database, a task queue, or other programs run on the same machine | `workers` equal to the number of cores left to this service |
+| The container limits CPU with a quota such as `--cpus` | `workers` equal to the number of cores in the quota; `fast=True` starts workers according to the number of CPUs it can see and ignores the quota |
+| Several containers without a CPU quota run on the same machine | Set `NATIVE_CPU_AFFINITY = False` in every container: they cannot see which cores the others use |
+| Only one process is possible (for example, state is kept in memory) | `workers=1`; network IO automatically uses other cores |
+
+Memory use and the number of database connections grow with the number of workers: each worker has its own connection pool, so the total number of connections is the pool size times the number of workers. For how CPUs are divided among workers and when same-thread mode is enabled, see [Native host](native-host.md#cpu-allocation).
 
 When the main process receives SIGTERM or SIGINT, it lets every worker shut down gracefully and exits after they have exited. Another signal during the shutdown kills the workers immediately. The same applies to workers that are restarting when the signal arrives (`app.m.restart()`, auto reload, or scaling): the main process finishes the step it is on and then stops all processes, including new processes that have just started, and it starts no new process once stopping has begun. A worker that receives SIGTERM or SIGINT also shuts down gracefully. If the signal arrives during startup, the worker cancels the startup listener that is running (at its next await), runs no further startup steps, runs the stop listeners that pair with the parts already executed as usual (such as `after_server_stop`), logs the INFO record "Startup interrupted by a stop signal", and exits normally. The main process does not treat this as a startup failure. So when startup is stuck waiting (for example, on a hanging database connection), stopping does not have to wait until the process is forcibly killed. Startup code that does not await cannot be cancelled; the worker stops after it returns. When the main process exits unexpectedly (including being killed with SIGKILL), the workers receive SIGTERM and stop, so they do not become unmanaged processes that still hold the port (Linux).
 
@@ -173,7 +183,8 @@ When it receives SIGTERM or SIGINT (or `app.stop()` is called), the server proce
 2. Stops accepting new connections and closes idle connections.
 3. Keeps serving busy connections (including pipelined requests that have already arrived) and waits, for up to `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default), until in-flight requests finish and their responses are written. A busy connection is closed after its last response, which carries `Connection: close`.
 4. Cancels the handlers that are still running after the deadline: their requests get no answer at all, and the connections are simply closed. Behind nginx, nginx resends idempotent requests to other workers (the default `error` of `proxy_next_upstream`). After cancelling, it waits at most 1 more second. A handler that ignores the cancellation and keeps running is left behind (a warning is logged), and the server stops as usual.
-5. Runs the `after_server_stop` listeners and exits.
+5. Cancels the named tasks registered with `app.add_task()` and waits for them to end (for at most one more `GRACEFUL_SHUTDOWN_TIMEOUT`).
+6. Runs the `after_server_stop` listeners and exits.
 
 SIGTERM and SIGINT received during the shutdown are ignored.
 
@@ -238,4 +249,4 @@ sudo systemctl enable --now app
 - After the main process starts stopping, it waits at most 2 × `GRACEFUL_SHUTDOWN_TIMEOUT` + 5 seconds (65 seconds in the example above) and then forcibly ends the processes that are still running (for example, a worker stuck in code that does not await in `before_server_start`). `TimeoutStopSec` (90 seconds by default) must be longer than this limit, so raise `TimeoutStopSec` when you raise `GRACEFUL_SHUTDOWN_TIMEOUT`.
 - When `PRELOAD` is set (see [Native host](native-host.md#memory-allocator)), the program executes itself once more, which works under systemd as well. You can also write `Environment=LD_PRELOAD=...` directly in the unit.
 
-<!-- source: zh/oldman-server/deployment.md @ 02739321 -->
+<!-- source: zh/oldman-server/deployment.md @ ee8ed455 -->

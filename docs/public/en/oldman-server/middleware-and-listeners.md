@@ -426,7 +426,7 @@ When `add_task()` is called while the server is running, the task is created on 
 - `app.get_task(name)` returns it, and raises `OldmanServerException` when it cannot be found (with `raise_exception=False` it returns None instead).
 - `await app.cancel_task(name)` cancels it and waits for it to end.
 - `app.tasks` lists the registered tasks, and `app.purge_tasks()` removes those that have finished or been cancelled.
-- When the server stops, the registered tasks are cancelled.
+- When the server stops, or startup fails or is interrupted, the registered tasks are cancelled once, and the server waits for them to end (including the cleanup in `finally`) before it runs `after_server_stop`, so the cleanup can still use the connections that were opened in listeners. It waits at most `GRACEFUL_SHUTDOWN_TIMEOUT`; tasks still running by then are no longer waited for, and a warning is logged.
 
 A task without a name is not registered, so the code that created it must keep the returned Task and cancel it. An exception raised by a task (other than cancellation) sends `server.exception.report`; see [reporting exceptions](errors-and-logging.md#reporting-exceptions).
 
@@ -441,4 +441,4 @@ app.add_task(warm_up)
 
 In this case `add_task()` returns None, and the task starts in each server process after it starts serving (at `after_server_start`). A task added this way cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
 
-<!-- source: zh/oldman-server/middleware-and-listeners.md @ c6d10751 -->
+<!-- source: zh/oldman-server/middleware-and-listeners.md @ ee8ed455 -->

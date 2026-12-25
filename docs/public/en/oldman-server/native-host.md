@@ -1,6 +1,6 @@
 # Native host
 
-The native host is the HTTP server that oldman-server uses by default on Linux: an HTTP/1.1 server written in C++ on top of Asio that runs inside the application's process. Native shards handle the network IO and the HTTP parsing and writing. Routing, middleware, exception handling, the lifecycle, and handlers still run in Python. Each request runs in its own Task as before, so contextvars, cancellation, and timeouts all work as usual.
+The native host is the HTTP server that oldman-server uses by default on Linux: an HTTP/1.1 server written in C++ on top of Asio that runs inside the application's process. Native shards handle the network IO and the HTTP parsing and writing, and the route of a request is also looked up in C++. Middleware, exception handling, the lifecycle, and handlers still run in Python. Each request runs in its own Task as before, so contextvars, cancellation, and timeouts all work as usual.
 
 It serves plain HTTP/1.1, listens on TCP or a unix socket, and supports keep-alive, pipelining, chunked request bodies, streaming requests and streaming responses, backpressure, `100-continue`, and WebSocket. It does not provide TLS, HTTP/2, or HTTP/3: a front proxy such as nginx terminates TLS (see [Deployment](deployment.md)).
 
@@ -29,7 +29,7 @@ app.config.NATIVE_SERVER = False        # or the environment variable OLDMAN_SER
 
 In the following cases the asyncio server serves and a warning is logged. Requests are served normally in both cases:
 
-- A second server in the same process (such as a second application's server): each process has only one native server.
+- A second server in the same process (another address of the application, or the server of another application): each process has only one native server at a time. The next one can use the native host after the previous one has stopped or its event loop has closed.
 - A child process started with `fork` after its parent has already run the native host: the forked child has the state of the native runtime but not its threads. The default `spawn` method is not affected.
 
 ## Threads, processes, and CPUs
@@ -50,7 +50,7 @@ Same-thread mode (`NATIVE_SAME_THREAD`) starts no separate shard thread: the onl
 - Not set (default): enabled automatically when there are not enough physical cores to give each process one more for a shard (including `fast=True`, that is, one worker per CPU), unless `NATIVE_SHARDS` is set.
 - `True` or `False`: always or never.
 
-On the same cores, same-thread mode doubles the number of processes that run Python. Requests that arrive together are parsed together, their handlers run one after another (at most 64 per turn of the event loop), and the responses are then written together. Requests that arrive while a handler holds the thread are not read until the handler finishes.
+On the same cores, same-thread mode doubles the number of processes that run Python. Requests that arrive together are parsed together, their handlers run one after another, and the responses are then written together. The event loop gets its turn after about 64 of them, or after 1 ms of accumulated execution, so timers and requests that are waiting (for the database, for example) can go on while requests keep arriving. A single handler that computes for longer holds the thread for that long, and requests that arrive in the meantime are not read until it finishes.
 
 ### Multiple workers
 
@@ -95,8 +95,9 @@ On a machine with 8 physical cores split into two L3 groups:
 | 3 or 4 | 1 Python thread + 1 shard |
 | 5 or more, or `fast=True` | Same-thread mode, CPUs not restricted |
 
-- Only the thread that runs the event loop in a worker is pinned to Python's core. The threads that the application creates (`asyncio.to_thread`, thread pools, `threading.Thread`) and the child processes it starts (`subprocess`, `multiprocessing`, `os.fork`, and so on) can use all CPUs. Threads and processes that a C extension creates itself keep the CPUs of their creator.
-- Several services on the same machine each occupy different cores and release them when they stop. When not enough cores remain, the CPUs of a service started later are not restricted. Services in different containers cannot see each other: when several containers without a CPU quota run on one machine, separate them with `--cpuset-cpus` or `NATIVE_WORKER_CPUS`.
+- Only the thread that runs the event loop in a worker is pinned to Python's core. The threads that the application creates (`asyncio.to_thread`, thread pools, `threading.Thread`) and the child processes it starts (`subprocess`, `multiprocessing`, `os.fork`, and so on) can use all CPUs. Threads and processes that a C extension creates itself keep the CPUs of their creator: when such an extension (one that uses OpenMP, for example) is called through `asyncio.to_thread`, they can also use all CPUs. Import such an extension at the top of the application's module, and make the first call through `asyncio.to_thread` too, otherwise OpenMP may count only the one CPU available to the event loop thread.
+- Several services on the same machine each occupy different cores and release them when they stop. When not enough cores remain, the CPUs of a service started later are not restricted. Services in different containers cannot see each other: several containers without a CPU quota on one machine occupy the same cores while the other cores sit idle. Set `NATIVE_CPU_AFFINITY = False` in every container (environment variable `OLDMAN_SERVER_NATIVE_CPU_AFFINITY=false`), or separate them with `--cpuset-cpus` or `NATIVE_WORKER_CPUS`.
+- When the CPUs assigned to a process cannot be used (the CPU set of the container changed, or the system does not allow the process to choose CPUs), the CPUs of that process are not restricted, and a warning is logged. CPUs named with `NATIVE_WORKER_CPUS` or `NATIVE_SHARD_CPUS` must be usable, otherwise startup fails. When a systemd unit has only `SystemCallFilter=~@resources` without `SystemCallErrorNumber=EPERM`, the system kills a process that chooses CPUs outright, so set `NATIVE_CPU_AFFINITY = False`.
 - Under a CPU quota (cgroups, such as a container's `--cpus`), the number of threads is computed from the quota and the CPUs are not restricted. They are not restricted either when the system provides no information about caches and physical cores (some virtual machines).
 - The CPUs of workers added by scaling beyond the `workers` count at startup are not restricted.
 - Runs without worker processes (the default `workers=1`, `single_process=True`, and `app.create_server()`) restrict only the shard threads. The Python thread belongs to the application's own program and is not restricted.
@@ -112,6 +113,15 @@ The main process binds and listens on the listening socket once, and every worke
 The workers publish their connection counts through shared memory allocated by the main process and take turns accepting. A worker that does not have the fewest connections holds off accepting and checks again 50 µs later, then at doubling intervals of up to 1 ms. When a connection has waited 1 ms and no one has taken it, the worker accepts it anyway. A worker that exits yields immediately, a worker that has crashed or hung is no longer waited for after 200 ms, and a restarted worker takes over the old one's place. A shared socket passed in by the user behaves the same way.
 
 When running behind nginx, let each worker also listen on an address of its own (see [Deployment](deployment.md#behind-nginx)).
+
+## Route lookup
+
+At startup, the native host builds a table from the application's routes and looks up the route of every request in C++, with the same results as the Python router that the asyncio server uses. Python handles the following cases:
+
+- the path does not have the requested method (405), and automatically answered OPTIONS: the Python router lists the methods;
+- regular expressions containing `\b`, `\B`, lookbehind assertions, backreferences, and the like are matched by Python's `re`;
+- parameter types you register yourself (`app.router.register_pattern()`) have their functions called; see [Routing](routing.md#custom-parameter-types);
+- when a route has more than 32 segments, all routes of this application are looked up by the Python router, and the same applies to applications that do not take the [fast path](#fast-path).
 
 ## Fast path
 
@@ -148,11 +158,13 @@ app.add_fixed_response("/gone", b"", status=410, headers={"Cache-Control": "no-s
 
 The optional parameters are `status` (200–599), `content_type` (`text/plain; charset=utf-8` by default), and `headers`. Call it before the server starts: calling it after startup raises `OldmanServerException`. The path must start with `/` and have no query string, otherwise a `ValueError` is raised.
 
+It answers whenever the path is the same; `Host` is not looked at.
+
 A fixed response shows only that the process exists and its port accepts connections: when the shards have threads of their own, it still answers while the worker's event loop is stuck. To find out whether a worker can process requests, probe an ordinary route.
 
 ### Native micro-cache
 
-Put `@native_cache(seconds)` on a handler, below the route decorator. When the handler's complete 200 response to a GET meets the conditions below, the native host keeps it for `seconds` seconds. During that time, it answers GET requests for the same request target (path plus query string) directly, without entering Python:
+Put `@native_cache(seconds)` on a handler, below the route decorator. When the handler's complete 200 response to a GET meets the conditions below, the native host keeps it for `seconds` seconds. During that time, it answers GET requests with the same `Host` (compared as is) and the same request target (path plus query string) directly, without entering Python:
 
 - the response has no `Set-Cookie` and no `Vary`;
 - `Cache-Control` allows a shared cache to store it (no `private`, `no-store`, or `no-cache`).
@@ -170,7 +182,7 @@ async def news(request):
     return json({"items": ["today's news"]}, headers={"Cache-Control": "public, max-age=1"})
 ```
 
-- When answering from the cache, no middleware (including authentication), signals, or handler runs, and the request headers are not looked at. A request with `Cookie` or `Authorization` is not answered from the cache, and its response is not stored either. Use the cache only for public content.
+- When answering from the cache, no middleware (including authentication), signals, or handler runs, and no request header other than `Host` is looked at. A request with `Cookie` or `Authorization` is not answered from the cache, and its response is not stored either. Use the cache only for public content.
 - Each shard has its own cache (in same-thread mode, that means one per worker process), with at most 1024 entries of at most 1 MiB each.
 - `seconds` ranges from 0.001 to 3600, and a value outside that range raises `ValueError`.
 - The asyncio server ignores it and runs the handler for every request.
@@ -308,4 +320,4 @@ When `app.run()` (and `app.prepare()`) finds that `LD_PRELOAD` lacks these libra
 
 For comparisons with other Python frameworks, and the throughput and CPU per request in each scenario, see the [performance comparison](https://github.com/alexliyu7352/oldman-server/blob/main/docs/en/benchmarks.md) in the oldman-server repository.
 
-<!-- source: zh/oldman-server/native-host.md @ 4b58639b -->
+<!-- source: zh/oldman-server/native-host.md @ ee8ed455 -->

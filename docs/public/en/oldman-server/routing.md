@@ -144,6 +144,34 @@ async def photo(request, photo_id):
 
 `GET /codes/ABC` returns `ABC`, and `GET /codes/abc` gets 404. `GET /photos/123.jpg` returns `123`. The name of the named group must be the same as the parameter name.
 
+### Custom parameter types
+
+`app.router.register_pattern(name, function, regex)` registers a parameter type: the path segment must first match the regular expression and is then passed to the function, whose return value is the value of the parameter. When the function raises `ValueError`, the segment does not match, and the router goes on to try other routes.
+
+```python
+import re
+
+from oldman_server import OldmanServer, text
+
+app = OldmanServer("types")
+
+def even(value: str) -> int:
+    number = int(value)
+    if number % 2:
+        raise ValueError(value)
+    return number
+
+app.router.register_pattern("even", even, re.compile(r"^\d+$"))
+
+@app.get("/seats/<seat:even>")
+async def seat(request, seat):
+    return text(str(seat))
+```
+
+`GET /seats/4` returns `4`, and `GET /seats/5` gets 404.
+
+The function may be expensive (a database query, for example), so for routes that use such a type, the native host keeps the match results of the latest 4096 different paths (setting `NATIVE_ROUTE_CACHE_SIZE`; paths longer than 1024 characters are not kept), and does not call the function again when the same path is requested again. When the result of the function changes over time, or also depends on something other than the path (such as `Host`), write `cache_match=False` on the route, and every request will call it.
+
 ### Percent-encoding
 
 By default, parameter values stay as they are in the request, without percent-decoding: for `/tags/Python%203`, `tag` is `"Python%203"`. With `unquote=True` at registration, parameter values are decoded first:
@@ -178,7 +206,7 @@ async def loose(request):
     return text("loose")
 ```
 
-Here `GET /exact/` gets 404, and `GET /loose/` is answered as usual.
+Here `GET /exact/` gets 404, and `GET /loose/` is answered as usual. A path with an extra slash gets 404 whatever the method; it does not get 405 just because the route accepts only POST.
 
 ## Routing by host
 
@@ -369,4 +397,4 @@ for number, (source, target) in enumerate(REDIRECTS.items()):
 
 `GET /old-home` gets 302 with `Location: /`.
 
-<!-- source: zh/oldman-server/routing.md @ c6d10751 -->
+<!-- source: zh/oldman-server/routing.md @ ee8ed455 -->

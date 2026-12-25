@@ -56,7 +56,7 @@ curl http://127.0.0.1:8000/          # {"hello":"world"}
 When serving starts, the main process logs one INFO line to `oldman_server.root`:
 
 ```
-oldman-server 0.1.1: hello on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.1.3: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 When you run it in a terminal without debug turned on, it also warns that it is running in production mode. To stop the service, press Ctrl+C or send SIGTERM to the main process. The server then stops accepting new connections and closes idle ones, waits up to `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) for in-flight requests to finish, and cancels the remaining ones.
@@ -243,4 +243,4 @@ python server.py billing
 - `factory` must be picklable: a function at the top level of a module, or such a function with arguments bound by `functools.partial`.
 - `AppLoader("myapp.server:app")` imports the application at the top level of a module, written as "module:variable". When the variable is a function (such as `"myapp.server:create_app"`), it is called to create the application. The module is imported from the current directory at the time the `AppLoader` is created.
 
-<!-- source: zh/oldman-server/getting-started.md @ daefe689 -->
+<!-- source: zh/oldman-server/getting-started.md @ ee8ed455 -->
