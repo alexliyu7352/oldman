@@ -123,6 +123,29 @@ class SignInWithASessionTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(signed_in["alice"], (self.jar["sid"],))
                 self.assertEqual({}, self.counter.windows)
 
+    async def test_signing_in_as_someone_else_ends_the_previous_users_session(self) -> None:
+        """The browser loses that session's cookie, but the session stayed valid until it expired."""
+        for exclusive in (True, False):
+            with self.subTest(exclusive=exclusive):
+                await self.install(exclusive=exclusive)
+                elsewhere = await self.sessions.login(SessionData(user_id=1, username="alice", is_active=True))
+                shared = await self.sessions.login(SessionData(user_id=1, username="alice", is_active=True))
+                self.jar["sid"] = shared
+                # The staff login lets a signed-in visitor who is not staff try another account.
+                token = await self.open("/admin/login")
+                self.assertEqual((302, "/reports"), await self.submit("/admin/login", token, "boss"))
+
+                # Only this browser's session is gone: alice stays signed in on the other device.
+                self.assertEqual({"alice": (elsewhere,), "boss": (self.jar["sid"],)}, await self.active())
+                self.assertFalse(await self.sessions.validate_session(shared, 1))
+
+    async def test_a_refused_sign_in_keeps_the_session_the_browser_has(self) -> None:
+        await self.install()
+        self.jar["sid"] = await self.sessions.login(SessionData(user_id=1, username="alice", is_active=True))
+        token = await self.open("/admin/login")
+        self.assertEqual(303, (await self.submit("/admin/login", token, "boss", "wrong"))[0])
+        self.assertEqual({"alice": (self.jar["sid"],), "boss": ()}, await self.active())
+
     async def test_a_browser_that_is_not_signed_in_still_needs_the_forms_token(self) -> None:
         for enforce in (False, True):
             with self.subTest(enforce=enforce):

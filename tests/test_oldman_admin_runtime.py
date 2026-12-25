@@ -480,6 +480,8 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         )
         session_manager = SimpleNamespace(
             exclusive_login=AsyncMock(return_value="new-session-id"),
+            opened_session_id=MagicMock(return_value=None),
+            logout=AsyncMock(),
             update_session_id_to_cookie=MagicMock(),
         )
         app.ctx.session = session_manager
@@ -608,6 +610,8 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         )
         session_manager = SimpleNamespace(
             exclusive_login=AsyncMock(return_value="new-session-id"),
+            opened_session_id=MagicMock(return_value=None),
+            logout=AsyncMock(),
             update_session_id_to_cookie=MagicMock(),
         )
         app.ctx.session = session_manager

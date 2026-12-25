@@ -113,7 +113,12 @@ class LoginUserTest(unittest.TestCase):
         self.settings = runtime_settings()
         self.enterContext(patch.dict(conf.__dict__, {"settings": self.settings}))
         self.app = FakeApp()
-        self.manager = SimpleNamespace(exclusive_login=AsyncMock(return_value="new-session-id"), update_session_id_to_cookie=Mock())
+        self.manager = SimpleNamespace(
+            exclusive_login=AsyncMock(return_value="new-session-id"),
+            opened_session_id=Mock(return_value="old-session-id"),
+            logout=AsyncMock(),
+            update_session_id_to_cookie=Mock(),
+        )
         self.app.ctx.session = self.manager
         self.user = make_admin_user()
 

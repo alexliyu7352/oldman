@@ -167,7 +167,8 @@ async def login_user(
     The session class is the one the Session middleware attached to the request; "remember me" only
     picks the longer server-side lifetime, the cookie follows it. An `exclusive` login ends all of the
     user's other sessions, also those opened by other services that share the session store; with
-    `exclusive=False` they stay signed in.
+    `exclusive=False` they stay signed in. The session the request came in with ends either way: its
+    cookie is replaced here, and it may belong to another user of the same browser.
     """
     request_session = getattr(request.ctx, "session", None)
     if not isinstance(request_session, SessionData):
@@ -180,6 +181,7 @@ async def login_user(
     if session_manager is None:
         raise RuntimeError("Login requires the Session extension on the application")
     new_session_id = await (session_manager.exclusive_login(session_data) if exclusive else session_manager.login(session_data))
+    await session_manager.logout(session_manager.opened_session_id(request))
     await touch_last_login(user_identity(user), auth_settings=auth_settings, db_manager=db_manager)
     session_manager.update_session_id_to_cookie(response, new_session_id, session_data)
     # From here on the request is the user who just signed in, as Django's login() makes it.

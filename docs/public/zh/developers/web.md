@@ -199,7 +199,7 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
 
 同一个浏览器开着两个登录页时，在其中一个登录后，再提交另一个的表单会直接跳到 `next`，与重新打开登录页一样，不看表单里的账户和密码。这时那张表单的 token 是登录前签发的，已经对不上，所以要先看是否已登录，再验证 CSRF；这一步只跳转、不改变任何状态。
 
-`user` 是刚通过认证的真实 User。`login_user()` 用 `session_data_for_user()` 按请求上挂的 Session 类型（Demo 里是 DashboardSessionData）创建会话数据，传入“记住我”决定的有效期和代理感知的登录 IP，创建登录并写 Cookie。默认是排他登录：这个人的其他登录全部结束，包括共用同一套会话的其他服务里的。要让同一个人能在多台设备上同时登录，传 `exclusive=False`；也可以按人决定，例如 `exclusive=user.is_staff` 只限制工作人员。当前请求退出用 `await logout_user(request, "/login")`（内部是 `Session.logout_session`，同时安排清除 Cookie）；强制退出某用户用 `await session_manager.force_logout_user(user_id)`。这些是服务端操作，不是在浏览器中删除一个标志就算注销。错误密码回到带错误说明的 GET 登录页，重新生成 CSRF；过期 CSRF 是下面的 403 错误页流程，不能当作密码错误绕过。
+`user` 是刚通过认证的真实 User。`login_user()` 用 `session_data_for_user()` 按请求上挂的 Session 类型（Demo 里是 DashboardSessionData）创建会话数据，传入“记住我”决定的有效期和代理感知的登录 IP，创建登录并写 Cookie。默认是排他登录：这个人的其他登录全部结束，包括共用同一套会话的其他服务里的。要让同一个人能在多台设备上同时登录，传 `exclusive=False`；也可以按人决定，例如 `exclusive=user.is_staff` 只限制工作人员。两种方式都会结束这个浏览器原来的会话，所以换一个账户登录后，前一个人的会话不会留在服务器上。当前请求退出用 `await logout_user(request, "/login")`（内部是 `Session.logout_session`，同时安排清除 Cookie）；强制退出某用户用 `await session_manager.force_logout_user(user_id)`。这些是服务端操作，不是在浏览器中删除一个标志就算注销。错误密码回到带错误说明的 GET 登录页，重新生成 CSRF；过期 CSRF 是下面的 403 错误页流程，不能当作密码错误绕过。
 
 ## 账户页面的现成流程
 
