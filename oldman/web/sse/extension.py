@@ -21,6 +21,7 @@ from oldman.i18n import gettext
 from oldman.i18n.serialization import _decode_translatable_msgpack
 from oldman.logging import get_logger
 from oldman.providers.redis import RedisAliasClient, redis_client, redis_key
+from oldman.web.i18n.paths import localized_path
 from oldman.web.session import Session, SessionData, get_session_data
 from oldman.web.sse.connection import (
     SSEConnection,
@@ -405,15 +406,18 @@ def _decode_user_target(value: object) -> int:
 
 
 def _resolve_login_url(value: SSELoginURL | None, request: Request) -> str:
-    """Resolve one synchronous callback, or the site's login URL, and validate the same-site result."""
+    """Resolve one synchronous callback, or the site's login URL, and validate the same-site result.
+
+    返回的地址带上这条连接所用的语言前缀。
+    """
     if value is None:
-        return conf.settings.web.account.login_url
+        return localized_path(request, conf.settings.web.account.login_url)
     resolved = value(request) if callable(value) else value
     if inspect.isawaitable(resolved):
         if inspect.iscoroutine(resolved):
             resolved.close()
         raise TypeError("login_url callback must be synchronous")
-    return _validate_login_url(resolved)
+    return localized_path(request, _validate_login_url(resolved))
 
 
 def _validate_login_url(value: object) -> str:

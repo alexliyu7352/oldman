@@ -21,7 +21,7 @@ from oldman.web.auth.user_session import (
 )
 from oldman.web.authentication import request_user
 from oldman.web.http import access_denied_response
-from oldman.web.i18n import language_registry
+from oldman.web.i18n import language_registry, localized_path
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 
@@ -102,9 +102,9 @@ class AccountFlow:
                 request,
                 "user_session",
                 session_profile=session_profile(authenticated_session(request)),
-                session_path=self.profile_path,
-                password_modal_path=self.password_modal_path,
-                logout_path=self.logout_path,
+                session_path=localized_path(request, self.profile_path),
+                password_modal_path=localized_path(request, self.password_modal_path),
+                logout_path=localized_path(request, self.logout_path),
             )
 
         @add_csrf_token()
@@ -113,7 +113,7 @@ class AccountFlow:
                 return await refuse(request)
             return await render_session_password_modal(
                 request,
-                action=self.password_path,
+                action=localized_path(request, self.password_path),
                 auth_settings=self.auth_settings,
                 db_manager=self.db_manager,
             )

@@ -107,7 +107,7 @@ class OldmanAdminBoundaryTest(unittest.TestCase):
         self.assertIn("access_denied_response(request, login_url=login_path)", source)
         http_helpers = (ROOT / "oldman" / "web" / "http.py").read_text(encoding="utf-8")
         self.assertIn("ApiErrorCode.AUTHENTICATION_REQUIRED", http_helpers)
-        self.assertIn('data={"login_url": login_url}', http_helpers)
+        self.assertIn('data={"login_url": localized_path(request, login_url)}', http_helpers)
         self.assertIn("status=401", http_helpers)
         self.assertNotIn('redirect("/login")', source)
 

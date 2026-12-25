@@ -15,9 +15,11 @@ from oldman_server.views import HTTPMethodView as ServerHTTPMethodView
 
 import oldman.conf as conf
 from oldman.i18n import gettext
+from oldman.i18n.utils import original_request_path
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import request_user
 from oldman.web.errors import render_html_error_response
+from oldman.web.i18n.paths import localized_path
 from oldman.web.request import bearer_credential, get_arg
 
 ResponseMode = Literal["auto", "html", "json"]
@@ -47,10 +49,12 @@ def build_login_url(request: Any, login_url: str | None = None) -> str:
     """Build a sign-in redirect preserving path/query, defaulting login_url to site web.account.login_url.
 
     构造包含原始 path/query 的登录跳转地址;`login_url` 省略时用站点的 `web.account.login_url`。
+    开了语言路径时,登录页和登录后返回的地址都保留浏览器所用的语言前缀。
     """
     if login_url is None:
         login_url = conf.settings.web.account.login_url
-    path = str(getattr(request, "path", "") or "/")
+    login_url = localized_path(request, login_url)
+    path = original_request_path(request)
     query_string = str(getattr(request, "query_string", "") or "")
     next_url = f"{path}?{query_string}" if query_string else path
     separator = "&" if "?" in login_url else "?"
@@ -75,7 +79,7 @@ def authentication_required_response(
         payload = DefaultApiResponse(
             error_code=ApiErrorCode.AUTHENTICATION_REQUIRED,
             message=gettext("Authentication required", request=request),
-            data={"login_url": login_url},
+            data={"login_url": localized_path(request, login_url)},
         )
         return json(payload.to_dict(), status=401)
     return redirect(build_login_url(request, login_url), status=302)

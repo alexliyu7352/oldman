@@ -28,6 +28,7 @@ from oldman.web.api import (
 )
 from oldman.web.auth.forms import SessionPasswordForm
 from oldman.web.auth.session import revoke_user_logins
+from oldman.web.i18n.paths import localized_path
 from oldman.web.session import SessionData
 from oldman.web.template import render_component_template
 
@@ -151,6 +152,8 @@ async def update_session_password(
             status=404,
         )
 
+    if login_url is None:
+        login_url = conf.settings.web.account.login_url
     message = gettext("Session password changed", request=request)
     actions: list[ResponseAction] = [
         FeedbackAction(
@@ -160,7 +163,7 @@ async def update_session_password(
         ),
         *success_actions,
         CloseModalAction(),
-        RedirectAction(url=login_url if login_url is not None else conf.settings.web.account.login_url, delay_ms=SIGN_IN_AGAIN_DELAY_MS),
+        RedirectAction(url=localized_path(request, login_url), delay_ms=SIGN_IN_AGAIN_DELAY_MS),
     ]
     payload = DefaultApiFormResponse(
         error_code=ApiErrorCode.OK,

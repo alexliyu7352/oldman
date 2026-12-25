@@ -23,6 +23,7 @@ from oldman.web.auth.permissions import role_ids_for_login
 from oldman.web.auth.redirects import safe_next_url
 from oldman.web.auth.session import session_data_for_user
 from oldman.web.authentication import forget_session_authentication, record_authentication, session_authentication
+from oldman.web.i18n.paths import localized_path
 from oldman.web.request import get_arg
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
@@ -243,15 +244,15 @@ class LoginFlow:
                 request,
                 "login",
                 login_form=LoginForm(request=request),
-                login_url=self.login_path,
+                login_url=localized_path(request, self.login_path),
                 next_url=next_url,
                 login_error=login_error_message(error),
-                password_reset_url=self.password_reset_path,
+                password_reset_url=None if self.password_reset_path is None else localized_path(request, self.password_reset_path),
             )
 
         @add_csrf_token()
         async def login(request: Any):
-            next_url = safe_next_url(request.args.get("next"), self.home_path)
+            next_url = safe_next_url(request.args.get("next"), localized_path(request, self.home_path))
             if is_authenticated(request):
                 return redirect(next_url)
             return await login_page(request, error=request.args.get("error"), next_url=next_url)
@@ -259,7 +260,8 @@ class LoginFlow:
         @csrf_protect()
         @add_csrf_token()
         async def login_submit(request: Any):
-            next_url = safe_next_url(form_value(request, "next", str(request.args.get("next", "") or "")), self.home_path)
+            requested_next = form_value(request, "next", str(request.args.get("next", "") or ""))
+            next_url = safe_next_url(requested_next, localized_path(request, self.home_path))
             username = form_value(request, "username").strip()
             limiter = self.limiter()
             # Before the password is checked, so a spent budget costs no PBKDF2 round.
@@ -280,7 +282,7 @@ class LoginFlow:
             # them apart would confirm the password was right.
             if user is None or (self.accept_user is not None and not self.accept_user(user)):
                 await limiter.record_failure(request, username)
-                return redirect(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
+                return redirect(login_error_url(localized_path(request, self.login_path), next_url, INVALID_CREDENTIALS), status=303)
             return await login_user(
                 request,
                 user,
@@ -291,7 +293,7 @@ class LoginFlow:
             )
 
         async def logout(request: Any):
-            return await logout_user(request, self.login_path)
+            return await logout_user(request, localized_path(request, self.login_path))
 
         target = app if app is not None else router
         target.add_route(cast(Any, login), self.login_path, methods=["GET"], name=f"{name_prefix}login")

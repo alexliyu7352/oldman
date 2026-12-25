@@ -18,6 +18,7 @@ from oldman_server.response import BaseHTTPResponse, raw
 
 from oldman.cache.backends.redis import redis_cache
 from oldman.cache.exceptions import InvalidRequestError
+from oldman.i18n.utils import original_request_path
 
 logger = logging.getLogger(__name__)
 
@@ -116,12 +117,6 @@ def _sha256(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def _canonical_request_path(request: Request) -> str:
-    """Return the pre-i18n path when available, otherwise the active server path."""
-    original_path = getattr(request.ctx, "original_path", None)
-    return str(original_path if original_path is not None else request.path)
-
-
 def _canonical_query_string(request: Request) -> str:
     """Sort query names while preserving the order of repeated values."""
     pairs: list[tuple[str, str]] = []
@@ -136,7 +131,7 @@ def _canonical_query_string(request: Request) -> str:
 
 def _response_cache_key(request: Request, key_prefix: str, vary_by: VaryBy | None) -> str:
     """Build the versioned fixed-length response Cache key."""
-    path = _canonical_request_path(request)
+    path = original_request_path(request)
     query = _canonical_query_string(request)
     vary_value = "" if vary_by is None else str(vary_by(request))
     return f"http:v1:{key_prefix}:{_sha256(path)}:{_sha256(query)}:{_sha256(vary_value)}"
@@ -244,7 +239,7 @@ def cache_response(
             if method in _WRITE_METHODS:
                 # Resolve every template before the mutation so invalid configuration cannot
                 # leave persisted state behind without its corresponding Cache invalidation.
-                paths = [_canonical_request_path(request)]
+                paths = [original_request_path(request)]
                 paths.extend(path.format(**kwargs) for path in invalidate_paths)
                 result = await func(*args, **kwargs)
                 for path in paths:

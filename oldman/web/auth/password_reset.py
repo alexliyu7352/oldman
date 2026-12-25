@@ -29,6 +29,7 @@ from oldman.auth.password_reset import PasswordResetTokenGenerator, password_res
 from oldman.auth.settings import AuthSettings
 from oldman.db import DatabaseManager
 from oldman.i18n import gettext_lazy
+from oldman.i18n.utils import original_request_path
 from oldman.logging import get_logger
 from oldman.mail import send_templated_mail
 from oldman.providers.redis import redis_key
@@ -37,6 +38,7 @@ from oldman.web.auth.forms import UserPasswordForm
 from oldman.web.auth.session import revoke_user_logins
 from oldman.web.components.forms import EmailField, TailwindForm
 from oldman.web.components.forms.validators import DataRequired
+from oldman.web.i18n.paths import localized_path, path_in_language
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.security.rate_limiter import RateLimiter, redis_rate_limiter
@@ -154,10 +156,11 @@ class PasswordResetFlow:
         request.app.ctx.tasks.spawn(self.deliver_reset_mail, user, language=language)
         return RequestOutcome.SENT
 
-    def reset_url(self, user: AbstractUser) -> str:
-        """Absolute link for the mail, on the configured public domain."""
+    def reset_url(self, user: AbstractUser, *, language: str | None = None) -> str:
+        """Absolute link for the mail, on the configured public domain, to the page in the mail's language."""
         base = (self.public_url or conf.settings.web.domain).rstrip("/")
-        return f"{base}{self.confirm_path(encode_user_id(user_identity(user)), self.generator().make_token(user))}"
+        path = self.confirm_path(encode_user_id(user_identity(user)), self.generator().make_token(user))
+        return f"{base}{path_in_language(path, language)}"
 
     async def deliver_reset_mail(self, user: AbstractUser, *, language: str | None = None) -> None:
         """Background task body: send the mail and log a failure instead of raising it."""
@@ -172,7 +175,7 @@ class PasswordResetFlow:
         context = {
             "user": user,
             "username": user.username,
-            "reset_url": self.reset_url(user),
+            "reset_url": self.reset_url(user, language=language),
             "site_name": self.site_name or conf.settings.core.resolved_site_name(),
             "expiry_hours": max(1, round(settings.expiry / 3600)),
         }
@@ -228,8 +231,8 @@ class PasswordResetFlow:
                 request,
                 name,
                 csrf_token=request.ctx.csrf_token,
-                login_url=self.login_path,
-                request_url=self.request_path,
+                login_url=localized_path(request, self.login_path),
+                request_url=localized_path(request, self.request_path),
                 expiry_hours=max(1, round(settings.expiry / 3600)),
                 **context,
             )
@@ -246,20 +249,20 @@ class PasswordResetFlow:
         @add_csrf_token()
         async def request_page(request: Any):
             if self.home_path is not None and is_authenticated(request):
-                return redirect(self.home_path)
-            return await page(request, "request", form=PasswordResetRequestForm(request=request), action=self.request_path)
+                return redirect(localized_path(request, self.home_path))
+            return await page(request, "request", form=PasswordResetRequestForm(request=request), action=localized_path(request, self.request_path))
 
         @csrf_protect()
         @add_csrf_token()
         async def request_submit(request: Any):
             form = PasswordResetRequestForm.from_request(request)
             if not await form.validate():
-                return await page(request, "request", form=form, action=self.request_path)
+                return await page(request, "request", form=form, action=localized_path(request, self.request_path))
             outcome = await self.request_reset(request, str(form.cleaned_data["email"]), language=getattr(request.ctx, "locale", None))
             if outcome is RequestOutcome.IP_LIMITED:
-                return await page(request, "request", status=429, form=form, action=self.request_path, rate_limited=True)
+                return await page(request, "request", status=429, form=form, action=localized_path(request, self.request_path), rate_limited=True)
             # Known and unknown addresses land on the same page: the answer must not reveal accounts.
-            return redirect(self.sent_path, status=303)
+            return redirect(localized_path(request, self.sent_path), status=303)
 
         @add_csrf_token()
         async def sent_page(request: Any):
@@ -270,7 +273,9 @@ class PasswordResetFlow:
             user = await self.verify(uidb64, token)
             if user is None:
                 return await page(request, "invalid")
-            return await page(request, "confirm", form=PasswordResetForm(request=request), action=request.path, username=user.username)
+            return await page(
+                request, "confirm", form=PasswordResetForm(request=request), action=original_request_path(request), username=user.username
+            )
 
         @csrf_protect()
         @add_csrf_token()
@@ -280,9 +285,9 @@ class PasswordResetFlow:
                 return await page(request, "invalid")
             form = PasswordResetForm.from_request(request)
             if not await form.validate():
-                return await page(request, "confirm", form=form, action=request.path, username=user.username)
+                return await page(request, "confirm", form=form, action=original_request_path(request), username=user.username)
             await self.complete(request, user, str(form.cleaned_data["password"]))
-            return redirect(self.done_path, status=303)
+            return redirect(localized_path(request, self.done_path), status=303)
 
         @add_csrf_token()
         async def done_page(request: Any):

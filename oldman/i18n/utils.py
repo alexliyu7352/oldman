@@ -1,5 +1,7 @@
 """Language-code and path helpers shared by core and Web i18n."""
 
+from typing import Any
+
 from babel import Locale
 from babel.core import UnknownLocaleError, get_locale_identifier, parse_locale
 
@@ -51,3 +53,12 @@ def split_language_from_path(path: str) -> tuple[str, str]:
         return "", path
     clean_path = f"/{remainder}" if separator else "/"
     return prefix, clean_path
+
+
+def original_request_path(request: Any) -> str:
+    """The path the browser asked for, with its language prefix.
+
+    开了 ``i18n.use_i18n_path`` 时 ``request.path`` 是去掉前缀后用来路由的路径；要还给浏览器的地址、按地址区分的缓存都用这个。
+    """
+    original_path = getattr(getattr(request, "ctx", None), "original_path", None)
+    return str(original_path if original_path is not None else getattr(request, "path", "") or "/")

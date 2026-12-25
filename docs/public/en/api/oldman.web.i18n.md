@@ -76,6 +76,26 @@ def language_switch_url(request: Any, language: str, *, default_language: str, u
 
 The current page in `language`: a path prefix when i18n paths are on, never a stale ?lang= override.
 
+## `localized_path`
+
+function · defined in `oldman.web.i18n.paths`
+
+```python
+def localized_path(request: Any, path: str) -> str
+```
+
+`path` in the language of the address the browser asked for.
+
+## `path_in_language`
+
+function · defined in `oldman.web.i18n.paths`
+
+```python
+def path_in_language(path: str, language: str | None) -> str
+```
+
+`path` under the prefix of `language`; unchanged for the default language and while language paths are off.
+
 ## `translation`
 
 value · defined in `oldman.web.i18n.translation`
@@ -231,7 +251,7 @@ Write a manifest from the same validated settings snapshot as catalogs.
 
 ## Module `oldman.web.i18n.paths`
 
-Language-prefixed paths: route ``/zh-hans/items/7`` as ``/items/7`` and remember the language.
+Language-prefixed paths: route ``/zh-hans/items/7`` as ``/items/7``, and put the language back on addresses sent out.
 
 Import with `from oldman.web.i18n.paths import <name>`.
 

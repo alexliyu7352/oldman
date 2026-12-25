@@ -272,7 +272,7 @@ Members:
 - `def generator() -> PasswordResetTokenGenerator` — Token generator bound to this flow's reset settings (lifetime from `auth_settings`).
 - `def limiter() -> RateLimiter`
 - `async def request_reset(request: Any, email: str, *, language: str | None=None) -> RequestOutcome` — Apply both limits, look the address up and mail the link when there is an active account.
-- `def reset_url(user: AbstractUser) -> str` — Absolute link for the mail, on the configured public domain.
+- `def reset_url(user: AbstractUser, *, language: str | None=None) -> str` — Absolute link for the mail, on the configured public domain, to the page in the mail's language.
 - `async def deliver_reset_mail(user: AbstractUser, *, language: str | None=None) -> None` — Background task body: send the mail and log a failure instead of raising it.
 - `async def send_reset_mail(user: AbstractUser, *, language: str | None=None) -> int` — Send the templated reset mail to the user's address; raises when the backend fails.
 - `async def verify(uidb64: str, token: str) -> AbstractUser | None` — The active user a link belongs to, or None when the id or token does not hold.

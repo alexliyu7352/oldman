@@ -48,6 +48,7 @@ from oldman.web.auth.tables import USER_FILTER_FIELDS, UserTable
 from oldman.web.auth.user_session import SIGN_IN_AGAIN_DELAY_MS
 from oldman.web.authentication import request_user
 from oldman.web.http import access_denied_response
+from oldman.web.i18n.paths import localized_path
 from oldman.web.messages.actions import DashboardActivityAction, recent_activity
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
@@ -75,7 +76,7 @@ async def finish_user_change(request: Any, user_id: int, *, login_url: str) -> B
                 text=gettext("Your password was updated. Please sign in again.", request=request),
                 icon="success",
             ),
-            RedirectAction(url=login_url, delay_ms=SIGN_IN_AGAIN_DELAY_MS),
+            RedirectAction(url=localized_path(request, login_url), delay_ms=SIGN_IN_AGAIN_DELAY_MS),
         ],
     )
 
