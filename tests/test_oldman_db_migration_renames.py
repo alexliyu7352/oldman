@@ -465,6 +465,52 @@ class SteppedRenameTests(MigrationProjectTestCase):
             """,
         )
 
+    def test_a_table_with_a_computed_column_is_compared(self) -> None:
+        """Alembic's own comparison knows computed columns; its hook for a custom one fails on them."""
+        self.step(
+            """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+                stock: Mapped[int]
+                total: Mapped[int | None] = mapped_column(sa.Computed("stock + 1"))
+            """,
+            """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""",
+        )
+
+    PRICED = """
+        class Shop(DatabaseModel):
+            __tablename__ = "shop"
+            id: Mapped[int] = mapped_column(primary_key=True)
+            price: Mapped[object] = mapped_column(sa.Numeric(10, 2))
+    """
+
+    def test_a_column_renamed_with_a_wider_type_gets_both(self) -> None:
+        """Numeric(10, 2) and Numeric() are one type to Alembic; the rename used to keep the old one without a word."""
+        self.step(self.PRICED, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            self.PRICED.replace("price:", "cost:").replace("Numeric(10, 2)", "Numeric()"),
+            """
+            source = generate(confirm=True)
+            assert "new_column_name='cost'" in source and "type_=sa.Numeric()" in source, source
+            """,
+        )
+
+    def test_a_table_with_another_type_is_not_offered_as_the_renamed_one(self) -> None:
+        """The rename moves the table as it is, so accepting it would drop the difference."""
+        self.step(self.PRICED, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            self.PRICED.replace('"shop"', '"store"').replace("Numeric(10, 2)", "Numeric()"),
+            """
+            try:
+                generate(confirm=True)
+            except AssertionError as error:
+                assert "removes its data" in str(error), error
+            else:
+                raise AssertionError("the table was renamed")
+            """,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

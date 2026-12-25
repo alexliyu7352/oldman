@@ -163,6 +163,68 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         self.assertNotIn("shop_post", self.tables())
         self.assertNotIn("phone", self.column_types("oldman_user"))
 
+    def test_defaults_types_and_checks_are_compared_as_mysql_stores_them(self) -> None:
+        """MySQL writes 0 as 0.00, true as 1 and NOT (stock > 9) as stock <= 9; none of it is a change of the model."""
+        models = """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                __table_args__ = (
+                    sa.CheckConstraint("NOT (stock > 9)", name="ck_shop_stock"),
+                    sa.CheckConstraint("kind != 'a' AND (stock > 0 OR price > 0)", name="ck_shop_kind"),
+                )
+                id: Mapped[int] = mapped_column(primary_key=True)
+                kind: Mapped[str] = mapped_column(sa.String(20, collation="utf8mb4_bin"), server_default="x")
+                stock: Mapped[int] = mapped_column(server_default="0")
+                price: Mapped[object] = mapped_column(sa.Numeric(10, 2), server_default="0")
+                active: Mapped[bool] = mapped_column(sa.Boolean(create_constraint=True, name="ck_shop_active"), server_default=sa.true())
+                since: Mapped[dt.datetime] = mapped_column(server_default="2020-01-01 00:00:00")
+            sa.CheckConstraint(Shop.__table__.c.price >= 0, name="ck_shop_price")
+            class Total(DatabaseModel):
+                __tablename__ = "total"
+                id: Mapped[int] = mapped_column(primary_key=True)
+                stock: Mapped[int] = mapped_column(server_default="0")
+                total: Mapped[int | None] = mapped_column(sa.Computed("stock + 1"))
+        """
+        self.step(models, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step(
+            models.replace('server_default="0")\n                active', 'server_default="0.5")\n                active').replace(
+                "2020-01-01", "2021-01-01"
+            ),
+            """changed = differences(); assert {name for _app, _kind, name in changed} == {"price", "since"}, changed""",
+        )
+        self.step(
+            models.replace('"shop"', '"store"').replace("ck_shop", "ck_store"),
+            """
+            source = generate(confirm=True)
+            assert "op.rename_table('shop', 'store')" in source, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+
+    def test_a_column_renamed_with_another_type_gets_both(self) -> None:
+        """INTEGER and INTEGER UNSIGNED, LONGTEXT and JSON are the same to Alembic; the rename used to keep the old type."""
+        models = """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+                stock: Mapped[int] = mapped_column(sa.Integer)
+                data: Mapped[str] = mapped_column(mysql.LONGTEXT)
+        """
+        self.step(models, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            models.replace("stock:", "amount:").replace("sa.Integer)", "mysql.INTEGER(unsigned=True))"),
+            """generate(confirm=True); migrate(project, Answers("all"))""",
+        )
+        self.step(
+            models.replace("stock:", "amount:")
+            .replace("sa.Integer)", "mysql.INTEGER(unsigned=True))")
+            .replace("data:", "payload:")
+            .replace("mysql.LONGTEXT", "sa.JSON"),
+            """generate(confirm=True); migrate(project, Answers("all")); assert differences() == set(), differences()""",
+        )
+        self.assertEqual({"id": "int", "amount": "int unsigned", "payload": "json"}, self.column_types("shop"))
+
     RENAMED = """
         class Owner(DatabaseModel):
             __tablename__ = "shop_owner"
@@ -244,6 +306,35 @@ class MySQLMigrationTests(MigrationProjectTestCase):
             """,
         )
         self.assertEqual([("a", 0)], self.server.query(self.database, "SELECT code, active FROM shop"))
+
+    def test_a_table_whose_check_means_something_else_is_not_adopted(self) -> None:
+        """Only the parentheses differ, but the database would accept rows the model forbids."""
+        self.step("", "")
+        self.server.query(
+            self.database,
+            "CREATE TABLE shop (id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, a INTEGER NOT NULL, b INTEGER NOT NULL, c INTEGER NOT NULL, "
+            "CONSTRAINT ck_shop CHECK ((a > 0 AND b > 0) OR c > 0))",
+        )
+        self.step(
+            """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                __table_args__ = (sa.CheckConstraint("a > 0 AND (b > 0 OR c > 0)", name="ck_shop"),)
+                id: Mapped[int] = mapped_column(primary_key=True)
+                a: Mapped[int]
+                b: Mapped[int]
+                c: Mapped[int]
+            """,
+            """
+            from oldman.db.migrations.autogenerate import MigrationAdoptionConflict
+            try:
+                generate("adopt")
+            except MigrationAdoptionConflict as error:
+                assert "check constraints differ" in str(error), error
+            else:
+                raise AssertionError("the table was adopted")
+            """,
+        )
 
     def test_lost_state_is_rebuilt_from_the_existing_tables(self) -> None:
         self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all"))""")

@@ -8,41 +8,39 @@ from typing import Any
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import ops
-from sqlalchemy.dialects import mysql, postgresql, sqlite
+from sqlalchemy.dialects import postgresql, sqlite
 
-from oldman.db.migrations.comparison import compare_server_default, normalized_check
+from oldman.db.migrations.comparison import column_type_changed, normalized_check, stored_defaults_differ
 from oldman.db.migrations.revisions import _render_operations
 
 
-class ServerDefaultComparisonTests(unittest.TestCase):
-    """The answers on MySQL; None leaves the comparison to Alembic."""
-
-    def compare(self, type_: sa.types.TypeEngine[Any], inspected: str | None, declared: str | None, dialect: str = "mysql") -> bool | None:
-        context = MigrationContext.configure(dialect_name=dialect)
-        column = sa.Column("value", type_)
-        return compare_server_default(context, column, column, inspected, None, declared)
+class StoredFormTests(unittest.TestCase):
+    """What can be settled without asking a MySQL server; the rest is in test_oldman_db_migration_mysql."""
 
     def test_the_names_of_the_current_time_are_one_default(self) -> None:
-        for inspected, declared in (("(now())", "now()"), ("CURRENT_TIMESTAMP", "(CURRENT_TIMESTAMP)"), ("CURRENT_TIMESTAMP(6)", "now(6)")):
-            self.assertIs(False, self.compare(sa.DateTime(), inspected, declared), (inspected, declared))
-        self.assertIs(True, self.compare(sa.DateTime(), "CURRENT_TIMESTAMP(6)", "now()"))
+        def differ(first: str, second: str) -> bool:
+            return stored_defaults_differ(sa.DefaultClause(sa.text(first)), sa.DefaultClause(sa.text(second)))
 
-    def test_boolean_words_and_digits_are_one_default(self) -> None:
-        self.assertIs(False, self.compare(sa.Boolean(), "'1'", "true"))
-        self.assertIs(False, self.compare(sa.Boolean(), "'0'", "0"))
-        self.assertIs(True, self.compare(sa.Boolean(), "'1'", "false"))
+        for first, second in (("(now())", "CURRENT_TIMESTAMP"), ("CURRENT_TIMESTAMP", "(localtime())"), ("CURRENT_TIMESTAMP(6)", "(now(6))")):
+            self.assertFalse(differ(first, second), (first, second))
+        self.assertTrue(differ("CURRENT_TIMESTAMP(6)", "(now())"))
+        self.assertTrue(differ("'now()'", "(now())"))
+        self.assertTrue(differ("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP"))
+        self.assertTrue(stored_defaults_differ(sa.DefaultClause("0"), None))
 
-    def test_other_defaults_are_left_to_alembic(self) -> None:
-        self.assertIsNone(self.compare(sa.String(20), "'now()'", "now()"))
-        self.assertIsNone(self.compare(sa.Integer(), "'1'", "true"))
-        self.assertIsNone(self.compare(sa.DateTime(), None, "now()"))
-        self.assertIsNone(self.compare(sa.DateTime(), "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP", "now()"))
-        self.assertIsNone(self.compare(sa.Boolean(), "'1'", "false", dialect="sqlite"))
+    def test_checks_differ_by_more_than_spacing_and_case(self) -> None:
+        self.assertEqual(normalized_check("(`kind` = _utf8mb4'x')"), normalized_check("(`KIND`  = 'x')"))
+        self.assertNotEqual(normalized_check("a > 0 AND (b > 0 OR c > 0)"), normalized_check("(a > 0 AND b > 0) OR c > 0"))
 
-    def test_checks_lose_the_formatting_only_mysql_adds(self) -> None:
-        stored = "((`kind` in (_utf8mb4'x',_utf8mb4'y')) and (`a` <> `b`))"
-        self.assertEqual(normalized_check("kind IN ('x', 'y') AND a != b", mysql.dialect()), normalized_check(stored, mysql.dialect()))
-        self.assertNotEqual(normalized_check("(a >= 0)", sqlite.dialect()), normalized_check("a >= 0", sqlite.dialect()))
+    def test_a_type_that_only_lost_its_arguments_is_changed(self) -> None:
+        """Alembic's own comparison calls these equal, and a renamed column would keep the old type unnoticed."""
+        for dialect, old, new in (
+            (postgresql.dialect(), sa.Numeric(10, 2), sa.Numeric()),
+            (postgresql.dialect(), sa.Integer(), postgresql.ARRAY(sa.Integer())),
+            (sqlite.dialect(), sa.String(50), sa.String()),
+        ):
+            self.assertTrue(column_type_changed(sa.Column("value", old), sa.Column("value", new), dialect), (old, new))
+        self.assertFalse(column_type_changed(sa.Column("value", sa.String(50)), sa.Column("value", sa.VARCHAR(50)), sqlite.dialect()))
 
 
 class RevisionImportTests(unittest.TestCase):

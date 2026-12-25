@@ -23,16 +23,17 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy import inspect as sqlalchemy_inspect
-from sqlalchemy.engine import Connection, Dialect
+from sqlalchemy.engine import Connection
 
 from oldman.auth.base import USER_TABLE_OWNER_LABEL
 from oldman.db.migrations.alembic import build_alembic_config, load_migration_graph
 from oldman.db.migrations.comparison import (
     column_default_changed,
     column_type_changed,
-    compare_server_default,
     is_mysql,
     normalized_check,
+    stored_defaults_differ,
+    stored_form,
 )
 from oldman.db.migrations.interaction import (
     ExactMigrationInteraction,
@@ -186,7 +187,7 @@ def collect_schema_changes(
         opts={
             "target_metadata": metadata.metadata,
             "compare_type": True,
-            "compare_server_default": compare_server_default,
+            "compare_server_default": True,
             "render_as_batch": connection.dialect.name == "sqlite",
             "include_name": include_name,
             "include_object": include_object,
@@ -200,7 +201,7 @@ def collect_schema_changes(
         connection,
         metadata,
         state,
-        upgrade_ops.ops,
+        _without_rewritten_defaults(connection, metadata.metadata, upgrade_ops.ops),
     )
     grouped = _group_operations(project, metadata, state, ordered_operations)
     return _add_ownership_changes(
@@ -359,11 +360,8 @@ def _ownership_structure_errors(
     if actual_primary_key != expected_primary_key:
         errors.append(f"primary key is {actual_primary_key!r}, expected {expected_primary_key!r}")
 
-    dialect = connection.dialect
-    actual_checks = {
-        normalized_check(check.get("sqltext", ""), dialect) for check in inspector.get_check_constraints(table.name, schema=table.schema)
-    }
-    expected_checks = {normalized_check(constraint.sqltext, dialect) for constraint in table.constraints if isinstance(constraint, CheckConstraint)}
+    actual_checks = {normalized_check(check.get("sqltext", "")) for check in inspector.get_check_constraints(table.name, schema=table.schema)}
+    expected_checks = set(stored_form(connection, table, existing=table.name).checks.values())
     if actual_checks != expected_checks:
         errors.append("check constraints differ")
     return tuple(errors)
@@ -415,7 +413,7 @@ def table_structure_errors(
         opts={
             "target_metadata": metadata.metadata,
             "compare_type": True,
-            "compare_server_default": compare_server_default,
+            "compare_server_default": True,
             "render_as_batch": connection.dialect.name == "sqlite",
             "include_name": include_name,
             "include_object": include_object,
@@ -425,7 +423,8 @@ def table_structure_errors(
     upgrade_ops = script.upgrade_ops
     if upgrade_ops is None:
         raise RuntimeError("Alembic did not produce an upgrade operation tree.")
-    changed_names = {table_name for operation in upgrade_ops.ops if (table_name := _operation_table_name(operation)) is not None}
+    operations = _without_rewritten_defaults(connection, metadata.metadata, upgrade_ops.ops)
+    changed_names = {table_name for operation in operations if (table_name := _operation_table_name(operation)) is not None}
     return MappingProxyType(
         {
             name: _ownership_structure_errors(
@@ -436,6 +435,38 @@ def table_structure_errors(
             for name in table_names
         }
     )
+
+
+def _without_rewritten_defaults(
+    connection: Connection,
+    metadata: MetaData,
+    operations: Sequence[ops.MigrateOperation],
+) -> list[ops.MigrateOperation]:
+    """On MySQL, leave out default changes that are only MySQL's own way of writing the model's default.
+
+    ``0`` 在小数列上读回来是 ``0.00``，``true`` 读回来是 ``1``，Alembic 会当成改了，于是永远得不到「没有变化」。不用 Alembic 的
+    ``compare_server_default`` 回调：它碰到计算列会报错。
+    """
+    if not is_mysql(connection.dialect):
+        return list(operations)
+    kept: list[ops.MigrateOperation] = []
+    for operation in operations:
+        changed = [
+            child
+            for child in (operation.ops if isinstance(operation, ops.ModifyTableOps) else ())
+            if isinstance(child, ops.AlterColumnOp) and child.modify_server_default is not False
+        ]
+        if not changed or not isinstance(operation, ops.ModifyTableOps):
+            kept.append(operation)
+            continue
+        stored = stored_form(connection, metadata.tables[operation.table_name], existing=operation.table_name)
+        for child in changed:
+            if not stored_defaults_differ(child.existing_server_default, stored.columns[child.column_name].server_default):
+                child.modify_server_default = False
+        children = [child for child in operation.ops if not isinstance(child, ops.AlterColumnOp) or child.has_changes()]
+        if children:
+            kept.append(ops.ModifyTableOps(operation.table_name, children, schema=operation.schema))
+    return kept
 
 
 def _append_adoption(
@@ -704,7 +735,7 @@ def _resolve_table_intent(
         old_name: _table_object_reconciliation(
             reflected.tables[old_name],
             current_tables[new_name],
-            connection.dialect,
+            connection,
         )
         for old_name, new_name in rename_pairs.items()
     }
@@ -789,11 +820,13 @@ def _table_shapes_match(
 ) -> bool:
     """Compare logical table structure while ignoring the table identity itself."""
     context = MigrationContext.configure(connection)
-    old_columns, new_columns = tuple(old_table.columns), tuple(new_table.columns)
+    stored = stored_form(connection, new_table, existing=old_table.name)
+    old_columns, new_columns = tuple(old_table.columns), tuple(stored.columns.values())
     if tuple((column.name, column.nullable) for column in old_columns) != tuple((column.name, column.nullable) for column in new_columns):
         return False
     if any(
-        column_type_changed(context, old, new) or column_default_changed(context, old, new) for old, new in zip(old_columns, new_columns, strict=True)
+        column_type_changed(old, new, connection.dialect) or column_default_changed(context, old, new)
+        for old, new in zip(old_columns, new_columns, strict=True)
     ):
         return False
     if tuple(column.name for column in old_table.primary_key.columns) != tuple(column.name for column in new_table.primary_key.columns):
@@ -835,14 +868,12 @@ def _table_shapes_match(
     if old_foreign_keys != new_foreign_keys:
         return False
 
-    dialect = connection.dialect
     old_checks = {
-        normalized_check(constraint.sqltext, dialect).replace(old_table.name.casefold(), new_table.name.casefold())
+        normalized_check(constraint.sqltext).replace(old_table.name.casefold(), new_table.name.casefold())
         for constraint in old_table.constraints
         if isinstance(constraint, CheckConstraint)
     }
-    new_checks = {normalized_check(constraint.sqltext, dialect) for constraint in new_table.constraints if isinstance(constraint, CheckConstraint)}
-    return old_checks == new_checks
+    return old_checks == set(stored.checks.values())
 
 
 def _keys_match(old_table: Table, new_table: Table, connection: Connection) -> bool:
@@ -868,9 +899,10 @@ def _keys_match(old_table: Table, new_table: Table, connection: Connection) -> b
 def _table_object_reconciliation(
     old_table: Table,
     new_table: Table,
-    dialect: Dialect,
+    connection: Connection,
 ) -> list[ops.MigrateOperation]:
     """Recreate named indexes/constraints whose name followed the old table."""
+    dialect = connection.dialect
     operations: list[ops.MigrateOperation] = []
     old_indexes = {(tuple(column.name for column in index.columns), bool(index.unique)): index for index in old_table.indexes}
     new_indexes = {(tuple(column.name for column in index.columns), bool(index.unique)): index for index in new_table.indexes}
@@ -894,13 +926,14 @@ def _table_object_reconciliation(
         # MySQL refuses to drop the only index a foreign key can use, so there the new one comes first.
         operations.extend((replacement, drop) if is_mysql(dialect) else (drop, replacement))
 
+    stored_checks = stored_form(connection, new_table, existing=old_table.name).checks
     old_constraints = {
-        _constraint_shape(constraint, old_table, new_table.name, dialect): constraint
+        _constraint_shape(constraint, old_table, new_table.name): constraint
         for constraint in old_table.constraints
         if not isinstance(constraint, PrimaryKeyConstraint)
     }
     new_constraints = {
-        _constraint_shape(constraint, new_table, new_table.name, dialect): constraint
+        _constraint_shape(constraint, new_table, new_table.name, stored_checks): constraint
         for constraint in new_table.constraints
         if not isinstance(constraint, PrimaryKeyConstraint)
     }
@@ -934,14 +967,14 @@ def _constraint_shape(
     constraint: Constraint,
     table: Table,
     normalized_table_name: str,
-    dialect: Dialect,
+    stored_checks: Mapping[CheckConstraint, str] = MappingProxyType({}),
 ) -> tuple[Any, ...]:
     """Describe a non-PK constraint without its generated name."""
     columns = tuple(column.name for column in getattr(constraint, "columns", ()))
     if isinstance(constraint, UniqueConstraint):
         return ("unique", columns)
     if isinstance(constraint, CheckConstraint):
-        expression = normalized_check(constraint.sqltext, dialect).replace(
+        expression = stored_checks.get(constraint, normalized_check(constraint.sqltext)).replace(
             table.name.casefold(),
             normalized_table_name.casefold(),
         )
@@ -1186,6 +1219,7 @@ def _rename_column_operation(
     context = MigrationContext.configure(connection)
     old_default = old_column.server_default
     new_default = new_column.server_default
+    stored_column = stored_form(connection, new_column.table, existing=table_name).columns[str(new_column.name)]
     return ops.AlterColumnOp(
         table_name,
         dropped.column_name,
@@ -1195,9 +1229,9 @@ def _rename_column_operation(
         existing_server_default=old_default,
         existing_comment=old_column.comment,
         modify_name=str(new_column.name),
-        modify_type=new_column.type if column_type_changed(context, old_column, new_column) else None,
+        modify_type=new_column.type if column_type_changed(old_column, stored_column, connection.dialect) else None,
         modify_nullable=(new_column.nullable if old_column.nullable != new_column.nullable else None),
-        modify_server_default=new_default if column_default_changed(context, old_column, new_column) else False,
+        modify_server_default=new_default if column_default_changed(context, old_column, stored_column) else False,
         modify_comment=(new_column.comment if old_column.comment != new_column.comment else False),
     )
 

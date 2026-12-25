@@ -1,22 +1,26 @@
 """Compare columns and checks the way the connected database stores them, not the way they were written.
 
-数据库读回来的写法常和模型里的不同：SQLite 把 ``now()`` 存成 ``CURRENT_TIMESTAMP``；MySQL 没有布尔类型，``true`` 读回来是 ``'1'``，
-``(CURRENT_TIMESTAMP)`` 读回来是 ``now()``，CHECK 还会加上反引号和括号。生成迁移、判断改名、接管已有表都用这里的同一套比较，
-否则同一列在一处算相同、在另一处算不同。
+MySQL 读回来的写法和模型里的常常不同：没有布尔类型，``true`` 读回来是 ``'1'``，``server_default="0"`` 的小数列读回来是 ``'0.00'``，
+``NOT (a > 3)`` 读回来是 ``a <= 3``。这些改写列不完，所以不在这里猜：把模型的定义交给 MySQL 建成临时表，读回来再比较。
+生成迁移、判断改名、接管已有表都用这里的同一套比较。
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from alembic.migration import MigrationContext
-from sqlalchemy import Boolean, Column, DefaultClause
+from sqlalchemy import Boolean, CheckConstraint, Column, ColumnElement, Connection, DefaultClause, Enum, MetaData, Table, column, inspect, text
 from sqlalchemy.engine import Dialect
+from sqlalchemy.sql import visitors
+from sqlalchemy.types import TypeEngine
 
 _MYSQL_DIALECTS = frozenset({"mysql", "mariadb"})
-_CURRENT_TIME = re.compile(r"(?:now|current_timestamp|localtime|localtimestamp)(?:\((\d*)\))?")
-_BOOLEAN_DEFAULTS = {"1": "1", "true": "1", "0": "0", "false": "0"}
+_CURRENT_TIME = re.compile(r"\(?(?:now|current_timestamp|localtime|localtimestamp)(?:\((\d*)\))?\)?", re.IGNORECASE)
+_PROBE_TABLE = "oldman_stored_form"
 
 
 def is_mysql(dialect: Dialect) -> bool:
@@ -24,71 +28,100 @@ def is_mysql(dialect: Dialect) -> bool:
     return dialect.name in _MYSQL_DIALECTS
 
 
-def compare_server_default(
-    context: MigrationContext,
-    inspected_column: Column[Any],
-    metadata_column: Column[Any],
-    inspected_default: str | None,
-    metadata_default: object,
-    rendered_metadata_default: str | None,
-) -> bool | None:
-    """Alembic's ``compare_server_default`` hook: settle what its MySQL comparison reports as changed.
+@dataclass(frozen=True)
+class StoredForm:
+    """A model table's columns and checks as the connected database reports them once stored."""
 
-    返回 False 表示相同，True 表示不同，None 交回 Alembic 自己比较。只处理两种 MySQL 写法：「当前时间」的几个同义名，以及布尔列的
-    ``true``/``false`` 与 ``1``/``0``。
+    columns: Mapping[str, Column[Any]]
+    checks: Mapping[CheckConstraint, str]
+
+
+def stored_form(connection: Connection, declared: Table, *, existing: str) -> StoredForm:
+    """How the database would store a model's columns and checks next to the table named ``existing``.
+
+    MySQL 上建一张临时表再读回来：只有当前连接看得到，不会提交当前事务，用完就删；账号要有 CREATE TEMPORARY TABLES 权限。
+    字符集跟 ``existing`` 一致，否则同一个类型会因为表的默认字符集不同而写法不同。其他数据库直接用模型自己的定义。
     """
-    del inspected_column, metadata_default
-    if not is_mysql(context.dialect) or inspected_default is None or rendered_metadata_default is None:
-        return None
-    inspected = _bare_default(inspected_default)
-    declared = _bare_default(rendered_metadata_default)
-    if isinstance(metadata_column.type, Boolean):
-        inspected_value = _BOOLEAN_DEFAULTS.get(inspected.strip("'"))
-        declared_value = _BOOLEAN_DEFAULTS.get(declared.strip("'"))
-        return None if inspected_value is None or declared_value is None else inspected_value != declared_value
-    inspected_time = _CURRENT_TIME.fullmatch(inspected)
-    declared_time = _CURRENT_TIME.fullmatch(declared)
-    if inspected_time is not None and declared_time is not None:
-        # now() and now(6) differ in fractional digits; an omitted precision is 0.
-        return int(inspected_time[1] or 0) != int(declared_time[1] or 0)
-    return None
+    checks = [constraint for constraint in declared.constraints if isinstance(constraint, CheckConstraint)]
+    if not is_mysql(connection.dialect):
+        return StoredForm(dict(declared.columns.items()), {check: normalized_check(check.sqltext) for check in checks})
+    options = {name: value for name, value in inspect(connection).get_table_options(existing).items() if name.endswith(("charset", "collate"))}
+    probe = Table(
+        _PROBE_TABLE,
+        MetaData(),
+        *(Column(item.name, _plain_type(item), nullable=item.nullable, server_default=_plain_default(item)) for item in declared.columns),
+        # MySQL keeps check names unique in a database, so the model's own names are taken.
+        *(CheckConstraint(_detached(check.sqltext), name=f"{_PROBE_TABLE}_{index}") for index, check in enumerate(checks)),
+        prefixes=["TEMPORARY"],
+        **options,
+    )
+    probe.create(connection, checkfirst=False)
+    try:
+        inspector = inspect(connection)
+        columns = Table(_PROBE_TABLE, MetaData(), autoload_with=connection).columns
+        texts = {check["name"]: normalized_check(check["sqltext"]) for check in inspector.get_check_constraints(_PROBE_TABLE)}
+    finally:
+        connection.execute(text(f"DROP TEMPORARY TABLE {_PROBE_TABLE}"))
+    return StoredForm(dict(columns.items()), {check: texts[f"{_PROBE_TABLE}_{index}"] for index, check in enumerate(checks)})
 
 
-def column_type_changed(context: MigrationContext, reflected: Column[Any], declared: Column[Any]) -> bool:
-    """Whether makemigrations would report a different type for this column."""
-    dialect = context.dialect
-    if str(reflected.type.compile(dialect=dialect)).casefold() == str(declared.type.compile(dialect=dialect)).casefold():
-        return False
-    return bool(context.impl.compare_type(reflected, declared))
+def column_type_changed(reflected: Column[Any], stored: Column[Any], dialect: Dialect) -> bool:
+    """Whether two columns have different types; ``stored`` comes from ``stored_form``."""
+    return str(reflected.type.compile(dialect=dialect)).casefold() != str(stored.type.compile(dialect=dialect)).casefold()
 
 
-def column_default_changed(context: MigrationContext, reflected: Column[Any], declared: Column[Any]) -> bool:
-    """Whether makemigrations would report a different server default for this column."""
-    old, new = reflected.server_default, declared.server_default
+def column_default_changed(context: MigrationContext, reflected: Column[Any], stored: Column[Any]) -> bool:
+    """Whether two columns have different server defaults; ``stored`` comes from ``stored_form``."""
+    old, new = reflected.server_default, stored.server_default
     if old is None and new is None:
         return False
     if not isinstance(old, DefaultClause | None) or not isinstance(new, DefaultClause | None):
         # Computed and identity columns have no default expression to compare.
         return True
-    old_text = _default_text(old, context.dialect)
-    new_text = _default_text(new, context.dialect)
-    changed = compare_server_default(context, reflected, declared, old_text, new, new_text)
-    if changed is None:
-        changed = context.impl.compare_server_default(reflected, declared, new_text, old_text)
-    return bool(changed)
+    if is_mysql(context.dialect):
+        return stored_defaults_differ(old, new)
+    return bool(context.impl.compare_server_default(reflected, stored, _default_text(new, context.dialect), _default_text(old, context.dialect)))
 
 
-def normalized_check(expression: object, dialect: Dialect) -> str:
-    """One check expression without the formatting the database adds to it.
+def normalized_check(expression: object) -> str:
+    """One check expression without differences in case, spacing and MySQL's character set prefix."""
+    folded = re.sub(r"\s+", " ", str(expression).strip()).casefold()
+    return re.sub(r"\b_[a-z0-9]+(?=')", "", folded)
 
-    MySQL 给每一层都加括号、给列名加反引号、给字符串加字符集前缀，所以在 MySQL 上去掉这些再比较。代价是只有括号位置不同的两个
-    表达式会被当成相同；MySQL 改写得更多的表达式（例如把 ``NOT (a > 3)`` 存成 ``a <= 3``）仍算不同。
+
+def stored_defaults_differ(first: object, second: object) -> bool:
+    """Compare two server defaults read back from MySQL.
+
+    MySQL 把 ``CURRENT_TIMESTAMP`` 和 ``(now())`` 分开存，意思却一样，所以「当前时间」的几个名字要当成相同，只比较小数位数。
     """
-    text = re.sub(r"\s+", " ", str(expression).strip()).casefold()
-    if not is_mysql(dialect):
-        return text
-    text = re.sub(r"\b_utf8mb[34](?=')", "", text).replace("!=", "<>")
-    return re.sub(r"[`()\s]", "", text)
+    texts = [str(default.arg) if isinstance(default, DefaultClause) else None for default in (first, second)]
+    times = [_CURRENT_TIME.fullmatch(item) if item is not None else None for item in texts]
+    if times[0] is not None and times[1] is not None:
+        return int(times[0][1] or 0) != int(times[1][1] or 0)
+    return texts[0] != texts[1]
+
+
+def _detached(expression: ColumnElement[Any]) -> ColumnElement[Any]:
+    """A check expression whose columns no longer belong to the model's table, so using it does not touch the model."""
+
+    def without_table(element: Any, **kw: Any) -> Any:
+        del kw
+        return column(element.name, element.type) if isinstance(element, Column) else None
+
+    return visitors.replacement_traverse(expression, {}, without_table)
+
+
+def _plain_type(source: Column[Any]) -> TypeEngine[Any]:
+    """The type of one probe column, without the check that Boolean and Enum can add on their own."""
+    type_ = source.type.copy()
+    if isinstance(type_, Boolean | Enum):
+        type_.create_constraint = False
+    return type_
+
+
+def _plain_default(source: Column[Any]) -> Any:
+    """The default to store with a probe column; a computed column has none."""
+    return source.server_default.arg if isinstance(source.server_default, DefaultClause) else None
 
 
 def _default_text(default: DefaultClause | None, dialect: Dialect) -> str | None:
@@ -100,10 +133,12 @@ def _default_text(default: DefaultClause | None, dialect: Dialect) -> str | None
     return str(default.arg.compile(dialect=dialect, compile_kwargs={"literal_binds": True}))
 
 
-def _bare_default(default: str) -> str:
-    """Drop the parentheses MySQL keeps around an expression default and fold its case."""
-    text = default.strip().casefold()
-    return text[1:-1].strip() if text.startswith("(") and text.endswith(")") else text
-
-
-__all__ = ["column_default_changed", "column_type_changed", "compare_server_default", "is_mysql", "normalized_check"]
+__all__ = [
+    "StoredForm",
+    "column_default_changed",
+    "column_type_changed",
+    "is_mysql",
+    "normalized_check",
+    "stored_defaults_differ",
+    "stored_form",
+]
