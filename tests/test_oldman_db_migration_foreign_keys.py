@@ -189,8 +189,35 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
         return self.server.url(self.database)
 
     def test_the_index_mysql_makes_for_an_added_foreign_key_goes_with_it(self) -> None:
-        owner = table("owner")
-        self.round_trip(owner + table("item", "owner_id: Mapped[int | None]"), owner + table("item", points_to("owner.id")))
+        """The column may be there already, get another name in the same migration, or be new beside one that is there."""
+        kept = table("owner") + table("stock", "city: Mapped[int]", "zone: Mapped[int]", args='sa.UniqueConstraint("city", "zone")')
+        pair = 'sa.ForeignKeyConstraint(["city", "zone"], ["stock.city", "stock.zone"])'
+        self.round_trip(
+            kept
+            + table("item", "owner_id: Mapped[int | None]")
+            + table("visit", "owner_id: Mapped[int | None]")
+            + table("line", "city: Mapped[int]"),
+            kept
+            + table("item", points_to("owner.id"))
+            + table("visit", points_to("owner.id", name="host_id"))
+            + table("line", "city: Mapped[int]", "zone: Mapped[int | None]", args=pair),
+        )
+
+    def test_a_foreign_key_over_two_columns_beside_one_that_starts_with_the_same_column(self) -> None:
+        """MySQL makes an index for the new one, which then serves the old one too and drops the index that did."""
+
+        def models(args: str) -> str:
+            return "".join(
+                [
+                    table("tenant"),
+                    table("member", points_to("tenant.id", name="tenant_id"), args='sa.UniqueConstraint("tenant_id", "id")'),
+                    table("post", points_to("tenant.id", name="tenant_id"), "member_id: Mapped[int | None]", args=args),
+                ]
+            )
+
+        index = "sa.Index('ix_post_member', 'member_id')"
+        both = f'{index}, sa.ForeignKeyConstraint(["tenant_id", "member_id"], ["member.tenant_id", "member.id"])'
+        self.round_trip(models(index), models(both))
 
     def test_an_index_added_to_a_foreign_key_can_be_taken_back(self) -> None:
         """MySQL drops its own index once another one fits, so on the way back the new one is all the foreign key has."""
@@ -218,6 +245,29 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
             ),
             check='assert "foreignkey" not in source.split("def downgrade")[0], source',
         )
+
+    def test_a_table_renamed_while_its_foreign_key_gets_an_index(self) -> None:
+        """MySQL drops the index it made itself as soon as the new one is there, and needs the new one until the way back is done."""
+
+        def models(prefix: str, index: str) -> str:
+            item = table(f"{prefix}_item", points_to(f"{prefix}_owner.id", index), "count: Mapped[int]")
+            return table(f"{prefix}_owner", "note: Mapped[int]") + item + table(f"{prefix}_visit", points_to("city.id", index)) + table("city")
+
+        self.round_trip(models("shop", ""), models("store", ", index=True"))
+
+    def test_an_adopted_table_with_an_indexed_foreign_key_can_be_given_back(self) -> None:
+        models = table("owner") + table("item", points_to("owner.id", ", index=True"))
+        self.server.query(self.database, "CREATE TABLE owner (id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY)")
+        self.server.query(
+            self.database,
+            "CREATE TABLE item (id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, owner_id INTEGER, INDEX ix_item_owner_id (owner_id), "
+            "CONSTRAINT real_name FOREIGN KEY (owner_id) REFERENCES owner (id))",
+        )
+        self.step(models, """generate("adopt"); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step_back_to_nothing(models)
+        self.database = self.server.create_database()
+        self.step(models, """migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step_back_to_nothing(models)
 
     def test_adopted_tables_that_point_to_each_other_keep_the_names_in_the_database(self) -> None:
         models = table("team", points_to("member.id", name="leader_id")) + table("member", points_to("team.id", name="team_id"))

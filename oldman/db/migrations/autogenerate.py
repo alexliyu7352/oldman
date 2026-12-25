@@ -1165,6 +1165,7 @@ def _table_object_reconciliation(
     old_indexes = {(tuple(column.name for column in index.columns), bool(index.unique)): index for index in old_table.indexes}
     new_indexes = {(tuple(column.name for column in index.columns), bool(index.unique)): index for index in new_table.indexes}
     new_unique = {tuple(column.name for column in item.columns): item for item in new_table.constraints if isinstance(item, UniqueConstraint)}
+    foreign_keys = {constraint.name for constraint in old_table.foreign_key_constraints}
     for key, old_index in old_indexes.items():
         # On MySQL a unique constraint is reflected as an index, and a foreign key's own index is not in the model.
         new_item = new_indexes.get(key) or (new_unique.get(key[0]) if key[1] else None)
@@ -1179,6 +1180,10 @@ def _table_object_reconciliation(
         if old_index.name is None or new_item.name is None:
             raise MigrationRenameConflict(f"Cannot safely reconcile an unnamed index while renaming {old_table.name!r}.")
         replacement = ops.CreateIndexOp.from_index(new_item) if isinstance(new_item, Index) else ops.AddConstraintOp.from_constraint(new_item)
+        if is_mysql(dialect) and old_index.name in foreign_keys:
+            # The index MySQL made for a foreign key carries its name, and goes away by itself once another one fits.
+            operations.append(replacement)
+            continue
         drop = ops.DropIndexOp.from_index(old_index)
         drop.table_name = new_table.name
         # MySQL refuses to drop the only index a foreign key can use, so there the new one comes first.
@@ -1635,44 +1640,63 @@ def _downgrade_for_mysql(connection: Connection, upgrade: ops.UpgradeOps, downgr
     升级加了索引，MySQL 会删掉它为外键自己补的那个，新索引就成了外键唯一能用的，降级直接删会报错误 1553：先拿掉外键，最后再加回。
     升级给已有的列加了外键，MySQL 会补一个同名索引，拿掉外键后它还在：降级时一起删。
     """
-    changes = [(operation.table_name, child) for operation in upgrade.ops if isinstance(operation, ops.ModifyTableOps) for child in operation.ops]
+    old_names = {operation.new_table_name: operation.table_name for operation in upgrade.ops if isinstance(operation, ops.RenameTableOp)}
+
+    def stored_name(name: str) -> str:
+        """The name the table has in the database, where the upgrade has not run yet."""
+        return old_names.get(name, name)
+
+    changes = [
+        (stored_name(operation.table_name), child)
+        for operation in upgrade.ops
+        if isinstance(operation, ops.ModifyTableOps)
+        for child in operation.ops
+    ]
     handled = {child.constraint_name for _, child in changes if isinstance(child, ops.DropConstraintOp)}
-    existing = set(sqlalchemy_inspect(connection).get_table_names())
+    created = {operation.table_name for operation in upgrade.ops if isinstance(operation, ops.CreateTableOp)}
+    existing = set(sqlalchemy_inspect(connection).get_table_names()) - created
     result: list[ops.MigrateOperation] = []
     # The table a foreign key points to may get its old name back only at the end.
     restored: list[ops.MigrateOperation] = []
     for forward, backward in zip(reversed(upgrade.ops), downgrade.ops, strict=True):
-        if not isinstance(forward, ops.ModifyTableOps) or not isinstance(backward, ops.ModifyTableOps) or forward.table_name not in existing:
+        if (
+            not isinstance(forward, ops.ModifyTableOps)
+            or not isinstance(backward, ops.ModifyTableOps)
+            or stored_name(forward.table_name) not in existing
+        ):
             result.append(backward)
             continue
-        table = Table(forward.table_name, MetaData(), autoload_with=connection)
-        added = [columns for columns in map(_added_key_columns, forward.ops) if columns]
-        affected = sorted(
-            (
-                constraint
-                for constraint in table.foreign_key_constraints
-                if constraint.name not in handled
-                and any(columns[: len(constraint.column_keys)] == tuple(constraint.column_keys) for columns in added)
-            ),
-            key=lambda constraint: str(constraint.name),
-        )
+        table = Table(stored_name(forward.table_name), MetaData(), autoload_with=connection)
         keys = [
             tuple(column.name for column in table.primary_key.columns),
             *(tuple(column.name for column in index.columns) for index in table.indexes),
         ]
-        keys.extend(_added_key_columns(child) for name, child in changes if name == forward.table_name)
-        left_over = [
-            ops.DropIndexOp(str(child.constraint_name), forward.table_name, schema=forward.schema)
+        own_changes = [child for name, child in changes if name == table.name]
+        keys.extend(map(_added_key_columns, own_changes))
+        columns = {*table.columns.keys(), *(child.modify_name for child in own_changes if isinstance(child, ops.AlterColumnOp))}
+        made = [
+            child
             for child in forward.ops
             if isinstance(child, ops.CreateForeignKeyOp)
-            and set(child.local_cols) <= set(table.columns.keys())
+            and not columns.isdisjoint(child.local_cols)
             and not any(key[: len(child.local_cols)] == tuple(child.local_cols) for key in keys)
         ]
-        children = [*(ops.DropConstraintOp.from_constraint(constraint) for constraint in affected), *backward.ops, *left_over]
+        added = [*filter(None, map(_added_key_columns, forward.ops)), *(tuple(child.local_cols) for child in made)]
+        affected = sorted(
+            (
+                constraint
+                for constraint in table.foreign_key_constraints
+                if constraint.name not in handled and any(key[: len(constraint.column_keys)] == tuple(constraint.column_keys) for key in added)
+            ),
+            key=lambda constraint: str(constraint.name),
+        )
+        left_over = [ops.DropIndexOp(str(child.constraint_name), forward.table_name, schema=forward.schema) for child in made]
+        taken_off = [ops.DropConstraintOp(str(constraint.name), backward.table_name, type_="foreignkey") for constraint in affected]
+        children = [*taken_off, *backward.ops, *left_over]
         result.append(ops.ModifyTableOps(backward.table_name, children, schema=backward.schema))
         if affected:
             additions = [ops.AddConstraintOp.from_constraint(constraint) for constraint in affected]
-            restored.append(ops.ModifyTableOps(backward.table_name, additions, schema=backward.schema))
+            restored.append(ops.ModifyTableOps(table.name, additions, schema=backward.schema))
     return ops.DowngradeOps(ops=[*result, *restored])
 
 
