@@ -458,6 +458,22 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
         up = """migrate(project, Answers("first use", "all"))"""
         self.step(table("card", points_to("oldman_user.id")), f"{up}; generate(); {up}", **project)
 
+    def test_a_foreign_key_on_the_user_model_of_another_app_is_left_alone(self) -> None:
+        """Only the App with the user model can take it off, in a migration of its own."""
+        _write_project(self.root, {"stock/__init__.py": "", "stock/apps.py": _app("stock"), "stock/migrations/__init__.py": ""})
+        project: dict[str, Any] = {"framework_apps": ("oldman.auth", "stock"), "user_model_path": "shop.models.Member"}
+        member = "import stock.models\n" + (
+            'class Member(AbstractUser):\n    team: Mapped[str | None] = mapped_column(sa.String(20), sa.ForeignKey("team.code"))\n'
+        )
+        up = """migrate(project, Answers("first use", "all"))"""
+        for index, source in (
+            ("", f"""{up}; make_migration(project, Answers("stock")); {up}; make_migration(project, Answers("shop")); {up}"""),
+            (", index=True", """source = make_migration(project, Answers("stock")).path.read_text(); assert "oldman_user" not in source, source"""),
+        ):
+            team = table("team", text_column("code", f", unique=True{index}"))
+            (self.root / "stock/models.py").write_text(_joined(MODEL_IMPORTS, team), encoding="utf-8")
+            self.step(member, source, **project)
+
     def test_foreign_keys_on_the_apps_own_user_model_are_taken_off_too(self) -> None:
         """Its table belongs to Auth, the columns the App adds belong to the App."""
 
