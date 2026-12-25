@@ -10,9 +10,11 @@ import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from alembic import op
 from alembic.autogenerate import render, render_python_code
+from alembic.autogenerate.api import AutogenContext
 from alembic.migration import MigrationContext
 from alembic.operations import ops
 from alembic.script import Script
@@ -295,24 +297,8 @@ def _write_revision(
             "render_as_batch": connection.dialect.name == "sqlite",
         },
     )
-    upgrades = (
-        render_python_code(
-            selected_upgrade,
-            render_as_batch=connection.dialect.name == "sqlite",
-            migration_context=migration_context,
-        )
-        if selected_upgrade.ops
-        else ""
-    )
-    downgrades = (
-        render_python_code(
-            selected_downgrade,
-            render_as_batch=connection.dialect.name == "sqlite",
-            migration_context=migration_context,
-        )
-        if selected_downgrade.ops
-        else ""
-    )
+    upgrades, upgrade_imports = _render_operations(selected_upgrade, migration_context)
+    downgrades, downgrade_imports = _render_operations(selected_downgrade, migration_context)
     generated = graph.script_directory.generate_revision(
         revision_id,
         message,
@@ -322,7 +308,7 @@ def _write_revision(
         version_path=str(location.path),
         upgrades=upgrades,
         downgrades=downgrades,
-        imports="",
+        imports="\n".join(sorted(upgrade_imports | downgrade_imports)),
     )
     if not isinstance(generated, Script):
         raise RuntimeError("Alembic did not write exactly one revision file.")
@@ -340,6 +326,33 @@ def _write_revision(
         path=generated_path,
         adoption_tables=changes.adoption_tables,
     )
+
+
+def _render_operations(
+    operations: ops.UpgradeOps | ops.DowngradeOps,
+    context: MigrationContext,
+) -> tuple[str, set[str]]:
+    """Render one direction of a revision, with the import lines its column types need.
+
+    数据库专用的类型渲染成 ``mysql.VARCHAR(...)``、``postgresql.JSONB(...)``，文件里得有对应的 import。Alembic 边渲染边收集它们，
+    但 ``render_python_code`` 不交出来，所以借它公开的 ``render_item`` 回调取得收集用的那个对象；回调返回 False，渲染结果不变。
+    """
+    if not operations.ops:
+        return "", set()
+    collected: list[AutogenContext] = []
+
+    def remember_context(type_: str, item: object, autogen_context: AutogenContext) -> Literal[False]:
+        del type_, item
+        collected.append(autogen_context)
+        return False
+
+    source = render_python_code(
+        operations,
+        render_as_batch=context.dialect.name == "sqlite",
+        render_item=remember_context,
+        migration_context=context,
+    )
+    return source, set(collected[0].imports) if collected else set()
 
 
 def _materialize_revision_operations(
