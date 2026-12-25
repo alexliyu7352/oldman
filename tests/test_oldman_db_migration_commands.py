@@ -299,6 +299,91 @@ class MigrationCommandTests(unittest.TestCase):
         )
         self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
+    def test_migrate_waits_for_a_connection_that_writes_to_the_same_file(self) -> None:
+        """SQLite refuses at once to let a transaction write that has read before the other one committed."""
+        completed = _run_project(
+            {
+                "shop/__init__.py": "",
+                "shop/apps.py": _app("shop"),
+                "shop/migrations/__init__.py": "",
+                "shop/migrations/a1.py": _revision("a1", None, "shop", "    pass", "    pass"),
+            },
+            _joined(
+                _project_source(("shop",)),
+                HELPERS,
+                """
+                import sqlite3
+                import threading
+
+                service = sqlite3.connect(database_path, check_same_thread=False, isolation_level=None)
+                service.execute("PRAGMA journal_mode=WAL")
+                service.execute("CREATE TABLE traffic (id INTEGER PRIMARY KEY)")
+
+                def write():
+                    service.execute("BEGIN IMMEDIATE")
+                    service.execute("INSERT INTO traffic DEFAULT VALUES")
+
+                write()
+                threading.Timer(0.5, service.execute, ("COMMIT",)).start()
+                assert migrate(project, Answers("first use", "all")).applied_revisions == ("a1",)
+
+                # Nobody commits this time: a migrate with nothing to do does not have to write.
+                write()
+                assert migrate(project, Answers()).applied_revisions == ()
+                """,
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+
+    def test_a_project_that_sets_up_its_own_sqlite_connections(self) -> None:
+        """Foreign keys it turns on do not delete rows when a table is rebuilt, and a transaction it begins is used."""
+        rebuild = "    with op.batch_alter_table('owner', recreate='always') as batch:\n        batch.add_column(sa.Column('{0}', sa.Integer()))"
+        completed = _run_project(
+            {
+                "shop/__init__.py": "",
+                "shop/apps.py": _app("shop"),
+                "shop/migrations/__init__.py": "",
+                "shop/migrations/a1.py": _revision(
+                    "a1",
+                    None,
+                    "shop",
+                    "    op.create_table('owner', sa.Column('id', sa.Integer(), primary_key=True))\n"
+                    "    op.create_table('item', sa.Column('id', sa.Integer(), primary_key=True),\n"
+                    "        sa.Column('owner_id', sa.Integer(), sa.ForeignKey('owner.id', ondelete='CASCADE')))\n"
+                    "    op.execute('INSERT INTO owner (id) VALUES (1)')\n"
+                    "    op.execute('INSERT INTO item (id, owner_id) VALUES (1, 1)')",
+                    "    pass",
+                ),
+                "shop/migrations/a2.py": _revision("a2", "a1", None, rebuild.format("size"), "    pass"),
+            },
+            _joined(
+                _project_source(("shop",)),
+                HELPERS,
+                f"""
+                import sqlite3
+                from sqlalchemy import event
+                from sqlalchemy.engine import Engine
+
+                def items():
+                    return sqlite3.connect(database_path).execute("SELECT count(*) FROM item JOIN owner ON owner.id = owner_id").fetchone()
+
+                @event.listens_for(Engine, "connect")
+                def check_foreign_keys(connection, record):
+                    connection.cursor().execute("PRAGMA foreign_keys=ON")
+
+                assert migrate(project, Answers("first use", "all")).applied_revisions == ("a1", "a2")
+                assert items() == (1,), items()
+
+                event.remove(Engine, "connect", check_foreign_keys)
+                event.listen(Engine, "begin", lambda connection: connection.exec_driver_sql("BEGIN"))
+                Path("shop/migrations/a3.py").write_text({_revision("a3", "a2", None, rebuild.format("weight"), "    pass")!r}, encoding="utf-8")
+                assert migrate(project, Answers("all")).applied_revisions == ("a3",)
+                assert items() == (1,), items()
+                """,
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+
     def test_downgrade_rejects_a_revision_required_by_an_applied_app(self) -> None:
         completed = _run_project(
             {

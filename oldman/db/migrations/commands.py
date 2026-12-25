@@ -430,16 +430,17 @@ async def _migrate(
         # Before the transaction: it locks a SQLite file, and MySQL keeps the internal tables when an adoption is refused.
         async with engine.connect() as connection:
             adopted = await connection.run_sync(_adopted_revisions, project, plan, interaction)
-        async with _transaction(engine) as connection:
-            if first_use:
-                await connection.run_sync(ensure_for_first_migrate, project)
-            await connection.run_sync(
-                _run_alembic,
-                project,
-                upgrade_revisions,
-                plan.scripts,
-                config_attributes={"oldman_skip_adoption_revisions": adopted},
-            )
+        if first_use or plan.scripts:
+            async with _transaction(engine) as connection:
+                if first_use:
+                    await connection.run_sync(ensure_for_first_migrate, project)
+                await connection.run_sync(
+                    _run_alembic,
+                    project,
+                    upgrade_revisions,
+                    plan.scripts,
+                    config_attributes={"oldman_skip_adoption_revisions": adopted},
+                )
         return MigrationResult(
             target_app=plan.target_app,
             applied_revisions=tuple(script.revision for script in plan.scripts),
@@ -844,12 +845,18 @@ def _execute_recovery(
 async def _transaction(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
     """Open the one transaction a command writes in: when it fails, nothing of it stays behind.
 
-    Python 的 SQLite 驱动只在改数据之前自动开始事务，建表、改表不算，所以要明确开始。
+    Python 的 SQLite 驱动只在改数据之前自动开始事务，建表、改表不算，所以要明确开始，并且一开始就取得写锁：
+    先读后写的事务遇到别的连接刚写过，SQLite 会立刻报 database is locked，不会等待。
+    项目让所有连接打开外键检查时，要在事务开始之前关掉，否则重建一张表会连带删掉指向它的行。
+    项目自己在每次连接开始时执行 BEGIN 的话，用它开始的那个事务。
     MySQL 每执行一条 DDL 就提交一次，做不到全部撤回；失败时 `_run_alembic` 会附上说明。
     """
     async with engine.begin() as connection:
         if connection.dialect.name == "sqlite":
-            await connection.exec_driver_sql("BEGIN")
+            driver: Any = (await connection.get_raw_connection()).driver_connection
+            if not driver.in_transaction:
+                await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+                await connection.exec_driver_sql("BEGIN IMMEDIATE")
         yield connection
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.migration_support import HELPERS
 from tests.test_oldman_db_makemigrations import (
     _app,
     _joined,
@@ -68,6 +69,46 @@ class MigrationRecoveryTests(unittest.TestCase):
             ),
         )
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def test_a_recovery_that_fails_leaves_nothing_behind(self) -> None:
+        completed = _run_project(
+            {
+                "reports/__init__.py": "",
+                "reports/apps.py": _app("reports"),
+                "reports/models.py": """
+                    from sqlalchemy.orm import Mapped, mapped_column
+                    from oldman.db import DatabaseModel
+                    class Report(DatabaseModel):
+                        __tablename__ = "report"
+                        id: Mapped[int] = mapped_column(primary_key=True)
+                """,
+                "reports/migrations/__init__.py": "",
+                "reports/migrations/r1.py": _revision("r1", None, "reports", "    pass", "    pass"),
+            },
+            _joined(
+                _project_source(("reports",)),
+                HELPERS,
+                """
+                import sqlite3
+                from unittest.mock import patch
+                from oldman.db.migrations.commands import RECOVERY_CONFIRMATION
+
+                database = sqlite3.connect(database_path)
+                database.execute("CREATE TABLE report (id INTEGER NOT NULL PRIMARY KEY)")
+                answers = lambda: Answers("state lost", enter=("migration-demo", RECOVERY_CONFIRMATION))
+                with patch("oldman.db.migrations.commands.set_table_ownership", side_effect=OSError("disk full")):
+                    try:
+                        migrate(project, answers())
+                    except OSError:
+                        pass
+                    else:
+                        raise AssertionError("the recovery did not fail")
+                assert database.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall() == [("report",)]
+                assert migrate(project, answers()).recovered
+                """,
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
     def test_partial_state_with_schema_drift_does_not_modify_internal_tables(self) -> None:
         completed = _run_project(
