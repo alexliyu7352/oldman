@@ -125,10 +125,19 @@ class DeadLinksTest(unittest.TestCase):
             (dist / "logo.svg").write_text("<svg/>")
             links = ["/docs/b#y", "/docs/b.html", "/docs/b/", "/", "#x", "/logo.svg", "https://e.com/q", "/docs/c", "/docs/b#z", "b#%E8%8A%82"]
             anchors = "".join(f'<a href="{link}">l</a>' for link in links)
-            (dist / "docs/a.html").write_text(f'<h1 id="x">a</h1>{anchors}', encoding="utf-8")
+            files = '<link rel="stylesheet" href="/gone.css"><img src="/logo.svg"><script src="/gone.js"></script><img src="https://e.com/p.png">'
+            (dist / "docs/a.html").write_text(f'{files}<h1 id="x">a</h1>{anchors}', encoding="utf-8")
             (dist / "docs/b.html").write_text('<h2 id="y">b</h2><h2 id="节">c</h2>', encoding="utf-8")
             (dist / "index.html").write_text("<p>home</p>")
-            self.assertEqual(["/docs/a: no such heading on the page: /docs/b#z", "/docs/a: no page at /docs/c"], stager.dead_links(dist))
+            self.assertEqual(
+                [
+                    "/docs/a: no file at /gone.css",
+                    "/docs/a: no file at /gone.js",
+                    "/docs/a: no such heading on the page: /docs/b#z",
+                    "/docs/a: no page at /docs/c",
+                ],
+                stager.dead_links(dist),
+            )
 
 
 if __name__ == "__main__":

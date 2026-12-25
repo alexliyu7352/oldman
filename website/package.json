@@ -9,7 +9,7 @@
     "check": "uv run --project .. python ../scripts/build-docs-site.py check",
     "verify": "uv run --project .. python ../scripts/build-docs-site.py verify",
     "dev": "pnpm stage && astro dev",
-    "build": "pnpm stage && astro build && pnpm verify",
+    "build": "pnpm stage && astro build --force && pnpm verify",
     "preview": "astro preview"
   },
   "dependencies": {

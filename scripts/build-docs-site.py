@@ -366,12 +366,13 @@ def stage(languages: dict[str, dict[str, Path]]) -> None:
 
 
 class Links(HTMLParser):
-    """The anchors of one built page and the addresses its links lead to."""
+    """The anchors of one built page, the addresses its links lead to, and the files it loads."""
 
     def __init__(self, page: Path) -> None:
         super().__init__()
         self.anchors: set[str] = set()
         self.targets: set[str] = set()
+        self.files: set[str] = set()
         self.feed(page.read_text(encoding="utf-8"))
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -380,10 +381,13 @@ class Links(HTMLParser):
             self.anchors.add(identifier)
         if tag == "a" and (target := values.get("href")):
             self.targets.add(target)
+        source = values.get("href") if tag == "link" and values.get("rel") in ("stylesheet", "preload") else values.get("src")
+        if source and source.startswith("/"):
+            self.files.add(source)
 
 
 def dead_links(dist: Path) -> list[str]:
-    """Links between the built pages that lead to no page, or to an anchor the page does not have."""
+    """Links between the built pages that lead to no page or to an anchor the page does not have, and missing files."""
 
     def address(page: Path) -> str:
         path = f"/{page.relative_to(dist).as_posix().removesuffix('.html')}"
@@ -392,6 +396,7 @@ def dead_links(dist: Path) -> list[str]:
     pages = {address(path): Links(path) for path in sorted(dist.rglob("*.html"))}
     problems: list[str] = []
     for page, links in pages.items():
+        problems += [f"{page}: no file at {file}" for file in sorted(links.files) if not (dist / file[1:].partition("?")[0]).is_file()]
         for target in sorted(links.targets):
             if URL_SCHEME.match(target) or target.startswith("//"):
                 continue
