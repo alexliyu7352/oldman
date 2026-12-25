@@ -59,7 +59,7 @@ def stored_form(connection: Connection, declared: Table, *, existing: str) -> St
     """
     checks = [constraint for constraint in declared.constraints if isinstance(constraint, CheckConstraint)]
     if not is_mysql(connection.dialect):
-        return StoredForm(dict(declared.columns.items()), {check: normalized_check(check.sqltext) for check in checks})
+        return StoredForm({str(item.name): item for item in declared.columns}, {check: normalized_check(check.sqltext) for check in checks})
     options = {name: value for name, value in inspect(connection).get_table_options(existing).items() if name.endswith(("charset", "collate"))}
     probe = Table(
         _PROBE_TABLE,

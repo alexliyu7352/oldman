@@ -561,6 +561,23 @@ class SteppedRenameTests(MigrationProjectTestCase):
             """,
         )
 
+    def test_a_column_whose_key_is_not_its_name_can_be_renamed(self) -> None:
+        models = """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+                note_key: Mapped[str] = mapped_column("note", sa.String(20), key="note_key")
+        """
+        self.step(models, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            models.replace('"note"', '"remark"'),
+            """
+            assert "new_column_name='remark'" in generate(confirm=True)
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+
     FAMILY = """
         class Owner(DatabaseModel):
             __tablename__ = "shop_owner"
