@@ -489,7 +489,7 @@ class MigrationCommandTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
     def test_each_version_row_is_a_revision_nothing_applied_waits_for(self) -> None:
-        """A revision may wait for others that wait for each other, or for the one before it."""
+        """A revision may wait for others that wait for each other, or for the one before it; older versions left rows that overlap."""
         waits: dict[str, dict[str, tuple[str, ...]]] = {
             "shop": {"a1": (), "a2": ("b1", "c1")},
             "stock": {"b1": ("a1",)},
@@ -529,6 +529,12 @@ class MigrationCommandTests(unittest.TestCase):
                 assert rows() == ["c1", "d2"], rows()
                 migrate(project, Answers("all"))
                 assert rows() == ["a2", "d2"], rows()
+
+                back("team", "d1")
+                assert (left := back("shop", "a1")) == ["b1", "c1", "d1"], left
+                with sqlite3.connect(database_path) as database:
+                    database.execute("INSERT INTO oldman_alembic_version VALUES ('a1')")
+                assert (left := back("stock", "base")) == ["a1", "c1", "d1"], left
                 """,
             ),
         )

@@ -116,7 +116,7 @@ class _Step(RevisionStep):
         return tuple(
             revision
             for revision in self.to_revisions
-            if revision not in _closure(self.revision_map, still_applied.union(self.to_revisions) - {revision})
+            if revision not in _closure(self.revision_map, still_applied.union(set(self.to_revisions) - {revision}))
         )
 
 
