@@ -73,9 +73,10 @@ The following migrations get `depends_on` automatically, so they wait for the cu
 
 While an App that depends on it is still there, the other App cannot be retired (`retire`) or downgraded to before that head; first downgrade or `retire` the App that depends on it.
 
-`migrate` runs the pending migrations in the order of the `Create Date` at the top of each file, and whatever `down_revision` and `depends_on` name always runs first. The database must have applied all existing migrations when a migration is generated, so this is the order in which the database was actually changed, and an empty database can follow it too. Therefore:
+`migrate` runs the pending migrations in the order of the `Create Date` at the top of each file, and whatever `down_revision` and `depends_on` name always runs first. The database must have applied all existing migrations when a migration is generated, so the migrations of your own project, sorted by date, are in the order in which the database was actually changed, and an empty database can follow that order too. Therefore:
 
-- Do not change or delete the `Create Date` line. A handwritten file without this line runs right after the migrations it depends on.
+- Do not change or delete the `Create Date` line, except as in the next item. A handwritten file without this line runs right after the migrations it depends on.
+- The date of a third-party App's migration is when its author generated it, which may be earlier than when you added the App to your project. If a new version of it renames or drops a table that your older migrations still need, an existing database upgrades as usual, but an empty database runs that migration of the App first and then reports that the table does not exist. In this case, change the `Create Date` of those older migrations of yours to before the date of that migration, and keep their order among themselves.
 - Choose `all` on an empty database. If you choose only one App, only its migrations and those they depend on run, so it may drop a table that an older migration of another App still needs.
 - When several Apps have had foreign keys between them, downgrade in the reverse order: the one changed later goes back first. Otherwise, when the foreign key is added back, the table it points to may already be gone, and the database reports an error.
 
@@ -159,7 +160,7 @@ If all internal state tables are missing, migrate shows database table and sourc
 
 Recovery cannot prove that handwritten data operations or empty migrations ever ran. For a schema mismatch, maintainers must first reconcile the schema or restore a reliable backup before retrying. Do not select "first-time use" to hide accidentally deleted state or fabricate version rows.
 
-DDL atomicity depends on the database. Not every database can roll back an entire revision transactionally. A failure retains the original error and may require inspecting SQL already executed. Back up, review, and verify formal changes against the relevant database. One SQLite example does not replace MySQL/PostgreSQL deployment acceptance testing.
+One `migrate` or `downgrade` run executes in a single transaction. On SQLite and PostgreSQL, if it fails partway, all changes of that run are rolled back; fix the migration file and run it again. This also applies to the first `migrate`. MySQL commits after every DDL statement, so in the migration that failed, the statements before the error have already taken effect. If the error is in its first statement, the tables of the migration before it may already be changed while its version was not recorded. The error message includes a note about this: compare with the tables in the database first, revert the schema by hand, and then run it again. Back up, review, and verify formal changes against the relevant database. One SQLite example does not replace MySQL/PostgreSQL deployment acceptance testing.
 
 ## Differences between databases
 
@@ -175,4 +176,4 @@ MySQL needs additional care:
 - An index that a foreign key is using cannot be dropped on its own (error 1553). A generated migration removes the foreign key first, swaps the index, then adds the foreign key back; MySQL checks the data of the whole table when adding it back, which takes a while on a large table. A handwritten operation must follow the same order, or create the new index before dropping the old one.
 - MySQL rewrites the definitions it stores: `true` reads back as `1`, `0` in a decimal column reads back as `0.00`, and `NOT (a > 3)` in a CHECK reads back as `a <= 3`. When generating a migration, detecting a rename, or adopting an existing table, the framework creates a temporary table from the model (`CREATE TEMPORARY TABLE`, visible only to the current connection and dropped after use), reads it back, and compares against that, so these rewrites produce no extra migrations. The account that runs `makemigrations` and `migrate` needs the `CREATE TEMPORARY TABLES` privilege.
 
-<!-- source: zh/developers/migrations.md @ 1715a119 -->
+<!-- source: zh/developers/migrations.md @ 97be78c1 -->

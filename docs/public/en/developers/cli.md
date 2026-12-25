@@ -243,7 +243,7 @@ Migration commands collect default YAML from actual project services, merge App 
 
 Migrations neither publish one service's App Settings, start services, nor load views/App commands. Model declarations must not depend on service-specific `app.settings` and produce different structures for the same table across processes.
 
-Apps store standard Alembic revisions; the framework supplies a common Alembic environment and directory wiring. Generation selects an App; execution follows revision dependencies, not menu/configuration order.
+Apps store standard Alembic revisions; the framework supplies a common Alembic environment and directory wiring. Generation selects an App; execution looks at the dependencies between migrations first and then at the order in which they were generated, not menu/configuration order.
 
 First use, state recovery, renaming, and deletion require interactive terminals; do not expect `echo yes | ...` to bypass decisions. Run `makemigrations` and `migrate` separately so generated files can be reviewed first.
 
@@ -263,4 +263,4 @@ App command help uses `gettext_lazy()` and translates at runtime. Python, Jinja,
 
 Missing translations fall back to original text. After command-copy changes, extract, complete simplified/traditional Chinese translations, and compile. Framework CLI messages live in `oldman/locales`; see instructions at the start of [scripts/framework_i18n.py](https://github.com/alexliyu7352/oldman/blob/main/scripts/framework_i18n.py).
 
-<!-- source: zh/developers/cli.md @ bb67a35d -->
+<!-- source: zh/developers/cli.md @ 97be78c1 -->
