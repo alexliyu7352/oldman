@@ -5,7 +5,7 @@ name: Documentation site
 # changes code leaves the site alone. The API reference is generated into docs/public/en/api/ and
 # committed there, so a change of the public interface updates the site as well.
 #
-# One-time setup: the Pages project "oldman-docs", and two Actions secrets: CLOUDFLARE_API_TOKEN
+# One-time setup: the Pages project "oldman", and two Actions secrets: CLOUDFLARE_API_TOKEN
 # (a token whose only permission is Cloudflare Pages: Edit) and CLOUDFLARE_ACCOUNT_ID.
 
 on:
@@ -55,4 +55,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
-        run: npx --yes wrangler@4.177.0 pages deploy website/dist --project-name=oldman-docs --branch=main
+        run: npx --yes wrangler@4.177.0 pages deploy website/dist --project-name=oldman --branch=main
