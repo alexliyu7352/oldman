@@ -561,6 +561,35 @@ class SteppedRenameTests(MigrationProjectTestCase):
             """,
         )
 
+    FAMILY = """
+        class Owner(DatabaseModel):
+            __tablename__ = "shop_owner"
+            id: Mapped[int] = mapped_column(primary_key=True)
+        class Shop(DatabaseModel):
+            __tablename__ = "shop"
+            id: Mapped[int] = mapped_column(primary_key=True)
+            owner_id: Mapped[int] = mapped_column(sa.ForeignKey("shop_owner.id"))
+    """
+
+    def test_a_table_renamed_without_the_one_it_points_to_is_refused(self) -> None:
+        """Both are offered as renames; taking only one would leave its foreign key on a table that is deleted."""
+        self.step(self.FAMILY, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            self.FAMILY.replace('"shop', '"store'),
+            """
+            from oldman.db.migrations.autogenerate import MigrationRenameConflict
+            class OnlyTheShop(Answers):
+                def confirm(self, prompt, *, default=False):
+                    return "'shop_owner'" not in prompt
+            try:
+                make_migration(project, OnlyTheShop("shop", enter=("shop_owner",)))
+            except MigrationRenameConflict as error:
+                assert "is not renamed with it" in str(error), error
+            else:
+                raise AssertionError("the foreign key was left behind")
+            """,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

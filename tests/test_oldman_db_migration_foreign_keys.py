@@ -119,6 +119,19 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
 
         self.round_trip(models("sa.Integer", "20"), models("sa.BigInteger", "40"))
 
+    def test_related_tables_can_be_renamed_together(self) -> None:
+        def models(prefix: str) -> str:
+            return "".join(
+                [
+                    table(f"{prefix}_owner", text_column("code", ", unique=True, index=True")),
+                    table(f"{prefix}_item", points_to(f"{prefix}_owner.id", ", index=True"), text_column("label", ", unique=True")),
+                    table(f"{prefix}_line", points_to(f"{prefix}_item.id", name="item_id"), "count: Mapped[int]"),
+                    table("visit", text_column("owner", f', sa.ForeignKey("{prefix}_owner.code")')),
+                ]
+            )
+
+        self.round_trip(models("shop"), models("store"), check='assert source.count("op.rename_table(") == 6, source')
+
 
 class SQLiteForeignKeyMigrationTests(ForeignKeyMigrationCases):
     """SQLite rebuilds a table to change it."""

@@ -692,6 +692,8 @@ def _resolve_table_intent(
                 reflected.tables[old_name],
                 current_tables[new_name],
                 connection,
+                disappearing=drops,
+                appearing=creates,
             )
         )
         for old_name in drops
@@ -744,11 +746,22 @@ def _resolve_table_intent(
         return operations, ownership_changes, summaries
 
     renamed_new_names = frozenset(rename_pairs.values())
+    for old_name, new_name in rename_pairs.items():
+        followed = {
+            _constraint_shape(item, reflected.tables[old_name], new_name, renamed=rename_pairs)
+            for item in reflected.tables[old_name].foreign_key_constraints
+        }
+        if followed != {_constraint_shape(item, current_tables[new_name], new_name) for item in current_tables[new_name].foreign_key_constraints}:
+            raise MigrationRenameConflict(
+                f"Table {old_name!r} is renamed to {new_name!r}, but a table it points to is not renamed with it; "
+                "split rename and structure changes into separate migrations."
+            )
     object_operations = {
         old_name: _table_object_reconciliation(
             reflected.tables[old_name],
             current_tables[new_name],
             connection,
+            rename_pairs,
         )
         for old_name, new_name in rename_pairs.items()
     }
@@ -1064,8 +1077,14 @@ def _table_shapes_match(
     old_table: Table,
     new_table: Table,
     connection: Connection,
+    *,
+    disappearing: Collection[str],
+    appearing: Collection[str],
 ) -> bool:
-    """Compare logical table structure while ignoring the table identity itself."""
+    """Compare logical table structure while ignoring the table identity itself.
+
+    外键指向的表也可能在同一次改名：旧表指向一张要消失的表、新表指向一张新出现的表，就当作可能相同，由使用者确认。
+    """
     context = MigrationContext.configure(connection)
     stored = stored_form(connection, new_table, existing=old_table.name)
     old_columns, new_columns = tuple(old_table.columns), tuple(stored.columns.values())
@@ -1081,38 +1100,18 @@ def _table_shapes_match(
     if not _keys_match(old_table, new_table, connection):
         return False
 
-    def foreign_key_shapes(table: Table) -> set[tuple[Any, ...]]:
-        result = set()
-        for constraint in table.foreign_key_constraints:
-            remote = tuple(
-                (
-                    element.target_fullname.rsplit(".", 1)[0],
-                    element.target_fullname.rsplit(".", 1)[1],
-                )
-                for element in constraint.elements
+    def foreign_key_shapes(table: Table, moving: Collection[str]) -> set[tuple[Any, ...]]:
+        return {
+            (
+                tuple(column.name for column in constraint.columns),
+                tuple(("" if name in moving else name, column) for name, column in _remote_columns(constraint)),
+                constraint.ondelete,
+                constraint.onupdate,
             )
-            result.add(
-                (
-                    tuple(column.name for column in constraint.columns),
-                    remote,
-                    constraint.ondelete,
-                    constraint.onupdate,
-                )
-            )
-        return result
+            for constraint in table.foreign_key_constraints
+        }
 
-    old_foreign_keys = foreign_key_shapes(old_table)
-    new_foreign_keys = foreign_key_shapes(new_table)
-    old_foreign_keys = {
-        (
-            local,
-            tuple((new_table.name if table_name == old_table.name else table_name, column_name) for table_name, column_name in remote),
-            ondelete,
-            onupdate,
-        )
-        for local, remote, ondelete, onupdate in old_foreign_keys
-    }
-    if old_foreign_keys != new_foreign_keys:
+    if foreign_key_shapes(old_table, disappearing) != foreign_key_shapes(new_table, appearing):
         return False
 
     old_checks = {
@@ -1147,6 +1146,7 @@ def _table_object_reconciliation(
     old_table: Table,
     new_table: Table,
     connection: Connection,
+    renamed: Mapping[str, str],
 ) -> list[ops.MigrateOperation]:
     """Recreate named indexes/constraints whose name followed the old table."""
     dialect = connection.dialect
@@ -1175,7 +1175,7 @@ def _table_object_reconciliation(
 
     stored_checks = stored_form(connection, new_table, existing=old_table.name).checks
     old_constraints = {
-        _constraint_shape(constraint, old_table, new_table.name): constraint
+        _constraint_shape(constraint, old_table, new_table.name, renamed=renamed): constraint
         for constraint in old_table.constraints
         if not isinstance(constraint, PrimaryKeyConstraint)
     }
@@ -1215,6 +1215,7 @@ def _constraint_shape(
     table: Table,
     normalized_table_name: str,
     stored_checks: Mapping[CheckConstraint, str] = MappingProxyType({}),
+    renamed: Mapping[str, str] = MappingProxyType({}),
 ) -> tuple[Any, ...]:
     """Describe a non-PK constraint without its generated name."""
     columns = tuple(column.name for column in getattr(constraint, "columns", ()))
@@ -1227,13 +1228,7 @@ def _constraint_shape(
         )
         return ("check", expression)
     if isinstance(constraint, ForeignKeyConstraint):
-        remote = tuple(
-            (
-                normalized_table_name if element.target_fullname.rsplit(".", 1)[0] == table.name else element.target_fullname.rsplit(".", 1)[0],
-                element.target_fullname.rsplit(".", 1)[1],
-            )
-            for element in constraint.elements
-        )
+        remote = tuple((renamed.get(name, name), column) for name, column in _remote_columns(constraint))
         return (
             "foreignkey",
             columns,
