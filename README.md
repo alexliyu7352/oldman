@@ -137,7 +137,7 @@ Each example is a Git repository of its own, with its settings, virtual environm
 
 ## Documentation
 
-- [Documentation site](https://alexliyu7352.github.io/oldman/): English, Simplified Chinese and Traditional Chinese, with local search.
+- [Documentation site](https://oldman.go5.si): English, Simplified Chinese and Traditional Chinese, with local search.
 - [User Guide](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/users/README.md): install, create a project and put it to use.
 - [Developer Reference](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/developers/README.md): exact interfaces, load order and extension points.
 - [Agent Guide](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md): for coding agents, which files to change for a task, how to wire them and how to verify.
@@ -164,4 +164,4 @@ website/                      documentation site
 
 See [PRODUCT.md](https://github.com/alexliyu7352/oldman/blob/main/PRODUCT.md) for product trade-offs.
 
-<!-- source: README.zh-CN.md @ 08676105 -->
+<!-- source: README.zh-CN.md @ ff375719 -->
