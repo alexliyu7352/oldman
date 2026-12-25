@@ -427,14 +427,18 @@ async def _migrate(
         plan = _choose_upgrade_plan(context.graph, state, interaction)
         if plan is None:
             return MigrationResult(target_app=None, applied_revisions=(), cancelled=True)
+        # Before the transaction: it locks a SQLite file, and MySQL keeps the internal tables when an adoption is refused.
+        async with engine.connect() as connection:
+            adopted = await connection.run_sync(_adopted_revisions, project, plan, interaction)
         async with _transaction(engine) as connection:
             if first_use:
                 await connection.run_sync(ensure_for_first_migrate, project)
             await connection.run_sync(
-                _execute_upgrade,
+                _run_alembic,
                 project,
-                plan,
-                interaction,
+                upgrade_revisions,
+                plan.scripts,
+                config_attributes={"oldman_skip_adoption_revisions": adopted},
             )
         return MigrationResult(
             target_app=plan.target_app,
@@ -506,13 +510,13 @@ def _choose_upgrade_plan(
     return _UpgradePlan(target_app=target_app, scripts=graph.in_creation_order(scripts))
 
 
-def _execute_upgrade(
+def _adopted_revisions(
     connection: Connection,
     project: MigrationProject,
     plan: _UpgradePlan,
     interaction: MigrationInteraction,
-) -> None:
-    """Validate guarded adoption paths and delegate revision execution to Alembic."""
+) -> frozenset[str]:
+    """Validate guarded adoption paths and return the revisions whose tables exist already."""
     skipped_revisions: set[str] = set()
     for script in plan.scripts:
         if getattr(script.module, "oldman_adoption_tables", None) is None:
@@ -525,15 +529,7 @@ def _execute_upgrade(
         )
         if adoption.skip_schema:
             skipped_revisions.add(script.revision)
-    _run_alembic(
-        connection,
-        project,
-        upgrade_revisions,
-        plan.scripts,
-        config_attributes={
-            "oldman_skip_adoption_revisions": frozenset(skipped_revisions),
-        },
-    )
+    return frozenset(skipped_revisions)
 
 
 async def _downgrade(

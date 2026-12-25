@@ -536,6 +536,31 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         )
         self.assertEqual([("a", 0)], self.server.query(self.database, "SELECT code, active FROM shop"))
 
+    def test_a_refused_adoption_can_be_asked_about_again(self) -> None:
+        """MySQL cannot take back a created table, so the first migrate asks before it creates its own."""
+        shop = """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+        """
+        self.server.query(self.database, "CREATE TABLE shop (id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY)")
+        self.step(
+            shop,
+            """
+            from oldman.db.migrations.revisions import AdoptionRevisionError
+
+            assert "oldman_adoption_tables" in generate("adopt")
+            try:
+                migrate(project, Answers("first use", "all", confirm=False))
+            except AdoptionRevisionError:
+                pass
+            else:
+                raise AssertionError("a refused adoption was executed")
+            """,
+        )
+        self.assertEqual({"shop"}, self.tables())
+        self.step(shop, """migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+
     def test_a_table_whose_check_means_something_else_is_not_adopted(self) -> None:
         """Only the parentheses differ, but the database would accept rows the model forbids."""
         self.step("", "")

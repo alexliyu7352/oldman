@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.migration_support import HELPERS
 from tests.test_oldman_db_makemigrations import (
     _app,
     _joined,
@@ -575,6 +576,52 @@ class MigrationAdoptionTests(unittest.TestCase):
         )
 
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def test_nothing_is_locked_or_written_while_an_adoption_waits_for_its_answer(self) -> None:
+        """A running service keeps writing meanwhile, and after a refusal migrate asks again."""
+        completed = _run_project(
+            {
+                "reports/__init__.py": "",
+                "reports/apps.py": _app("reports"),
+                "reports/models.py": """
+                    from sqlalchemy.orm import Mapped, mapped_column
+                    from oldman.db import DatabaseModel
+                    class Report(DatabaseModel):
+                        __tablename__ = "report"
+                        id: Mapped[int] = mapped_column(primary_key=True)
+                """,
+                "reports/migrations/__init__.py": "",
+            },
+            _joined(
+                _project_source(("reports",)),
+                HELPERS,
+                """
+                import sqlite3
+                from oldman.db.migrations.revisions import AdoptionRevisionError
+
+                service = sqlite3.connect(database_path, timeout=0.1, isolation_level=None)
+                service.execute("CREATE TABLE report (id INTEGER NOT NULL, CONSTRAINT pk_report PRIMARY KEY (id))")
+                service.execute("CREATE TABLE traffic (id INTEGER PRIMARY KEY)")
+                assert "oldman_adoption_tables" in make_migration(project, Answers("adopt", "reports")).path.read_text()
+
+                class ServiceWrites(Answers):
+                    def confirm(self, prompt, *, default=False):
+                        service.execute("INSERT INTO traffic DEFAULT VALUES")
+                        return super().confirm(prompt, default=default)
+
+                try:
+                    migrate(project, ServiceWrites("first use", "all", confirm=False))
+                except AdoptionRevisionError as exc:
+                    assert "cancelled" in str(exc), exc
+                else:
+                    raise AssertionError("a refused adoption was executed")
+                assert not service.execute("SELECT name FROM sqlite_master WHERE name LIKE 'oldman_%'").fetchall()
+                assert len(migrate(project, ServiceWrites("first use", "all")).applied_revisions) == 1
+                assert service.execute("SELECT count(*) FROM traffic").fetchone() == (2,)
+                """,
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
     def test_modified_adoption_revision_and_later_schema_drift_are_rejected(self) -> None:
         completed = _run_project(
