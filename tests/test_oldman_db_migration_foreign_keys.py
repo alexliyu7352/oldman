@@ -86,6 +86,9 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
         spelled_out = table("room", points_to("guest.id", name="guest_id").replace('id")', 'id", use_alter=True, name="fk_room_guest")')) + table(
             "guest", points_to("room.id", name="room_id")
         )
+        # use_alter keeps a foreign key out of CREATE TABLE even where nothing is circular.
+        spelled_out += table("desk", points_to("city.id", name="city_id").replace('id")', 'id", use_alter=True)'))
+        spelled_out += table("node", points_to("node.id", name="parent_id").replace('id")', 'id", use_alter=True)'), "depth: Mapped[int]")
         self.round_trip(table("city"), table("city") + circular + spelled_out)
         self.step(
             table("city") + circular + spelled_out, """generate(); migrate(project, Answers("all")); assert differences() == set(), differences()"""
@@ -93,7 +96,7 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
         self.step(
             table("city"),
             """
-            generate(enter=("team", "member", "room", "guest"))
+            generate(enter=("team", "member", "room", "guest", "desk", "node"))
             migrate(project, Answers("all"))
             assert differences() == set(), differences()
             """,
@@ -158,6 +161,37 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
         )
         self.step(models, CREATE_EVERYTHING)
         self.step_back_to_nothing(models)
+
+    def test_a_table_that_points_to_a_renamed_one_can_be_dropped(self) -> None:
+        self.round_trip(
+            table("shop_owner", "note: Mapped[int]") + table("item", points_to("shop_owner.id"), "count: Mapped[int]"),
+            table("store_owner", "note: Mapped[int]"),
+            enter=("item",),
+        )
+
+    def test_renames_beside_other_changes_to_the_same_foreign_keys(self) -> None:
+        def models(prefix: str, index: str, column: str) -> str:
+            return "".join(
+                [
+                    # The name of the foreign key follows its table.
+                    table(f"{prefix}_owner", "note: Mapped[int]"),
+                    table(
+                        f"{prefix}_item",
+                        points_to(f"{prefix}_owner.id").replace('.id")', f'.id", name="fk_{prefix}_item_owner")'),
+                        "count: Mapped[int]",
+                    ),
+                    # The parent is renamed while its child gets an index.
+                    table("visit", points_to(f"{prefix}_owner.id", index), "length: Mapped[int]"),
+                    # The table is renamed while the key it points to is replaced.
+                    table("brand", text_column("code", f", unique=True{index}")),
+                    table(f"{prefix}_shoe", text_column("brand", ', sa.ForeignKey("brand.code")'), "size: Mapped[int]"),
+                    # Both ends of the foreign key are renamed columns.
+                    table("maker", text_column(f"{column}code", ", unique=True")),
+                    table("boot", text_column(f"{column}maker", f', sa.ForeignKey("maker.{column}code")'), "height: Mapped[int]"),
+                ]
+            )
+
+        self.round_trip(models("shop", "", ""), models("store", ", index=True", "new_"))
 
 
 class SQLiteForeignKeyMigrationTests(ForeignKeyMigrationCases):
