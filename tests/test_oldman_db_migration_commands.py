@@ -428,7 +428,7 @@ class MigrationCommandTests(unittest.TestCase):
         self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
     def test_a_project_that_sets_up_its_own_sqlite_connections(self) -> None:
-        """Foreign keys it turns on do not delete rows when a table is rebuilt, and a transaction it begins is used."""
+        """Foreign keys it turns on do not delete rows when a table is rebuilt, also when it begins transactions itself."""
         rebuild = "    with op.batch_alter_table('owner', recreate='always') as batch:\n        batch.add_column(sa.Column('{0}', sa.Integer()))"
         completed = _run_project(
             {
@@ -459,14 +459,10 @@ class MigrationCommandTests(unittest.TestCase):
                 def items():
                     return sqlite3.connect(database_path).execute("SELECT count(*) FROM item JOIN owner ON owner.id = owner_id").fetchone()
 
-                @event.listens_for(Engine, "connect")
-                def check_foreign_keys(connection, record):
-                    connection.cursor().execute("PRAGMA foreign_keys=ON")
-
+                event.listen(Engine, "connect", lambda connection, record: connection.cursor().execute("PRAGMA foreign_keys=ON"))
                 assert migrate(project, Answers("first use", "all")).applied_revisions == ("a1", "a2")
                 assert items() == (1,), items()
 
-                event.remove(Engine, "connect", check_foreign_keys)
                 event.listen(Engine, "begin", lambda connection: connection.exec_driver_sql("BEGIN"))
                 Path("shop/migrations/a3.py").write_text({_revision("a3", "a2", None, rebuild.format("weight"), "    pass")!r}, encoding="utf-8")
                 assert migrate(project, Answers("all")).applied_revisions == ("a3",)

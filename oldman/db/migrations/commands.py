@@ -854,16 +854,17 @@ async def _transaction(engine: AsyncEngine, planned: MigrationState) -> AsyncIte
 
     Python 的 SQLite 驱动只在改数据之前自动开始事务，建表、改表不算，所以要明确开始，并且一开始就取得写锁：
     先读后写的事务遇到别的连接刚写过，SQLite 会立刻报 database is locked，不会等待。
-    项目让所有连接打开外键检查时，要在事务开始之前关掉，否则重建一张表会连带删掉指向它的行。
-    项目自己在每次连接开始时执行 BEGIN 的话，用它开始的那个事务。
+    项目让所有连接打开外键检查时，要在事务开始之前关掉，否则重建一张表会连带删掉指向它的行；
+    项目自己在事务开始时执行了 BEGIN 的话，先结束它，再照样开始。
     MySQL 每执行一条 DDL 就提交一次，做不到全部撤回；失败时 `_run_alembic` 会附上说明。
     """
     async with engine.begin() as connection:
         if connection.dialect.name == "sqlite":
             driver: Any = (await connection.get_raw_connection()).driver_connection
-            if not driver.in_transaction:
-                await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
-                await connection.exec_driver_sql("BEGIN IMMEDIATE")
+            if driver.in_transaction:
+                await connection.exec_driver_sql("ROLLBACK")
+            await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            await connection.exec_driver_sql("BEGIN IMMEDIATE")
         if await connection.run_sync(MigrationState.inspect) != planned:
             raise MigrationStateChangedError(
                 "Another migration command changed the database in the meantime. Nothing was done; run the command again."
