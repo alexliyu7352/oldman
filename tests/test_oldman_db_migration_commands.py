@@ -335,6 +335,98 @@ class MigrationCommandTests(unittest.TestCase):
         )
         self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
+    def test_nothing_is_done_when_the_database_changed_while_a_question_was_open(self) -> None:
+        """The plan was made for another state: downgrade would drop a table nobody was asked about, retire would lose a version row."""
+        create = "    op.create_table('{0}', sa.Column('id', sa.Integer(), primary_key=True))"
+        files = {
+            f"{label}/{name}": source
+            for label in ("shop", "stock")
+            for name, source in {"__init__.py": "", "apps.py": _app(label), "migrations/__init__.py": ""}.items()
+        }
+        completed = _run_project(
+            {
+                **files,
+                "shop/migrations/a1.py": _revision("a1", None, "shop", create.format("shop"), "    op.drop_table('shop')"),
+                "shop/migrations/a2.py": _revision("a2", "a1", None, create.format("price"), "    op.drop_table('price')"),
+                "stock/migrations/b1.py": _revision("b1", None, "stock", create.format("stock"), "    op.drop_table('stock')"),
+            },
+            _joined(
+                _project_source(("shop", "stock")),
+                HELPERS,
+                """
+                import multiprocessing
+                import sqlite3
+
+                from oldman.db.migrations.commands import MigrationStateChangedError, retire
+
+                def migrate_elsewhere(app):
+                    other = multiprocessing.get_context("fork").Process(target=migrate, args=(project, Answers("first use", app)))
+                    other.start()
+                    other.join()
+                    assert other.exitcode == 0
+
+                class Interrupted(Answers):
+                    # Another migrate runs to its end before the last question is answered.
+                    def __init__(self, app, *choices, **replies):
+                        super().__init__(*choices, **replies)
+                        self.app = app
+                    def choose(self, prompt, choices):
+                        if "all" in choices:
+                            migrate_elsewhere(self.app)
+                        return super().choose(prompt, choices)
+                    def enter(self, prompt):
+                        if len(self.entered) == 1:
+                            migrate_elsewhere(self.app)
+                        return super().enter(prompt)
+
+                def state():
+                    database = sqlite3.connect(database_path)
+                    tables = {name for (name,) in database.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'oldman_%'")}
+                    return tables, sorted(row for (row,) in database.execute("SELECT version_num FROM oldman_alembic_version"))
+
+                def refused(command, answers):
+                    try:
+                        command(project, answers)
+                    except MigrationStateChangedError as exc:
+                        assert "run the command again" in str(exc), exc
+                    else:
+                        raise AssertionError("a plan for another state was executed")
+
+                refused(migrate, Interrupted("stock", "first use", "all"))
+                assert state() == ({"stock"}, ["b1"]), state()
+                downgrade(project, Answers("stock", "base", enter=("stock", "base")))
+
+                revision = Path("shop/migrations/a2.py").read_text()
+                Path("shop/migrations/a2.py").unlink()
+                migrate(project, Answers("shop"))
+                Path("shop/migrations/a2.py").write_text(revision)
+                refused(downgrade, Interrupted("shop", "shop", "base", enter=("shop", "base")))
+                assert state() == ({"shop", "price"}, ["a2"]), state()
+
+                refused(retire, Interrupted("stock", "shop", enter=("shop",)))
+                assert state() == ({"shop", "price", "stock"}, ["a2", "b1"]), state()
+                """,
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+
+    def test_the_first_migrate_of_a_project_without_migrations_prepares_the_database(self) -> None:
+        completed = _run_project(
+            {"shop/__init__.py": "", "shop/apps.py": _app("shop"), "shop/migrations/__init__.py": ""},
+            _joined(
+                _project_source(("shop",)),
+                HELPERS,
+                """
+                import sqlite3
+
+                assert migrate(project, Answers("first use")).applied_revisions == ()
+                tables = {name for (name,) in sqlite3.connect(database_path).execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                assert tables == {"oldman_migration_owner", "oldman_schema_registry", "oldman_alembic_version"}, tables
+                """,
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+
     def test_a_project_that_sets_up_its_own_sqlite_connections(self) -> None:
         """Foreign keys it turns on do not delete rows when a table is rebuilt, and a transaction it begins is used."""
         rebuild = "    with op.batch_alter_table('owner', recreate='always') as batch:\n        batch.add_column(sa.Column('{0}', sa.Integer()))"

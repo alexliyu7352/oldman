@@ -84,6 +84,10 @@ class MigrationRecoverySchemaError(MigrationCommandError):
     """Raised when current managed models do not match recovery-time schema."""
 
 
+class MigrationStateChangedError(MigrationCommandError):
+    """Raised when the database is no longer in the state a command was planned for."""
+
+
 class RetireNotAllowedError(MigrationCommandError):
     """Raised when no selected App can safely leave migration management."""
 
@@ -431,7 +435,7 @@ async def _migrate(
         async with engine.connect() as connection:
             adopted = await connection.run_sync(_adopted_revisions, project, plan, interaction)
         if first_use or plan.scripts:
-            async with _transaction(engine) as connection:
+            async with _transaction(engine, state) as connection:
                 if first_use:
                     await connection.run_sync(ensure_for_first_migrate, project)
                 await connection.run_sync(
@@ -583,7 +587,7 @@ async def _downgrade(
         if exact.enter(gettext("Type target revision %(revision)s to confirm", revision=repr(target))) != target:
             raise MigrationInteractionRequired("Downgrade target confirmation did not match.")
         alembic_target = f"{app_label}@base" if target == "base" else target
-        async with _transaction(engine) as connection:
+        async with _transaction(engine, state) as connection:
             await connection.run_sync(
                 _run_alembic,
                 project,
@@ -676,7 +680,7 @@ async def _retire(
             context.graph,
             remaining_revisions,
         )
-        async with _transaction(engine) as connection:
+        async with _transaction(engine, state) as connection:
             await connection.run_sync(
                 _execute_retire,
                 project,
@@ -752,7 +756,7 @@ async def _recover(
     # The phrase itself stays as written: it is what must be typed, in every language.
     if exact.enter(gettext("Type %(phrase)s to rebuild only internal state", phrase=repr(RECOVERY_CONFIRMATION))) != RECOVERY_CONFIRMATION:
         raise MigrationInteractionRequired("Recovery phrase did not match.")
-    async with _transaction(engine) as async_connection:
+    async with _transaction(engine, state) as async_connection:
         await async_connection.run_sync(
             _execute_recovery,
             project,
@@ -842,8 +846,11 @@ def _execute_recovery(
 
 
 @asynccontextmanager
-async def _transaction(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
+async def _transaction(engine: AsyncEngine, planned: MigrationState) -> AsyncIterator[AsyncConnection]:
     """Open the one transaction a command writes in: when it fails, nothing of it stays behind.
+
+    `planned` 是命令读到、并据此提问的状态。等待回答时别的命令可能改过数据库，再照原来的计划执行，downgrade 会多退一份
+    没有列出来的迁移，retire 会抹掉别的 App 的版本；所以开始写入之前再读一次，不一样就停下。
 
     Python 的 SQLite 驱动只在改数据之前自动开始事务，建表、改表不算，所以要明确开始，并且一开始就取得写锁：
     先读后写的事务遇到别的连接刚写过，SQLite 会立刻报 database is locked，不会等待。
@@ -857,6 +864,10 @@ async def _transaction(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
             if not driver.in_transaction:
                 await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
                 await connection.exec_driver_sql("BEGIN IMMEDIATE")
+        if await connection.run_sync(MigrationState.inspect) != planned:
+            raise MigrationStateChangedError(
+                "Another migration command changed the database in the meantime. Nothing was done; run the command again."
+            )
         yield connection
 
 
