@@ -24,6 +24,9 @@ from oldman.web.security.csrf import StatelessCSRFManager
 from oldman.web.sse.extension import _resolve_login_url
 from oldman.web.template.i18n_extension import I18nExtension
 from tests.test_oldman_admin_runtime import FakeSession, make_post_request, make_request, render_with_request_environment, runtime_settings
+from tests.test_oldman_web_auth_account_flow import TEMPLATES as ACCOUNT_TEMPLATES
+from tests.test_oldman_web_auth_account_flow import make_flow as make_account_flow
+from tests.test_oldman_web_auth_account_flow import member_session
 from tests.test_oldman_web_auth_login_flow import RoutesApp
 from tests.test_oldman_web_auth_login_flow import make_flow as make_login_flow
 from tests.test_oldman_web_auth_password_reset_routes import TEMPLATES as RESET_TEMPLATES
@@ -125,6 +128,14 @@ class AccountPagesTest(LanguagePathTestCase):
         self.assertEqual("/zh-Hans/signin", urlsplit(refused.headers["Location"]).path)
         self.assertEqual(["/zh-hans/reports"], parse_qs(urlsplit(refused.headers["Location"]).query)["next"])
 
+        # Without a `next` a sign-in lands on the site's own page, in the language as well.
+        with (
+            patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=User(id=7, username="mia", is_active=True))),
+            patch("oldman.web.auth.login.login_user", AsyncMock(side_effect=lambda _request, _user, *, response, **_options: response)),
+        ):
+            landed = self.call("/signin", "POST", self.submit("/zh-hans/signin", {"username": "mia", "password": "yes"}))
+        self.assertEqual("/zh-Hans/home", landed.headers["Location"])
+
         with patch("oldman.web.auth.login.Session.logout_session", AsyncMock()):
             left = self.call("/signout", "GET", self.get("/zh-hans/signout"))
         self.assertEqual("/zh-Hans/signin", left.headers["Location"])
@@ -139,6 +150,9 @@ class AccountPagesTest(LanguagePathTestCase):
         signed_in = self.call("/account/reset", "GET", self.get("/zh-hans/account/reset", session=FakeSession(user_id=5, is_active=True)))
         self.assertEqual("/zh-Hans/", signed_in.headers["Location"])
 
+        limited = self.call("/account/reset", "POST", self.submit("/zh-hans/account/reset", {"email": "mia@example.com"}))
+        self.assertEqual((429, "/zh-Hans/account/reset"), (limited.status, limited.body.decode().split("|")[4]))
+
         confirm = "/account/reset/<uidb64:str>/<token:str>"
         user = User(id=7, username="mia")
         with patch.object(PasswordResetFlow, "verify", AsyncMock(return_value=user)):
@@ -148,6 +162,58 @@ class AccountPagesTest(LanguagePathTestCase):
         with patch.object(PasswordResetFlow, "generator", return_value=SimpleNamespace(make_token=lambda _user: "t")):
             self.assertIn("/zh-Hans/account/reset/", flow.reset_url(user, language="zh-Hans"))
             self.assertNotIn("zh-Hans", flow.reset_url(user, language="en"))
+
+    def test_the_steps_of_a_reset_lead_to_each_other_in_the_language(self) -> None:
+        self.app.ctx.template_environment.loader.mapping.update(RESET_TEMPLATES)
+        self.install(make_reset_flow(rate_limiter=SimpleNamespace(is_rate_limited=AsyncMock(return_value=False))), "reset")
+        user = User(id=7, username="mia", email="mia@example.com", password_hash="", is_active=True)
+        spawned: list[Any] = []
+        self.app.ctx.tasks = SimpleNamespace(spawn=lambda job, *args, **options: spawned.append(job(*args, **options)))
+
+        request = self.submit("/zh-hans/account/reset", {"email": "mia@example.com"})
+        request.ctx.locale = "zh-Hans"
+        with (
+            patch("oldman.web.auth.password_reset.get_user_by_email", AsyncMock(return_value=user)),
+            patch("oldman.web.auth.password_reset.send_templated_mail", AsyncMock(return_value=1)) as sent,
+        ):
+            asked = self.call("/account/reset", "POST", request)
+            asyncio.run(spawned.pop())
+        self.assertEqual("/zh-Hans/account/reset/sent", asked.headers["Location"])
+        assert sent.await_args is not None
+        self.assertEqual("zh-Hans", sent.await_args.kwargs["language"])
+        self.assertIn("/zh-Hans/account/reset/", sent.await_args.args[1]["reset_url"])
+
+        chosen = self.submit("/zh-hans/account/reset/x/y", {"password": "NewPass2026", "confirm_password": "NewPass2026"})
+        with (
+            patch.object(PasswordResetFlow, "verify", AsyncMock(return_value=user)),
+            patch.object(PasswordResetFlow, "complete", AsyncMock()) as complete,
+        ):
+            done = self.call("/account/reset/<uidb64:str>/<token:str>", "POST", chosen, uidb64="x", token="y")
+        complete.assert_awaited_once()
+        self.assertEqual("/zh-Hans/account/reset/done", done.headers["Location"])
+
+    def test_the_own_account_pages_stay_in_the_language(self) -> None:
+        self.app.ctx.template_environment.loader.mapping.update(ACCOUNT_TEMPLATES)
+        make_account_flow().register_routes(cast(Any, self.app), template_prefix="account")
+
+        page = self.call("/me", "GET", self.get("/zh-hans/me", session=member_session())).body.decode()
+        self.assertEqual("session|mia|/zh-Hans/me|/zh-Hans/me/password-modal|/zh-Hans/signout", page)
+        with patch("oldman.web.auth.account.render_session_password_modal", AsyncMock()) as modal:
+            self.call("/me/password-modal", "GET", self.get("/zh-hans/me/password-modal", session=member_session()))
+        assert modal.await_args is not None
+        self.assertEqual("/zh-Hans/me/password", modal.await_args.kwargs["action"])
+
+        form = {"current_password": "OldPass2026", "password": "NewPass2026", "confirm_password": "NewPass2026"}
+        request = make_post_request(cast(Any, self.app), path="/zh-hans/me/password", session=member_session(), accept="application/json", form=form)
+        user = User(id=7, username="mia")
+        with (
+            patch("oldman.web.auth.user_session.get_user_by_id", AsyncMock(return_value=user)),
+            patch("oldman.web.auth.user_session.check_user_password", AsyncMock(return_value=True)),
+            patch("oldman.web.auth.user_session.change_user_password", AsyncMock(return_value=user)),
+            patch("oldman.web.auth.user_session.revoke_user_logins", AsyncMock(return_value=True)),
+        ):
+            changed = self.call("/me/password", "POST", routed(request))
+        self.assertEqual("/zh-Hans/signin", json.loads(changed.body)["actions"][-1]["url"])
 
 
 class BuiltURLTest(LanguagePathTestCase):
