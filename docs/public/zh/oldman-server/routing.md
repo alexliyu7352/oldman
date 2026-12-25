@@ -144,6 +144,34 @@ async def photo(request, photo_id):
 
 `GET /codes/ABC` 得到 `ABC`，`GET /codes/abc` 回 404；`GET /photos/123.jpg` 得到 `123`。命名分组的名字必须与参数名相同。
 
+### 自己的参数类型
+
+`app.router.register_pattern(名字, 函数, 正则)` 注册一种参数类型：路径段先要符合正则，再交给函数，返回值就是参数的值；函数抛出 `ValueError` 表示不匹配，路由器接着试其他路由。
+
+```python
+import re
+
+from oldman_server import OldmanServer, text
+
+app = OldmanServer("types")
+
+def even(value: str) -> int:
+    number = int(value)
+    if number % 2:
+        raise ValueError(value)
+    return number
+
+app.router.register_pattern("even", even, re.compile(r"^\d+$"))
+
+@app.get("/seats/<seat:even>")
+async def seat(request, seat):
+    return text(str(seat))
+```
+
+`GET /seats/4` 得到 `4`，`GET /seats/5` 回 404。
+
+函数可能很贵（例如查询数据库），所以对用到这种类型的路由，原生主机留下最近 4096 个不同路径的匹配结果（设置 `NATIVE_ROUTE_CACHE_SIZE`；超过 1024 个字符的路径不留），再次请求同一路径时不再调用函数。函数的结果会随时间变化，或还取决于路径以外的东西（例如 `Host`）时，在路由上写 `cache_match=False`，每个请求就都会调用它。
+
 ### 百分号编码
 
 参数值默认保持请求里的原样，不解码百分号编码：`/tags/Python%203` 得到的 `tag` 是 `"Python%203"`。注册时写 `unquote=True`，参数值就先解码：
@@ -178,7 +206,7 @@ async def loose(request):
     return text("loose")
 ```
 
-这里 `GET /exact/` 回 404，`GET /loose/` 照常回答。
+这里 `GET /exact/` 回 404，`GET /loose/` 照常回答。多了斜杠的路径不论什么方法都是 404，不会因为路由只有 POST 而回 405。
 
 ## 按 Host 区分
 

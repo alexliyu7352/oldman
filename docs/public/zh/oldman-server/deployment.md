@@ -9,7 +9,17 @@ oldman-server 只服务明文 HTTP/1.1。TLS、HTTP/2 与静态资源的缓存�
 - `app.run()` 要放在 `if __name__ == "__main__":` 之下；
 - 设置（`app.config.X = ...`）、路由、监听器都写在模块的顶层，worker 才看得到。
 
-CPU 怎样分给各 worker、同线程模式何时启用，见[原生主机](native-host.md#cpu-分配)。
+每个 worker 只有一个线程执行 Python 代码，业务逻辑、ORM、模板都在这个线程上，所以能用上多少 CPU 由 worker 数决定。网络收发和 HTTP 解析只占很小一部分，不需要为它预留核：
+
+| 情况 | 设置 |
+|---|---|
+| 服务独占一台机器 | `fast=True`，或 `workers` 等于物理核数 |
+| 同一台机器上还有数据库、任务队列等程序 | `workers` 等于留给本服务的核数 |
+| 容器用 `--cpus` 等配额限制 CPU | `workers` 等于配额的核数；`fast=True` 按能看到的 CPU 数启动，不看配额 |
+| 同一台机器上有多个没有 CPU 配额的容器 | 每个容器都设 `NATIVE_CPU_AFFINITY = False`：它们互相看不到对方用了哪些核 |
+| 只能有一个进程（例如状态保存在内存里） | `workers=1`，网络收发自动使用另外的核 |
+
+内存占用和数据库连接数随 worker 数增加：每个 worker 有自己的连接池，总连接数是连接池大小乘以 worker 数。CPU 怎样分给各 worker、同线程模式何时启用，见[原生主机](native-host.md#cpu-分配)。
 
 主进程收到 SIGTERM 或 SIGINT 时让各 worker 优雅停止，等它们退出后自己退出；停止期间再收到一次信号，就直接杀掉 worker。信号到达时正在重启的 worker（`app.m.restart()`、自动重载、扩缩）也一样：主进程处理完手上这一步，再停止全部进程，包括刚启动的新进程，停止开始之后不再启动新进程。 worker 收到 SIGTERM 或 SIGINT 同样优雅停止；在启动期间收到的，取消正在执行的启动监听器（在它的下一个 await 处），之后的启动步骤不再执行，与已执行部分配对的停止监听器照常执行（如 `after_server_stop`），记一条 INFO “Startup interrupted by a stop signal” 后正常退出，主进程不把它当作启动失败。所以启动卡在等待上（例如数据库连接挂起）时，停止不用等到被强制结束。不 await 的启动代码无法取消，它返回之后再停止。 主进程意外退出（包括被 SIGKILL）时，worker 收到 SIGTERM 而停止，不会成为无人管理、仍占着端口的进程（Linux）。
 
@@ -173,7 +183,8 @@ async def whoami(request):
 2. 停止接受新连接，关闭空闲连接；
 3. 忙的连接照常服务（已经送达的 pipelined 请求也服务），在 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）内等在途请求结束、响应写完；忙的连接在最后一个响应之后关闭，响应带 `Connection: close`；
 4. 期限过后取消仍在运行的 handler：它的请求不再得到任何回答，连接直接关闭。放在 nginx 之后时，nginx 对幂等请求会改发给别的 worker（`proxy_next_upstream` 默认的 `error`）。取消之后最多再等 1 秒，不理会取消、继续运行的 handler 被留下（记一条警告），服务器照常停止；
-5. 执行 `after_server_stop` 监听器，退出。
+5. 取消用 `app.add_task()` 登记的有名字的任务，等它们结束（最多再等一个 `GRACEFUL_SHUTDOWN_TIMEOUT`）；
+6. 执行 `after_server_stop` 监听器，退出。
 
 停止期间再收到的 SIGTERM、SIGINT 被忽略。
 

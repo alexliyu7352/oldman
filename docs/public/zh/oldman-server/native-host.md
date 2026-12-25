@@ -1,6 +1,6 @@
 # 原生主机
 
-原生主机是 oldman-server 在 Linux 上默认使用的 HTTP 服务器：一个用 C++ 写成、基于 Asio 的 HTTP/1.1 服务器，运行在应用的进程里。网络 IO、HTTP 解析与写出由原生的 shard 承担；路由、中间件、异常处理、生命周期和 handler 仍在 Python 中执行，每个请求照旧在自己的 Task 里运行，contextvars、取消与超时都照常可用。
+原生主机是 oldman-server 在 Linux 上默认使用的 HTTP 服务器：一个用 C++ 写成、基于 Asio 的 HTTP/1.1 服务器，运行在应用的进程里。网络 IO、HTTP 解析与写出由原生的 shard 承担，请求的路由也在 C++ 里查找；中间件、异常处理、生命周期和 handler 仍在 Python 中执行，每个请求照旧在自己的 Task 里运行，contextvars、取消与超时都照常可用。
 
 它服务明文 HTTP/1.1，监听 TCP 或 unix socket，支持 keep-alive、pipelining、chunked 请求体、流式请求与流式响应、背压、`100-continue` 和 WebSocket。不提供 TLS、HTTP/2 与 HTTP/3：TLS 由前端代理（如 nginx）终止，见[部署](deployment.md)。
 
@@ -29,7 +29,7 @@ app.config.NATIVE_SERVER = False        # 或环境变量 OLDMAN_SERVER_NATIVE_S
 
 以下情况由 asyncio 服务器服务，并记一条警告，两者都照常服务：
 
-- 同一个进程里的第二个服务器（例如第二个应用的服务器）：每个进程只有一个原生服务器。
+- 同一个进程里的第二个服务器（应用的另一个地址，或另一个应用的服务器）：每个进程同时只有一个原生服务器。前一个停止，或它的事件循环关闭之后，下一个才能使用原生主机。
 - 父进程已经运行过原生主机、再用 `fork` 方式启动的子进程：fork 出的子进程有原生运行时的状态，却没有它的线程。默认的 `spawn` 方式不受影响。
 
 ## 线程、进程与 CPU
@@ -50,7 +50,7 @@ app.config.NATIVE_SERVER = False        # 或环境变量 OLDMAN_SERVER_NATIVE_S
 - 不设（默认）：物理核不够每个进程再配一个 shard 时自动启用（包括 `fast=True`，即每个 CPU 一个 worker），除非设了 `NATIVE_SHARDS`。
 - `True` / `False`：总是 / 从不。
 
-同样的核上，同线程模式让跑 Python 的进程多了一倍。同时到达的请求一起解析，handler 依次执行（事件循环每一轮最多 64 个），响应再一起写出；handler 占着线程期间到达的请求，等它做完才读取。
+同样的核上，同线程模式让跑 Python 的进程多了一倍。同时到达的请求一起解析，handler 依次执行，响应再一起写出。执行约 64 个，或者累计执行满 1 ms，就轮到事件循环，所以请求不断到来时，定时器和正在等待（例如等数据库）的请求也能继续。单个 handler 计算得更久，就会占用线程这么久，期间到达的请求等它做完才读取。
 
 ### 多个 worker
 
@@ -95,8 +95,9 @@ if __name__ == "__main__":
 | 3、4 | 1 个 Python 线程 + 1 个 shard |
 | 5 个以上，或 `fast=True` | 同线程模式，不限制 CPU |
 
-- 固定在 Python 那个核上的只有 worker 里运行事件循环的线程。应用创建的线程（`asyncio.to_thread`、线程池、`threading.Thread`）与启动的子进程（`subprocess`、`multiprocessing`、`os.fork` 等）可以使用所有 CPU。C 扩展自行创建的线程与进程沿用创建者的 CPU。
-- 同一台机器上的几个服务各自占用不同的核，停止后释放。剩下的核不够时，后启动的服务不限制 CPU。不同容器里的服务互相看不到：没有 CPU 配额的多个容器放在同一台机器上时，用 `--cpuset-cpus` 或 `NATIVE_WORKER_CPUS` 分开。
+- 固定在 Python 那个核上的只有 worker 里运行事件循环的线程。应用创建的线程（`asyncio.to_thread`、线程池、`threading.Thread`）与启动的子进程（`subprocess`、`multiprocessing`、`os.fork` 等）可以使用所有 CPU。C 扩展自行创建的线程与进程沿用创建者的 CPU：通过 `asyncio.to_thread` 调用这类扩展（例如使用 OpenMP 的），它们也可以使用所有 CPU。这类扩展要在应用模块的开头导入，第一次调用也要经过 `asyncio.to_thread`，否则 OpenMP 可能只算到事件循环线程可用的那一个 CPU。
+- 同一台机器上的几个服务各自占用不同的核，停止后释放。剩下的核不够时，后启动的服务不限制 CPU。不同容器里的服务互相看不到：同一台机器上没有 CPU 配额的多个容器会占用相同的核，其他核空闲。在每个容器里设 `NATIVE_CPU_AFFINITY = False`（环境变量 `OLDMAN_SERVER_NATIVE_CPU_AFFINITY=false`），或用 `--cpuset-cpus`、`NATIVE_WORKER_CPUS` 分开。
+- 分配给进程的 CPU 用不了时（容器的 CPU 集合变了，或系统不允许进程选择 CPU），这个进程不限制 CPU，并记一条警告。用 `NATIVE_WORKER_CPUS` 或 `NATIVE_SHARD_CPUS` 指定的 CPU 必须可用，否则启动失败。systemd 单元里只写了 `SystemCallFilter=~@resources`、没有写 `SystemCallErrorNumber=EPERM` 时，系统会直接终止选择 CPU 的进程，要设 `NATIVE_CPU_AFFINITY = False`。
 - 有 CPU 配额（cgroup，如容器的 `--cpus`）时按配额计算线程数，不限制 CPU。系统没有提供缓存与物理核的信息时（部分虚拟机）也不限制。
 - 扩容超出启动时 `workers` 数的 worker 不限制 CPU。
 - 没有 worker 进程的运行（默认的 `workers=1`、`single_process=True`、`app.create_server()`）只限制 shard 线程，Python 线程属于应用自己的程序，不受限制。
@@ -112,6 +113,15 @@ if __name__ == "__main__":
 各 worker 经主进程分配的共享内存公布自己的连接数，轮流接受：连接数不是最少的 worker 暂不接受，50 µs 后再看，之后间隔加倍、最长 1 ms；连接等了 1 ms 仍没有人接时照接。退出的 worker 立即让出，崩溃或卡住的 worker 200 ms 后不再被等待，重启的 worker 接替原来的位置。用户传入的共用 socket 同样如此。
 
 放在 nginx 之后时，再让每个 worker 另外监听自己的地址，见[部署](deployment.md#放在-nginx-之后)。
+
+## 路由查找
+
+原生主机启动时用应用的路由建一张表，在 C++ 里为每个请求查找路由，结果与 asyncio 服务器使用的 Python 路由器相同。以下情况由 Python 处理：
+
+- 路径没有所请求的方法（405）与自动回答的 OPTIONS，由 Python 路由器列出方法；
+- 含 `\b`、`\B`、后行断言、反向引用等的正则，由 Python 的 `re` 匹配；
+- 自己注册的参数类型（`app.router.register_pattern()`），调用它的函数，见[路由](routing.md#自己的参数类型)；
+- 有超过 32 段的路由时，这个应用的所有路由都由 Python 路由器查找；不走[快速路径](#快速路径)的应用也是如此。
 
 ## 快速路径
 
@@ -148,11 +158,13 @@ app.add_fixed_response("/gone", b"", status=410, headers={"Cache-Control": "no-s
 
 可选参数：`status`（200–599）、`content_type`（默认 `text/plain; charset=utf-8`）、`headers`。要在服务器启动之前设置，启动之后再调用会抛 `OldmanServerException`；路径必须以 `/` 开头、不带查询字符串，否则抛 `ValueError`。
 
+路径相同就回答，不看 `Host`。
+
 固定响应只说明进程还在、端口连得上：shard 用自己的线程时，worker 的事件循环卡住了，它照样回答。要知道 worker 能不能处理请求，就探测一条普通路由。
 
 ### 原生微缓存
 
-`@native_cache(seconds)` 加在 handler 上、路由装饰器之下。这个 handler 对 GET 的完整 200 响应满足下面的条件时，原生主机保存 `seconds` 秒，期间同一请求目标（路径加查询字符串）的 GET 直接由它回答，不进 Python：
+`@native_cache(seconds)` 加在 handler 上、路由装饰器之下。这个 handler 对 GET 的完整 200 响应满足下面的条件时，原生主机保存 `seconds` 秒，期间同一 `Host`（按原样比较）、同一请求目标（路径加查询字符串）的 GET 直接由它回答，不进 Python：
 
 - 响应没有 `Set-Cookie`、`Vary`；
 - `Cache-Control` 允许共享缓存保存（没有 `private`、`no-store`、`no-cache`）。
@@ -170,7 +182,7 @@ async def news(request):
     return json({"items": ["今日新闻"]}, headers={"Cache-Control": "public, max-age=1"})
 ```
 
-- 从缓存回答时，中间件（包括认证）、信号、handler 都不运行，请求头也不看。带 `Cookie` 或 `Authorization` 的请求既不从缓存回答，响应也不保存。只用于公开内容。
+- 从缓存回答时，中间件（包括认证）、信号、handler 都不运行，除 `Host` 之外的请求头也不看。带 `Cookie` 或 `Authorization` 的请求既不从缓存回答，响应也不保存。只用于公开内容。
 - 每个 shard 各有一份缓存（同线程模式即每个 worker 进程一份），最多 1024 条，每条最多 1 MiB。
 - `seconds` 取 0.001 到 3600，超出时抛 `ValueError`。
 - asyncio 服务器忽略它，每个请求照常运行 handler。

@@ -426,7 +426,7 @@ async def tasks(request):
 - `app.get_task(name)` 取回它，找不到时抛出 `OldmanServerException`（传 `raise_exception=False` 则返回 None）；
 - `await app.cancel_task(name)` 取消它并等它结束；
 - `app.tasks` 列出登记的任务，`app.purge_tasks()` 清掉其中已结束或已取消的；
-- 服务停止时，登记的任务被取消。
+- 服务停止、启动失败或启动被中断时，登记的任务取消一次，服务器等它们结束（包括 `finally` 里的清理），之后才执行 `after_server_stop`，所以清理时还能用监听器里建立的连接。最多等 `GRACEFUL_SHUTDOWN_TIMEOUT`，到时仍在运行的不再等，记一条警告。
 
 没有名字的任务不登记，要由创建它的代码保存返回的 Task 并负责取消。任务抛出的异常（取消除外）会发出 `server.exception.report`，见[上报异常](errors-and-logging.md#上报异常)。
 
