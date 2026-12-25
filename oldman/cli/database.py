@@ -42,7 +42,7 @@ def _execute[T](
         SyntaxError,
         ValueError,
     ) as exc:
-        exit_with_error(str(exc))
+        exit_with_error("\n".join((str(exc), *getattr(exc, "__notes__", ()))))
 
 
 def _execute_read[T](

@@ -8,6 +8,9 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from sqlalchemy import create_engine
+
+from oldman.db.migrations.state import INTERNAL_METADATA, MIGRATION_OWNER_TABLE
 from tests.test_oldman_cli_localization import run_cli
 
 PROJECT_ID = "9714d0a3-3f2b-48aa-88d7-c0869b2a6f25"
@@ -182,6 +185,27 @@ class MigrationCliReadOnlyTests(unittest.TestCase):
 
 class MigrationCliSafetyTests(unittest.TestCase):
     """Reject missing intent and invalid projects before schema work."""
+
+    def test_a_failed_migrate_also_prints_the_notes_of_the_error(self) -> None:
+        """That a part of a migration may have run is such a note."""
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            files = _project_files("sqlite+aiosqlite:///data/demo.db", with_app=True, with_revision=True)
+            files["reports/migrations/r1_initial.py"] = files["reports/migrations/r1_initial.py"].replace(
+                "pass",
+                "error = RuntimeError('No stock to move.'); error.add_note('Import the stock first.'); raise error",
+                1,
+            )
+            _write_files(root, files)
+            engine = create_engine(f"sqlite:///{root / 'data/demo.db'}")
+            with engine.begin() as connection:
+                INTERNAL_METADATA.create_all(connection)
+                connection.execute(MIGRATION_OWNER_TABLE.insert().values(singleton_id=1, project_id=PROJECT_ID, project_name="migration-cli-demo"))
+            engine.dispose()
+            completed = run_cli(root, root / ".config", "db", "migrate")
+
+        self.assertEqual(2, completed.returncode, completed.stdout + completed.stderr)
+        self.assertIn("Error: No stock to move.\nImport the stock first.\n", completed.stderr)
 
     def test_non_tty_makemigrations_requires_first_use_intent(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
