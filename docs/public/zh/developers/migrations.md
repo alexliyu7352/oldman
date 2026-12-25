@@ -113,9 +113,9 @@ adoption revision 在空数据库可创建表，在表已存在且与当前模�
 - 修改外键任意一端的列类型，两端要一起改。MySQL 上任何类型改动都算，例如主键从 `Integer` 换成 `BigInteger`；PostgreSQL 上只有换成另一种类型时才需要，例如数字换成文字。
 - 删掉或换掉外键自己那一列的索引（MySQL）。
 
-PostgreSQL 不会自动把文字转回数字：把列从数字改成文字的迁移能执行，但降级会报 `cannot be cast automatically`；反过来改时，升级就会报。要在文件的 `alter_column` 里手写 `postgresql_using="列名::integer"`。
-
 只有外键所在的表由同一个 App 管理时才会这样做，App 给自定义 User 加的外键也算。`managed = False` 的外部表不归迁移管，它的外键要自己处理。
+
+PostgreSQL 不会自动把文字转回数字：把列从数字改成文字的迁移能执行，但降级会报 `cannot be cast automatically`；反过来改时，升级就会报。要在文件的 `alter_column` 里手写 `postgresql_using="列名::integer"`。
 
 外键在别的 App 的表上时，执行迁移会报数据库的错误，要分三步。SQLite 上改列名可能执行成功，之后再生成迁移才报 `NoReferencedColumnError`，一样要分三步。例如 `stock` 的表指向 `shop` 的表，现在要改 `shop` 那一端：
 
