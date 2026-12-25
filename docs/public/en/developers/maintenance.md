@@ -112,7 +112,7 @@ Commit titles cannot be changed after pushing. Correct mistakes by editing the R
 
 Versions containing `-` are prereleases. PyPI treats them as such, so `pip install oldman` does not select them by default without `--pre` or an exact version. npm publishes them to the `next` dist-tag, leaving `latest` unchanged. GitHub Release marks them as prereleases. Rehearsing publication with a prerelease does not affect stable users.
 
-`.github/workflows/ci.yml` runs static checks and Python and frontend tests for every push and pull request. Real-service checks require `redis-server` version 6.2 or later from apt, and `nats-server`, downloaded at a pinned version and checked against SHA-256 by the workflow. Missing executables fail rather than skip; see [Test isolation requirements](testing.md#real-service-checks).
+`.github/workflows/ci.yml` runs static checks and Python and frontend tests for every push and pull request. Real-service checks require `redis-server` version 6.2 or later from apt, `nats-server`, downloaded at a pinned version and checked against SHA-256 by the workflow, and `mysqld` version 8.0 or later, using the one that comes with the runner environment or installing it from apt if there is none. Missing executables fail rather than skip; see [Test isolation requirements](testing.md#real-service-checks).
 
 Use the same commands to verify release artifacts locally:
 
@@ -169,4 +169,4 @@ Building and verification do not upload automatically. Before publication, expli
 
 Report stages not run, known failures, deprecation warnings, and manual operations not performed. Rewritten documentation or a few passing targeted checks do not establish full acceptance for that invocation, nor prove that an external package registry contains the version.
 
-<!-- source: zh/developers/maintenance.md @ d1b215e4 -->
+<!-- source: zh/developers/maintenance.md @ 7e7d7c28 -->

@@ -126,4 +126,16 @@ Recovery cannot prove that handwritten data operations or empty migrations ever 
 
 DDL atomicity depends on the database. Not every database can roll back an entire revision transactionally. A failure retains the original error and may require inspecting SQL already executed. Back up, review, and verify formal changes against the relevant database. One SQLite example does not replace MySQL/PostgreSQL deployment acceptance testing.
 
-<!-- source: zh/developers/migrations.md @ 84e6ddf1 -->
+## Differences between databases
+
+The framework's tests run generation, migration, renames, adoption, recovery, and downgrades on SQLite and MySQL 8.0. PostgreSQL is not part of routine testing; MariaDB has not been tested.
+
+A migration file is written against the database that generated it: column types can use that database's own forms (for example `mysql.VARCHAR(...)` or `postgresql.JSONB(...)`, with the corresponding import in the file). Develop and deploy on the same kind of database; do not generate on SQLite and execute on MySQL.
+
+MySQL needs additional care:
+
+- Every DDL statement commits immediately, so a revision cannot be rolled back as a whole. After a failure partway through, the earlier statements have already taken effect but the version number has not been updated. First use `SHOW CREATE TABLE` to see how far it got, undo or complete the changes by hand, then run again.
+- An index that a foreign key is using cannot be dropped on its own (error 1553). When a handwritten operation replaces such an index, create the new one before dropping the old one.
+- Boolean columns are stored as `TINYINT(1)`, and `true` reads back as `1`; `CURRENT_TIMESTAMP` and `now()` are the same default; CHECK constraints read back with backticks and parentheses. Comparison treats these as identical and produces no extra migration. A CHECK that MySQL rewrites further (for example, storing `NOT (a > 3)` as `a <= 3`) is still considered different: adoption is rejected, and a table rename goes unrecognized, so you are asked whether to delete the old table instead. When this happens, change the CHECK in the model to the form the database reports.
+
+<!-- source: zh/developers/migrations.md @ 7e7d7c28 -->

@@ -43,15 +43,16 @@ When a test expectation is outdated, examine the current contract and actual beh
 
 ## Real-service checks
 
-The Redis, NATS, and Taskiq checks in the Python gate, `pnpm verify:python`, start their own service processes. They require two executables:
+The Redis, NATS, Taskiq, and MySQL migration checks in the Python gate, `pnpm verify:python`, start their own service processes. They require three executables:
 
 | Program | Discovery | Requirement |
 | --- | --- | --- |
 | `redis-server` | Use environment variable `REDIS_SERVER`, otherwise search PATH. | Version 6.2 or later is required because taskiq-redis uses `GETDEL` to read results and schedules. |
 | `nats-server` | Use environment variable `NATS_SERVER`, otherwise search PATH. | The server must support JetStream through `-js`. |
+| `mysqld` | Use environment variable `MYSQL_SERVER`, otherwise search PATH. | MySQL 8.0 or later is required; MariaDB is not accepted because it reports defaults and CHECK constraints differently. |
 
-Missing executables or Redis older than 6.2 make the corresponding checks fail with configuration instructions rather than skip. A skipped check would appear successful in the gate despite performing no verification.
-Discovery uses `require_redis_server()` in `tests/redis_support.py` and `require_nats_server()` in `tests/nats_support.py`. New real-service tests must use them too, rather than `skipUnless`. They only locate executables. Each check starts services on its own ports or Unix sockets and never connects to an already-running Redis or NATS.
+Missing executables or versions that do not meet the requirements make the corresponding checks fail with configuration instructions rather than skip. A skipped check would appear successful in the gate despite performing no verification.
+Discovery uses `require_redis_server()` in `tests/redis_support.py`, `require_nats_server()` in `tests/nats_support.py`, and `require_mysql_server()` in `tests/mysql_support.py`. New real-service tests must use them too, rather than `skipUnless`. They only locate executables. Each check starts services on its own ports or Unix sockets and never connects to an already-running Redis, NATS, or MySQL. Ubuntu's mysqld is restricted by AppArmor, so its data directory can only be under `/tmp` or `/var/tmp`; do not point `TMPDIR` elsewhere when setting it.
 Only two checks still skip: the NATS credentials test requires `NATS_TEST_CREDS_DIR` pointing to the public nkeys examples in the nats.py repository, and Django cache interoperability requires Django to be installed.
 
 ## Browser and process gate tools
@@ -80,6 +81,16 @@ Use `oldman.testing.gates` when you need a fully owned temporary environment tha
 
 Projects must not copy these scripts into their own `scripts/`: copies do not follow framework upgrades. Demo `scripts/verify-*.py` files retain only their pages' assertions and configuration differences, importing the rest from `oldman.testing`.
 
+## A project's front-end unit tests
+
+When a project uses Vitest to test its own TypeScript, add this to `test` in `vite.config.ts`:
+
+```ts
+server: { deps: { inline: ["oldman-web"] } }
+```
+
+The modules that `oldman-web` publishes import each other without file extensions, leaving resolution to the bundler. By default, Vitest hands packages in `node_modules` to Node to load directly, and Node requires extensions, so every test file that uses `oldman-web` fails at load time with `Cannot find module`. With this line, Vitest processes the package itself. Builds and development mode are unaffected. The [EPG Dashboard configuration](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/frontend/vite.config.ts) is a ready-made example.
+
 ## Preventing copied second implementations
 
 `oldman.testing.duplication` tests whether code already exists elsewhere instead of relying on memory:
@@ -95,4 +106,4 @@ The framework compares Admin against `oldman.web` and `oldman.auth`; projects co
 
 When duplication is found, **first determine who owns the capability**. Framework functionality belongs in the framework, with documentation and tests, leaving only calls in project code. Keep code in the project only when it is genuinely project-specific business logic. Changing duplicate implementations to look different merely to pass a test is exactly what this guard is intended to prevent.
 
-<!-- source: zh/developers/testing.md @ bb67a35d -->
+<!-- source: zh/developers/testing.md @ d6ecd864 -->

@@ -318,6 +318,14 @@ The server decides each request's language and writes `<html lang>`. Browser sta
 
 Ordinary websites use path mode only. The framework offers no Cookie-based language memory for ordinary websites: switching would require frontend code, while the frontend package is intended for dashboards.
 
+In path mode, in-site URLs sent to the browser must carry the language prefix, or the next page falls back to the default language:
+
+- In templates, use `url_for("route_name", ...)`, which adds the current language; static file URLs carry none.
+- For paths already assembled in code, use `localized_path(request, "/cart")`, which follows the URL the browser used for this visit; when that URL has no prefix or is in the default language, and for off-site URLs, it returns the path unchanged.
+- Where there is no corresponding request (for example, links in email), use `path_in_language("/cart", language)`.
+
+Both functions are imported from `oldman.web.i18n` and change no URL when path mode is off. The framework's sign-in, sign-out, password-reset (including the link in the email), and post-password-change URLs are already handled this way, and the `next` returned to after sign-in is the browser's original URL; write settings such as `login_url` as paths without a prefix. Links in `account_urls()`, user and role management, the notification center, and built-in Admin carry no prefix: they belong to dashboards, which use non-path mode.
+
 Language switching outside path mode:
 
 1. The user selects a language; the browser POSTs `{"language": "<code>"}` to `i18n.preference_url` (default `/preferences/language`), available before or after sign-in.
@@ -340,4 +348,4 @@ Account templates live in the framework (`oldman/dashboard/account/*`). Replace 
 
 For new dashboard projects, follow the generated README. Existing API projects can add a minimal frontend entry following this chapter/tutorial without recreating the project, changing database identity, or copying the entire demo.
 
-<!-- source: zh/developers/assets.md @ bb67a35d -->
+<!-- source: zh/developers/assets.md @ f9c86881 -->

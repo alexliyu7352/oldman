@@ -113,6 +113,7 @@ class ReportTable(SQLAlchemyTableView):
 
 - Superusers hold all permissions without queries; signed-out callers hold none. Other users hold permissions granted by their roles at sign-in.
 - Role IDs travel with sign-in: services installing `oldman.apps.roles` write them into Session snapshots and access-token `roles` claims on token issuance/refresh. Read them through `request.ctx.user.role_ids`. Services without roles issue sign-ins without roles and admit only superusers through checks. Even shared Sessions carrying role IDs from another service do not activate roles here or read role cache/tables.
+- When a public site and a back office share sign-in (the same set of Sessions), both must install `oldman.apps.roles`. Roles are written into the Session by the service that signs the user in: if the public site lacks the App, someone who signed in there has no roles at all in the back office, its pages return 403, and they get roles only after signing out and signing in again from the back office. Installing it only requires adding the App to the public site's service configuration; role management pages are not needed.
 - The first check per request fetches a permission set from the role cache; later checks reuse it. Missing roles load from the process `db_manager` by default. If roles use another database, such as Admin's own `DatabaseManager`, pass `db_manager=` to `has_perm`, `require_perm`, or `permissions_not_held`; built-in Admin does so. Unavailable role Redis returns 503, not permission denial.
 - Checks accept only declared `Permission` objects; strings fail.
 - Business code chooses checks: views call `require_perm`; table/chart/select hooks follow the layers below. The framework adds no separate declarative component properties. Templates do not decide permissions; backends omit unauthorized content or reject operations.
@@ -181,4 +182,4 @@ Selects use one central endpoint for all providers. Dispatch does not yet know t
 Framework `UserTable` requires `auth.users.view` in `check_permission`. Built-in Admin tables express staff (or required superuser) plus model permissions in
 `check_permission`, using the same dispatch.
 
-<!-- source: zh/developers/permissions.md @ c47d6711 -->
+<!-- source: zh/developers/permissions.md @ 5df3f414 -->

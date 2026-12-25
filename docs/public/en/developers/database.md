@@ -172,7 +172,7 @@ NativeTimestampsMixin, UtcTimestampsMixin, UUIDMixin, and SoftDeleteMixin can be
 
 The setting is `app.settings.user_model` on the Auth App, or `app_settings.auth.user_model` in YAML. The selected class must inherit `oldman.auth.AbstractUser`. Its actual table is always `oldman_user`, and its primary key is always the auto-incrementing Integer id. Do not change the table name, core fields, or primary-key type.
 
-Business models declare `ForeignKey("oldman_user.id")` directly and choose ondelete according to their data semantics. Real foreign keys do not need to infer the User class's table name dynamically. A custom User can add columns, indexes, relationships, and methods, and its App must be registered in the service's apps. Every service enabling Auth must select the same User class; see [migrations and Auth](migrations.md#migrations-for-user-extensions).
+Business models declare `ForeignKey("oldman_user.id")` directly and choose ondelete according to their data semantics. Real foreign keys do not need to infer the User class's table name dynamically. A custom User can add columns, indexes, relationships, and methods, and its App must be registered in the service's apps. It may override `set_password` and `check_password`, but they must not perform async operations or access the database: hashing a password takes tens of milliseconds, and the framework calls them in a worker thread so that the worker's other requests do not wait for it. To check or set a password in a coroutine, business code uses `await check_user_password(user, raw)` and `await set_user_password(user, raw)` (`oldman.auth`) instead of calling these two methods directly. Every service enabling Auth must select the same User class; see [migrations and Auth](migrations.md#migrations-for-user-extensions).
 
 The demo actually selects `apps.accounts.models.User`. [This class](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/accounts/models.py) is the class generated in the dashboard scaffold by `startproject`: it inherits AbstractUser and only defines display Meta (verbose_name), with no additional user columns. Do not describe it as demonstrating every User-extension migration scenario.
 
@@ -184,4 +184,4 @@ The creator of an explicit DatabaseManager likewise owns its shutdown. `enable_s
 
 `create_db_and_tables()` only creates current managed metadata for isolated low-level tests. It neither upgrades existing tables nor establishes migration history. Production and tutorial deployments use db migrate. For additional handling of file replacement, deletion, and rollback, see [the file lifecycle](storage.md#model-file-replacement-and-deletion).
 
-<!-- source: zh/developers/database.md @ f3ecc21a -->
+<!-- source: zh/developers/database.md @ 26556050 -->
