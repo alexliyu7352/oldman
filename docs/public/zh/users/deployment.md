@@ -64,7 +64,7 @@ web:
 ./run.sh db status
 ```
 
-部署进程必须携带全部已注册 App 的迁移文件，不能只复制 models.py。禁止在每个 Web worker 启动时各自迁移。fixture 仅用于预设数据，不是数据库备份；业务数据恢复不能依赖 dumpdata 替代完整备份。
+部署进程必须携带全部已注册 App 的迁移文件，不能只复制 models.py。禁止在每个 Web worker 启动时各自迁移；部署到多台机器时，只在其中一台执行 migrate，不要几台同时执行，原因见[降级、退出管理与状态恢复](../developers/migrations.md#降级退出管理与状态恢复)。fixture 仅用于预设数据，不是数据库备份；业务数据恢复不能依赖 dumpdata 替代完整备份。
 
 业务 Dashboard 在应用前端工程执行自己的安装与构建，再从应用根收集资源。例如使用教程脚本时：
 
