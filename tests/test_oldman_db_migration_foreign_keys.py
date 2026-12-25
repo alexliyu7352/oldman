@@ -1,0 +1,189 @@
+"""Changes that touch both ends of a foreign key run up, down and up again, on SQLite and on MySQL."""
+
+from __future__ import annotations
+
+import unittest
+
+from tests.migration_support import MigrationProjectTestCase
+from tests.mysql_support import MySQLProcess, require_mysql_server
+
+
+def table(name: str, *columns: str, args: str = "") -> str:
+    """The source of one model with an integer primary key named id."""
+    lines = [f"class {name.title().replace('_', '')}(DatabaseModel):", f'    __tablename__ = "{name}"']
+    if args:
+        lines.append(f"    __table_args__ = ({args},)")
+    if not any(column.startswith("id:") for column in columns):
+        lines.append("    id: Mapped[int] = mapped_column(primary_key=True)")
+    return "\n".join([*lines, *(f"    {column}" for column in columns)]) + "\n"
+
+
+def points_to(target: str, options: str = "", *, name: str = "owner_id", kind: str = "") -> str:
+    """The source of one nullable column with a foreign key."""
+    return f'{name}: Mapped[object] = mapped_column({kind}sa.ForeignKey("{target}"), nullable=True{options})'
+
+
+def text_column(name: str, options: str = "") -> str:
+    """The source of one short text column."""
+    return f"{name}: Mapped[str] = mapped_column(sa.String(20){options})"
+
+
+class ForeignKeyMigrationCases(MigrationProjectTestCase):
+    """The same changes for every database; a subclass names the database."""
+
+    __test__ = False
+
+    def round_trip(self, before: str, after: str, *choices: str, check: str = "", enter: tuple[str, ...] = ()) -> None:
+        """Migrate from one set of models to the other, back, forth and back again; `check` sees the migration as `source`."""
+        self.step(before, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step(
+            after,
+            f"""
+            source = generate(*{choices!r}, enter={enter!r})
+            {check}
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            back = Answers("shop", first_revision(), enter=("shop", first_revision()) * 2)
+            downgrade(project, back)
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            downgrade(project, back)
+            """,
+        )
+        self.step(before, """keep_first_revision(); assert differences() == set(), differences()""")
+
+    def test_tables_go_away_together_with_the_foreign_keys_that_point_to_them(self) -> None:
+        """Several tables with indexes at once also find out whether their order is the same every time."""
+        kept = table("city")
+        before = [
+            table("owner", "note: Mapped[int]"),
+            table("item", points_to("owner.id", ", index=True"), text_column("code", ", index=True")),
+            table("line", points_to("item.id", ", index=True", name="item_id"), text_column("label", ", index=True")),
+            table("tag", text_column("label", ", unique=True, index=True")),
+        ]
+        self.round_trip(
+            "".join([kept, *before, table("visit", points_to("owner.id"), "count: Mapped[int]")]),
+            kept + table("visit", "owner_id: Mapped[int | None]", "count: Mapped[int]"),
+            enter=("line", "item", "owner", "tag"),
+        )
+
+    def test_tables_that_point_to_each_other_can_be_created_and_dropped(self) -> None:
+        circular = table("team", points_to("member.id", name="leader_id")) + table("member", points_to("team.id", name="team_id"))
+        spelled_out = table("room", points_to("guest.id", name="guest_id").replace('id")', 'id", use_alter=True, name="fk_room_guest")')) + table(
+            "guest", points_to("room.id", name="room_id")
+        )
+        self.round_trip(table("city"), table("city") + circular + spelled_out)
+        self.step(
+            table("city") + circular + spelled_out, """generate(); migrate(project, Answers("all")); assert differences() == set(), differences()"""
+        )
+        self.step(
+            table("city"),
+            """
+            generate(enter=("team", "member", "room", "guest"))
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+
+    def test_the_key_a_foreign_key_points_to_can_be_replaced(self) -> None:
+        def models(indexed: str, named: str, pair: str) -> str:
+            return "".join(
+                [
+                    table("brand", text_column("code", f", unique=True{indexed}")),
+                    table("shoe", text_column("brand", ', sa.ForeignKey("brand.code", ondelete="CASCADE")')),
+                    table("maker", text_column("code"), args=f'sa.UniqueConstraint("code"{named})'),
+                    table("boot", text_column("maker", ', sa.ForeignKey("maker.code")')),
+                    table("stock", text_column("code"), "city: Mapped[int]", args=f'sa.UniqueConstraint("code", "city"{pair})'),
+                    table(
+                        "line",
+                        text_column("code"),
+                        "city: Mapped[int]",
+                        args='sa.ForeignKeyConstraint(["code", "city"], ["stock.code", "stock.city"])',
+                    ),
+                ]
+            )
+
+        self.round_trip(models("", "", ""), models(", index=True", ', name="uq_maker"', ', name="uq_stock"'))
+
+    def test_the_type_of_a_column_a_foreign_key_uses_can_change(self) -> None:
+        def models(kind: str, length: str) -> str:
+            return "".join(
+                [
+                    table("owner", f"id: Mapped[int] = mapped_column({kind}, primary_key=True, autoincrement=False)"),
+                    table("item", points_to("owner.id", ", unique=True", kind=f"{kind}, ")),
+                    table("tree", f"id: Mapped[int] = mapped_column({kind}, primary_key=True)", points_to("tree.id", kind=f"{kind}, ")),
+                    table("brand", text_column("code", ", unique=True").replace("20", length)),
+                    table("shoe", text_column("brand", ', sa.ForeignKey("brand.code")').replace("20", length)),
+                ]
+            )
+
+        self.round_trip(models("sa.Integer", "20"), models("sa.BigInteger", "40"))
+
+
+class SQLiteForeignKeyMigrationTests(ForeignKeyMigrationCases):
+    """SQLite rebuilds a table to change it."""
+
+    __test__ = True
+
+    def database_url(self) -> str:
+        return f"sqlite+aiosqlite:///{self.root / 'migration.db'}"
+
+
+class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
+    """MySQL runs each statement on its own and refuses whatever a foreign key still needs."""
+
+    __test__ = True
+
+    server: MySQLProcess
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.server = MySQLProcess(require_mysql_server())
+        cls.addClassCleanup(cls.server.stop)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.database = self.server.create_database()
+
+    def database_url(self) -> str:
+        return self.server.url(self.database)
+
+    def test_the_index_mysql_makes_for_an_added_foreign_key_goes_with_it(self) -> None:
+        owner = table("owner")
+        self.round_trip(owner + table("item", "owner_id: Mapped[int | None]"), owner + table("item", points_to("owner.id")))
+
+    def test_an_index_added_to_a_foreign_key_can_be_taken_back(self) -> None:
+        """MySQL drops its own index once another one fits, so on the way back the new one is all the foreign key has."""
+
+        def models(*changes: str) -> str:
+            index, unique, pair, unique_pair = changes
+            columns = ("city: Mapped[int]", points_to("owner.id"))
+            return "".join(
+                [
+                    table("owner"),
+                    table("indexed", points_to("owner.id", index)),
+                    table("single", points_to("owner.id", unique)),
+                    table("paired", *columns, args=pair or "sa.Index('ix_paired_city', 'city')"),
+                    table("double", *columns, args=unique_pair or "sa.Index('ix_double_city', 'city')"),
+                ]
+            )
+
+        self.round_trip(
+            models("", "", "", ""),
+            models(
+                ", index=True",
+                ", unique=True",
+                "sa.Index('ix_paired_city', 'city'), sa.Index('ix_paired', 'owner_id', 'city')",
+                "sa.Index('ix_double_city', 'city'), sa.UniqueConstraint('owner_id', 'city')",
+            ),
+            check='assert "foreignkey" not in source.split("def downgrade")[0], source',
+        )
+
+
+def load_tests(loader: unittest.TestLoader, _tests: unittest.TestSuite, _pattern: str | None) -> unittest.TestSuite:
+    """Leave out the shared cases, which name no database themselves."""
+    return unittest.TestSuite(loader.loadTestsFromTestCase(case) for case in (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests))
+
+
+if __name__ == "__main__":
+    unittest.main()

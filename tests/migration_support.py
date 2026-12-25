@@ -32,7 +32,10 @@ class Answers:
         return default
     def enter(self, prompt):
         assert self.entered, f"unexpected exact confirmation: {prompt}"
-        return self.entered.pop(0)
+        # Several deletions are asked about in no fixed order; each answer goes to the question that names it.
+        answer = next((item for item in self.entered if f"Enter {item} to confirm" in prompt), self.entered[0])
+        self.entered.remove(answer)
+        return answer
 
 def differences():
     engine = create_engine(project.database_url.replace("+aiomysql", "+pymysql").replace("+aiosqlite", ""))

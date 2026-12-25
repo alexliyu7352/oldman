@@ -578,12 +578,18 @@ def resolve_schema_intent(
         operations,
         interaction,
     )
-    operations = _with_constraint_names(connection, metadata.metadata, _detached_from_renamed_tables(operations))
+    if connection.dialect.supports_alter:
+        own_tables = {item.table.name for item in metadata.tables.values() if item.app_label == changes.app_label}
+        operations = _with_detached_foreign_keys(connection, _with_separate_circular_foreign_keys(operations), own_tables)
+    operations = _with_constraint_names(connection, metadata.metadata, _ordered_around_other_tables(operations))
     upgrade_ops = ops.UpgradeOps(ops=operations)
+    downgrade_ops = _reverse_upgrade_ops(upgrade_ops)
+    if is_mysql(connection.dialect):
+        downgrade_ops = _downgrade_for_mysql(connection, upgrade_ops, downgrade_ops)
     return AppSchemaChanges(
         app_label=changes.app_label,
         upgrade_ops=upgrade_ops,
-        downgrade_ops=_reverse_upgrade_ops(upgrade_ops),
+        downgrade_ops=downgrade_ops,
         summaries=tuple(summaries),
         ownership_changes=tuple(ownership_changes),
         adoption_tables=changes.adoption_tables,
@@ -839,10 +845,9 @@ def _without_followed_foreign_keys(children: Sequence[ops.MigrateOperation], ren
         return list(children)
 
     def shape(constraint: ForeignKeyConstraint) -> tuple[Any, ...]:
-        remote = tuple(element.target_fullname.rsplit(".", 1) for element in constraint.elements)
         return (
             tuple(constraint.column_keys),
-            tuple((renamed.get(table, table), column) for table, column in remote),
+            tuple((renamed.get(table, table), column) for table, column in _remote_columns(constraint)),
             constraint.ondelete,
             constraint.onupdate,
         )
@@ -852,7 +857,7 @@ def _without_followed_foreign_keys(children: Sequence[ops.MigrateOperation], ren
         old = cast(ForeignKeyConstraint, drop.to_constraint())
         for create in [child for child in kept if isinstance(child, ops.CreateForeignKeyOp)]:
             new = cast(ForeignKeyConstraint, create.to_constraint())
-            points_to_renamed = any(element.target_fullname.rsplit(".", 1)[0] in renamed for element in old.elements)
+            points_to_renamed = not _referenced_tables(old).isdisjoint(renamed)
             if points_to_renamed and shape(old) == shape(new) and new.name in {None, old.name}:
                 kept.remove(drop)
                 kept.remove(create)
@@ -860,33 +865,144 @@ def _without_followed_foreign_keys(children: Sequence[ops.MigrateOperation], ren
     return kept
 
 
-def _detached_from_renamed_tables(operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
-    """Drop a foreign key to a renamed table before the rename instead of after it.
+def _with_separate_circular_foreign_keys(operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
+    """Take the foreign keys of tables that point to each other out of CREATE TABLE and DROP TABLE.
 
-    降级是同一串操作倒过来：排在改名之前删，降级时就在旧表名回来之后才加回，否则会指向一张还不存在的表。
+    两张表互相指向时，先建的那张指向的表还不存在，先删的那张还被另一张指着。`use_alter=True` 的外键也一样：
+    SQLAlchemy 不把它写进 CREATE TABLE，要单独加。
     """
-    renames = {operation.table_name: operation.new_table_name for operation in operations if isinstance(operation, ops.RenameTableOp)}
-    first: list[ops.MigrateOperation] = []
-    rest: list[ops.MigrateOperation] = []
+    created = [operation.table_name for operation in operations if isinstance(operation, ops.CreateTableOp)]
+    dropped = [operation.table_name for operation in operations if isinstance(operation, ops.DropTableOp)]
+    result: list[ops.MigrateOperation] = []
     for operation in operations:
-        if isinstance(operation, ops.ModifyTableOps) and operation.table_name not in renames.values():
-            drops = [
-                child
-                for child in operation.ops
-                if isinstance(child, ops.DropConstraintOp)
-                and child.constraint_type == "foreignkey"
-                and not {
-                    element.target_fullname.rsplit(".", 1)[0] for element in cast(ForeignKeyConstraint, child.to_constraint()).elements
-                }.isdisjoint(renames)
-            ]
-            if drops:
-                first.append(ops.ModifyTableOps(operation.table_name, drops, schema=operation.schema))
-                kept = [child for child in operation.ops if child not in drops]
-                if not kept:
-                    continue
-                operation = ops.ModifyTableOps(operation.table_name, kept, schema=operation.schema)
-        rest.append(operation)
-    return [*first, *rest]
+        if not isinstance(operation, ops.CreateTableOp | ops.DropTableOp):
+            result.append(operation)
+            continue
+        creates = isinstance(operation, ops.CreateTableOp)
+        order = created[created.index(operation.table_name) + 1 :] if creates else dropped[: dropped.index(operation.table_name)]
+        table = operation.to_table()
+        separate = sorted(
+            (
+                constraint
+                for constraint in table.foreign_key_constraints
+                if constraint.use_alter or not _referenced_tables(constraint).isdisjoint(order)
+            ),
+            key=lambda constraint: tuple(constraint.column_keys),
+        )
+        if not separate:
+            result.append(operation)
+            continue
+        if creates:
+            children = [ops.CreateForeignKeyOp.from_constraint(constraint) for constraint in separate]
+        else:
+            children = [ops.DropConstraintOp.from_constraint(constraint) for constraint in separate]
+        table.constraints.difference_update(separate)
+        result.append(ops.ModifyTableOps(operation.table_name, children, schema=operation.schema))
+        result.append(ops.CreateTableOp.from_table(table) if creates else ops.DropTableOp.from_table(table))
+    return result
+
+
+def _remote_columns(constraint: ForeignKeyConstraint) -> list[tuple[str, str]]:
+    """The table and column each part of a foreign key points to, by name."""
+    return [(table_name, column) for table_name, _, column in (element.target_fullname.rpartition(".") for element in constraint.elements)]
+
+
+def _referenced_tables(constraint: ForeignKeyConstraint) -> set[str]:
+    """The tables a foreign key points to, by name."""
+    return {table_name for table_name, _ in _remote_columns(constraint)}
+
+
+def _with_detached_foreign_keys(
+    connection: Connection,
+    operations: Sequence[ops.MigrateOperation],
+    own_tables: Collection[str],
+) -> list[ops.MigrateOperation]:
+    """Take a foreign key off while the key it points to is replaced, or on MySQL while a column at either end changes type.
+
+    数据库不允许删掉外键指向的唯一约束或索引；MySQL 还不允许改外键两端的列类型。所以先拿掉外键，改完再原样加回。
+    别的 App 的表上的外键管不到：两个 App 的迁移各自执行，没有办法夹在中间。
+    """
+    old_names = {operation.new_table_name: operation.table_name for operation in operations if isinstance(operation, ops.RenameTableOp)}
+    new_names = {old: new for new, old in old_names.items()}
+    retyped: set[tuple[str, str]] = set()
+    replaced: set[tuple[str, frozenset[str]]] = set()
+    handled: set[str] = set()
+    for operation in operations:
+        if not isinstance(operation, ops.ModifyTableOps):
+            continue
+        table_name = old_names.get(operation.table_name, operation.table_name)
+        for child in operation.ops:
+            if isinstance(child, ops.AlterColumnOp) and child.modify_type is not None:
+                retyped.add((table_name, child.column_name))
+            elif isinstance(child, ops.DropIndexOp) and child.to_index().unique:
+                replaced.add((table_name, frozenset(column.name for column in child.to_index().columns)))
+            elif isinstance(child, ops.DropConstraintOp) and child.constraint_type == "unique":
+                replaced.add((table_name, frozenset(column.name for column in cast(UniqueConstraint, child.to_constraint()).columns)))
+            elif isinstance(child, ops.DropConstraintOp):
+                handled.add(str(child.constraint_name))
+    if not is_mysql(connection.dialect):
+        retyped.clear()
+    if not retyped and not replaced:
+        return list(operations)
+
+    dropped = {operation.table_name for operation in operations if isinstance(operation, ops.DropTableOp)}
+    result = list(operations)
+    for table_name in sorted(
+        name for name in sqlalchemy_inspect(connection).get_table_names() if new_names.get(name, name) in own_tables and name not in dropped
+    ):
+        table = Table(table_name, MetaData(), autoload_with=connection)
+        for constraint in sorted(table.foreign_key_constraints, key=lambda item: str(item.name)):
+            remote = _remote_columns(constraint)
+            referenced = remote[0][0]
+            columns = {(table_name, column) for column in constraint.column_keys} | {(referenced, column) for _, column in remote}
+            if constraint.name in handled or (
+                retyped.isdisjoint(columns) and (referenced, frozenset(column for _, column in remote)) not in replaced
+            ):
+                continue
+            restored = ops.CreateForeignKeyOp.from_constraint(constraint)
+            restored.source_table = new_names.get(table_name, table_name)
+            restored.referent_table = new_names.get(referenced, referenced)
+            result.append(ops.ModifyTableOps(table_name, [ops.DropConstraintOp.from_constraint(constraint)]))
+            result.append(ops.ModifyTableOps(restored.source_table, [restored]))
+    return result
+
+
+def _ordered_around_other_tables(operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
+    """Remove foreign keys first, then drop tables, rename tables, change the rest, and add foreign keys last.
+
+    降级是同一串操作倒过来，所以这个顺序两个方向都成立：外键总是最先拿掉、最后加回，中间怎么改都不会被它挡住。
+    """
+    dropped = {operation.table_name for operation in operations if isinstance(operation, ops.DropTableOp)}
+    old_names = {operation.new_table_name: operation.table_name for operation in operations if isinstance(operation, ops.RenameTableOp)}
+    detached: list[ops.MigrateOperation] = []
+    drops: list[ops.MigrateOperation] = []
+    renames: list[ops.MigrateOperation] = []
+    rest: list[ops.MigrateOperation] = []
+    attached: list[ops.MigrateOperation] = []
+    indexes: dict[str, list[ops.MigrateOperation]] = {name: [] for name in dropped}
+    for operation in operations:
+        if isinstance(operation, ops.ModifyTableOps):
+            leaving = [child for child in operation.ops if isinstance(child, ops.DropConstraintOp) and child.constraint_type == "foreignkey"]
+            coming = [child for child in operation.ops if isinstance(child, ops.CreateForeignKeyOp)]
+            others = [child for child in operation.ops if child not in leaving and child not in coming]
+            # This happens before the table is renamed.
+            old_name = old_names.get(operation.table_name, operation.table_name)
+            for child in leaving:
+                child.table_name = old_name
+            for target, table_name, children in (
+                (detached, old_name, leaving),
+                (indexes.get(operation.table_name, rest), operation.table_name, others),
+                (attached, operation.table_name, coming),
+            ):
+                if children:
+                    target.append(ops.ModifyTableOps(table_name, children, schema=operation.schema))
+        elif isinstance(operation, ops.DropTableOp):
+            drops.append(operation)
+        else:
+            (renames if isinstance(operation, ops.RenameTableOp) else rest).append(operation)
+    # The indexes of a table go right before it, so a downgrade creates them right after the table.
+    dropping = [item for drop in drops for item in (*indexes[cast(ops.DropTableOp, drop).table_name], drop)]
+    return [*detached, *dropping, *renames, *rest, *attached]
 
 
 def _with_constraint_names(connection: Connection, metadata: MetaData, operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
@@ -1505,6 +1621,60 @@ def _free_foreign_key_indexes(connection: Connection, operations: Sequence[ops.M
             )
         )
     return tuple(result)
+
+
+def _downgrade_for_mysql(connection: Connection, upgrade: ops.UpgradeOps, downgrade: ops.DowngradeOps) -> ops.DowngradeOps:
+    """Handle the indexes MySQL makes and drops for foreign keys on its own, which the upgrade does not mention.
+
+    升级加了索引，MySQL 会删掉它为外键自己补的那个，新索引就成了外键唯一能用的，降级直接删会报错误 1553：先拿掉外键，最后再加回。
+    升级给已有的列加了外键，MySQL 会补一个同名索引，拿掉外键后它还在：降级时一起删。
+    """
+    changes = [(operation.table_name, child) for operation in upgrade.ops if isinstance(operation, ops.ModifyTableOps) for child in operation.ops]
+    handled = {child.constraint_name for _, child in changes if isinstance(child, ops.DropConstraintOp)}
+    existing = set(sqlalchemy_inspect(connection).get_table_names())
+    result: list[ops.MigrateOperation] = []
+    # The table a foreign key points to may get its old name back only at the end.
+    restored: list[ops.MigrateOperation] = []
+    for forward, backward in zip(reversed(upgrade.ops), downgrade.ops, strict=True):
+        if not isinstance(forward, ops.ModifyTableOps) or not isinstance(backward, ops.ModifyTableOps) or forward.table_name not in existing:
+            result.append(backward)
+            continue
+        table = Table(forward.table_name, MetaData(), autoload_with=connection)
+        added = [columns for columns in map(_added_key_columns, forward.ops) if columns]
+        affected = sorted(
+            (
+                constraint
+                for constraint in table.foreign_key_constraints
+                if constraint.name not in handled
+                and any(columns[: len(constraint.column_keys)] == tuple(constraint.column_keys) for columns in added)
+            ),
+            key=lambda constraint: str(constraint.name),
+        )
+        keys = [
+            tuple(column.name for column in table.primary_key.columns),
+            *(tuple(column.name for column in index.columns) for index in table.indexes),
+        ]
+        keys.extend(_added_key_columns(child) for name, child in changes if name == forward.table_name)
+        left_over = [
+            ops.DropIndexOp(str(child.constraint_name), forward.table_name, schema=forward.schema)
+            for child in forward.ops
+            if isinstance(child, ops.CreateForeignKeyOp)
+            and set(child.local_cols) <= set(table.columns.keys())
+            and not any(key[: len(child.local_cols)] == tuple(child.local_cols) for key in keys)
+        ]
+        children = [*(ops.DropConstraintOp.from_constraint(constraint) for constraint in affected), *backward.ops, *left_over]
+        result.append(ops.ModifyTableOps(backward.table_name, children, schema=backward.schema))
+        if affected:
+            additions = [ops.AddConstraintOp.from_constraint(constraint) for constraint in affected]
+            restored.append(ops.ModifyTableOps(backward.table_name, additions, schema=backward.schema))
+    return ops.DowngradeOps(ops=[*result, *restored])
+
+
+def _added_key_columns(operation: ops.MigrateOperation) -> tuple[str, ...]:
+    """The columns of the index or unique constraint an operation adds; empty for any other operation."""
+    if isinstance(operation, ops.CreateIndexOp):
+        return tuple(column.name for column in operation.to_index().columns)
+    return tuple(operation.columns) if isinstance(operation, ops.CreateUniqueConstraintOp) else ()
 
 
 def _drop_left_over_indexes(table: Table, children: Sequence[ops.MigrateOperation], dropped_keys: Collection[object]) -> list[ops.DropIndexOp]:
