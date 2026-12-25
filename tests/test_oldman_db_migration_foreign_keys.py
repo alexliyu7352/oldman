@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 from typing import Any
 
+import sqlalchemy as sa
+from alembic.operations import ops
+
+from oldman.db.migrations.autogenerate import _with_detached_foreign_keys
 from tests.migration_support import MODEL_IMPORTS, MigrationProjectTestCase
 from tests.mysql_support import MySQLProcess, require_mysql_server
 from tests.test_oldman_db_makemigrations import _app, _joined, _write_project
@@ -264,9 +269,65 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
         self.round_trip(before, after, **project)
 
 
+class DetachedForeignKeyTests(unittest.TestCase):
+    """What only PostgreSQL needs, checked without a server: which foreign keys are taken off and added again."""
+
+    def detached(self, statements: Sequence[str], operations: Sequence[ops.MigrateOperation]) -> list[str]:
+        """Describe the operations that were put beside the given ones."""
+        engine = sa.create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.connect() as connection:
+            for statement in statements:
+                connection.exec_driver_sql(statement)
+            tables = [*sa.inspect(connection).get_table_names(), "store_shoe"]
+            added = _with_detached_foreign_keys(connection, operations, tables)[len(operations) :]
+        described = []
+        for operation in added:
+            assert isinstance(operation, ops.ModifyTableOps)
+            described.extend(f"{type(child).__name__} {operation.table_name}.{getattr(child, 'constraint_name', None)}" for child in operation.ops)
+        return described
+
+    BRAND = "CREATE TABLE brand (code INTEGER NOT NULL, CONSTRAINT uq_brand UNIQUE (code))"
+
+    def shoe(self, name: str) -> str:
+        return f"CREATE TABLE {name} (brand INTEGER, CONSTRAINT fk_brand FOREIGN KEY (brand) REFERENCES brand (code))"
+
+    def dropped_key(self) -> ops.ModifyTableOps:
+        unique = sa.UniqueConstraint("code", name="uq_brand")
+        sa.Table("brand", sa.MetaData(), sa.Column("code", sa.Integer), unique)
+        return ops.ModifyTableOps("brand", [ops.DropConstraintOp.from_constraint(unique)])
+
+    def dropped_foreign_key(self, table_name: str) -> ops.ModifyTableOps:
+        return ops.ModifyTableOps(table_name, [ops.DropConstraintOp("fk_brand", table_name, type_="foreignkey")])
+
+    def test_two_tables_may_use_the_same_name_for_a_foreign_key(self) -> None:
+        """Only MySQL wants a name once per database; that one of the two is dropped anyway says nothing about the other."""
+        self.assertEqual(
+            ["DropConstraintOp boot.fk_brand", "CreateForeignKeyOp boot.fk_brand"],
+            self.detached([self.BRAND, self.shoe("shoe"), self.shoe("boot")], [self.dropped_key(), self.dropped_foreign_key("shoe")]),
+        )
+
+    def test_a_foreign_key_that_is_dropped_anyway_is_found_under_the_old_table_name(self) -> None:
+        operations = [ops.RenameTableOp("shoe", "store_shoe"), self.dropped_key(), self.dropped_foreign_key("store_shoe")]
+        self.assertEqual([], self.detached([self.BRAND, self.shoe("shoe")], operations))
+
+    def test_only_a_type_of_another_kind_stands_in_the_way(self) -> None:
+        """PostgreSQL keeps a foreign key from INTEGER to BIGINT; taking it off would only make it check the whole table again."""
+
+        def retyped(kind: sa.types.TypeEngine[Any]) -> list[ops.MigrateOperation]:
+            return [
+                ops.ModifyTableOps(name, [ops.AlterColumnOp(name, column, existing_type=sa.Integer(), modify_type=kind)])
+                for name, column in (("brand", "code"), ("shoe", "brand"))
+            ]
+
+        statements = [self.BRAND, self.shoe("shoe")]
+        self.assertEqual([], self.detached(statements, retyped(sa.BigInteger())))
+        self.assertEqual(["DropConstraintOp shoe.fk_brand", "CreateForeignKeyOp shoe.fk_brand"], self.detached(statements, retyped(sa.String(20))))
+
+
 def load_tests(loader: unittest.TestLoader, _tests: unittest.TestSuite, _pattern: str | None) -> unittest.TestSuite:
     """Leave out the shared cases, which name no database themselves."""
-    cases = (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests)
+    cases = (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests, DetachedForeignKeyTests)
     return unittest.TestSuite(loader.loadTestsFromTestCase(case) for case in cases)
 
 

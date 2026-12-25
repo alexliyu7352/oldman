@@ -934,31 +934,31 @@ def _with_detached_foreign_keys(
     operations: Sequence[ops.MigrateOperation],
     own_tables: Collection[str],
 ) -> list[ops.MigrateOperation]:
-    """Take a foreign key off while the key it points to is replaced, or on MySQL while a column at either end changes type.
+    """Take a foreign key off while the key it points to is replaced or a column at either end changes type.
 
-    数据库不允许删掉外键指向的唯一约束或索引；MySQL 还不允许改外键两端的列类型。所以先拿掉外键，改完再原样加回。
+    数据库不允许删掉外键指向的唯一约束或索引，也不允许外键两端的类型有一刻不相容。所以先拿掉外键，改完再原样加回。
+    加回时要检查全表数据：MySQL 连 INTEGER 换 BIGINT 都要拿掉，PostgreSQL 只有换成另一种类型（数字换文字）才要。
     别的 App 的表上的外键管不到：两个 App 的迁移各自执行，没有办法夹在中间。
     """
     old_names = {operation.new_table_name: operation.table_name for operation in operations if isinstance(operation, ops.RenameTableOp)}
     new_names = {old: new for new, old in old_names.items()}
     retyped: set[tuple[str, str]] = set()
     replaced: set[tuple[str, frozenset[str]]] = set()
-    handled: set[str] = set()
+    handled: set[tuple[str, str]] = set()
     for operation in operations:
         if not isinstance(operation, ops.ModifyTableOps):
             continue
         table_name = old_names.get(operation.table_name, operation.table_name)
         for child in operation.ops:
             if isinstance(child, ops.AlterColumnOp) and child.modify_type is not None:
-                retyped.add((table_name, child.column_name))
+                if is_mysql(connection.dialect) or not _same_kind(child.existing_type, child.modify_type):
+                    retyped.add((table_name, child.column_name))
             elif isinstance(child, ops.DropIndexOp) and child.to_index().unique:
                 replaced.add((table_name, frozenset(column.name for column in child.to_index().columns)))
             elif isinstance(child, ops.DropConstraintOp) and child.constraint_type == "unique":
                 replaced.add((table_name, frozenset(column.name for column in cast(UniqueConstraint, child.to_constraint()).columns)))
             elif isinstance(child, ops.DropConstraintOp):
-                handled.add(str(child.constraint_name))
-    if not is_mysql(connection.dialect):
-        retyped.clear()
+                handled.add((table_name, str(child.constraint_name)))
     if not retyped and not replaced:
         return list(operations)
 
@@ -972,7 +972,7 @@ def _with_detached_foreign_keys(
             remote = _remote_columns(constraint)
             referenced = remote[0][0]
             columns = {(table_name, column) for column in constraint.column_keys} | {(referenced, column) for _, column in remote}
-            if constraint.name in handled or (
+            if (table_name, constraint.name) in handled or (
                 retyped.isdisjoint(columns) and (referenced, frozenset(column for _, column in remote)) not in replaced
             ):
                 continue
@@ -982,6 +982,11 @@ def _with_detached_foreign_keys(
             result.append(ops.ModifyTableOps(table_name, [ops.DropConstraintOp.from_constraint(constraint)]))
             result.append(ops.ModifyTableOps(restored.source_table, [restored]))
     return result
+
+
+def _same_kind(old: Any, new: Any) -> bool:
+    """Whether two column types only differ in size, such as INTEGER and BIGINT."""
+    return getattr(old, "_type_affinity", None) is getattr(new, "_type_affinity", None)
 
 
 def _ordered_around_other_tables(operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
