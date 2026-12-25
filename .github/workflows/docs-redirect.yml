@@ -1,0 +1,74 @@
+name: Documentation redirect
+
+# The documentation moved to https://oldman.go5.si. The README of release 0.9.0 on PyPI and npm still
+# links to the old address on GitHub Pages, so every old address leads to the same page of the new site.
+#
+# A push of this file publishes the redirects; they do not change with the documentation.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/docs-redirect.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  redirect:
+    name: redirect
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Write one page for every address
+        shell: python
+        run: |
+          import re
+          import urllib.request
+          from pathlib import Path
+
+          SITE = "https://oldman.go5.si"
+          # The same site under its Cloudflare address, which does not depend on the domain's DNS.
+          SITEMAP = "https://oldman-bv4.pages.dev/sitemap-0.xml"
+          PAGE = """<!doctype html>
+          <meta charset="utf-8">
+          <title>Oldman documentation</title>
+          <link rel="canonical" href="{target}">
+          <script>location.replace({script} + location.hash)</script>
+          <meta http-equiv="refresh" content="1; url={target}">
+          <p>The documentation moved to <a href="{target}">{target}</a>.</p>
+          """
+          request = urllib.request.Request(SITEMAP, headers={"User-Agent": "oldman-docs-redirect"})
+          sitemap = urllib.request.urlopen(request, timeout=30).read().decode()
+          addresses = re.findall(r"<loc>([^<]+)</loc>", sitemap)
+          if len(addresses) < 100:
+              raise SystemExit(f"only {len(addresses)} addresses in the sitemap")
+
+          root = Path("redirects")
+          for address in addresses:
+              text = PAGE.format(target=address, script=f'"{address}"')
+              path = address.removeprefix(SITE).strip("/")
+              # GitHub Pages looks for the first with and for the second without a directory of that name.
+              for file in {root / path / "index.html", root / f"{path or 'index'}.html"}:
+                  file.parent.mkdir(parents=True, exist_ok=True)
+                  file.write_text(text, encoding="utf-8")
+          # Any other address, such as the old search page, keeps its path.
+          rest = f'"{SITE}" + location.pathname.replace(/^\\/oldman/, "")'
+          (root / "404.html").write_text(PAGE.format(target=SITE, script=rest), encoding="utf-8")
+          print(len(addresses), "addresses")
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: redirects
+      - id: deployment
+        uses: actions/deploy-pages@v4
