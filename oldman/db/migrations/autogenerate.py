@@ -604,26 +604,34 @@ def attach_cross_app_dependencies(
     connection: Connection,
     changes: AppSchemaChanges,
 ) -> AppSchemaChanges:
-    """Bind newly introduced foreign keys to the referenced App's applied head."""
+    """Make the migration wait for the other Apps whose tables it points to, or whose tables point to what it changes.
+
+    现有数据库按生成的顺序执行，不写也能过；空数据库重放只看 depends_on，少了它可能先把表改名或删掉，再去建指向它的那张表。
+    """
     metadata = load_migration_metadata(project)
     tables_by_name = {item.table.name: item for item in metadata.tables.values()}
     referenced_apps: set[str] = set()
     for operation in changes.upgrade_ops.ops:
         if metadata.user is not None and isinstance(operation, ops.ModifyTableOps) and operation.table_name == metadata.user.table.name:
             referenced_apps.add(USER_TABLE_OWNER_LABEL)
-        for table_name in _introduced_foreign_key_tables(operation):
+        for table_name, column_name in _introduced_foreign_key_targets(operation):
             referenced = tables_by_name.get(table_name)
-            if referenced is not None and referenced.managed and referenced.app_label != changes.app_label:
+            if referenced is not None and referenced.managed:
                 referenced_apps.add(referenced.app_label)
-    referenced_apps.discard(changes.app_label)
-
-    if not referenced_apps:
-        return changes
+            if metadata.user is not None and table_name == metadata.user.table.name and column_name not in metadata.user.core.column_names:
+                referenced_apps.add(metadata.user.app_label)
 
     graph = load_migration_graph(
         project,
         config=build_alembic_config(project),
     )
+    if _changes_what_foreign_keys_point_to(connection, changes.upgrade_ops.ops):
+        # A foreign key that is gone by now still counts: an empty database creates it first and removes it later.
+        referenced_apps.update(graph.dependent_apps(changes.app_label))
+    referenced_apps.discard(changes.app_label)
+    if not referenced_apps:
+        return changes
+
     state = MigrationState.inspect(connection)
     applied_revisions = graph.revision_closure(state.revisions)
     dependencies: list[str] = []
@@ -650,21 +658,41 @@ def attach_cross_app_dependencies(
     )
 
 
-def _introduced_foreign_key_tables(
-    operation: ops.MigrateOperation,
-) -> tuple[str, ...]:
-    """Return referenced tables only for foreign keys created by this operation."""
+def _introduced_foreign_key_targets(operation: ops.MigrateOperation) -> tuple[tuple[str, str], ...]:
+    """Return the table and column of each foreign key this operation creates."""
     if isinstance(operation, ops.ModifyTableOps):
-        return _ordered_unique(table_name for child in operation.ops for table_name in _introduced_foreign_key_tables(child))
+        return tuple(target for child in operation.ops for target in _introduced_foreign_key_targets(child))
     if isinstance(operation, ops.CreateForeignKeyOp):
-        return (operation.referent_table,)
-    if isinstance(operation, ops.AddColumnOp):
-        return _ordered_unique(foreign_key.column.table.name for foreign_key in operation.column.foreign_keys)
-    if isinstance(operation, ops.CreateTableOp):
-        return _ordered_unique(
-            foreign_key.column.table.name for item in operation.columns if isinstance(item, Column) for foreign_key in item.foreign_keys
-        )
-    return ()
+        return tuple((operation.referent_table, column) for column in operation.remote_cols)
+    columns = [operation.column] if isinstance(operation, ops.AddColumnOp) else operation.columns if isinstance(operation, ops.CreateTableOp) else []
+    foreign_keys = [foreign_key for item in columns if isinstance(item, Column) for foreign_key in item.foreign_keys]
+    return tuple((foreign_key.column.table.name, foreign_key.column.name) for foreign_key in foreign_keys)
+
+
+def _changes_what_foreign_keys_point_to(connection: Connection, operations: Sequence[ops.MigrateOperation]) -> bool:
+    """Whether a table goes away or gets another name, or a key that a foreign key can point to changes."""
+    if any(isinstance(operation, ops.DropTableOp | ops.RenameTableOp) for operation in operations):
+        return True
+    inspector = sqlalchemy_inspect(connection)
+    existing = set(inspector.get_table_names())
+    for operation in operations:
+        if not isinstance(operation, ops.ModifyTableOps) or operation.table_name not in existing:
+            continue
+        primary, unique = inspector.get_pk_constraint(operation.table_name), inspector.get_unique_constraints(operation.table_name)
+        keys = {*primary["constrained_columns"], *(column for item in unique for column in item["column_names"])}
+        keys.update(str(column) for item in inspector.get_indexes(operation.table_name) if item["unique"] for column in item["column_names"])
+        for child in operation.ops:
+            if isinstance(child, ops.DropIndexOp):
+                changed = bool(child.to_index().unique)
+            elif isinstance(child, ops.DropConstraintOp):
+                changed = child.constraint_type == "unique"
+            elif isinstance(child, ops.AlterColumnOp):
+                changed = child.column_name in keys and (child.modify_name is not None or child.modify_type is not None)
+            else:
+                changed = isinstance(child, ops.DropColumnOp) and child.column_name in keys
+            if changed:
+                return True
+    return False
 
 
 def _resolve_table_intent(

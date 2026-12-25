@@ -9,7 +9,7 @@ from typing import Any
 import sqlalchemy as sa
 from alembic.operations import ops
 
-from oldman.db.migrations.autogenerate import _with_detached_foreign_keys
+from oldman.db.migrations.autogenerate import _changes_what_foreign_keys_point_to, _with_detached_foreign_keys
 from tests.migration_support import MODEL_IMPORTS, MigrationProjectTestCase
 from tests.mysql_support import MySQLProcess, require_mysql_server
 from tests.test_oldman_db_makemigrations import _app, _joined, _write_project
@@ -42,6 +42,10 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
 
     __test__ = False
 
+    def use_an_empty_database(self) -> None:
+        """Let the steps that follow run against a database that holds nothing yet."""
+        raise NotImplementedError
+
     def round_trip(self, before: str, after: str, *choices: str, check: str = "", enter: tuple[str, ...] = (), **project: Any) -> None:
         """Migrate from one set of models to the other, back, forth and back again; `check` sees the migration as `source`."""
         self.step(before, CREATE_EVERYTHING, **project)
@@ -65,6 +69,17 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
     def step_back_to_nothing(self, models: str) -> None:
         """Take every migration of the App back."""
         self.step(models, """downgrade(project, Answers("shop", "base", enter=("shop", "base")))""")
+
+    def in_order_and_from_nothing(self, *steps: tuple[str, str, str], **project: Any) -> None:
+        """Migrate one App after the other, then all at once; a step is the App and the models of `shop` and of `stock`."""
+        _write_project(self.root, {"stock/__init__.py": "", "stock/apps.py": _app("stock"), "stock/migrations/__init__.py": ""})
+        project["framework_apps"] = (*project.get("framework_apps", ()), "stock")
+        up = """migrate(project, Answers("first use", "all")); assert differences() == set(), differences()"""
+        for label, shop, stock in steps:
+            (self.root / "stock/models.py").write_text(_joined(MODEL_IMPORTS, "import shop.models\n", stock), encoding="utf-8")
+            self.step(shop, f"""make_migration(project, Answers({label!r}, enter=("owner",))); {up}""", **project)
+        self.use_an_empty_database()
+        self.step(steps[-1][1], up, **project)
 
     def test_tables_go_away_together_with_the_foreign_keys_that_point_to_them(self) -> None:
         """Several tables with indexes at once also find out whether their order is the same every time."""
@@ -173,6 +188,33 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
     def test_a_table_that_points_to_its_own_primary_key_is_created_in_one_step(self) -> None:
         self.step(table("tree", points_to("tree.id")), """assert "create_foreign_key" not in generate()""")
 
+    def test_a_table_another_app_points_to_can_be_renamed(self) -> None:
+        """An empty database has to create the other table while this one still has its old name."""
+        before, after = (table(name, "note: Mapped[int]") for name in ("owner", "holder"))
+        self.in_order_and_from_nothing(
+            ("shop", before, ""),
+            ("stock", before, table("item", points_to("owner.id"))),
+            ("shop", after, table("item", points_to("holder.id"))),
+        )
+
+    def test_a_table_another_app_pointed_to_can_be_dropped(self) -> None:
+        """The foreign key is gone by then, but an empty database creates it first."""
+        both, item = table("owner") + table("city"), table("item", points_to("owner.id"))
+        without = table("item", "owner_id: Mapped[int | None]")
+        self.in_order_and_from_nothing(("shop", both, ""), ("stock", both, item), ("stock", both, without), ("shop", table("city"), without))
+
+    def test_the_type_of_a_key_another_app_points_to_changes_in_three_steps(self) -> None:
+        """The other App takes its foreign key off, and adds it again after the change."""
+        before, after = (table("owner", f"id: Mapped[int] = mapped_column({kind}, primary_key=True)") for kind in ("sa.Integer", "sa.BigInteger"))
+        plain, item = "owner_id: Mapped[int | None] = mapped_column({0})", points_to("owner.id", kind="{0}, ")
+        self.in_order_and_from_nothing(
+            ("shop", before, ""),
+            ("stock", before, table("item", item.format("sa.Integer"))),
+            ("stock", before, table("item", plain.format("sa.BigInteger"))),
+            ("shop", after, table("item", plain.format("sa.BigInteger"))),
+            ("stock", after, table("item", item.format("sa.BigInteger"))),
+        )
+
     def test_a_foreign_key_finds_a_column_whose_key_is_not_its_name(self) -> None:
         code = 'code_key: Mapped[str] = mapped_column("code", sa.String(20), key="code_key", unique=True)'
         models = "".join(
@@ -226,6 +268,9 @@ class SQLiteForeignKeyMigrationTests(ForeignKeyMigrationCases):
     def database_url(self) -> str:
         return f"sqlite+aiosqlite:///{self.root / 'migration.db'}"
 
+    def use_an_empty_database(self) -> None:
+        (self.root / "migration.db").unlink()
+
 
 class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
     """MySQL runs each statement on its own and refuses whatever a foreign key still needs."""
@@ -245,6 +290,9 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
 
     def database_url(self) -> str:
         return self.server.url(self.database)
+
+    def use_an_empty_database(self) -> None:
+        self.database = self.server.create_database()
 
     def test_the_index_mysql_makes_for_an_added_foreign_key_goes_with_it(self) -> None:
         """The column may be there already, get another name in the same migration, or be new beside one that is there."""
@@ -391,6 +439,23 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
             framework_apps=("stock",),
         )
 
+    def test_a_column_an_app_adds_to_the_user_table_comes_before_what_points_to_it(self) -> None:
+        """Auth creates the table, but the column is there only after the migration of the App that adds it."""
+        member = "class Member(AbstractUser):\n    number: Mapped[str | None] = mapped_column(sa.String(20), unique=True)\n"
+        card = table("card", text_column("member", ', sa.ForeignKey("oldman_user.number")'))
+        self.step("", """migrate(project, Answers("first use", "all"))""", framework_apps=("oldman.auth",), user_model_path="oldman.auth.models.User")
+        self.in_order_and_from_nothing(
+            ("stock", "", member), ("shop", card, member), framework_apps=("oldman.auth",), user_model_path="stock.models.Member"
+        )
+
+    def test_what_points_to_the_id_of_the_user_table_needs_auth_only(self) -> None:
+        """The App with the user model may add nothing to the table, and then has no migration to wait for."""
+        project: dict[str, Any] = {"framework_apps": ("oldman.auth", "stock"), "user_model_path": "stock.models.Member"}
+        _write_project(self.root, {"stock/__init__.py": "", "stock/apps.py": _app("stock"), "stock/migrations/__init__.py": ""})
+        (self.root / "stock/models.py").write_text(_joined(MODEL_IMPORTS, "class Member(AbstractUser):\n    pass\n"), encoding="utf-8")
+        up = """migrate(project, Answers("first use", "all"))"""
+        self.step(table("card", points_to("oldman_user.id")), f"{up}; generate(); {up}", **project)
+
     def test_foreign_keys_on_the_apps_own_user_model_are_taken_off_too(self) -> None:
         """Its table belongs to Auth, the columns the App adds belong to the App."""
 
@@ -463,9 +528,56 @@ class DetachedForeignKeyTests(unittest.TestCase):
         self.assertEqual(["DropConstraintOp shoe.fk_brand", "CreateForeignKeyOp shoe.fk_brand"], self.detached(statements, retyped(sa.String(20))))
 
 
+class PointedToTests(unittest.TestCase):
+    """Which changes have to wait for the Apps whose tables point to the App that makes them."""
+
+    def test_only_a_key_that_changes_matters(self) -> None:
+        engine = sa.create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        brand = sa.Table(
+            "brand",
+            sa.MetaData(),
+            sa.Column("id", sa.Integer, primary_key=True),
+            sa.Column("code", sa.Integer),
+            sa.Column("label", sa.Integer, unique=True, index=True),
+            sa.Column("note", sa.Integer, index=True),
+            sa.UniqueConstraint("code", name="uq_code"),
+        )
+        brand.create(engine)
+        unique, plain = sorted(brand.indexes, key=lambda index: not index.unique)
+        constraint = next(item for item in brand.constraints if isinstance(item, sa.UniqueConstraint))
+
+        def changed(column: str, **change: Any) -> ops.MigrateOperation:
+            return ops.AlterColumnOp("brand", column, existing_type=sa.Integer(), **change)
+
+        def matters(operation: ops.MigrateOperation) -> bool:
+            with engine.connect() as connection:
+                return _changes_what_foreign_keys_point_to(connection, [operation])
+
+        for operation in (ops.DropTableOp("brand"), ops.RenameTableOp("brand", "label")):
+            self.assertTrue(matters(operation), operation)
+        for child in (
+            ops.DropConstraintOp.from_constraint(constraint),
+            ops.DropIndexOp.from_index(unique),
+            *(ops.DropColumnOp("brand", name) for name in ("id", "code", "label")),
+            changed("id", modify_type=sa.BigInteger()),
+            changed("code", modify_name="number"),
+        ):
+            self.assertTrue(matters(ops.ModifyTableOps("brand", [child])), child)
+        for child in (
+            ops.DropIndexOp.from_index(plain),
+            ops.DropColumnOp("brand", "note"),
+            ops.AddColumnOp("brand", sa.Column("size", sa.Integer)),
+            changed("note", modify_type=sa.BigInteger()),
+            changed("code", modify_nullable=False),
+        ):
+            self.assertFalse(matters(ops.ModifyTableOps("brand", [child])), child)
+        self.assertFalse(matters(ops.ModifyTableOps("created_here", [ops.AddColumnOp("created_here", sa.Column("size", sa.Integer))])))
+
+
 def load_tests(loader: unittest.TestLoader, _tests: unittest.TestSuite, _pattern: str | None) -> unittest.TestSuite:
     """Leave out the shared cases, which name no database themselves."""
-    cases = (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests, DetachedForeignKeyTests)
+    cases = (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests, DetachedForeignKeyTests, PointedToTests)
     return unittest.TestSuite(loader.loadTestsFromTestCase(case) for case in cases)
 
 

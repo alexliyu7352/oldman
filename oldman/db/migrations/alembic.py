@@ -81,6 +81,13 @@ class MigrationGraph:
             pending.extend(_revision_ids(script.dependencies))
         return frozenset(seen)
 
+    def dependent_apps(self, app_label: str) -> tuple[str, ...]:
+        """Return the Apps that have a revision which waits for one of this App."""
+        own = {script.revision for script in self.branches[app_label].revisions}
+        return tuple(
+            label for label, branch in self.branches.items() if any(not own.isdisjoint(_revision_ids(item.dependencies)) for item in branch.revisions)
+        )
+
 
 def collect_migration_locations(project: MigrationProject) -> tuple[AppMigrationLocation, ...]:
     """Resolve only registered App migration modules without scanning directories."""
