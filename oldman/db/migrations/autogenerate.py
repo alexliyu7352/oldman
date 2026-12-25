@@ -961,8 +961,13 @@ def _with_separate_circular_foreign_keys(operations: Sequence[ops.MigrateOperati
 
 
 def _remote_columns(constraint: ForeignKeyConstraint) -> list[tuple[str, str]]:
-    """The table and column each part of a foreign key points to, by name."""
-    return [(table_name, column) for table_name, _, column in (element.target_fullname.rpartition(".") for element in constraint.elements)]
+    """The table and column each part of a foreign key points to, by name; a model may refer to a column by its key."""
+    tables = constraint.parent.metadata.tables if constraint.parent is not None else {}
+    result = []
+    for table_name, _, column in (element.target_fullname.rpartition(".") for element in constraint.elements):
+        table = tables.get(table_name)
+        result.append((table_name, table.columns[column].name if table is not None and column in table.columns else column))
+    return result
 
 
 def _referenced_tables(constraint: ForeignKeyConstraint) -> set[str]:

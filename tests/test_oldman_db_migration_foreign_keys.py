@@ -226,6 +226,8 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
             ]
         )
         self.step(models, CREATE_EVERYTHING)
+        self.step(models.replace("item", "thing").replace("Item", "Thing"), """assert "op.rename_table('item', 'thing')" in generate()""")
+        self.step(models, """keep_first_revision()""")
         self.step_back_to_nothing(models)
 
     def test_a_table_that_points_to_a_renamed_one_can_be_dropped(self) -> None:
