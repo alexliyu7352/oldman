@@ -1662,6 +1662,9 @@ def _downgrade_for_mysql(connection: Connection, upgrade: ops.UpgradeOps, downgr
 
     升级加了索引，MySQL 会删掉它为外键自己补的那个，新索引就成了外键唯一能用的，降级直接删会报错误 1553：先拿掉外键，最后再加回。
     升级给已有的列加了外键，MySQL 会补一个同名索引，拿掉外键后它还在：降级时一起删。
+
+    没有处理的一种：同一列已有外键、这次再加一个，而数据库曾从备份还原。还原后第一个外键的索引成了普通索引，MySQL 不会再为第二个
+    另建，降级时删不到它，报错误 1091。从数据库看不出索引是谁建的，这种组合也很少见。
     """
     old_names = {operation.new_table_name: operation.table_name for operation in upgrade.ops if isinstance(operation, ops.RenameTableOp)}
 
