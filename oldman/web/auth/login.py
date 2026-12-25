@@ -158,13 +158,16 @@ async def login_user(
     *,
     response: Any,
     remember: bool = False,
+    exclusive: bool = True,
     auth_settings: AuthSettings | None = None,
     db_manager: DatabaseManager | None = None,
 ) -> Any:
-    """Open the exclusive session for an authenticated user and attach its cookie to `response`.
+    """Open the session for an authenticated user and attach its cookie to `response`.
 
     The session class is the one the Session middleware attached to the request; "remember me" only
-    picks the longer server-side lifetime, the cookie follows it. The user's other sessions end.
+    picks the longer server-side lifetime, the cookie follows it. An `exclusive` login ends all of the
+    user's other sessions, also those opened by other services that share the session store; with
+    `exclusive=False` they stay signed in.
     """
     request_session = getattr(request.ctx, "session", None)
     if not isinstance(request_session, SessionData):
@@ -176,7 +179,7 @@ async def login_user(
     session_manager = getattr(request.app.ctx, "session", None)
     if session_manager is None:
         raise RuntimeError("Login requires the Session extension on the application")
-    new_session_id = await session_manager.exclusive_login(session_data)
+    new_session_id = await (session_manager.exclusive_login(session_data) if exclusive else session_manager.login(session_data))
     await touch_last_login(user_identity(user), auth_settings=auth_settings, db_manager=db_manager)
     session_manager.update_session_id_to_cookie(response, new_session_id, session_data)
     # From here on the request is the user who just signed in, as Django's login() makes it.
@@ -201,7 +204,8 @@ class LoginFlow:
     against `rate_limit`, by default the limits of `auth_settings`.
 
     A dashboard takes the paths from `settings.web.account`; the Admin passes the ones under its
-    prefix. `home_path` is where a sign-in lands without a safe `next`.
+    prefix. `home_path` is where a sign-in lands without a safe `next`. With `exclusive=False` one
+    account may be signed in on several devices at once (see `login_user`).
     """
 
     login_path: str
@@ -210,6 +214,7 @@ class LoginFlow:
     password_reset_path: str | None = None
     accept_user: Callable[[AbstractUser], bool] | None = None
     rate_limit: LoginRateLimit | None = None
+    exclusive: bool = True
     auth_settings: AuthSettings | None = None
     db_manager: DatabaseManager | None = None
 
@@ -288,6 +293,7 @@ class LoginFlow:
                 user,
                 response=redirect(next_url),
                 remember=remember_me_requested(request),
+                exclusive=self.exclusive,
                 auth_settings=self.auth_settings,
                 db_manager=self.db_manager,
             )

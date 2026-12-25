@@ -136,6 +136,20 @@ class LoginFlowRoutesTest(unittest.TestCase):
         assert login_user.await_args is not None
         self.assertEqual("/reports", login_user.await_args.kwargs["response"].headers["Location"])
 
+    def test_the_flow_passes_on_whether_a_login_ends_the_others(self) -> None:
+        for options, expected in (({}, True), ({"exclusive": False}, False)):
+            app = RoutesApp()
+            StatelessCSRFManager(cast(Any, app))
+            make_flow(**options).register_routes(cast(Any, app), template_prefix="account")
+            request = make_post_request(cast(Any, app), path="/signin", session=FakeSession(), accept="text/html", form={"username": "mia"})
+            with (
+                patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=member())),
+                patch("oldman.web.auth.login.login_user", AsyncMock(return_value=html_response("signed in"))) as login_user,
+            ):
+                asyncio.run(cast(Any, app.route_handlers[("/signin", ("POST",))])(request))
+            assert login_user.await_args is not None
+            self.assertIs(expected, login_user.await_args.kwargs["exclusive"])
+
     def test_an_account_the_site_rule_refuses_gets_the_wrong_password_answer(self) -> None:
         flow = make_flow(accept_user=lambda user: bool(user.is_staff))
         flow.register_routes(cast(Any, self.app), template_prefix="account")

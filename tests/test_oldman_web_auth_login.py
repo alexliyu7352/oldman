@@ -139,6 +139,22 @@ class LoginUserTest(unittest.TestCase):
         self.assertEqual((self.user.id, "alice"), (request.ctx.user.id, request.ctx.user.username))
         self.assertEqual("session", request.ctx.auth.method)
 
+    def test_a_login_that_is_not_exclusive_leaves_the_user_s_other_logins_open(self) -> None:
+        """The view decides per login; the session layer keeps both kinds."""
+        ordinary_login = AsyncMock(return_value="second-session-id")
+        self.manager.login = ordinary_login
+        request = make_request(self.app, path="/login", session=FakeSession())
+        response = redirect("/dash")
+
+        with patch("oldman.web.auth.login.touch_last_login", AsyncMock()):
+            asyncio.run(login_user(request, self.user, response=response, exclusive=False))
+
+        self.manager.exclusive_login.assert_not_awaited()
+        assert ordinary_login.await_args is not None
+        session_data = ordinary_login.await_args.args[0]
+        self.assertEqual(self.user.id, session_data.user_id)
+        self.manager.update_session_id_to_cookie.assert_called_once_with(response, "second-session-id", session_data)
+
     def test_a_login_carries_the_roles_the_user_holds_where_roles_are_installed(self) -> None:
         self.app.ctx.app_registry = SimpleNamespace(labels=("auth", "roles"))
         request = make_request(self.app, path="/login", session=FakeSession())

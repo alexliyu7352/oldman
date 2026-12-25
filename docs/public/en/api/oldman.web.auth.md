@@ -177,10 +177,10 @@ The sign-in limits of the given or the installed Auth app.
 function · defined in `oldman.web.auth.login`
 
 ```python
-async def login_user(request: Any, user: Any, *, response: Any, remember: bool=False, auth_settings: AuthSettings | None=None, db_manager: DatabaseManager | None=None) -> Any
+async def login_user(request: Any, user: Any, *, response: Any, remember: bool=False, exclusive: bool=True, auth_settings: AuthSettings | None=None, db_manager: DatabaseManager | None=None) -> Any
 ```
 
-Open the exclusive session for an authenticated user and attach its cookie to `response`.
+Open the session for an authenticated user and attach its cookie to `response`.
 
 ## `LoginFlow`
 
@@ -200,6 +200,7 @@ Members:
 - `password_reset_path: str | None = None`
 - `accept_user: Callable[[AbstractUser], bool] | None = None`
 - `rate_limit: LoginRateLimit | None = None`
+- `exclusive: bool = True`
 - `auth_settings: AuthSettings | None = None`
 - `db_manager: DatabaseManager | None = None`
 - `def limiter() -> LoginRateLimit` — The failed sign-in limits the submit applies.
