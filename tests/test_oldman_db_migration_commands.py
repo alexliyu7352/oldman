@@ -236,68 +236,68 @@ class MigrationCommandTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
-    def test_nontransactional_failure_keeps_original_error_and_warns_about_partial_ddl(self) -> None:
+    def test_a_failed_revision_leaves_nothing_behind(self) -> None:
+        """The first migrate can simply run again, and so can a later one."""
+        create = "    op.create_table('{0}', sa.Column('id', sa.Integer(), primary_key=True))"
+        fail = "\n    op.execute('INSERT INTO table_that_does_not_exist VALUES (1)')"
+        shop = _revision("a1", None, "shop", create.format("shop"), "    op.drop_table('shop')")
+        stock = _revision("b1", None, "stock", create.format("stock"), "    op.drop_table('stock')")
+        broken = _revision("b1", None, "stock", create.format("stock") + fail, "    op.drop_table('stock')" + fail)
         completed = _run_project(
             {
-                "reports/__init__.py": "",
-                "reports/apps.py": _app("reports"),
-                "reports/models.py": """
-                    from sqlalchemy.orm import Mapped, mapped_column
-                    from oldman.db import DatabaseModel
-                    class Report(DatabaseModel):
-                        __tablename__ = "report"
-                        id: Mapped[int] = mapped_column(primary_key=True)
-                """,
-                "reports/migrations/__init__.py": "",
-                "reports/migrations/r1.py": _revision("r1", None, "reports", "    pass", "    pass"),
-                "reports/migrations/r2.py": _revision(
-                    "r2",
-                    "r1",
-                    None,
-                    "    op.create_table('partial_write', sa.Column('id', sa.Integer(), primary_key=True))\n"
-                    "    op.execute('INSERT INTO table_that_does_not_exist VALUES (1)')",
-                    "    op.drop_table('partial_write')",
-                ),
+                **{f"{label}/{name}": "" for label in ("shop", "stock") for name in ("__init__.py", "migrations/__init__.py")},
+                "shop/apps.py": _app("shop"),
+                "shop/migrations/a1.py": shop,
+                "stock/apps.py": _app("stock"),
+                "stock/migrations/b1.py": broken,
             },
             _joined(
-                _project_source(("reports",)),
-                """
-                from sqlalchemy import create_engine
+                _project_source(("shop", "stock")),
+                HELPERS,
+                f"""
+                import sqlite3
                 from sqlalchemy.exc import OperationalError
-                from oldman.db.migrations.commands import migrate
-                from oldman.db.migrations.state import (
-                    INTERNAL_METADATA, MIGRATION_OWNER_TABLE, ALEMBIC_VERSION_TABLE,
-                )
-                engine = create_engine(f"sqlite:///{database_path}")
-                with engine.begin() as connection:
-                    connection.exec_driver_sql("CREATE TABLE report (id INTEGER NOT NULL PRIMARY KEY)")
-                    INTERNAL_METADATA.create_all(connection)
-                    connection.execute(MIGRATION_OWNER_TABLE.insert().values(
-                        singleton_id=1, project_id=str(project.project_id), project_name=project.project_name,
-                    ))
-                    connection.execute(ALEMBIC_VERSION_TABLE.insert().values(version_num="r1"))
-                class Answers:
-                    def choose(self, prompt, choices): return "all"
-                    def confirm(self, prompt, *, default=False): raise AssertionError
-                    def text(self, prompt, *, default): raise AssertionError
-                try:
-                    migrate(project, Answers())
-                except OperationalError as exc:
-                    assert "table_that_does_not_exist" in str(exc)
-                    assert any("partial DDL" in note for note in getattr(exc, "__notes__", ()))
-                else:
-                    raise AssertionError("failing revision succeeded")
-                with engine.connect() as connection:
-                    tables = set(connection.dialect.get_table_names(connection))
-                    revisions = connection.exec_driver_sql(
-                        "SELECT version_num FROM oldman_alembic_version"
-                    ).fetchall()
-                assert "partial_write" in tables, tables
-                assert revisions == [("r1",)], revisions
+
+                WORKING, BROKEN = {stock!r}, {broken!r}
+
+                def tables():
+                    found = sqlite3.connect(database_path).execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+                    return {{name for (name,) in found if not name.startswith(("oldman_", "sqlite_"))}}
+
+                def fails(command, *answers, **replies):
+                    try:
+                        command(project, Answers(*answers, **replies))
+                    except OperationalError as exc:
+                        assert "table_that_does_not_exist" in str(exc)
+                        assert not getattr(exc, "__notes__", ()), exc.__notes__
+                    else:
+                        raise AssertionError("failing revision succeeded")
+
+                def use(source):
+                    # Of another length than before, so that Python does not take the compiled file of the same second.
+                    Path("stock/migrations/b1.py").write_text(source, encoding="utf-8")
+
+                fails(migrate, "first use", "all")
+                assert not sqlite3.connect(database_path).execute("SELECT name FROM sqlite_master").fetchall()
+                use(WORKING)
+                assert set(migrate(project, Answers("first use", "all")).applied_revisions) == {{"a1", "b1"}}
+                assert tables() == {{"shop", "stock"}}, tables()
+
+                use(BROKEN)
+                fails(downgrade, "stock", "base", enter=("stock", "base"))
+                assert tables() == {{"shop", "stock"}}, tables()
+                use(WORKING)
+                downgrade(project, Answers("stock", "base", enter=("stock", "base")))
+                assert tables() == {{"shop"}}, tables()
+                use(BROKEN)
+                fails(migrate, "all")
+                assert tables() == {{"shop"}}, tables()
+                use(WORKING)
+                assert migrate(project, Answers("all")).applied_revisions == ("b1",)
                 """,
             ),
         )
-        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
     def test_downgrade_rejects_a_revision_required_by_an_applied_app(self) -> None:
         completed = _run_project(

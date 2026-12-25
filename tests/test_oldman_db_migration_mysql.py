@@ -382,6 +382,32 @@ class MySQLMigrationTests(MigrationProjectTestCase):
             created_at: Mapped[dt.datetime] = mapped_column(server_default=sa.func.now())
     """
 
+    def test_a_failed_revision_says_that_a_part_of_it_may_have_run(self) -> None:
+        """MySQL commits every DDL statement, so what came before the failing one stays."""
+        self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            self.RENAMED
+            + """
+            class City(DatabaseModel):
+                __tablename__ = "city"
+                id: Mapped[int] = mapped_column(primary_key=True)
+            """,
+            r"""
+            path = make_migration(project, Answers("shop")).path
+            source = path.read_text(encoding="utf-8")
+            path.write_text(source.replace("\n\n\ndef downgrade", "\n    op.execute('SELECT * FROM missing_table')\n\n\ndef downgrade"), encoding="utf-8")
+            try:
+                migrate(project, Answers("all"))
+            except Exception as exc:
+                assert "missing_table" in str(exc), exc
+                assert any("partial DDL" in note for note in getattr(exc, "__notes__", ()))
+            else:
+                raise AssertionError("failing revision succeeded")
+            """,
+        )
+        self.assertIn("city", self.tables())
+        self.assertEqual(1, len(self.server.query(self.database, "SELECT version_num FROM oldman_alembic_version")))
+
     def test_a_renamed_column_keeps_its_data_and_its_type(self) -> None:
         self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all"))""")
         self.fill_shop()

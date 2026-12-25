@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Coroutine, Iterable
+from collections.abc import AsyncIterator, Coroutine, Iterable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ from sqlalchemy import (
     delete,
 )
 from sqlalchemy import inspect as sqlalchemy_inspect
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from oldman.auth.base import USER_TABLE_OWNER_LABEL
 from oldman.db.migrations.alembic import (
@@ -426,11 +427,9 @@ async def _migrate(
         plan = _choose_upgrade_plan(context.graph, state, interaction)
         if plan is None:
             return MigrationResult(target_app=None, applied_revisions=(), cancelled=True)
-        if first_use:
-            async with engine.begin() as connection:
+        async with _transaction(engine) as connection:
+            if first_use:
                 await connection.run_sync(ensure_for_first_migrate, project)
-
-        async with engine.begin() as connection:
             await connection.run_sync(
                 _execute_upgrade,
                 project,
@@ -587,7 +586,7 @@ async def _downgrade(
         if exact.enter(gettext("Type target revision %(revision)s to confirm", revision=repr(target))) != target:
             raise MigrationInteractionRequired("Downgrade target confirmation did not match.")
         alembic_target = f"{app_label}@base" if target == "base" else target
-        async with engine.begin() as connection:
+        async with _transaction(engine) as connection:
             await connection.run_sync(
                 _run_alembic,
                 project,
@@ -680,7 +679,7 @@ async def _retire(
             context.graph,
             remaining_revisions,
         )
-        async with engine.begin() as connection:
+        async with _transaction(engine) as connection:
             await connection.run_sync(
                 _execute_retire,
                 project,
@@ -756,7 +755,7 @@ async def _recover(
     # The phrase itself stays as written: it is what must be typed, in every language.
     if exact.enter(gettext("Type %(phrase)s to rebuild only internal state", phrase=repr(RECOVERY_CONFIRMATION))) != RECOVERY_CONFIRMATION:
         raise MigrationInteractionRequired("Recovery phrase did not match.")
-    async with engine.begin() as async_connection:
+    async with _transaction(engine) as async_connection:
         await async_connection.run_sync(
             _execute_recovery,
             project,
@@ -845,6 +844,19 @@ def _execute_recovery(
         )
 
 
+@asynccontextmanager
+async def _transaction(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
+    """Open the one transaction a command writes in: when it fails, nothing of it stays behind.
+
+    Python 的 SQLite 驱动只在改数据之前自动开始事务，建表、改表不算，所以要明确开始。
+    MySQL 每执行一条 DDL 就提交一次，做不到全部撤回；失败时 `_run_alembic` 会附上说明。
+    """
+    async with engine.begin() as connection:
+        if connection.dialect.name == "sqlite":
+            await connection.exec_driver_sql("BEGIN")
+        yield connection
+
+
 def _run_alembic(
     connection: Connection,
     project: MigrationProject,
@@ -858,7 +870,8 @@ def _run_alembic(
     config.attributes["connection"] = connection
     if config_attributes:
         config.attributes.update(config_attributes)
-    transactional_ddl = bool(MigrationContext.configure(connection).impl.transactional_ddl)
+    # Alembic says no for SQLite because of its driver; `_transaction` takes care of that.
+    transactional_ddl = connection.dialect.name == "sqlite" or bool(MigrationContext.configure(connection).impl.transactional_ddl)
     try:
         operation(config, revision, **kwargs)
     except Exception as exc:
