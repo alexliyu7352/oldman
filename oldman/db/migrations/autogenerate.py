@@ -893,13 +893,10 @@ def _with_separate_circular_foreign_keys(operations: Sequence[ops.MigrateOperati
             continue
         creates = isinstance(operation, ops.CreateTableOp)
         order = created[created.index(operation.table_name) + 1 :] if creates else dropped[: dropped.index(operation.table_name)]
-        table = operation.to_table()
+        # A copy made by to_table() knows the other tables by name only, so a column whose key differs from its name gets lost.
+        items = operation.columns if creates else list(operation.to_table().constraints)
         separate = sorted(
-            (
-                constraint
-                for constraint in table.foreign_key_constraints
-                if constraint.use_alter or not _referenced_tables(constraint).isdisjoint(order)
-            ),
+            (item for item in items if isinstance(item, ForeignKeyConstraint) and (item.use_alter or not _referenced_tables(item).isdisjoint(order))),
             key=lambda constraint: tuple(constraint.column_keys),
         )
         if not separate:
@@ -907,11 +904,16 @@ def _with_separate_circular_foreign_keys(operations: Sequence[ops.MigrateOperati
             continue
         if creates:
             children = [ops.CreateForeignKeyOp.from_constraint(constraint) for constraint in separate]
+            remaining = copy.copy(operation)
+            remaining.columns = [item for item in operation.columns if not any(item is constraint for constraint in separate)]
         else:
             children = [ops.DropConstraintOp.from_constraint(constraint) for constraint in separate]
-        table.constraints.difference_update(separate)
+            table = operation.to_table()
+            names = {constraint.name for constraint in separate}
+            table.constraints.difference_update([item for item in table.foreign_key_constraints if item.name in names])
+            remaining = ops.DropTableOp.from_table(table)
         result.append(ops.ModifyTableOps(operation.table_name, children, schema=operation.schema))
-        result.append(ops.CreateTableOp.from_table(table) if creates else ops.DropTableOp.from_table(table))
+        result.append(remaining)
     return result
 
 
@@ -1062,7 +1064,7 @@ def _with_constraint_names(connection: Connection, metadata: MetaData, operation
                     prefix = "uq" if isinstance(constraint, UniqueConstraint) else "fk"
                     columns = tuple(column.name for column in constraint.columns)
                     constraint.name = existing.get((prefix, table.name, columns)) or named(prefix, table.name, columns)
-            return ops.CreateTableOp.from_table(table)
+            return ops.CreateTableOp.from_table(table, _namespace_metadata=operation._namespace_metadata)
         return operation
 
     return [with_names(operation) for operation in operations]

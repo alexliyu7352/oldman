@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
 from tests.migration_support import MigrationProjectTestCase
 from tests.mysql_support import MySQLProcess, require_mysql_server
+
+CREATE_EVERYTHING = """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()"""
 
 
 def table(name: str, *columns: str, args: str = "") -> str:
@@ -33,9 +36,9 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
 
     __test__ = False
 
-    def round_trip(self, before: str, after: str, *choices: str, check: str = "", enter: tuple[str, ...] = ()) -> None:
+    def round_trip(self, before: str, after: str, *choices: str, check: str = "", enter: tuple[str, ...] = (), **project: Any) -> None:
         """Migrate from one set of models to the other, back, forth and back again; `check` sees the migration as `source`."""
-        self.step(before, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step(before, CREATE_EVERYTHING, **project)
         self.step(
             after,
             f"""
@@ -49,8 +52,13 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
             assert differences() == set(), differences()
             downgrade(project, back)
             """,
+            **project,
         )
-        self.step(before, """keep_first_revision(); assert differences() == set(), differences()""")
+        self.step(before, """keep_first_revision(); assert differences() == set(), differences()""", **project)
+
+    def step_back_to_nothing(self, models: str) -> None:
+        """Take every migration of the App back."""
+        self.step(models, """downgrade(project, Answers("shop", "base", enter=("shop", "base")))""")
 
     def test_tables_go_away_together_with_the_foreign_keys_that_point_to_them(self) -> None:
         """Several tables with indexes at once also find out whether their order is the same every time."""
@@ -132,6 +140,19 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
 
         self.round_trip(models("shop"), models("store"), check='assert source.count("op.rename_table(") == 6, source')
 
+    def test_a_foreign_key_finds_a_column_whose_key_is_not_its_name(self) -> None:
+        code = 'code_key: Mapped[str] = mapped_column("code", sa.String(20), key="code_key", unique=True)'
+        models = "".join(
+            [
+                table("owner", code),
+                table("item", text_column("owner", ', sa.ForeignKey("owner.code_key")')),
+                table("team", code, points_to("member.id", name="leader_id")),
+                table("member", text_column("team", ', sa.ForeignKey("team.code_key")')),
+            ]
+        )
+        self.step(models, CREATE_EVERYTHING)
+        self.step_back_to_nothing(models)
+
 
 class SQLiteForeignKeyMigrationTests(ForeignKeyMigrationCases):
     """SQLite rebuilds a table to change it."""
@@ -195,7 +216,8 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
 
 def load_tests(loader: unittest.TestLoader, _tests: unittest.TestSuite, _pattern: str | None) -> unittest.TestSuite:
     """Leave out the shared cases, which name no database themselves."""
-    return unittest.TestSuite(loader.loadTestsFromTestCase(case) for case in (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests))
+    cases = (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests)
+    return unittest.TestSuite(loader.loadTestsFromTestCase(case) for case in cases)
 
 
 if __name__ == "__main__":
