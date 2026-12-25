@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.migration_support import MigrationProjectTestCase
 from tests.test_oldman_db_makemigrations import (
     _app,
     _joined,
@@ -407,6 +408,62 @@ class MigrationRenameTests(unittest.TestCase):
         )
 
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+
+class SteppedRenameTests(MigrationProjectTestCase):
+    """Rename tables whose columns, indexes and constraints the database reports in other words."""
+
+    MODELS = """
+        class Shop(DatabaseModel):
+            __tablename__ = "shop"
+            __table_args__ = (
+                sa.UniqueConstraint("code", name="uq_shop_code"),
+                sa.CheckConstraint("stock >= 0", name="ck_shop_stock"),
+                sa.Index("ix_shop_stock_made", "stock", "made_at"),
+            )
+            id: Mapped[int] = mapped_column(primary_key=True)
+            code: Mapped[str] = mapped_column(sa.String(32))
+            name: Mapped[str] = mapped_column(sa.String(80), index=True)
+            slug: Mapped[str] = mapped_column(sa.String(80), index=True, unique=True)
+            stock: Mapped[int] = mapped_column(server_default="0")
+            active: Mapped[bool] = mapped_column(server_default=sa.true())
+            made_at: Mapped[dt.datetime] = mapped_column(server_default=sa.func.now())
+    """
+
+    def database_url(self) -> str:
+        return f"sqlite+aiosqlite:///{self.root / 'migration.db'}"
+
+    def test_a_table_with_indexes_and_server_defaults_is_renamed_both_ways(self) -> None:
+        """Its columns must compare equal to be offered as a rename, and each index moves exactly once."""
+        self.step(
+            self.MODELS,
+            """
+            generate()
+            migrate(project, Answers("first use", "all"))
+            with create_engine(project.database_url.replace("+aiosqlite", "")).begin() as connection:
+                connection.exec_driver_sql("INSERT INTO shop (id, code, name, slug, active) VALUES (1, 'a', 'b', 'c', 0)")
+            """,
+        )
+        self.step(
+            self.MODELS.replace('"shop"', '"store"').replace("_shop_", "_store_"),
+            """
+            source = generate(confirm=True)
+            assert "op.rename_table('shop', 'store')" in source, source
+            assert "op.drop_table" not in source, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            with create_engine(project.database_url.replace("+aiosqlite", "")).begin() as connection:
+                assert connection.exec_driver_sql("SELECT code, active FROM store").all() == [("a", 0)]
+            """,
+        )
+        self.step(
+            self.MODELS,
+            """
+            downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
+            next(Path("shop/migrations").glob("*rename*.py")).unlink()
+            assert differences() == set(), differences()
+            """,
+        )
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ from oldman.db.migrations.autogenerate import (
     resolve_schema_intent,
     table_structure_errors,
 )
+from oldman.db.migrations.comparison import compare_server_default
 from oldman.db.migrations.interaction import MigrationInteraction
 from oldman.db.migrations.metadata import load_migration_metadata
 from oldman.db.migrations.project import MigrationProject
@@ -293,7 +294,7 @@ def _write_revision(
         opts={
             "target_metadata": config.attributes["oldman_metadata"].metadata,
             "compare_type": True,
-            "compare_server_default": True,
+            "compare_server_default": compare_server_default,
             "render_as_batch": connection.dialect.name == "sqlite",
         },
     )

@@ -28,25 +28,34 @@ def _run_project(
     """Run one isolated model and migration scenario."""
     with tempfile.TemporaryDirectory() as temporary_directory:
         root = Path(temporary_directory)
-        for relative_path, file_source in files.items():
-            path = root / relative_path
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(textwrap.dedent(file_source), encoding="utf-8")
+        _write_project(root, files)
+        return _run_in_project(root, source, python_paths=python_paths)
 
-        environment = os.environ.copy()
-        paths = [str(REPOSITORY_ROOT), str(root), *(str(path) for path in python_paths)]
-        if existing_path := environment.get("PYTHONPATH"):
-            paths.append(existing_path)
-        environment["PYTHONPATH"] = os.pathsep.join(paths)
-        return subprocess.run(
-            [sys.executable, "-c", textwrap.dedent(source)],
-            cwd=root,
-            env=environment,
-            text=True,
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
+
+def _write_project(root: Path, files: dict[str, str]) -> None:
+    """Write dedented project files below one directory."""
+    for relative_path, file_source in files.items():
+        path = root / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(textwrap.dedent(file_source), encoding="utf-8")
+
+
+def _run_in_project(root: Path, source: str, *, python_paths: tuple[Path, ...] = ()) -> subprocess.CompletedProcess[str]:
+    """Run one source in a new interpreter whose working directory is an existing project."""
+    environment = os.environ.copy()
+    paths = [str(REPOSITORY_ROOT), str(root), *(str(path) for path in python_paths)]
+    if existing_path := environment.get("PYTHONPATH"):
+        paths.append(existing_path)
+    environment["PYTHONPATH"] = os.pathsep.join(paths)
+    return subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(source)],
+        cwd=root,
+        env=environment,
+        text=True,
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
 
 
 def _app(label: str) -> str:
@@ -62,8 +71,9 @@ def _app(label: str) -> str:
     """
 
 
-def _project_source(packages: tuple[str, ...]) -> str:
-    """Build a project context around a real temporary SQLite file."""
+def _project_source(packages: tuple[str, ...], *, database_url: str | None = None, user_model_path: str | None = None) -> str:
+    """Build a project context around a real temporary SQLite file, or around the given database."""
+    url_source = 'f"sqlite+aiosqlite:///{database_path}"' if database_url is None else repr(database_url)
     return textwrap.dedent(
         f"""
         from pathlib import Path
@@ -79,10 +89,10 @@ def _project_source(packages: tuple[str, ...]) -> str:
             project_root=Path.cwd(),
             project_id=UUID({PROJECT_ID!r}),
             project_name="migration-demo",
-            database_url=f"sqlite+aiosqlite:///{{database_path}}",
+            database_url={url_source},
             service_configs=(),
             apps=registry,
-            user_model_path=None,
+            user_model_path={user_model_path!r},
         )
         """
     )

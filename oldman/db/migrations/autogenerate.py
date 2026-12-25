@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -17,16 +16,24 @@ from sqlalchemy import (
     Column,
     Constraint,
     ForeignKeyConstraint,
+    Index,
     MetaData,
     PrimaryKeyConstraint,
     Table,
     UniqueConstraint,
 )
 from sqlalchemy import inspect as sqlalchemy_inspect
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Dialect
 
 from oldman.auth.base import USER_TABLE_OWNER_LABEL
 from oldman.db.migrations.alembic import build_alembic_config, load_migration_graph
+from oldman.db.migrations.comparison import (
+    column_default_changed,
+    column_type_changed,
+    compare_server_default,
+    is_mysql,
+    normalized_check,
+)
 from oldman.db.migrations.interaction import (
     ExactMigrationInteraction,
     MigrationInteraction,
@@ -179,7 +186,7 @@ def collect_schema_changes(
         opts={
             "target_metadata": metadata.metadata,
             "compare_type": True,
-            "compare_server_default": True,
+            "compare_server_default": compare_server_default,
             "render_as_batch": connection.dialect.name == "sqlite",
             "include_name": include_name,
             "include_object": include_object,
@@ -352,8 +359,11 @@ def _ownership_structure_errors(
     if actual_primary_key != expected_primary_key:
         errors.append(f"primary key is {actual_primary_key!r}, expected {expected_primary_key!r}")
 
-    actual_checks = {_normalized_sql(check.get("sqltext", "")) for check in inspector.get_check_constraints(table.name, schema=table.schema)}
-    expected_checks = {_normalized_sql(constraint.sqltext) for constraint in table.constraints if isinstance(constraint, CheckConstraint)}
+    dialect = connection.dialect
+    actual_checks = {
+        normalized_check(check.get("sqltext", ""), dialect) for check in inspector.get_check_constraints(table.name, schema=table.schema)
+    }
+    expected_checks = {normalized_check(constraint.sqltext, dialect) for constraint in table.constraints if isinstance(constraint, CheckConstraint)}
     if actual_checks != expected_checks:
         errors.append("check constraints differ")
     return tuple(errors)
@@ -405,7 +415,7 @@ def table_structure_errors(
         opts={
             "target_metadata": metadata.metadata,
             "compare_type": True,
-            "compare_server_default": True,
+            "compare_server_default": compare_server_default,
             "render_as_batch": connection.dialect.name == "sqlite",
             "include_name": include_name,
             "include_object": include_object,
@@ -426,11 +436,6 @@ def table_structure_errors(
             for name in table_names
         }
     )
-
-
-def _normalized_sql(value: object) -> str:
-    """Normalize harmless formatting in reflected check expressions."""
-    return re.sub(r"\s+", " ", str(value).strip()).casefold()
 
 
 def _append_adoption(
@@ -699,6 +704,7 @@ def _resolve_table_intent(
         old_name: _table_object_reconciliation(
             reflected.tables[old_name],
             current_tables[new_name],
+            connection.dialect,
         )
         for old_name, new_name in rename_pairs.items()
     }
@@ -731,6 +737,11 @@ def _resolve_table_intent(
                 raise MigrationRenameConflict(
                     f"Table {operation.table_name!r} changes structure while being renamed; split rename and structure changes into separate migrations."
                 )
+            continue
+        if isinstance(operation, ops.ModifyTableOps) and operation.table_name in rename_pairs:
+            # Alembic drops the indexes of a table before the table; this one stays, and its indexes with it.
+            if not all(isinstance(child, ops.DropIndexOp) for child in operation.ops):
+                raise RuntimeError(f"Dropped table {operation.table_name!r} has operations other than dropping its indexes.")
             continue
         rewritten.append(operation)
     if set(rename_pairs) != inserted_renames:
@@ -777,39 +788,17 @@ def _table_shapes_match(
     connection: Connection,
 ) -> bool:
     """Compare logical table structure while ignoring the table identity itself."""
-    dialect = connection.dialect
-
-    def column_shape(column: Column[Any]) -> tuple[Any, ...]:
-        server_default = column.server_default
-        default_value = _normalized_sql(getattr(server_default, "arg", server_default)) if server_default is not None else None
-        return (
-            column.name,
-            str(column.type.compile(dialect=dialect)).casefold(),
-            column.nullable,
-            default_value,
-        )
-
-    if tuple(column_shape(column) for column in old_table.columns) != tuple(column_shape(column) for column in new_table.columns):
+    context = MigrationContext.configure(connection)
+    old_columns, new_columns = tuple(old_table.columns), tuple(new_table.columns)
+    if tuple((column.name, column.nullable) for column in old_columns) != tuple((column.name, column.nullable) for column in new_columns):
+        return False
+    if any(
+        column_type_changed(context, old, new) or column_default_changed(context, old, new) for old, new in zip(old_columns, new_columns, strict=True)
+    ):
         return False
     if tuple(column.name for column in old_table.primary_key.columns) != tuple(column.name for column in new_table.primary_key.columns):
         return False
-
-    def index_shapes(table: Table) -> set[tuple[Any, ...]]:
-        return {
-            (
-                tuple(column.name for column in index.columns),
-                bool(index.unique),
-            )
-            for index in table.indexes
-        }
-
-    if index_shapes(old_table) != index_shapes(new_table):
-        return False
-
-    def unique_shapes(table: Table) -> set[tuple[str, ...]]:
-        return {tuple(column.name for column in constraint.columns) for constraint in table.constraints if isinstance(constraint, UniqueConstraint)}
-
-    if unique_shapes(old_table) != unique_shapes(new_table):
+    if not _keys_match(old_table, new_table, connection):
         return False
 
     def foreign_key_shapes(table: Table) -> set[tuple[Any, ...]]:
@@ -846,47 +835,72 @@ def _table_shapes_match(
     if old_foreign_keys != new_foreign_keys:
         return False
 
+    dialect = connection.dialect
     old_checks = {
-        _normalized_sql(constraint.sqltext).replace(old_table.name.casefold(), new_table.name.casefold())
+        normalized_check(constraint.sqltext, dialect).replace(old_table.name.casefold(), new_table.name.casefold())
         for constraint in old_table.constraints
         if isinstance(constraint, CheckConstraint)
     }
-    new_checks = {_normalized_sql(constraint.sqltext) for constraint in new_table.constraints if isinstance(constraint, CheckConstraint)}
+    new_checks = {normalized_check(constraint.sqltext, dialect) for constraint in new_table.constraints if isinstance(constraint, CheckConstraint)}
     return old_checks == new_checks
+
+
+def _keys_match(old_table: Table, new_table: Table, connection: Connection) -> bool:
+    """Compare the indexes and unique constraints of a reflected table with a model's, by their columns."""
+
+    def index_columns(table: Table, *, unique: bool) -> set[tuple[str, ...]]:
+        return {tuple(column.name for column in index.columns) for index in table.indexes if bool(index.unique) is unique}
+
+    def constraint_columns(table: Table) -> set[tuple[str, ...]]:
+        return {tuple(column.name for column in constraint.columns) for constraint in table.constraints if isinstance(constraint, UniqueConstraint)}
+
+    old_indexes, new_indexes = index_columns(old_table, unique=False), index_columns(new_table, unique=False)
+    old_unique, new_unique = index_columns(old_table, unique=True), index_columns(new_table, unique=True)
+    old_constraints, new_constraints = constraint_columns(old_table), constraint_columns(new_table)
+    if not is_mysql(connection.dialect):
+        return (old_indexes, old_unique, old_constraints) == (new_indexes, new_unique, new_constraints)
+    # MySQL reports a unique constraint as a unique index, and adds an index for a foreign key that has none.
+    implicit = {tuple(column.name for column in constraint.columns) for constraint in old_table.foreign_key_constraints}
+    same_unique = (old_unique | old_constraints) == (new_unique | new_constraints)
+    return same_unique and new_indexes <= old_indexes <= (new_indexes | implicit)
 
 
 def _table_object_reconciliation(
     old_table: Table,
     new_table: Table,
+    dialect: Dialect,
 ) -> list[ops.MigrateOperation]:
     """Recreate named indexes/constraints whose name followed the old table."""
     operations: list[ops.MigrateOperation] = []
     old_indexes = {(tuple(column.name for column in index.columns), bool(index.unique)): index for index in old_table.indexes}
     new_indexes = {(tuple(column.name for column in index.columns), bool(index.unique)): index for index in new_table.indexes}
+    new_unique = {tuple(column.name for column in item.columns): item for item in new_table.constraints if isinstance(item, UniqueConstraint)}
     for key, old_index in old_indexes.items():
-        new_index = new_indexes[key]
-        if old_index.name == new_index.name:
+        # On MySQL a unique constraint is reflected as an index, and a foreign key's own index is not in the model.
+        new_item = new_indexes.get(key) or (new_unique.get(key[0]) if key[1] else None)
+        if new_item is None and is_mysql(dialect):
             continue
-        if old_index.name is None or new_index.name is None:
+        if new_item is None:
+            raise RuntimeError(f"Index {old_index.name!r} of renamed table {old_table.name!r} has no counterpart in the model.")
+        if old_index.name == new_item.name:
+            continue
+        if isinstance(new_item, UniqueConstraint) and new_item.name is None:
+            continue
+        if old_index.name is None or new_item.name is None:
             raise MigrationRenameConflict(f"Cannot safely reconcile an unnamed index while renaming {old_table.name!r}.")
-        operations.extend(
-            (
-                ops.DropIndexOp(
-                    str(old_index.name),
-                    table_name=new_table.name,
-                    schema=new_table.schema,
-                ),
-                ops.CreateIndexOp.from_index(new_index),
-            )
-        )
+        replacement = ops.CreateIndexOp.from_index(new_item) if isinstance(new_item, Index) else ops.AddConstraintOp.from_constraint(new_item)
+        drop = ops.DropIndexOp.from_index(old_index)
+        drop.table_name = new_table.name
+        # MySQL refuses to drop the only index a foreign key can use, so there the new one comes first.
+        operations.extend((replacement, drop) if is_mysql(dialect) else (drop, replacement))
 
     old_constraints = {
-        _constraint_shape(constraint, old_table, new_table.name): constraint
+        _constraint_shape(constraint, old_table, new_table.name, dialect): constraint
         for constraint in old_table.constraints
         if not isinstance(constraint, PrimaryKeyConstraint)
     }
     new_constraints = {
-        _constraint_shape(constraint, new_table, new_table.name): constraint
+        _constraint_shape(constraint, new_table, new_table.name, dialect): constraint
         for constraint in new_table.constraints
         if not isinstance(constraint, PrimaryKeyConstraint)
     }
@@ -903,6 +917,7 @@ def _table_object_reconciliation(
                     new_table.name,
                     type_=_constraint_type(old_constraint),
                     schema=new_table.schema,
+                    _reverse=ops.AddConstraintOp.from_constraint(old_constraint),
                 ),
                 ops.AddConstraintOp.from_constraint(new_constraint),
             )
@@ -919,13 +934,14 @@ def _constraint_shape(
     constraint: Constraint,
     table: Table,
     normalized_table_name: str,
+    dialect: Dialect,
 ) -> tuple[Any, ...]:
     """Describe a non-PK constraint without its generated name."""
     columns = tuple(column.name for column in getattr(constraint, "columns", ()))
     if isinstance(constraint, UniqueConstraint):
         return ("unique", columns)
     if isinstance(constraint, CheckConstraint):
-        expression = _normalized_sql(constraint.sqltext).replace(
+        expression = normalized_check(constraint.sqltext, dialect).replace(
             table.name.casefold(),
             normalized_table_name.casefold(),
         )
@@ -1167,9 +1183,7 @@ def _rename_column_operation(
     """Build one standard ALTER COLUMN using reflected old and current new values."""
     old_column = dropped.to_column()
     new_column = added.column
-    dialect = connection.dialect
-    old_type = str(old_column.type.compile(dialect=dialect)).casefold()
-    new_type = str(new_column.type.compile(dialect=dialect)).casefold()
+    context = MigrationContext.configure(connection)
     old_default = old_column.server_default
     new_default = new_column.server_default
     return ops.AlterColumnOp(
@@ -1181,13 +1195,9 @@ def _rename_column_operation(
         existing_server_default=old_default,
         existing_comment=old_column.comment,
         modify_name=str(new_column.name),
-        modify_type=new_column.type if old_type != new_type else None,
+        modify_type=new_column.type if column_type_changed(context, old_column, new_column) else None,
         modify_nullable=(new_column.nullable if old_column.nullable != new_column.nullable else None),
-        modify_server_default=(
-            new_default
-            if _normalized_sql(getattr(old_default, "arg", old_default)) != _normalized_sql(getattr(new_default, "arg", new_default))
-            else False
-        ),
+        modify_server_default=new_default if column_default_changed(context, old_column, new_column) else False,
         modify_comment=(new_column.comment if old_column.comment != new_column.comment else False),
     )
 

@@ -9,6 +9,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from oldman.db.migrations.alembic import VERSION_TABLE_NAME
+from oldman.db.migrations.comparison import compare_server_default
 from oldman.db.migrations.metadata import MigrationMetadata
 
 config = context.config
@@ -25,7 +26,7 @@ def configure_context(connection: Connection) -> None:
         target_metadata=migration_metadata.metadata,
         version_table=VERSION_TABLE_NAME,
         compare_type=True,
-        compare_server_default=True,
+        compare_server_default=compare_server_default,
         render_as_batch=connection.dialect.name == "sqlite",
     )
 
