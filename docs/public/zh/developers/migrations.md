@@ -91,6 +91,8 @@ App 的默认目录是 `<package>/migrations/`，可通过 AppConfig.migrations_
 
 adoption revision 在空数据库可创建表，在表已存在且与当前模型一致时，经确认跳过 CREATE，只登记归属。表结构不匹配会拒绝，不能假称已同步。其生成的 upgrade/downgrade 带一致性校验，**不要直接编辑这份接管文件的函数体**；额外操作另建普通 revision。
 
+接管别处建的表时，把数据库里约束的真实名字写进模型，例如 `UniqueConstraint("code", name="code")`、`ForeignKey("shop_owner.id", name="shop_ibfk_1")`。没写时框架会用自己的命名规则（见[模型与数据库会话](database.md)）：唯一约束名字不同会被当成结构不匹配而拒绝接管；外键名字不同不影响接管，但以后按模型在新库里建出来的外键名字会和这个库不一样，删除它的迁移就不能两边通用。
+
 当前受管表不支持显式 SQL schema（Table.schema 必须为 None）；不要把 schema 名与数据库连接 URL、App label 或 Python 包名混为一谈。
 
 ## User 扩展的迁移

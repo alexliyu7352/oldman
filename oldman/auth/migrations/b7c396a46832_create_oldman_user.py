@@ -35,7 +35,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), server_default=sa.text("(CURRENT_TIMESTAMP)"), nullable=False),
         sa.CheckConstraint("NOT is_superuser OR is_staff", name="ck_oldman_user_superuser_is_staff"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("email"),
+        sa.UniqueConstraint("email", name=op.f("uq_oldman_user_email")),
         info={
             "oldman_app_label": "auth",
             "oldman_managed": True,

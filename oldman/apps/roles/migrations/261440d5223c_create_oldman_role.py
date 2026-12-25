@@ -35,8 +35,8 @@ def upgrade() -> None:
         "oldman_user_role",
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("role_id", sa.Integer(), nullable=False),
-        sa.ForeignKeyConstraint(["role_id"], ["oldman_role.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["oldman_user.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["role_id"], ["oldman_role.id"], ondelete="CASCADE", name=op.f("fk_oldman_user_role_role_id")),
+        sa.ForeignKeyConstraint(["user_id"], ["oldman_user.id"], ondelete="CASCADE", name=op.f("fk_oldman_user_role_user_id")),
         sa.PrimaryKeyConstraint("user_id", "role_id"),
         info={"oldman_app_label": "roles", "oldman_managed": True},
     )

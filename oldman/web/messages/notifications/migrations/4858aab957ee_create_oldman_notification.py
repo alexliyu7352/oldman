@@ -27,7 +27,7 @@ def upgrade() -> None:
         sa.Column("payload", sa.LargeBinary(length=32768), nullable=False),
         sa.Column("created_at", sa.DateTime(), server_default=sa.text("(CURRENT_TIMESTAMP)"), nullable=False),
         sa.Column("read_at", sa.DateTime(), nullable=True),
-        sa.ForeignKeyConstraint(["recipient_id"], ["oldman_user.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["recipient_id"], ["oldman_user.id"], ondelete="CASCADE", name=op.f("fk_oldman_notification_recipient_id")),
         sa.PrimaryKeyConstraint("id"),
         info={"oldman_app_label": "notifications", "oldman_managed": True},
     )
