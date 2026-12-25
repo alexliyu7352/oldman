@@ -243,7 +243,7 @@ Core 只发送/RPC，不因 consume=true 加载 App events 或启动 subscriber�
 
 迁移过程不会发布某个服务的 App Settings，不启动服务，也不加载 views 或 App 命令。因此模型声明不能依赖某个服务的 `app.settings`，让同一张表在不同进程变成不同结构。
 
-每个 App 保存标准 Alembic revision，框架统一提供 Alembic 环境和目录接线。生成时选择目标 App；执行时使用迁移依赖顺序，而不是按菜单或配置顺序改表。
+每个 App 保存标准 Alembic revision，框架统一提供 Alembic 环境和目录接线。生成时选择目标 App；执行时先看迁移之间的依赖，再按生成的先后，而不是按菜单或配置顺序改表。
 
 涉及首次使用、状态恢复、改名或删除等决定时需要交互终端；不能指望 `echo yes | ...` 绕过判断。`makemigrations` 和 `migrate` 分开运行，生成后可先检查文件。
 
