@@ -174,16 +174,19 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
             table("brand", text_column("code", ", unique=True")),
             table("city", text_column("code")),
             table("team", "note: Mapped[int]"),
+            table("plant", "note: Mapped[int]"),
         ]
         after = [
             table("owner", "id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True)", "note: Mapped[int]"),
             table("brand", text_column("label", ", unique=True")),
             table("city", text_column("code", ", unique=True, index=True")),
             table("team", "note: Mapped[int]", "code: Mapped[str | None] = mapped_column(sa.String(20), unique=True)"),
+            table("plant", 'id: Mapped[int] = mapped_column("number", primary_key=True)', "note: Mapped[int]"),
             table("item", points_to("owner.id", kind="sa.BigInteger, ")),
             table("shoe", text_column("brand", ', sa.ForeignKey("brand.label")')),
             table("shop", text_column("city", ', sa.ForeignKey("city.code")')),
             table("member", text_column("team", ', sa.ForeignKey("team.code")')),
+            table("leaf", points_to("plant.number", name="plant")),
             table("tree", text_column("code", ", unique=True, index=True"), points_to("tree.code", name="parent", kind="sa.String(20), ")),
         ]
         self.round_trip("".join(before), "".join(after))
