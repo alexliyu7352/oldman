@@ -229,6 +229,18 @@ Browser catalogs use the same fallback. During `i18n compile-frontend`, framewor
 
 See [source development](maintenance.md#browser-package-and-admin-builds) for maintaining framework translations.
 
+### Plurals in templates
+
+Text with a count in templates uses Jinja's `trans` tag, and the variable can have any name:
+
+```jinja
+{% trans count=total %}{{ count }} reply{% pluralize %}{{ count }} replies{% endtrans %}
+```
+
+When calling `ngettext()` directly, pass every variable the text uses yourself, including the count: `{{ ngettext("%(num)s reply", "%(num)s replies", total, num=total) }}`. With no variables passed, it returns the translation with its placeholders unchanged, for the `trans` tag to fill. `ngettext()` in Python code differs: it fills `num` automatically.
+
+### Extraction and compilation
+
 The actual Jinja section of demo root babel.cfg:
 
 ```ini
@@ -348,4 +360,4 @@ Account templates live in the framework (`oldman/dashboard/account/*`). Replace 
 
 For new dashboard projects, follow the generated README. Existing API projects can add a minimal frontend entry following this chapter/tutorial without recreating the project, changing database identity, or copying the entire demo.
 
-<!-- source: zh/developers/assets.md @ f9c86881 -->
+<!-- source: zh/developers/assets.md @ b1efcfd7 -->
