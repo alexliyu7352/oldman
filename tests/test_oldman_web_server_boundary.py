@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
@@ -215,6 +216,22 @@ class OldmanWebServerBoundaryTest(unittest.TestCase):
         web.autodiscover(app, *modules)
 
         self.assertEqual(expected, [call.args[0] for call in app.blueprint.call_args_list])
+
+    def test_autodiscover_reads_the_files_of_a_package_in_the_order_of_their_paths(self) -> None:
+        """The file system lists them in an order of its own, which may differ from one machine to the next."""
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory, f"views_{index}.py") for index in range(4)]
+            for path in paths:
+                path.write_text(f"from oldman_server import Blueprint\nblueprint = Blueprint({path.stem!r})\n", encoding="utf-8")
+            package = ModuleType("package")
+            package.__file__ = str(Path(directory, "__init__.py"))
+            app = Mock()
+            app.__module__ = "sample"
+
+            with patch("oldman.web.routing.glob", return_value=[str(path) for path in reversed(paths)]):
+                web.autodiscover(app, package, recursive=True)
+
+        self.assertEqual([path.stem for path in paths], [call.args[0].name for call in app.blueprint.call_args_list])
 
     def test_production_code_has_no_runtime_adapter_reference(self) -> None:
         """The deleted adapter cannot survive through a deferred production import."""
