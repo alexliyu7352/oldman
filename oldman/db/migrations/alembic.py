@@ -6,15 +6,17 @@ import importlib
 import importlib.util
 import os
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from alembic.config import Config
+from alembic.runtime.environment import EnvironmentContext
+from alembic.runtime.migration import RevisionStep
 from alembic.script import Script, ScriptDirectory
-from alembic.script.revision import RevisionError
+from alembic.script.revision import Revision, RevisionError, RevisionMap
 from alembic.util.exc import CommandError
 
 from oldman.db.migrations.metadata import load_migration_metadata
@@ -67,19 +69,7 @@ class MigrationGraph:
 
     def revision_closure(self, revisions: tuple[str, ...]) -> frozenset[str]:
         """Expand version rows through standard down_revision and depends_on edges."""
-        seen: set[str] = set()
-        pending = list(revisions)
-        while pending:
-            revision = pending.pop()
-            if revision in seen:
-                continue
-            script = self.script_directory.get_revision(revision)
-            if script is None:
-                continue
-            seen.add(revision)
-            pending.extend(_revision_ids(script.down_revision))
-            pending.extend(_revision_ids(script.dependencies))
-        return frozenset(seen)
+        return _closure(self.script_directory.revision_map, revisions)
 
     def dependent_apps(self, app_label: str) -> tuple[str, ...]:
         """Return the Apps that have a revision which waits for one of this App."""
@@ -87,6 +77,72 @@ class MigrationGraph:
         return tuple(
             label for label, branch in self.branches.items() if any(not own.isdisjoint(_revision_ids(item.dependencies)) for item in branch.revisions)
         )
+
+
+class _Step(RevisionStep):
+    """Alembic's step with the version rows worked out from what is applied.
+
+    一行版本记录对应一个已执行、且没有别的已执行迁移依赖它的迁移。Alembic 只看这次的 down_revision 与 depends_on，
+    其中一个又依赖另一个时，会去改并不存在的行（KeyError），或者留下互相包含的两行，之后的命令都不能用。
+    """
+
+    def merge_branch_idents(self, heads: set[str]) -> tuple[list[str], str, str]:
+        rows = [revision for revision in self.from_revisions if revision in heads]
+        return rows[:-1], rows[-1], self.revision.revision
+
+    def should_delete_branch(self, heads: set[str]) -> bool:
+        return self.is_downgrade and self.revision.revision in heads and not self._rows_left(heads)
+
+    def unmerge_branch_idents(self, heads: set[str]) -> tuple[str, str, tuple[str, ...]]:
+        rows = self._rows_left(heads)
+        return self.revision.revision, rows[-1], rows[:-1]
+
+    def _rows_left(self, heads: set[str]) -> tuple[str, ...]:
+        """Return the revisions right before this one that nothing still applied waits for."""
+        still_applied = heads - {self.revision.revision}
+        return tuple(
+            revision
+            for revision in self.to_revisions
+            if revision not in _closure(self.revision_map, still_applied.union(self.to_revisions) - {revision})
+        )
+
+
+def upgrade_revisions(config: Config, scripts: tuple[Script, ...]) -> None:
+    """Run these revisions in this order."""
+    _run_steps(config, lambda directory, _current: [_Step(directory.revision_map, script, True) for script in scripts])
+
+
+def downgrade_revisions(config: Config, target: str) -> None:
+    """Take one App back to `target`, like `command.downgrade`."""
+    _run_steps(
+        config,
+        lambda directory, current: [
+            _Step(directory.revision_map, script, False) for script in directory.iterate_revisions(current, target, select_for_downgrade=True)
+        ],
+    )
+
+
+def _run_steps(config: Config, steps: Any) -> None:
+    directory = ScriptDirectory.from_config(config)
+    with EnvironmentContext(config, directory, fn=lambda current, _context: steps(directory, current)):
+        directory.run_env()
+
+
+def _closure(revision_map: RevisionMap, revisions: Iterable[str]) -> frozenset[str]:
+    seen: set[str] = set()
+    pending = list(revisions)
+    while pending:
+        script = revision_map.get_revision(pending.pop())
+        if script is not None and script.revision not in seen:
+            seen.add(script.revision)
+            pending.extend(_waits_for(revision_map, script))
+    return frozenset(seen)
+
+
+def _waits_for(revision_map: RevisionMap, script: Revision) -> tuple[str, ...]:
+    """Return the revisions this one names; a depends_on written by hand may name a branch label or the start of an ID."""
+    named = (*_revision_ids(script.down_revision), *_revision_ids(script.dependencies))
+    return tuple(found.revision for name in named if (found := revision_map.get_revision(name)) is not None)
 
 
 def collect_migration_locations(project: MigrationProject) -> tuple[AppMigrationLocation, ...]:
@@ -264,5 +320,7 @@ __all__ = [
     "VERSION_TABLE_NAME",
     "build_alembic_config",
     "collect_migration_locations",
+    "downgrade_revisions",
     "load_migration_graph",
+    "upgrade_revisions",
 ]

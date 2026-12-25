@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import Sequence
+from itertools import zip_longest
 from typing import Any
 
 import sqlalchemy as sa
@@ -70,13 +71,15 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
         """Take every migration of the App back."""
         self.step(models, """downgrade(project, Answers("shop", "base", enter=("shop", "base")))""")
 
-    def in_order_and_from_nothing(self, *steps: tuple[str, str, str], **project: Any) -> None:
-        """Migrate one App after the other, then all at once; a step is the App and the models of `shop` and of `stock`."""
-        _write_project(self.root, {"stock/__init__.py": "", "stock/apps.py": _app("stock"), "stock/migrations/__init__.py": ""})
-        project["framework_apps"] = (*project.get("framework_apps", ()), "stock")
+    def in_order_and_from_nothing(self, *steps: tuple[str, ...], **project: Any) -> None:
+        """Migrate one App after the other, then all at once; a step is the App and the models of `shop`, `stock` and `depot`."""
+        for label in ("stock", "depot"):
+            _write_project(self.root, {f"{label}/__init__.py": "", f"{label}/apps.py": _app(label), f"{label}/migrations/__init__.py": ""})
+        project["framework_apps"] = (*project.get("framework_apps", ()), "stock", "depot")
         up = """migrate(project, Answers("first use", "all")); assert differences() == set(), differences()"""
-        for label, shop, stock in steps:
-            (self.root / "stock/models.py").write_text(_joined(MODEL_IMPORTS, "import shop.models\n", stock), encoding="utf-8")
+        for label, shop, *others in steps:
+            for other, source in zip_longest(("stock", "depot"), others, fillvalue=""):
+                (self.root / other / "models.py").write_text(_joined(MODEL_IMPORTS, "import shop.models\n", source), encoding="utf-8")
             self.step(shop, f"""make_migration(project, Answers({label!r}, enter=("owner",))); {up}""", **project)
         self.use_an_empty_database()
         self.step(steps[-1][1], up, **project)
@@ -448,6 +451,32 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
         self.step("", """migrate(project, Answers("first use", "all"))""", framework_apps=("oldman.auth",), user_model_path="oldman.auth.models.User")
         self.in_order_and_from_nothing(
             ("stock", "", member), ("shop", card, member), framework_apps=("oldman.auth",), user_model_path="stock.models.Member"
+        )
+
+    def test_an_app_with_migrations_points_to_a_column_another_app_added_to_the_user_table(self) -> None:
+        """It waits for Auth and for that App, which waits for Auth itself; a third App must not get in the way."""
+        bare = "class Member(AbstractUser):\n    pass\n"
+        member = "class Member(AbstractUser):\n    number: Mapped[str | None] = mapped_column(sa.String(20), unique=True)\n"
+        plain, card = (table("card", text_column("member", option)) for option in ("", ', sa.ForeignKey("oldman_user.number")'))
+        crate = table("crate")
+        self.step("", """migrate(project, Answers("first use", "all"))""", framework_apps=("oldman.auth",), user_model_path="oldman.auth.models.User")
+        self.in_order_and_from_nothing(
+            ("depot", "", bare, crate),
+            ("shop", plain, bare, crate),
+            ("stock", plain, member, crate),
+            ("shop", card, member, crate),
+            framework_apps=("oldman.auth",),
+            user_model_path="stock.models.Member",
+        )
+        self.step(
+            card,
+            """
+            downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+            framework_apps=("oldman.auth", "stock", "depot"),
+            user_model_path="stock.models.Member",
         )
 
     def test_what_points_to_the_id_of_the_user_table_needs_auth_only(self) -> None:

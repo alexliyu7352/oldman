@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.migration_support import HELPERS
 from tests.test_oldman_db_makemigrations import (
     _app,
     _joined,
@@ -19,7 +20,7 @@ def _revision(
     upgrade: str,
     downgrade: str,
     *,
-    depends_on: str | None = None,
+    depends_on: str | tuple[str, ...] | None = None,
 ) -> str:
     """Return one executable standard Alembic revision."""
     return f"""from alembic import op
@@ -486,6 +487,52 @@ class MigrationCommandTests(unittest.TestCase):
             ),
         )
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def test_each_version_row_is_a_revision_nothing_applied_waits_for(self) -> None:
+        """A revision may wait for others that wait for each other, or for the one before it."""
+        waits: dict[str, dict[str, tuple[str, ...]]] = {
+            "shop": {"a1": (), "a2": ("b1", "c1")},
+            "stock": {"b1": ("a1",)},
+            "depot": {"c1": ()},
+            "team": {"d1": (), "d2": ("a1",)},
+        }
+        files: dict[str, str] = {}
+        for label, revisions in waits.items():
+            files |= {f"{label}/__init__.py": "", f"{label}/apps.py": _app(label), f"{label}/migrations/__init__.py": ""}
+            before = None
+            for revision, depends_on in revisions.items():
+                files[f"{label}/migrations/{revision}.py"] = _revision(
+                    revision, before, None if before else label, "    pass", "    pass", depends_on=depends_on
+                )
+                before = revision
+        completed = _run_project(
+            files,
+            _joined(
+                _project_source(tuple(waits)),
+                HELPERS,
+                """
+                import sqlite3
+
+                def rows():
+                    return sorted(row for (row,) in sqlite3.connect(database_path).execute("SELECT version_num FROM oldman_alembic_version"))
+
+                def back(label, target):
+                    downgrade(project, Answers(label, target, enter=(label, target)))
+                    return rows()
+
+                migrate(project, Answers("first use", "all"))
+                assert rows() == ["a2", "d2"], rows()
+                assert (left := back("team", "d1")) == ["a2", "d1"], left
+                assert (left := back("shop", "a1")) == ["b1", "c1", "d1"], left
+                assert (left := back("stock", "base")) == ["a1", "c1", "d1"], left
+                assert migrate(project, Answers("team")).applied_revisions == ("d2",)
+                assert rows() == ["c1", "d2"], rows()
+                migrate(project, Answers("all"))
+                assert rows() == ["a2", "d2"], rows()
+                """,
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
     def test_downgrade_to_base_runs_revision_and_registry_reverse(self) -> None:
         completed = _run_project(

@@ -25,7 +25,9 @@ from oldman.auth.base import USER_TABLE_OWNER_LABEL
 from oldman.db.migrations.alembic import (
     MigrationGraph,
     build_alembic_config,
+    downgrade_revisions,
     load_migration_graph,
+    upgrade_revisions,
 )
 from oldman.db.migrations.autogenerate import table_structure_errors
 from oldman.db.migrations.interaction import (
@@ -168,9 +170,8 @@ class _ExecutionContext:
 
 @dataclass(frozen=True, slots=True)
 class _UpgradePlan:
-    """Alembic target and ordered revisions selected for one migrate."""
+    """Ordered revisions selected for one migrate."""
 
-    target: str
     target_app: str | None
     scripts: tuple[Script, ...]
 
@@ -481,7 +482,7 @@ def _choose_upgrade_plan(
     applied = _applied_closure(graph, state.revisions)
     pending = tuple(sorted(label for label, branch in graph.branches.items() if branch.heads and branch.heads[0].revision not in applied))
     if not pending:
-        return _UpgradePlan(target="heads", target_app=None, scripts=())
+        return _UpgradePlan(target_app=None, scripts=())
 
     if _is_interactive(interaction):
         pending_plan = "; ".join(f"{label} -> {graph.branches[label].heads[0].revision}" for label in pending)
@@ -498,18 +499,12 @@ def _choose_upgrade_plan(
 
     if choice == "all":
         targets: str | tuple[str, ...] = "heads"
-        target = "heads"
         target_app = None
     else:
         targets = (graph.branches[choice].heads[0].revision,)
-        target = f"{choice}@head"
         target_app = choice
     scripts = tuple(script for script in reversed(tuple(graph.script_directory.iterate_revisions(targets, "base"))) if script.revision not in applied)
-    return _UpgradePlan(
-        target=target,
-        target_app=target_app,
-        scripts=scripts,
-    )
+    return _UpgradePlan(target_app=target_app, scripts=scripts)
 
 
 def _execute_upgrade(
@@ -534,8 +529,8 @@ def _execute_upgrade(
     _run_alembic(
         connection,
         project,
-        command.upgrade,
-        plan.target,
+        upgrade_revisions,
+        plan.scripts,
         config_attributes={
             "oldman_skip_adoption_revisions": frozenset(skipped_revisions),
         },
@@ -596,7 +591,7 @@ async def _downgrade(
             await connection.run_sync(
                 _run_alembic,
                 project,
-                command.downgrade,
+                downgrade_revisions,
                 alembic_target,
             )
         return DowngradeResult(
