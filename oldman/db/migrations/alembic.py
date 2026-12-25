@@ -153,7 +153,7 @@ def _closure(revision_map: RevisionMap, revisions: Iterable[str]) -> frozenset[s
 
 
 def _waits_for(revision_map: RevisionMap, script: Revision) -> tuple[str, ...]:
-    """Return the revisions this one names; a depends_on written by hand may name a branch label or the start of an ID."""
+    """Return the revisions this one names; a depends_on written by hand may name an App by its label."""
     named = (*_revision_ids(script.down_revision), *_revision_ids(script.dependencies))
     return tuple(found.revision for name in named if (found := revision_map.get_revision(name)) is not None)
 

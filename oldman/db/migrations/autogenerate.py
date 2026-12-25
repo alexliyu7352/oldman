@@ -1016,6 +1016,7 @@ def _ordered_around_other_tables(operations: Sequence[ops.MigrateOperation]) -> 
     """Remove foreign keys first, then drop tables, rename tables, change the rest, and add foreign keys last.
 
     降级是同一串操作倒过来，所以这个顺序两个方向都成立：外键总是最先拿掉、最后加回，中间怎么改都不会被它挡住。
+    新表先建，所以手写了名字的索引或约束从已有的表搬到新表时会撞名，要在生成的文件里把删除它的那一行移到建表之前。
     """
     dropped = {operation.table_name for operation in operations if isinstance(operation, ops.DropTableOp)}
     old_names = {operation.new_table_name: operation.table_name for operation in operations if isinstance(operation, ops.RenameTableOp)}
