@@ -55,6 +55,11 @@ def generate(*choices, **replies):
 
 def first_revision():
     return next(path.name.split("_")[0] for path in Path("shop/migrations").glob("[!_]*.py") if "down_revision: str | Sequence[str] | None = None" in path.read_text())
+
+def keep_first_revision():
+    for path in Path("shop/migrations").glob("[!_]*.py"):
+        if not path.name.startswith(first_revision()):
+            path.unlink()
 """
 
 MODEL_IMPORTS = """

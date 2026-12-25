@@ -225,6 +225,98 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         )
         self.assertEqual({"id": "int", "amount": "int unsigned", "payload": "json"}, self.column_types("shop"))
 
+    def test_indexes_that_foreign_keys_use_can_be_changed_and_dropped(self) -> None:
+        """MySQL refuses to drop the only index a foreign key can use, whether the key goes away or stays."""
+        tables: tuple[str, ...] = (
+            "dropped_column",
+            "renamed_column",
+            "no_index",
+            "unique_constraint",
+            "unique_index",
+            "no_key",
+            "plain_column",
+            "dropped_table",
+        )
+        bare: tuple[str, ...] = ("bare_no_key", "bare_renamed_column", "bare_dropped_column", "bare_other_rule")
+        column = 'owner_id: Mapped[int] = mapped_column(sa.ForeignKey("shop_owner.id", ondelete="CASCADE"), index=True)'
+        changed = {
+            "dropped_column": "",
+            "renamed_column": column.replace("owner_id:", "holder_id:"),
+            "no_index": column.replace(", index=True", ""),
+            "unique_constraint": column.replace("index=True", "unique=True"),
+            "unique_index": column.replace("index=True", "index=True, unique=True"),
+            "no_key": "owner_id: Mapped[int] = mapped_column(index=True)",
+            "plain_column": "owner_id: Mapped[int]",
+            "bare_no_key": "owner_id: Mapped[int]",
+            "bare_renamed_column": column.replace("owner_id:", "holder_id:").replace(", index=True", ""),
+            "bare_dropped_column": "",
+            "bare_other_rule": column.replace(", index=True", "").replace("CASCADE", "RESTRICT"),
+        }
+
+        def models(columns: dict[str, str]) -> str:
+            owner = 'class Owner(DatabaseModel):\n    __tablename__ = "shop_owner"\n    id: Mapped[int] = mapped_column(primary_key=True)\n'
+            return owner + "".join(
+                f'class T{index}(DatabaseModel):\n    __tablename__ = "{table}"\n    id: Mapped[int] = mapped_column(primary_key=True)\n    {line}\n'
+                for index, (table, line) in enumerate(columns.items())
+            )
+
+        before = models({table: column if table in tables else column.replace(", index=True", "") for table in (*tables, *bare)})
+        self.step(before, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.server.query(self.database, "INSERT INTO shop_owner (id) VALUES (1)")
+        # A dropped column comes back without values, so rows would keep its foreign key from returning.
+        for table in {*tables, *bare} - {"dropped_column", "bare_dropped_column"}:
+            self.server.query(self.database, f"INSERT INTO {table} (owner_id) VALUES (1)")
+        self.step(
+            models(changed),
+            """
+            generate(confirm=True, enter=("dropped_table", "bare_dropped_column.owner_id", "dropped_column.owner_id"))
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.assertEqual([(1,)], self.server.query(self.database, "SELECT holder_id FROM renamed_column"))
+        self.assertEqual({"renamed_column", "no_index", "unique_constraint", "unique_index", "bare_renamed_column"}, self.cascading_tables())
+        self.step(before, """downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))""")
+        self.assertEqual({*tables, *bare}, self.cascading_tables())
+        self.step(before, """keep_first_revision(); assert differences() == set(), differences()""")
+
+    def cascading_tables(self) -> set[str]:
+        """The tables whose foreign key still deletes their rows with the owner."""
+        rows = self.server.query(
+            self.database,
+            "SELECT table_name FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE() AND delete_rule = 'CASCADE'",
+        )
+        return {str(row[0]) for row in rows}
+
+    def test_names_too_long_for_mysql_are_shortened_the_same_way_every_time(self) -> None:
+        """MySQL allows 64 characters; the shortened names have to be found again to compare, drop and restore them."""
+        owner = """
+            class Owner(DatabaseModel):
+                __tablename__ = "shop_owner"
+                id: Mapped[int] = mapped_column(primary_key=True)
+            class Shop(DatabaseModel):
+                __tablename__ = "shop_with_a_rather_long_table_name"
+                id: Mapped[int] = mapped_column(primary_key=True)
+        """
+        table = "shop_with_a_rather_long_table_name"
+        code, holder = "a_rather_long_column_name_for_the_code", "a_rather_long_column_name_for_the_owner"
+        constrained = f"""{owner}
+                {code}: Mapped[str] = mapped_column(sa.String(20), unique=True)
+                {holder}: Mapped[int] = mapped_column(sa.ForeignKey("shop_owner.id"))
+        """
+        plain = f"""{owner}
+                {code}: Mapped[str] = mapped_column(sa.String(20))
+                {holder}: Mapped[int] = mapped_column()
+        """
+        names = f"SELECT constraint_name FROM information_schema.table_constraints WHERE table_name = '{table}' AND constraint_type != 'PRIMARY KEY' AND constraint_schema = DATABASE()"
+        self.step(constrained, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        created = set(self.server.query(self.database, names))
+        self.assertEqual([61, 61], [len(str(row[0])) for row in created], created)
+        self.step(plain, """generate(); migrate(project, Answers("all")); assert differences() == set(), differences()""")
+        self.assertEqual([], self.server.query(self.database, names))
+        self.step(constrained, """downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))""")
+        self.assertEqual(created, set(self.server.query(self.database, names)))
+
     RENAMED = """
         class Owner(DatabaseModel):
             __tablename__ = "shop_owner"

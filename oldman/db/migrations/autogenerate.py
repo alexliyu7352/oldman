@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal, cast
@@ -203,6 +203,8 @@ def collect_schema_changes(
         state,
         _without_rewritten_defaults(connection, metadata.metadata, upgrade_ops.ops),
     )
+    if is_mysql(connection.dialect):
+        ordered_operations = _free_foreign_key_indexes(connection, ordered_operations)
     grouped = _group_operations(project, metadata, state, ordered_operations)
     return _add_ownership_changes(
         connection,
@@ -1320,6 +1322,79 @@ def _order_table_operations(
         else operation
         for operation in operations
     )
+
+
+def _free_foreign_key_indexes(connection: Connection, operations: Sequence[ops.MigrateOperation]) -> tuple[ops.MigrateOperation, ...]:
+    """On MySQL, take a foreign key off its table while the index it uses is dropped or replaced.
+
+    MySQL 不允许删掉外键正在用的索引（错误 1553），而 Alembic 总是先删索引。要删的外键提到最前面；要保留的外键先拿掉，
+    等索引换好再加回来，没有别的索引可用时 MySQL 会自己补一个。
+
+    MySQL 自己补的索引与外键同名，外键删掉后它还在，下次生成迁移会当成多余的索引，所以跟外键一起删。
+    """
+    dropped_tables = {operation.table_name for operation in operations if isinstance(operation, ops.DropTableOp)}
+    result: list[ops.MigrateOperation] = []
+    for operation in _merge_modify_table_operations(list(operations)):
+        if (
+            not isinstance(operation, ops.ModifyTableOps)
+            or operation.table_name in dropped_tables
+            or not any(isinstance(child, ops.DropIndexOp | ops.DropConstraintOp) for child in operation.ops)
+        ):
+            result.append(operation)
+            continue
+        table = Table(operation.table_name, MetaData(), schema=operation.schema, autoload_with=connection)
+        foreign_drops = [child for child in operation.ops if isinstance(child, ops.DropConstraintOp) and child.constraint_type == "foreignkey"]
+        dropped_names = {child.constraint_name for child in foreign_drops}
+        others = [*_drop_left_over_indexes(table, operation.ops, dropped_names), *(child for child in operation.ops if child not in foreign_drops)]
+        dropped_indexes = {
+            str(child.index_name if isinstance(child, ops.DropIndexOp) else child.constraint_name)
+            for child in others
+            if isinstance(child, ops.DropIndexOp) or (isinstance(child, ops.DropConstraintOp) and child.constraint_type == "unique")
+        }
+        if not dropped_indexes:
+            result.append(operation)
+            continue
+        kept_keys = [tuple(column.name for column in table.primary_key.columns)]
+        kept_keys.extend(tuple(column.name for column in index.columns) for index in table.indexes if index.name not in dropped_indexes)
+        affected = [
+            constraint
+            for constraint in table.foreign_key_constraints
+            if constraint.name not in dropped_names
+            and not any(key[: len(constraint.column_keys)] == tuple(constraint.column_keys) for key in kept_keys)
+        ]
+        affected.sort(key=lambda constraint: str(constraint.name))
+        result.append(
+            ops.ModifyTableOps(
+                operation.table_name,
+                [
+                    *foreign_drops,
+                    *(ops.DropConstraintOp.from_constraint(constraint) for constraint in affected),
+                    *others,
+                    *(ops.AddConstraintOp.from_constraint(constraint) for constraint in affected),
+                ],
+                schema=operation.schema,
+            )
+        )
+    return tuple(result)
+
+
+def _drop_left_over_indexes(table: Table, children: Sequence[ops.MigrateOperation], dropped_keys: Collection[object]) -> list[ops.DropIndexOp]:
+    """Drop the index MySQL made for a foreign key that goes away while its columns stay.
+
+    同样的列上换一个外键时不用管，MySQL 会换掉自己补的索引；列也一起删掉或改名时，索引跟着列走。
+    """
+    created_keys = {tuple(child.local_cols) for child in children if isinstance(child, ops.CreateForeignKeyOp)}
+    dropped_columns = {child.column_name for child in children if isinstance(child, ops.DropColumnOp)}
+    already_dropped = {child.index_name for child in children if isinstance(child, ops.DropIndexOp)}
+    columns = {constraint.name: tuple(constraint.column_keys) for constraint in table.foreign_key_constraints if constraint.name in dropped_keys}
+    return [
+        ops.DropIndexOp.from_index(index)
+        for index in table.indexes
+        if index.name in columns
+        and index.name not in already_dropped
+        and columns[index.name] not in created_keys
+        and not dropped_columns.issuperset(columns[index.name])
+    ]
 
 
 def _validate_state(project: MigrationProject, state: MigrationState) -> None:
