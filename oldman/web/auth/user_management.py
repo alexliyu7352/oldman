@@ -19,6 +19,7 @@ from oldman.auth import (
     UserManagementError,
     get_user_model,
     set_user_active,
+    set_user_password,
     user_access_flags,
     user_identity,
     validate_user_delete,
@@ -297,7 +298,7 @@ class UserManagementFlow:
                 form = UserPasswordForm.from_request(request, session=session)
                 if not await form.validate():
                     return json(form.to_api_response().to_dict())
-                user.set_password(str(form.cleaned_data["password"]))
+                await set_user_password(user, str(form.cleaned_data["password"]))
                 session.add(user)
                 username = str(user.username)
             signed_out = await finish_user_change(request, user_id, login_url=self.login_path)

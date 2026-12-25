@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
@@ -777,7 +778,8 @@ class AdminSite:
                     form = current_admin.build_password_form(request, session=session)
                     if not await form.validate():
                         return json(form.to_api_response().to_dict())
-                    current_admin.change_password(instance, str(form.cleaned_data["password"]))
+                    # A hash takes tens of milliseconds; in a worker thread it keeps no other request waiting.
+                    await asyncio.to_thread(current_admin.change_password, instance, str(form.cleaned_data["password"]))
                     await current_admin.save_model(session, instance)
                     username = str(getattr(instance, "username", current_admin.verbose_name))
                     target_user_id = user_identity(instance)

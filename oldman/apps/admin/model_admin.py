@@ -554,7 +554,10 @@ class AdminUserModelAdmin(ModelAdmin):
         )
 
     def change_password(self, instance: Any, raw_password: str) -> None:
-        """Replace a password through the configured user model protocol."""
+        """Replace a password through the configured user model protocol.
+
+        内置 Admin 在工作线程里调用它（算密码要几十毫秒）：覆写时不能做异步操作，也不能访问数据库。
+        """
         instance.set_password(raw_password)
 
     def set_active(self, instance: Any, is_active: bool, *, current_user_id: int | None) -> None:

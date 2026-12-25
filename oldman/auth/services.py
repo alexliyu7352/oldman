@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from sqlalchemy import select
@@ -80,6 +81,23 @@ async def get_user_by_id(
             raise
 
 
+async def check_user_password(user: AbstractUser, raw_password: str) -> bool:
+    """Whether the password is the user's, checked in a worker thread.
+
+    校验一次密码要连续计算几十毫秒，直接在事件循环里算，这个 worker 的其他请求都得等。搬到线程里的是 ``user.check_password`` 本身，
+    项目可以覆写它，但里面不能做异步操作，也不能访问数据库。
+    """
+    return bool(await asyncio.to_thread(user.check_password, raw_password))
+
+
+async def set_user_password(user: AbstractUser, raw_password: str) -> None:
+    """Hash a new password in a worker thread and put it on the user; the caller commits.
+
+    与 ``check_user_password`` 同理。换掉已有账户的密码并写进数据库用 ``change_user_password``。
+    """
+    await asyncio.to_thread(user.set_password, raw_password)
+
+
 async def authenticate_user(
     username: str,
     password: str,
@@ -97,9 +115,9 @@ async def authenticate_user(
         # Hash anyway, so that "no such account" takes as long to answer as "wrong
         # password". Skipping it would let a caller read the existence of a username off
         # the response time, which is what the single shared error message denies it.
-        run_dummy_verification(password)
+        await asyncio.to_thread(run_dummy_verification, password)
         return None
-    if not bool(user.check_password(password)):
+    if not await check_user_password(user, password):
         return None
     return user
 
@@ -127,7 +145,7 @@ async def change_user_password(
             raise
         if user is None:
             return None
-        user.set_password(raw_password)
+        await set_user_password(user, raw_password)
         return user
 
 
@@ -274,10 +292,12 @@ __all__ = [
     "UserIdentityError",
     "authenticate_user",
     "change_user_password",
+    "check_user_password",
     "ensure_superuser",
     "UserManagementError",
     "normalize_email",
     "set_user_active",
+    "set_user_password",
     "user_identity_matches",
     "validate_user_delete",
     "get_user_by_id",

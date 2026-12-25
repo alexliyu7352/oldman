@@ -172,7 +172,7 @@ ModelForm.save 与 DatabaseModel.save 不是同一个接口。前者的 commit=T
 
 配置入口是 Auth App 的 `app.settings.user_model`，YAML 为 `app_settings.auth.user_model`。选中的类必须继承 `oldman.auth.AbstractUser`，实际表始终是 `oldman_user`，主键始终是自增 Integer 的 id。不能改表名、核心字段或主键类型。
 
-业务直接声明 `ForeignKey("oldman_user.id")`，按数据语义选择 ondelete；真实外键不需要动态猜 User 类的表名。自定义 User 可以增加列、索引、关系和方法，其 App 必须在服务 apps 中注册。所有启用 Auth 的服务必须选择相同的 User 类，见[迁移与 Auth](migrations.md#user-扩展的迁移)。
+业务直接声明 `ForeignKey("oldman_user.id")`，按数据语义选择 ondelete；真实外键不需要动态猜 User 类的表名。自定义 User 可以增加列、索引、关系和方法，其 App 必须在服务 apps 中注册。可以覆写 `set_password`、`check_password`，但里面不能做异步操作，也不能访问数据库：算一次密码要几十毫秒，框架在工作线程里调用它们，免得这个 worker 的其他请求跟着等。业务代码在协程里校验或设置密码用 `await check_user_password(user, raw)`、`await set_user_password(user, raw)`（`oldman.auth`），不要直接调用这两个方法。所有启用 Auth 的服务必须选择相同的 User 类，见[迁移与 Auth](migrations.md#user-扩展的迁移)。
 
 Demo 配置实际选择 `apps.accounts.models.User`；[该类](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/accounts/models.py) 就是 `startproject` 生成的 dashboard 骨架里的那份，继承 AbstractUser，只写了展示用的 Meta（verbose_name），没有添加额外用户列。不要把它描述成已经展示了所有 User 扩展迁移场景。
 

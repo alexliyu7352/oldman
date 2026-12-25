@@ -11,7 +11,7 @@ from markupsafe import escape
 from oldman_server import Unauthorized, json
 
 import oldman.conf as conf
-from oldman.auth import change_user_password, get_user_by_id
+from oldman.auth import change_user_password, check_user_password, get_user_by_id
 from oldman.auth.settings import AuthSettings
 from oldman.db import DatabaseManager
 from oldman.i18n import LanguageRegistry, gettext
@@ -136,7 +136,7 @@ async def update_session_password(
             gettext("Current session user not found", request=request),
             status=404,
         )
-    if not bool(current.check_password(str(form.cleaned_data["current_password"]))):
+    if not await check_user_password(current, str(form.cleaned_data["current_password"])):
         message = gettext("Current password is incorrect.", request=request)
         return form_error_response(message, errors={"current_password": message})
 

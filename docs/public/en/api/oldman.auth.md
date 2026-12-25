@@ -70,6 +70,16 @@ async def change_user_password(user_id: int, raw_password: str, *, auth_settings
 
 Change one configured User password in a single write transaction.
 
+## `check_user_password`
+
+function · defined in `oldman.auth.services`
+
+```python
+async def check_user_password(user: AbstractUser, raw_password: str) -> bool
+```
+
+Whether the password is the user's, checked in a worker thread.
+
 ## `declare_permission`
 
 function · defined in `oldman.auth.permissions`
@@ -309,6 +319,16 @@ def set_user_active(user: Any, is_active: bool, *, current_user_id: int | None) 
 ```
 
 Change the active state without letting the current User disable itself.
+
+## `set_user_password`
+
+function · defined in `oldman.auth.services`
+
+```python
+async def set_user_password(user: AbstractUser, raw_password: str) -> None
+```
+
+Hash a new password in a worker thread and put it on the user; the caller commits.
 
 ## `touch_last_login`
 

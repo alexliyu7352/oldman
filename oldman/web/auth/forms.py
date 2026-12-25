@@ -9,7 +9,7 @@ from typing import Any, cast
 from sqlalchemy import func, select
 from sqlalchemy import inspect as sqlalchemy_inspect
 
-from oldman.auth import normalize_email, user_identity, user_identity_matches
+from oldman.auth import normalize_email, set_user_password, user_identity, user_identity_matches
 from oldman.db import explicit_primary_key_column, session_dialect
 from oldman.i18n import gettext, gettext_lazy
 from oldman.web.auth.permissions import can_manage_user, permissions_not_held, roles_installed
@@ -310,7 +310,7 @@ class UserModelForm(TailwindModelForm):
         if bool(getattr(user, "is_superuser", False)):
             user.is_staff = True
         if "password" in self._fields:
-            user.set_password(str(self.password.data or ""))
+            await set_user_password(user, str(self.password.data or ""))
         if commit:
             active_session = session or self.session
             if active_session is None:
