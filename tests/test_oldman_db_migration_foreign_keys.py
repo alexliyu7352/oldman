@@ -253,6 +253,36 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
         both = f'{index}, sa.ForeignKeyConstraint(["tenant_id", "member_id"], ["member.tenant_id", "member.id"])'
         self.round_trip(models(index), models(both))
 
+    def test_foreign_keys_that_start_with_the_same_column_are_added_together(self) -> None:
+        """MySQL keeps one index for them, the longest or the last; an index the project adds may serve the old foreign key too."""
+        pair = 'sa.ForeignKeyConstraint(["tenant_id", "member_id"], ["member.tenant_id", "member.id"])'
+        plain = ("tenant_id: Mapped[int | None]", "member_id: Mapped[int | None]")
+        linked = (points_to("tenant.id", name="tenant_id"), "member_id: Mapped[int | None]")
+        two = 'sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="{0}"), sa.ForeignKeyConstraint(["tenant_id"], ["member.id"], name="{1}")'
+
+        def models(*tables: str) -> str:
+            member = table("member", points_to("tenant.id", name="tenant_id"), args='sa.UniqueConstraint("tenant_id", "id")')
+            return "".join([table("tenant"), member, *tables])
+
+        self.round_trip(
+            models(
+                table("post", *linked),
+                table("page", *linked),
+                table("note", *plain),
+                table("mail", "team_id: Mapped[int | None]", plain[1]),
+                table("card", *plain),
+                table("sign", *plain, args='sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_sign_b")'),
+            ),
+            models(
+                table("post", points_to("tenant.id", ", index=True", name="tenant_id"), plain[1], args=pair),
+                table("page", *linked, args=f'sa.UniqueConstraint("tenant_id", "id"), {pair}'),
+                table("note", *linked, args=pair),
+                table("mail", *linked, args=pair),
+                table("card", *plain, args=two.format("fk_card_a", "fk_card_b")),
+                table("sign", *plain, args=two.format("fk_sign_b", "fk_sign_a")),
+            ),
+        )
+
     def test_an_index_added_to_a_foreign_key_can_be_taken_back(self) -> None:
         """MySQL drops its own index once another one fits, so on the way back the new one is all the foreign key has."""
 

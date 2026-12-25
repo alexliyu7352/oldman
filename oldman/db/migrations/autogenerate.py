@@ -1661,6 +1661,8 @@ def _downgrade_for_mysql(connection: Connection, upgrade: ops.UpgradeOps, downgr
     result: list[ops.MigrateOperation] = []
     # The table a foreign key points to may get its old name back only at the end.
     restored: list[ops.MigrateOperation] = []
+    # One table may change in several steps; a foreign key that is off for one of them is off for the others.
+    off: set[tuple[str, object]] = set()
     for forward, backward in zip(reversed(upgrade.ops), downgrade.ops, strict=True):
         if (
             not isinstance(forward, ops.ModifyTableOps)
@@ -1670,29 +1672,35 @@ def _downgrade_for_mysql(connection: Connection, upgrade: ops.UpgradeOps, downgr
             result.append(backward)
             continue
         table = Table(stored_name(forward.table_name), MetaData(), autoload_with=connection)
-        keys = [
-            tuple(column.name for column in table.primary_key.columns),
-            *(tuple(column.name for column in index.columns) for index in table.indexes),
-        ]
         own_changes = [child for name, child in changes if name == table.name]
-        keys.extend(map(_added_key_columns, own_changes))
+        foreign_names = {constraint.name for constraint in table.foreign_key_constraints}
+        lasting = [tuple(column.name for column in table.primary_key.columns), *map(_added_key_columns, own_changes)]
+        # MySQL replaces an index it made itself, by one it makes for a foreign key over the same or more columns too.
+        replaceable = [tuple(child.local_cols) for child in own_changes if isinstance(child, ops.CreateForeignKeyOp)]
+        for index in table.indexes:
+            (replaceable if index.name in foreign_names else lasting).append(tuple(column.name for column in index.columns))
         columns = {*table.columns.keys(), *(child.modify_name for child in own_changes if isinstance(child, ops.AlterColumnOp))}
+        last_with = {tuple(child.local_cols): child for child in own_changes if isinstance(child, ops.CreateForeignKeyOp)}
         made = [
             child
-            for child in forward.ops
-            if isinstance(child, ops.CreateForeignKeyOp)
-            and not columns.isdisjoint(child.local_cols)
-            and not any(key[: len(child.local_cols)] == tuple(child.local_cols) for key in keys)
+            for local, child in last_with.items()
+            if child in forward.ops
+            and not columns.isdisjoint(local)
+            and not any(key[: len(local)] == local for key in lasting)
+            and not any(key[: len(local)] == local and key != local for key in replaceable)
         ]
         added = [*filter(None, map(_added_key_columns, forward.ops)), *(tuple(child.local_cols) for child in made)]
         affected = sorted(
             (
                 constraint
                 for constraint in table.foreign_key_constraints
-                if constraint.name not in handled and any(key[: len(constraint.column_keys)] == tuple(constraint.column_keys) for key in added)
+                if constraint.name not in handled
+                and (table.name, constraint.name) not in off
+                and any(key[: len(constraint.column_keys)] == tuple(constraint.column_keys) for key in added)
             ),
             key=lambda constraint: str(constraint.name),
         )
+        off.update((table.name, constraint.name) for constraint in affected)
         left_over = [ops.DropIndexOp(str(child.constraint_name), forward.table_name, schema=forward.schema) for child in made]
         taken_off = [ops.DropConstraintOp(str(constraint.name), backward.table_name, type_="foreignkey") for constraint in affected]
         children = [*taken_off, *backward.ops, *left_over]
@@ -1713,7 +1721,8 @@ def _added_key_columns(operation: ops.MigrateOperation) -> tuple[str, ...]:
 def _drop_left_over_indexes(table: Table, children: Sequence[ops.MigrateOperation], dropped_keys: Collection[object]) -> list[ops.DropIndexOp]:
     """Drop the index MySQL made for a foreign key that goes away while its columns stay.
 
-    同样的列上换一个外键时不用管，MySQL 会换掉自己补的索引；列也一起删掉或改名时，索引跟着列走。
+    同样的列上换一个外键时不用管，MySQL 会换掉自己补的索引；列也一起删掉时，索引跟着列走。
+    列在同一次改名时，这里还只看得到旧的列被删掉，所以索引会留下来，下一次生成迁移才删；不影响使用。
     """
     created_keys = {tuple(child.local_cols) for child in children if isinstance(child, ops.CreateForeignKeyOp)}
     dropped_columns = {child.column_name for child in children if isinstance(child, ops.DropColumnOp)}
