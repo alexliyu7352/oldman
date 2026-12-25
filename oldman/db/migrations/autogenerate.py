@@ -579,7 +579,9 @@ def resolve_schema_intent(
         interaction,
     )
     if connection.dialect.supports_alter:
-        own_tables = {item.table.name for item in metadata.tables.values() if item.app_label == changes.app_label}
+        own_tables = {item.table.name for item in metadata.tables.values() if item.managed and item.app_label == changes.app_label}
+        if metadata.user is not None and metadata.user.app_label == changes.app_label:
+            own_tables.add(metadata.user.table.name)
         operations = _with_detached_foreign_keys(connection, _with_separate_circular_foreign_keys(operations), own_tables)
     operations = _with_constraint_names(connection, metadata.metadata, _ordered_around_other_tables(operations))
     upgrade_ops = ops.UpgradeOps(ops=operations)

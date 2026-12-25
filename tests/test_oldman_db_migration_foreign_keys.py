@@ -5,8 +5,9 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from tests.migration_support import MigrationProjectTestCase
+from tests.migration_support import MODEL_IMPORTS, MigrationProjectTestCase
 from tests.mysql_support import MySQLProcess, require_mysql_server
+from tests.test_oldman_db_makemigrations import _app, _joined, _write_project
 
 CREATE_EVERYTHING = """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()"""
 
@@ -223,6 +224,44 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
         ):
             self.server.query(self.database, statement)
         self.step(models, """source = generate("adopt"); assert "'real_team'" in source and "'real_leader'" in source, source""")
+
+    def test_only_the_foreign_keys_the_app_manages_are_taken_off(self) -> None:
+        """An external table may be missing where the migration runs next, and another App's migrations run on their own."""
+        _write_project(self.root, {"stock/__init__.py": "", "stock/apps.py": _app("stock"), "stock/migrations/__init__.py": ""})
+        external = table("legacy", text_column("owner", ', sa.ForeignKey("owner.code")')) + "    class Meta:\n        managed = False\n"
+        (self.root / "stock/models.py").write_text(
+            _joined(MODEL_IMPORTS, "import shop.models\n", table("parcel", text_column("owner", ', sa.ForeignKey("owner.code")'))), encoding="utf-8"
+        )
+        self.step(table("owner", text_column("code", ", unique=True")) + external, CREATE_EVERYTHING)
+        self.step(
+            table("owner", text_column("code", ", unique=True")) + external,
+            """make_migration(project, Answers("stock")); migrate(project, Answers("stock", "all")); assert differences() == set(), differences()""",
+            framework_apps=("stock",),
+        )
+        self.server.query(
+            self.database,
+            "CREATE TABLE legacy (id INTEGER NOT NULL PRIMARY KEY, owner VARCHAR(20) NOT NULL, FOREIGN KEY (owner) REFERENCES owner (code))",
+        )
+        self.step(
+            table("owner", text_column("code", ", unique=True, index=True")) + external,
+            """source = generate(); assert "ix_owner_code" in source and "legacy" not in source and "parcel" not in source, source""",
+            framework_apps=("stock",),
+        )
+
+    def test_foreign_keys_on_the_apps_own_user_model_are_taken_off_too(self) -> None:
+        """Its table belongs to Auth, the columns the App adds belong to the App."""
+
+        def models(kind: str, index: str) -> str:
+            return table("team", f"id: Mapped[int] = mapped_column({kind}, primary_key=True)", text_column("code", f", unique=True{index}")) + (
+                "class Member(AbstractUser):\n"
+                f'    team_id: Mapped[int | None] = mapped_column({kind}, sa.ForeignKey("team.id"))\n'
+                '    team_code: Mapped[str | None] = mapped_column(sa.String(20), sa.ForeignKey("team.code"))\n'
+            )
+
+        project: dict[str, Any] = {"framework_apps": ("oldman.auth",), "user_model_path": "shop.models.Member"}
+        before, after = models("sa.Integer", ""), models("sa.BigInteger", ", index=True")
+        self.step(before, """migrate(project, Answers("first use", "all"))""", **project)
+        self.round_trip(before, after, **project)
 
 
 def load_tests(loader: unittest.TestLoader, _tests: unittest.TestSuite, _pattern: str | None) -> unittest.TestSuite:
