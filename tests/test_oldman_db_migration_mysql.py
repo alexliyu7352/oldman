@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import unittest
 
+import pymysql
+
 from tests.migration_support import MigrationProjectTestCase
 from tests.mysql_support import MySQLProcess, require_mysql_server
 
@@ -316,6 +318,24 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         self.assertEqual([], self.server.query(self.database, names))
         self.step(constrained, """downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))""")
         self.assertEqual(created, set(self.server.query(self.database, names)))
+
+    def test_a_percent_sign_is_stored_once(self) -> None:
+        """The driver formats with %, so Alembic doubles it in SQL text; the migration has to hold the text itself."""
+        self.step(
+            """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                __table_args__ = (sa.CheckConstraint("rate <> '100%'", name="ck_rate"),)
+                id: Mapped[int] = mapped_column(primary_key=True)
+                rate: Mapped[str] = mapped_column(sa.String(20), server_default=sa.text("'5%'"))
+                label: Mapped[str] = mapped_column(sa.String(20), server_default="a%%b")
+            """,
+            """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""",
+        )
+        self.server.query(self.database, "INSERT INTO shop (id) VALUES (1)")
+        self.assertEqual([("5%", "a%%b")], self.server.query(self.database, "SELECT rate, label FROM shop"))
+        with self.assertRaises(pymysql.err.OperationalError):
+            self.server.query(self.database, "INSERT INTO shop (id, rate) VALUES (2, '100%')")
 
     RENAMED = """
         class Owner(DatabaseModel):

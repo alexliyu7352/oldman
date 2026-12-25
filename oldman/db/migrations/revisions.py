@@ -11,7 +11,7 @@ import stat
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from alembic import op
 from alembic.autogenerate import render, render_python_code
@@ -347,6 +347,16 @@ def _render_operations(
         collected.append(autogen_context)
         return False
 
+    # Alembic writes SQL text as it would be sent to a driver that formats with %, so every % comes out twice.
+    # 写进迁移文件的要是原文，否则默认值和 CHECK 里的 ``5%`` 会存成 ``5%%``。
+    impl = context.impl
+    original = impl.render_ddl_sql_expr
+
+    def render_sql_text(*args: Any, **kwargs: Any) -> str:
+        rendered = original(*args, **kwargs)
+        return rendered.replace("%%", "%") if context.dialect.identifier_preparer._double_percents else rendered
+
+    impl.render_ddl_sql_expr = render_sql_text  # type: ignore[method-assign]
     source = render_python_code(
         operations,
         render_as_batch=context.dialect.name == "sqlite",
