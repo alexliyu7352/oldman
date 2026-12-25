@@ -49,6 +49,8 @@ The demo service's YAML apps list includes `apps.examples`, whose [apps.py](http
 
 Meta supports `verbose_name`, `verbose_name_plural`, and `managed`. Display names can use `gettext_lazy` for translation during each request. The default singular name comes from the class name, and the default plural adds s; specify irregular names explicitly. `managed=False` only excludes the table schema from migration management. It is **not a permission switch that prevents ORM writes**. See the migration reference for external-table rules.
 
+Unique constraints and foreign keys may be left unnamed; when generating a migration, the framework picks a name and writes it into the migration file: `uq_<table>_<column>` or `fk_<table>_<column>`, joining the column names with underscores in order when there are several; a name that is too long or already taken is truncated and given a short hash. Once written into the file, the name is fixed and does not change when the table is later renamed; when a column is renamed, the migration recreates the constraint under the new column name. When models are compared with the database, a constraint left unnamed is matched by its columns only. A name written in the model is used as written. The index from `index=True` is named `ix_<table>_<column>`. CHECK constraints must be named by you. Only with a name can a later migration alter or drop the constraint, and be downgraded.
+
 Use SQLAlchemy for ordinary ForeignKey declarations, relationships, indexes, and constraints. Do not mix models from a separate DeclarativeBase into the framework Registry or declare mapped classes inside view functions.
 
 ## Configuration and lazy connections
@@ -184,4 +186,4 @@ The creator of an explicit DatabaseManager likewise owns its shutdown. `enable_s
 
 `create_db_and_tables()` only creates current managed metadata for isolated low-level tests. It neither upgrades existing tables nor establishes migration history. Production and tutorial deployments use db migrate. For additional handling of file replacement, deletion, and rollback, see [the file lifecycle](storage.md#model-file-replacement-and-deletion).
 
-<!-- source: zh/developers/database.md @ 26556050 -->
+<!-- source: zh/developers/database.md @ 2abefd5b -->

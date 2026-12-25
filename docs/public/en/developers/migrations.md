@@ -66,7 +66,7 @@ These names are reserved by the framework. Do not declare them as business model
 
 An App's default directory is `<package>/migrations/`. AppConfig.migrations_module can select another relative module. Revisions live directly in that package, without a per-App env.py or extra versions directory. Each App has its own branch. The initial revision uses the App label in branch_labels; later down_revision values point to the previous revision on that branch.
 
-A new cross-App foreign key adds depends_on for the other App's applied head. If the target App has no migrations, has not reached its head, or has multiple heads, resolve that App first. Reordering apps does not resolve a missing dependency.
+A new cross-App foreign key adds depends_on for the other App's applied head; a migration that adds extension columns to `oldman_user` adds Auth's head. If the target App has no migrations, has not reached its head, or has multiple heads, resolve that App first. Reordering apps does not resolve a missing dependency.
 
 If development branches create multiple heads in one App, makemigrations first asks whether to generate a standard merge revision; it only writes the file. migrate does not generate merges for users. When installing a third-party package, choose a version whose author has merged its heads.
 
@@ -76,7 +76,7 @@ Migration files can be written only for writable Apps within the current project
 
 ## Renames, deletions, and external tables
 
-To rename a table, first change only its name while retaining its structure. makemigrations compares old managed tables with new tables and asks whether you intend a rename. Confirmation generates RenameTable and updates ownership records; it **does not DROP and recreate the table**. Separate renaming from complex schema changes. If a rename cannot be identified, do not force it through by confirming deletion.
+To rename a table, first change only its name while retaining its structure. makemigrations compares old managed tables with new tables and asks whether you intend a rename. Confirmation generates RenameTable and updates ownership records; it **does not DROP and recreate the table**. The database updates foreign keys in other tables that point to it on its own; they do not appear in the migration. Tables with foreign keys to each other can be renamed together; you are asked about each one. If you confirm only one of them and the table it points to has not been confirmed as renamed, generation is refused. Separate renaming from complex schema changes. If a rename cannot be identified, do not force it through by confirming deletion.
 
 To rename a column, change its model declaration and run the same makemigrations command. A single add/delete pair prompts for a rename; with multiple candidates, you select the correspondence. A confirmed rename generates ALTER/rename instead of discarding the old column's data. Still inspect generated type, default, and constraint changes, especially when existing values cannot be converted.
 
@@ -91,7 +91,27 @@ The database may contain tables owned by other systems:
 
 An adoption revision can create the table in an empty database. If the table exists and matches the current model, confirmation skips CREATE and records ownership only. A schema mismatch is rejected; do not pretend it is synchronized. Generated upgrade/downgrade functions include consistency checks. **Do not directly edit the function bodies in this adoption file**; create a separate ordinary revision for additional operations.
 
+When adopting a table created elsewhere, for unique constraints and foreign keys that are not named in the model, the adoption file copies their real names from the database, and replaying it on an empty database produces the same names. A unique constraint named in the model must have the same name as the one in the database; otherwise it counts as a schema mismatch and adoption is rejected. A foreign key with a different name can still be adopted, but the database keeps its original name, replaying on an empty database produces the name in the model, and a later migration that alters or drops this foreign key can run on only one of the two; so if you write a name, write the one in the database. SQLite allows constraints without names: such a table can be adopted, but a later migration that changes that constraint may fail with `Constraint must have a name`, and you have to rebuild the table by hand.
+
 Managed tables currently do not support explicit SQL schemas: Table.schema must be None. Do not confuse a schema name with a database connection URL, App label, or Python package name.
+
+## Order of foreign key operations
+
+A generated migration always removes the foreign keys to be dropped first, then drops tables, renames tables, and changes columns and indexes, and adds the new foreign keys last; a downgrade runs in the reverse order. So one migration can drop a table together with the foreign keys pointing to it, or create two tables that point to each other (`use_alter=True` is optional).
+
+Some changes are blocked by a foreign key that has not itself changed. The migration removes it first and adds it back unchanged afterwards. The database checks the data of the whole table when adding it back, which takes a while on a large table:
+
+- Replacing the unique constraint or unique index that the foreign key points to (MySQL, PostgreSQL).
+- Changing the column type at either end of the foreign key; both ends must be changed together. On MySQL any type change counts, for example a primary key from `Integer` to `BigInteger`; on PostgreSQL this is needed only when changing to a different kind of type, for example numbers to text.
+- Dropping or replacing the index on the foreign key's own column (MySQL).
+
+This happens only when the table holding the foreign key is managed by the same App; a foreign key that the App adds to a custom User counts too. External tables with `managed = False` are not handled by migrations, so you have to deal with their foreign keys yourself.
+
+If the foreign key is on another App's table, running the migration reports the database's error, and the change takes three steps. For example, a table in `stock` points to a table in `shop`, and you now want to change the `shop` end:
+
+1. While the models are still unchanged, generate an empty revision for `stock`, handwrite the removal of the foreign key (adding it back in the downgrade), and run it.
+2. Change the models on both sides, generate the `shop` migration, set `depends_on` in that file to the revision ID from step 1, and run it. Without this, an existing database can run it, but replay on an empty database fails: there, the `stock` table would be created only after the `shop` change.
+3. Generate the `stock` migration, which adds the foreign key back automatically, and run it.
 
 ## Migrations for User extensions
 
@@ -132,10 +152,12 @@ The framework's tests run generation, migration, renames, adoption, recovery, an
 
 A migration file is written against the database that generated it: column types can use that database's own forms (for example `mysql.VARCHAR(...)` or `postgresql.JSONB(...)`, with the corresponding import in the file). Develop and deploy on the same kind of database; do not generate on SQLite and execute on MySQL.
 
+PostgreSQL rewrites the CHECK constraints it stores (for example, `kind != 'a'` reads back as `kind::text <> 'a'::text`), and the framework compares them only as text there: adopting an existing table is rejected, and a table rename goes unrecognized, so you are asked whether to delete the old table instead. When this happens, change the CHECK in the model to the form the database reports.
+
 MySQL needs additional care:
 
 - Every DDL statement commits immediately, so a revision cannot be rolled back as a whole. After a failure partway through, the earlier statements have already taken effect but the version number has not been updated. First use `SHOW CREATE TABLE` to see how far it got, undo or complete the changes by hand, then run again.
-- An index that a foreign key is using cannot be dropped on its own (error 1553). When a handwritten operation replaces such an index, create the new one before dropping the old one.
-- Boolean columns are stored as `TINYINT(1)`, and `true` reads back as `1`; `CURRENT_TIMESTAMP` and `now()` are the same default; CHECK constraints read back with backticks and parentheses. Comparison treats these as identical and produces no extra migration. A CHECK that MySQL rewrites further (for example, storing `NOT (a > 3)` as `a <= 3`) is still considered different: adoption is rejected, and a table rename goes unrecognized, so you are asked whether to delete the old table instead. When this happens, change the CHECK in the model to the form the database reports.
+- An index that a foreign key is using cannot be dropped on its own (error 1553). A generated migration removes the foreign key first, swaps the index, then adds the foreign key back; MySQL checks the data of the whole table when adding it back, which takes a while on a large table. A handwritten operation must follow the same order, or create the new index before dropping the old one.
+- MySQL rewrites the definitions it stores: `true` reads back as `1`, `0` in a decimal column reads back as `0.00`, and `NOT (a > 3)` in a CHECK reads back as `a <= 3`. When generating a migration, detecting a rename, or adopting an existing table, the framework creates a temporary table from the model (`CREATE TEMPORARY TABLE`, visible only to the current connection and dropped after use), reads it back, and compares against that, so these rewrites produce no extra migrations. The account that runs `makemigrations` and `migrate` needs the `CREATE TEMPORARY TABLES` privilege.
 
-<!-- source: zh/developers/migrations.md @ 7e7d7c28 -->
+<!-- source: zh/developers/migrations.md @ 2abefd5b -->
