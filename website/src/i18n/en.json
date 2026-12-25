@@ -1,10 +1,11 @@
 {
   "footer.demos": "Demos",
+  "footer.development": "These pages follow the development version.",
   "footer.docs": "Docs",
   "footer.license": "MIT licensed.",
   "footer.project": "Project",
   "footer.releases": "Releases",
-  "footer.version": "These pages follow the development version. The latest release is {version}.",
+  "footer.version": "The latest release is {version}.",
   "home.ai.agents": "Every generated project has an AGENTS.md, and the framework has English agent guides and an API index generated from the source, so a coding agent can wire new features correctly.",
   "home.ai.codeTitle": "An MCP tool behind a permission",
   "home.ai.link": "How the MCP server works",

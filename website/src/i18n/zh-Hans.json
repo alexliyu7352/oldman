@@ -1,10 +1,11 @@
 {
   "footer.demos": "示例",
+  "footer.development": "文档对应开发中的版本。",
   "footer.docs": "文档",
   "footer.license": "MIT 许可证。",
   "footer.project": "项目",
   "footer.releases": "发行版本",
-  "footer.version": "文档对应开发中的版本，最新的发布版是 {version}。",
+  "footer.version": "最新的正式版是 {version}。",
   "home.ai.agents": "生成的项目自带 AGENTS.md，框架有英文的 agent 开发指南和从源码生成的 API 索引，编码 agent 照着就能把新功能接对。",
   "home.ai.codeTitle": "受权限保护的 MCP 工具",
   "home.ai.link": "MCP 服务端怎么用",

@@ -7,8 +7,9 @@ import { FOOTER } from "../site.ts";
 const { entry, locale } = Astro.locals.starlightRoute;
 const t = translator(locale);
 const splash = entry.data.template === "splash";
-const version = readFileSync("../pyproject.toml", "utf8").match(/^version = "(.+)"$/m)![1];
-const note = [t("footer.version").replace("{version}", version), t("footer.license")];
+/** The latest release, or nothing while main carries a prerelease: an ordinary install does not get that one. */
+const version = readFileSync("../pyproject.toml", "utf8").match(/^version = "(\d+\.\d+\.\d+)"$/m)?.[1];
+const note = [t("footer.development"), version && t("footer.version").replace("{version}", version), t("footer.license")];
 /** Names of other sites are the same in every language and have no key. */
 const label = (text: string) => (text.includes(".") ? t(text as Key) : text);
 ---
