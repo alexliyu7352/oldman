@@ -229,6 +229,18 @@ Web 服务与 CLI 用同一个顺序（`oldman.i18n.catalogs.translation_roots`�
 
 框架这份翻译怎么维护见[源码开发](maintenance.md#浏览器包和-admin-构建)。
 
+### 模板里的单复数
+
+模板里带数量的文案用 Jinja 的 `trans` 标签，变量名可以随便取：
+
+```jinja
+{% trans count=total %}{{ count }} reply{% pluralize %}{{ count }} replies{% endtrans %}
+```
+
+直接调用 `ngettext()` 时，文案里用到的变量都要自己传，包括数量本身：`{{ ngettext("%(num)s reply", "%(num)s replies", total, num=total) }}`。不传任何变量时原样返回带占位符的译文，留给 `trans` 标签填。Python 代码里的 `ngettext()` 不同，它会自动填 `num`。
+
+### 提取和编译
+
 Demo 根目录 babel.cfg 的实际 Jinja 段如下：
 
 ```ini

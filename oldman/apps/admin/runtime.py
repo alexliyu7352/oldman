@@ -17,7 +17,7 @@ from oldman.apps.admin.template import install_admin_template_loader
 from oldman.auth import AuthSettings, get_user_model
 from oldman.db import DatabaseManager
 from oldman.db import db_manager as default_db_manager
-from oldman.i18n.translations import gettext, ngettext
+from oldman.i18n.translations import gettext, template_ngettext
 from oldman.web.auth.login import LoginRateLimit
 from oldman.web.auth.password_reset import RateLimiter
 from oldman.web.auth.permissions import roles_installed
@@ -91,7 +91,7 @@ def install_admin(
     install_admin_template_loader(environment)
     template_globals(environment).setdefault("_", gettext)
     template_globals(environment).setdefault("gettext", gettext)
-    template_globals(environment).setdefault("ngettext", ngettext)
+    template_globals(environment).setdefault("ngettext", template_ngettext)
     registry.install_template_globals(environment)
 
     notification_routes = None

@@ -14,7 +14,7 @@ from oldman_server import OldmanServer, Request
 import oldman.conf as conf
 from oldman.i18n.catalogs import CatalogLoader
 from oldman.i18n.registry import LanguageDefinition, LanguageRegistry
-from oldman.i18n.translations import gettext, ngettext, pgettext
+from oldman.i18n.translations import gettext, pgettext, template_ngettext
 from oldman.logging import logger
 from oldman.utils.singleton import singleton
 from oldman.web.i18n.assets import direct_flag_url
@@ -94,7 +94,7 @@ class TranslationService:
         # Request middleware binds the catalog ContextVar used by these helpers.
         template_globals(environment)["_"] = gettext
         template_globals(environment)["gettext"] = gettext
-        template_globals(environment)["ngettext"] = ngettext
+        template_globals(environment)["ngettext"] = template_ngettext
         template_globals(environment)["pgettext"] = pgettext
 
         @pass_context

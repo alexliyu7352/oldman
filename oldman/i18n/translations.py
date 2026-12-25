@@ -60,6 +60,18 @@ def ngettext(singular: str, plural: str, n: int, request: Any | None = None, **v
     return result % variables if variables else result
 
 
+def template_ngettext(singular: str, plural: str, n: int, request: Any | None = None, **variables: Any) -> str:
+    """The ``ngettext`` that templates call: without variables the message keeps its placeholders.
+
+    模板里的 ``{% trans n=count %}…{% pluralize %}…{% endtrans %}`` 会编译成「先取译文，再由 Jinja 填变量」；
+    ngettext() 自己先填 ``num`` 的话，别的变量名会报错，百分号也会少掉一个。
+    """
+    if variables:
+        return ngettext(singular, plural, n, request, **variables)
+    catalog = _catalog(request)
+    return catalog.ngettext(singular, plural, n) if catalog is not None else (singular if n == 1 else plural)
+
+
 def pgettext(context: str, message: str, request: Any | None = None, **variables: Any) -> str:
     """Translate a contextual message, falling back to the source string."""
     catalog = _catalog(request)
