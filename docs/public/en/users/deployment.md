@@ -64,7 +64,7 @@ Create a recoverable backup and verify the current connection before database mi
 ./run.sh db status
 ```
 
-Deployment must include migration files for every registered App, rather than models.py alone. Do not run migrations independently at startup in each Web worker. Fixtures provide preset data, not database backups; dumpdata does not replace full backups for business data recovery.
+Deployment must include migration files for every registered App, rather than models.py alone. Do not run migrations independently at startup in each Web worker. When you deploy to several machines, run migrate on only one of them, not on several at the same time. For the reason, see [Downgrades, retirement, and state recovery](../developers/migrations.md#downgrades-retirement-and-state-recovery). Fixtures provide preset data, not database backups; dumpdata does not replace full backups for business data recovery.
 
 Business Dashboard performs its own installation and construction in the application frontend project, and then collects resources from the application root. For example when using the tutorial script:
 
@@ -144,4 +144,4 @@ Neither a successful probe nor an open port proves that the database, Redis, or 
 
 Passing documentation examples does not establish production readiness. The deployer must still complete backup restoration drills, capacity assessment, monitoring and alerts, permission review, and application-specific failure paths.
 
-<!-- source: zh/users/deployment.md @ bbe8095e -->
+<!-- source: zh/users/deployment.md @ 7e77dda9 -->

@@ -162,6 +162,8 @@ Recovery cannot prove that handwritten data operations or empty migrations ever 
 
 One `migrate` or `downgrade` run executes in a single transaction. On SQLite and PostgreSQL, if it fails partway, all changes of that run are rolled back; fix the migration file and run it again. This also applies to the first `migrate`. MySQL commits after every DDL statement, so in the migration that failed, the tables created or altered before the error have already taken effect, while data changes made after the last DDL statement are rolled back. If the error is in its first statement, the tables of the migration before it may already be changed while its version was not recorded. The error message includes a note about this: compare with the tables and data in the database first, revert them by hand, and then run it again. Back up, review, and verify formal changes against the relevant database. One SQLite example does not replace MySQL/PostgreSQL deployment acceptance testing.
 
+Do not run two `migrate` commands on the same database at the same time. When you deploy to several machines, run `migrate` on only one of them. If two runs overlap, the run that arrives second reports an error. On SQLite and PostgreSQL, that second run leaves no changes behind. On MySQL, data changes that the second run made before the error may already have taken effect: when a migration changes data first and then creates a table, the data is changed twice.
+
 ## Differences between databases
 
 The framework's tests run generation, migration, renames, adoption, recovery, and downgrades on SQLite and MySQL 8.0. PostgreSQL is not part of routine testing; MariaDB has not been tested.
@@ -178,4 +180,4 @@ MySQL needs additional care:
 - An index that a foreign key is using cannot be dropped on its own (error 1553). A generated migration removes the foreign key first, swaps the index, then adds the foreign key back; MySQL checks the data of the whole table when adding it back, which takes a while on a large table. A handwritten operation must follow the same order, or create the new index before dropping the old one.
 - MySQL rewrites the definitions it stores: `true` reads back as `1`, `0` in a decimal column reads back as `0.00`, and `NOT (a > 3)` in a CHECK reads back as `a <= 3`. When generating a migration, detecting a rename, or adopting an existing table, the framework creates a temporary table from the model (`CREATE TEMPORARY TABLE`, visible only to the current connection and dropped after use), reads it back, and compares against that, so these rewrites produce no extra migrations. The account that runs `makemigrations` and `migrate` needs the `CREATE TEMPORARY TABLES` privilege.
 
-<!-- source: zh/developers/migrations.md @ e37275c8 -->
+<!-- source: zh/developers/migrations.md @ 7e77dda9 -->
