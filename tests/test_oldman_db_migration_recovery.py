@@ -70,7 +70,7 @@ class MigrationRecoveryTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
-    def test_a_recovery_that_fails_leaves_nothing_behind(self) -> None:
+    def test_a_recovery_that_fails_or_comes_too_late_changes_nothing(self) -> None:
         completed = _run_project(
             {
                 "reports/__init__.py": "",
@@ -89,9 +89,10 @@ class MigrationRecoveryTests(unittest.TestCase):
                 _project_source(("reports",)),
                 HELPERS,
                 """
+                import multiprocessing
                 import sqlite3
                 from unittest.mock import patch
-                from oldman.db.migrations.commands import RECOVERY_CONFIRMATION
+                from oldman.db.migrations.commands import RECOVERY_CONFIRMATION, MigrationStateChangedError
 
                 database = sqlite3.connect(database_path)
                 database.execute("CREATE TABLE report (id INTEGER NOT NULL PRIMARY KEY)")
@@ -104,7 +105,24 @@ class MigrationRecoveryTests(unittest.TestCase):
                     else:
                         raise AssertionError("the recovery did not fail")
                 assert database.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall() == [("report",)]
-                assert migrate(project, answers()).recovered
+
+                class Interrupted(Answers):
+                    # Another recovery runs to its end before the last question is answered.
+                    def enter(self, prompt):
+                        if len(self.entered) == 1:
+                            other = multiprocessing.get_context("fork").Process(target=migrate, args=(project, answers()))
+                            other.start()
+                            other.join()
+                            assert other.exitcode == 0
+                        return super().enter(prompt)
+
+                try:
+                    migrate(project, Interrupted("state lost", enter=("migration-demo", RECOVERY_CONFIRMATION)))
+                except MigrationStateChangedError:
+                    pass
+                else:
+                    raise AssertionError("a plan for another state was executed")
+                assert database.execute("SELECT version_num FROM oldman_alembic_version").fetchall() == [("r1",)]
                 """,
             ),
         )

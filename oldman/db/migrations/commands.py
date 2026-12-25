@@ -1138,6 +1138,7 @@ __all__ = [
     "MigrationMultipleHeadsError",
     "MigrationRecoverySchemaError",
     "MigrationResult",
+    "MigrationStateChangedError",
     "MigrationStatus",
     "MissingInitialMigrationError",
     "RECOVERY_CONFIRMATION",

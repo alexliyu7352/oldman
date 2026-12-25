@@ -315,6 +315,8 @@ class MigrationCommandTests(unittest.TestCase):
                 import sqlite3
                 import threading
 
+                from oldman.db.migrations.commands import MigrationStateChangedError
+
                 service = sqlite3.connect(database_path, check_same_thread=False, isolation_level=None)
                 service.execute("PRAGMA journal_mode=WAL")
                 service.execute("CREATE TABLE traffic (id INTEGER PRIMARY KEY)")
@@ -330,6 +332,20 @@ class MigrationCommandTests(unittest.TestCase):
                 # Nobody commits this time: a migrate with nothing to do does not have to write.
                 write()
                 assert migrate(project, Answers()).applied_revisions == ()
+                service.execute("COMMIT")
+
+                # What the other connection commits may be the same migration: the state is compared once it is this command's turn.
+                Path("shop/migrations/a2.py").write_text(Path("shop/migrations/a1.py").read_text().replace(
+                    "revision = 'a1'\\ndown_revision = None", "revision = 'a2'\\ndown_revision = 'a1'").replace("('shop',)", "None"))
+                write()
+                service.execute("UPDATE oldman_alembic_version SET version_num = 'a2'")
+                threading.Timer(0.5, service.execute, ("COMMIT",)).start()
+                try:
+                    migrate(project, Answers("all"))
+                except MigrationStateChangedError:
+                    pass
+                else:
+                    raise AssertionError("a plan for another state was executed")
                 """,
             ),
         )
