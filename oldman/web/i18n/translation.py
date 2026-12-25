@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import parse_qsl, quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from babel.support import Translations
 from jinja2 import pass_context
@@ -176,15 +176,26 @@ class TranslationService:
         target_language: str | None = None,
         **kwargs: Any,
     ) -> str:
-        """Build a route URL with a non-default canonical language prefix."""
+        """Build a route URL with a non-default canonical language prefix; static files have no language."""
         language = self.resolve_language(target_language or current_language)
         if not language:
             raise ValueError(f"unsupported language: {target_language or current_language!r}")
 
-        base_path = app.url_for(route_name, **kwargs)
-        if language == self.default_language:
-            return base_path
-        return f"/{language}{base_path}"
+        url = app.url_for(route_name, **kwargs)
+        if language == self.default_language or _is_static_route(app, route_name):
+            return url
+        # With _external=True the URL starts with the scheme and host; the prefix belongs to the path.
+        parts = urlsplit(url)
+        return parts._replace(path=f"/{language}{parts.path}").geturl()
+
+
+def _is_static_route(app: OldmanServer, route_name: str) -> bool:
+    """Whether the route serves files, found by the name `url_for` looks up."""
+    view_name = route_name if "." in route_name else f"{app.name}.{route_name}"
+    if view_name.endswith(".static"):
+        return True
+    route = app.router.find_route_by_view_name(view_name)
+    return bool(getattr(getattr(route, "extra", None), "static", False))
 
 
 translation = TranslationService()

@@ -107,7 +107,7 @@ Members:
 - `def resolve_language(value: str | None) -> str` — Resolve a request value to a canonical configured code.
 - `def get_translations(language: str) -> Translations` — Return the lazily loaded catalog for a code, locale, or alias.
 - `def get_locale(request: Request, *, auto_detect: bool=True) -> str` — Select a canonical request language using the migrated priority order.
-- `def build_url(app: OldmanServer, route_name: str, current_language: str, *, target_language: str | None=None, **kwargs: Any) -> str` — Build a route URL with a non-default canonical language prefix.
+- `def build_url(app: OldmanServer, route_name: str, current_language: str, *, target_language: str | None=None, **kwargs: Any) -> str` — Build a route URL with a non-default canonical language prefix; static files have no language.
 
 ## Module `oldman.web.i18n.assets`
 

@@ -8,6 +8,8 @@ from typing import Any, cast
 from unittest.mock import patch
 from urllib.parse import parse_qs
 
+from oldman_server import OldmanServer
+
 import oldman.conf as conf
 from oldman.i18n.registry import LanguageRegistry
 from oldman.web.i18n import language_switch_url, translation
@@ -40,6 +42,26 @@ class LanguagePathTestCase(unittest.TestCase):
         request.query_string = query
         request.args = {name: values[0] for name, values in parse_qs(query).items()}
         return routed(request)
+
+
+class BuiltURLTest(LanguagePathTestCase):
+    def test_only_the_path_of_a_page_takes_a_prefix(self) -> None:
+        """A prefix before the scheme is no address, and static files have no language."""
+        app = OldmanServer("language_paths")
+
+        async def item(request: Any, number: int) -> None:
+            del request, number
+
+        app.add_route(cast(Any, item), "/items/<number:int>", name="item")
+        app.static("/static", "tests", name="static")
+        app.static("/media", "tests", name="media")
+        app.finalize()
+
+        self.assertEqual("/zh-Hans/items/7", translation.build_url(app, "item", "zh-Hans", number=7))
+        external = translation.build_url(app, "item", "zh-Hans", number=7, _external=True, _scheme="https", _server="example.com")
+        self.assertEqual("https://example.com/zh-Hans/items/7", external)
+        self.assertEqual("/static/a.css", translation.build_url(app, "static", "zh-Hans", filename="a.css"))
+        self.assertEqual("/media/a.jpg", translation.build_url(app, "media", "zh-Hans", filename="a.jpg"))
 
 
 class SwitchURLTest(LanguagePathTestCase):
