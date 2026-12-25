@@ -15,8 +15,14 @@
   "dependencies": {
     "@astrojs/markdown-satteri": "^0.5.1",
     "@astrojs/starlight": "^0.43.4",
-    "@fontsource/dm-sans": "^5.2.7",
-    "astro": "^7.5.3"
+    "@astrojs/starlight-tailwind": "^5.0.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
+    "@fontsource-variable/noto-sans-tc": "^5.3.2",
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.3",
+    "tailwindcss": "^4.3.5"
   },
   "engines": {
     "node": ">=22.23.4"

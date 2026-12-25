@@ -1,0 +1,281 @@
+---
+// 首页。卖点、比较表和性能数据与 README 一致（README.zh-CN.md 是中文源，README.md 是英文）；改其中一处时两边一起改。
+// 文字在 src/i18n/；样式全是 Tailwind，主题变量与文档页相同（src/styles/global.css）。
+// 节奏：首屏两栏（文字 / 快速开始）和整幅截图之后是“为什么选 Oldman”：每个卖点左文右图、下一段左右互换，
+// 右边是真实代码或实测图表；之后比较表与示例标题在上、内容铺满，文档入口标题在左、内容在右，避免每个区块一个样。
+
+import { Code } from "@astrojs/starlight/components";
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { localized, translator, type Key } from "../i18n/index.ts";
+import { NAME, REPOSITORY } from "../site.ts";
+
+const { locale } = Astro.props as { locale?: string };
+const t = translator(locale);
+const to = (path: string) => localized(locale, path);
+
+// README「快速开始」：选 api、none 之后的完整命令。
+const QUICK_START = `curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install --python 3.13 oldman
+oldman startproject my_site
+cd my_site
+uv sync
+./run.sh api settings sync
+./run.sh api start`;
+
+// 以下几段代码照抄文档与 EPG 示例的原文（节选），不为首页另写一份；ModelAdmin 那行太长，只在这里换了行。
+const SERVICES_EXAMPLE = `./run.sh web start             # dashboard, Admin, token API, MCP
+./run.sh task_worker start     # Taskiq workers
+./run.sh task_scheduler start  # scheduled tasks
+./run.sh nats_a start          # NATS events and RPC`;
+
+const ADMIN_EXAMPLE = `class DemoProjectAdmin(ModelAdmin):
+    list_display = (
+        "id", "name", "owner", "status", "is_active", "created_at",
+    )
+    search_fields = ("name", "owner", "status")
+    ordering = ("name",)`;
+
+const TABLE_EXAMPLE = `class ChannelsEpgTable(SQLAlchemyTableView):
+    route_path = "/channels-epg/table"
+    model = ChannelsEpg
+    page_size = 10
+    selectable = True
+    export_formats = ("csv",)
+    search_fields = ["name", "src_url", "country"]
+    columns = [
+        (_("ID"), "id"),
+        (_("Name"), "name"),
+        (_("Source URL"), "src_url", "get_column_src_url_data"),
+        (_("Country"), "country"),
+        (_("Hits"), "hits"),
+        (_("Last Date"), "last_date"),
+        (_("Action"), None, "get_column_action_data"),
+    ]`;
+
+const MCP_EXAMPLE = `@mcp.tool(permission=ReportPermissions.view)
+async def count_reports(request: Request, status: str) -> int:
+    """Count reports in one status."""
+    async with db_manager.get_read_session() as session:
+        ...`;
+
+/** 一个卖点：左文右图，相邻两段左右互换。没有 code 的那一段放性能图。 */
+const FEATURES: { id: string; title: Key; text: Key[]; list?: Key[]; link?: { path: string; label: Key }; code?: { title: Key; lang: string; source: string } }[] = [
+  {
+    id: "why-one",
+    title: "home.one.title",
+    text: ["home.one.text"],
+    list: ["home.one.web", "home.one.api", "home.one.background", "home.one.messaging", "home.one.ops", "home.one.mcp"],
+    code: { title: "home.one.codeTitle", lang: "sh", source: SERVICES_EXAMPLE },
+  },
+  {
+    id: "why-backoffice",
+    title: "home.backoffice.title",
+    text: ["home.backoffice.text", "home.backoffice.admin"],
+    code: { title: "home.backoffice.codeTitle", lang: "python", source: ADMIN_EXAMPLE },
+  },
+  {
+    id: "why-pages",
+    title: "home.pages.title",
+    text: ["home.pages.text", "home.pages.shared"],
+    code: { title: "home.pages.codeTitle", lang: "python", source: TABLE_EXAMPLE },
+  },
+  {
+    id: "why-ai",
+    title: "home.ai.title",
+    text: ["home.ai.mcp", "home.ai.agents"],
+    link: { path: "/docs/developers/mcp", label: "home.ai.link" },
+    code: { title: "home.ai.codeTitle", lang: "python", source: MCP_EXAMPLE },
+  },
+  { id: "why-fast", title: "home.fast.title", text: ["home.fast.text"] },
+];
+
+// 2026-10-21 实测：1 个 worker、oha 64 连接、3 轮各 15 秒取中位数；条件写在 home.fast.method 和 README「快」一节，数字两边一致。
+const BENCHMARK: { name: string; note: Key; rps: number; p99: string; ours?: true }[] = [
+  { name: "Oldman 0.8.0", note: "home.fast.oldman", rps: 20300, p99: "6.1", ours: true },
+  { name: "Sanic 25.12", note: "home.fast.sanic", rps: 17900, p99: "6.8" },
+  { name: "FastAPI 0.159 + uvicorn", note: "home.fast.fastapiOrjson", rps: 13000, p99: "9.2" },
+  { name: "FastAPI 0.159 + uvicorn", note: "home.fast.fastapi", rps: 11100, p99: "10.7" },
+];
+const fastest = Math.max(...BENCHMARK.map(({ rps }) => rps));
+
+const COMPARISON = ["admin", "accounts", "pages", "tasks", "messaging", "ops", "agents"] as const;
+const GUIDES = ["users", "developers", "agents", "api"] as const;
+const DEMOS = [
+  { id: "epg", repository: "alexliyu7352/oldman-epg-dashboard" },
+  { id: "admin", repository: "alexliyu7352/oldman-admin-demo" },
+  { id: "ops", repository: "alexliyu7352/oldman-ops-demo" },
+] as const;
+
+const title = `${NAME}: ${t("home.hero.title")}`;
+const frontmatter = {
+  title: NAME,
+  description: t("home.meta.description"),
+  template: "splash" as const,
+  tableOfContents: false as const,
+  pagefind: false,
+  head: [
+    { tag: "title" as const, content: title },
+    { tag: "meta" as const, attrs: { property: "og:title", content: title } },
+  ],
+};
+
+const heading = "font-semibold tracking-tight text-balance text-ink zh:tracking-normal zh:break-keep zh:wrap-anywhere";
+const sectionTitle = `text-2xl md:text-3xl ${heading}`;
+const link = "text-link underline-offset-4 wrap-anywhere hover:underline [&:not(:hover)]:no-underline";
+const button = "rounded-lg border px-5 py-2.5 text-sm font-semibold no-underline transition-colors";
+const note = "text-sm leading-relaxed text-muted";
+/** A code block with a caption: one box, and a line between the two. */
+const figure = "overflow-hidden rounded-xl border border-line bg-subtle [&_.expressive-code]:m-0 [&_pre]:border-0!";
+const caption = "border-b border-line px-4 py-2.5 text-xs font-medium text-muted";
+---
+
+<StarlightPage frontmatter={frontmatter}>
+  <div class="not-content mx-auto max-w-6xl text-body">
+    <header class="grid items-center gap-10 pt-2 pb-12 md:pt-8 lg:grid-cols-2 lg:gap-16">
+      <div class="motion-safe:animate-rise">
+        <h1 id="_top" class={`text-4xl leading-tight md:text-5xl ${heading}`}>{t("home.hero.title")}</h1>
+        <p class="mt-5 max-w-xl text-lg leading-relaxed text-pretty">{t("home.hero.lead")}</p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a class={`border-ink bg-ink text-canvas hover:opacity-85 ${button}`} href={to("/docs/users/getting-started")}>{t("home.hero.start")}</a>
+          <a class={`border-line text-ink hover:bg-hover ${button}`} href={REPOSITORY}>{t("home.hero.github")}</a>
+        </div>
+        <p class={`mt-6 ${note}`}>{t("home.hero.requirements")}</p>
+      </div>
+      <div class="min-w-0 delay-100 motion-safe:animate-rise">
+        <figure class={figure}>
+          <figcaption class={caption}>{t("home.quickStart.title")}</figcaption>
+          <Code code={QUICK_START} lang="sh" />
+        </figure>
+        <p class={`mt-3 ${note}`}>{t("home.quickStart.caption")}</p>
+      </div>
+    </header>
+
+    {/* 截图来自 EPG Dashboard 示例（/channels-epg），亮暗各一张，1440×900 视口、2 倍像素。界面改版后重新截取。 */}
+    <figure class="mb-16">
+      {/* lazy：没有显示的那一张不下载。 */}
+      <img class="h-auto w-full rounded-xl border border-line dark:sl-hidden" src="/img/epg-channels-light.webp" alt={t("home.showcase.alt")} width="2880" height="1800" loading="lazy" />
+      <img class="h-auto w-full rounded-xl border border-line light:sl-hidden" src="/img/epg-channels-dark.webp" alt={t("home.showcase.alt")} width="2880" height="1800" loading="lazy" />
+      <figcaption class={`mt-3 text-center ${note}`}>{t("home.showcase.caption")}</figcaption>
+    </figure>
+
+    <section class="border-t border-line pt-12 md:pt-16" aria-labelledby="why">
+      <h2 id="why" class={sectionTitle}>{t("home.why.title")}</h2>
+      <div class="divide-y divide-line">
+        {
+          FEATURES.map(({ id, title, text, list, link: more, code }, index) => (
+            <section class:list={["grid items-center gap-8 py-10 md:py-14 lg:gap-16", index % 2 ? "lg:grid-cols-[6fr_5fr]" : "lg:grid-cols-[5fr_6fr]"]} aria-labelledby={id}>
+              <div class:list={{ "lg:order-2": index % 2 }}>
+                <h3 id={id} class={`text-xl md:text-2xl ${heading}`}>{t(title)}</h3>
+                {text.map((key) => (
+                  <p class="mt-4 leading-relaxed text-pretty">{t(key)}</p>
+                ))}
+                {list && (
+                  <ul class="mt-4 list-none divide-y divide-line border-y border-line p-0 text-sm">
+                    {list.map((key) => (
+                      <li class="py-2.5">{t(key)}</li>
+                    ))}
+                  </ul>
+                )}
+                {more && (
+                  <p class="mt-4">
+                    <a class={link} href={to(more.path)}>{t(more.label)}</a>
+                  </p>
+                )}
+              </div>
+              <div class="min-w-0">
+                {code ? (
+                  <figure class={figure}>
+                    <figcaption class={caption}>{t(code.title)}</figcaption>
+                    <Code code={code.source} lang={code.lang} />
+                  </figure>
+                ) : (
+                  <figure>
+                    <figcaption class="font-semibold text-ink">{t("home.fast.chartTitle")}</figcaption>
+                    {/* 强调式横条图：Oldman 用链接色，其余用灰；每根都直接标数值，不需要坐标轴和图例。 */}
+                    <ol class="mt-5 list-none space-y-4 p-0">
+                      {BENCHMARK.map(({ name, note: detail, rps, p99, ours }) => (
+                        <li class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 md:grid-cols-[11rem_1fr_auto]">
+                          <span>
+                            <strong class="block text-sm font-semibold text-ink">{name}</strong>
+                            <small class="block text-xs text-muted">{t(detail)}</small>
+                          </span>
+                          <span class="max-md:order-last max-md:col-span-2" aria-hidden="true">
+                            <span class:list={["block h-5 rounded-r", ours ? "bg-link" : "bg-gray-400 dark:bg-gray-600"]} style={`width: ${(rps / fastest) * 100}%`} />
+                          </span>
+                          <span class="text-end tabular-nums">
+                            <strong class="block text-sm font-semibold text-ink">{rps.toLocaleString("en-US")}</strong>
+                            <small class="block text-xs text-muted">p99 {p99} ms</small>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p class={`mt-5 ${note}`}>{t("home.fast.method")}</p>
+                  </figure>
+                )}
+              </div>
+            </section>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="border-t border-line py-12 md:py-16" aria-labelledby="compare">
+      <h2 id="compare" class={sectionTitle}>{t("home.compare.title")}</h2>
+      <p class="mt-3 max-w-xl leading-relaxed">{t("home.compare.text")}</p>
+      {/* 窄屏上每行是一块，data-label 给单元格补上列名。 */}
+      <table class="mt-6 w-full border-collapse text-start text-sm max-md:block">
+        <thead class="max-md:hidden">
+          <tr class="border-b border-line text-xs text-muted">
+            <th scope="col" class="w-1/4 py-3 pe-4 text-start font-medium">{t("home.compare.need")}</th>
+            <th scope="col" class="py-3 pe-4 text-start font-medium">{t("home.compare.usual")}</th>
+            <th scope="col" class="py-3 text-start font-medium">{NAME}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line max-md:block">
+          {
+            COMPARISON.map((id) => (
+              <tr class="max-md:block max-md:py-3 [&>*]:text-start [&>*]:align-top [&>*]:leading-relaxed max-md:[&>*]:block max-md:[&>*]:py-0.5 md:[&>*]:py-3.5 md:[&>*]:pe-4 max-md:[&>td]:before:font-normal max-md:[&>td]:before:text-muted max-md:[&>td]:before:content-[attr(data-label)_':_']">
+                <th scope="row" class="font-semibold text-ink">{t(`home.compare.${id}.need`)}</th>
+                <td data-label={t("home.compare.usual")}>{t(`home.compare.${id}.usual`)}</td>
+                <td data-label={NAME} class="font-medium text-ink">{t(`home.compare.${id}.oldman`)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="border-t border-line py-12 md:py-16" aria-labelledby="demos">
+      <h2 id="demos" class={sectionTitle}>{t("home.demos.title")}</h2>
+      <p class="mt-3 max-w-xl leading-relaxed">{t("home.demos.text")}</p>
+      <div class="mt-8 grid gap-8 md:grid-cols-3">
+        {
+          DEMOS.map(({ id, repository }) => (
+            <div class="flex flex-col border-t border-line pt-5">
+              <h3 class={`text-base ${heading}`}>{t(`home.demos.${id}.name`)}</h3>
+              <p class="mt-2 mb-4 grow text-sm leading-relaxed">{t(`home.demos.${id}.text`)}</p>
+              <a class={`text-sm ${link}`} href={`https://github.com/${repository}`}>{repository}</a>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="grid gap-6 border-t border-line py-12 md:py-16 lg:grid-cols-[16rem_1fr] lg:gap-16" aria-labelledby="guides">
+      <h2 id="guides" class={sectionTitle}>{t("home.guides.title")}</h2>
+      <ul class="list-none divide-y divide-line border-y border-line p-0">
+        {
+          GUIDES.map((id) => (
+            <li>
+              <a class="group grid grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 rounded-lg px-2 py-4 leading-relaxed text-body no-underline transition-colors hover:bg-hover md:grid-cols-[12rem_1fr_auto]" href={to(`/docs/${id}`)}>
+                <strong class="font-semibold text-ink">{t(`home.guides.${id}.title`)}</strong>
+                <span class="text-sm max-md:order-last max-md:col-span-2">{t(`home.guides.${id}.text`)}</span>
+                <span class="text-muted transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </div>
+</StarlightPage>

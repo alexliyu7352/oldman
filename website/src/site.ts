@@ -1,4 +1,4 @@
-// Oldman 自己的名字、地址和导航。src/theme/ 里的组件只从这里取，不写死项目。
+// Oldman 自己的名字、地址和导航。src/components/ 只从这里取，不写死项目。
 
 import type { Key } from "./i18n/index.ts";
 

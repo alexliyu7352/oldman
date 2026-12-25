@@ -8,11 +8,11 @@ export type Key = keyof typeof en;
 
 const STRINGS: Record<string, Record<Key, string>> = { "zh-Hans": hans, "zh-Hant": hant };
 
-/** Starlight has no translations for the search dialog, so ours are handed to it, by language tag. */
-export const SEARCH_STRINGS = Object.fromEntries(
+/** What Starlight does not translate (the search dialog) or words differently, handed to it by language tag. */
+export const STARLIGHT_STRINGS = Object.fromEntries(
   Object.entries({ en, "zh-CN": hans, "zh-TW": hant }).map(([tag, strings]) => [
     tag,
-    Object.fromEntries(Object.entries(strings).filter(([key]) => key.startsWith("pagefind."))),
+    Object.fromEntries(Object.entries(strings).filter(([key]) => /^(pagefind|page)\./.test(key))),
   ]),
 );
 

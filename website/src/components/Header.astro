@@ -1,0 +1,51 @@
+---
+import LanguageSelect from "virtual:starlight/components/LanguageSelect";
+import Search from "virtual:starlight/components/Search";
+import SocialIcons from "virtual:starlight/components/SocialIcons";
+import ThemeSelect from "virtual:starlight/components/ThemeSelect";
+import { localized, translator } from "../i18n/index.ts";
+import { NAVIGATION } from "../site.ts";
+
+const { id, locale, siteTitle, siteTitleHref, hasSidebar } =
+  Astro.locals.starlightRoute;
+const t = translator(locale);
+const page = `/${locale ? id.slice(locale.length + 1) : id}`;
+/** The most specific link that contains the page: an API page is not also marked as Docs. */
+const current = NAVIGATION.filter(
+  ({ path }) => page === path || page.startsWith(`${path}/`),
+).at(-1);
+---
+
+<div class="flex h-full items-center gap-2 md:gap-4">
+  <a
+    class:list={[
+      "flex shrink-0 items-center gap-2.5 text-[1.0625rem] font-semibold tracking-tight text-ink no-underline xl:w-[calc(var(--sl-sidebar-width)+var(--sl-content-pad-x)-var(--sl-nav-pad-x)-1.75rem)]",
+      { "max-md:me-auto": !hasSidebar },
+    ]}
+    href={siteTitleHref}
+  >
+    <img src="/img/logo.svg" alt="" width="24" height="24" />
+    <span translate="no">{siteTitle}</span>
+  </a>
+  {/* A phone has no room for these beside the tools; the pages without a menu link to both in their text */}
+  <nav class:list={["me-auto flex", { "max-md:hidden": !hasSidebar }]} aria-label={t("nav.main")}>
+    {
+      NAVIGATION.map((link) => (
+        <a
+          class="rounded-lg px-2 py-1.5 text-sm whitespace-nowrap text-muted no-underline transition-colors hover:text-ink aria-[current]:font-medium aria-[current]:text-ink md:px-3"
+          href={localized(locale, link.path)}
+          aria-current={link === current ? "true" : undefined}
+        >
+          {t(link.label)}
+        </a>
+      ))
+    }
+  </nav>
+  <Search />
+  {/* On phones these live in the menu, when the page has one */}
+  <div class:list={["tools items-center gap-0.5", hasSidebar ? "hidden md:flex" : "flex"]}>
+    <LanguageSelect />
+    <ThemeSelect />
+    <SocialIcons />
+  </div>
+</div>

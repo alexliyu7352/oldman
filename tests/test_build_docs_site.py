@@ -112,6 +112,7 @@ class SidebarTest(unittest.TestCase):
         self.assertEqual(["docs/users", "docs/users/b", "docs/users/a", "docs/users/late"], [item["slug"] for item in users["items"]])
         self.assertEqual(["docs/api", "docs/api/oldman.web"], [item["slug"] for item in api["items"]])
         self.assertEqual({"zh-CN": "zh-Hans", "zh-TW": "zh-Hant"}, users["translations"])
+        self.assertEqual([True, True], [users["collapsed"], api["collapsed"]])
 
 
 class DeadLinksTest(unittest.TestCase):

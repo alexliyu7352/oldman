@@ -1,0 +1,67 @@
+/* Sizes and colours Starlight reads. Not in a layer, because Starlight sets
+   some of these outside of one. */
+
+html {
+  /* Everything is sized in rem and grows with windows wider than 1920px */
+  font-size: clamp(100%, 62.5% + 0.3125vw, 125%);
+}
+
+:root {
+  --subtle: oklch(0.212 0.009 240);
+  --hover: oklch(0.235 0.01 240);
+
+  --sl-color-text-accent: var(--color-accent-400);
+  --sl-color-text-invert: var(--color-gray-950);
+  --sl-color-bg-nav: var(--sl-color-bg);
+  --sl-color-bg-sidebar: var(--sl-color-bg);
+  --sl-color-bg-inline-code: oklch(0.255 0.011 240);
+  --sl-color-hairline-light: oklch(0.27 0.01 240);
+  --sl-color-hairline: oklch(0.27 0.01 240);
+  --sl-color-hairline-shade: oklch(0.27 0.01 240);
+  --sl-color-backdrop-overlay: rgb(0 0 0 / 0.6);
+
+  --sl-text-h1: 1.625rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.1875rem;
+  --sl-text-h4: 1rem;
+  --sl-text-h5: 1rem;
+  --sl-text-h6: 1rem;
+  --sl-text-code: 0.84375rem;
+  --sl-line-height-headings: 1.35;
+
+  --sl-nav-height: 3.5rem;
+  --sl-content-gap-y: 1.125rem;
+  --sl-content-pad-x: clamp(1rem, 3.5vw, 3rem);
+  --sl-content-width: 54rem;
+  --sl-sidebar-width: clamp(15.5rem, 20vw, 18rem);
+  --toc-width: clamp(14rem, 19vw, 17rem);
+
+  /* Sidebar, page and table of contents stay together in the middle of the
+     window instead of drifting to its edges */
+  --frame: 95rem;
+  --gutter: max(0px, (100vw - var(--frame)) / 2);
+}
+
+:root[data-theme="light"] {
+  --subtle: var(--color-gray-50);
+  --hover: var(--color-gray-100);
+
+  --sl-color-text-accent: var(--color-accent-600);
+  --sl-color-text-invert: #fff;
+  --sl-color-bg-inline-code: var(--color-gray-100);
+  --sl-color-hairline-light: var(--color-gray-200);
+  --sl-color-hairline: var(--color-gray-200);
+  --sl-color-hairline-shade: var(--color-gray-200);
+  --sl-color-backdrop-overlay: rgb(10 14 18 / 0.35);
+}
+
+@media (min-width: 50rem) {
+  :root {
+    --sl-nav-height: 4rem;
+  }
+}
+
+/* A page without a sidebar uses the whole frame */
+:root:not([data-has-sidebar]) {
+  --sl-content-width: 100%;
+}

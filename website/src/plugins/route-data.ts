@@ -5,6 +5,14 @@ type Link = Extract<Entry, { type: "link" }>;
 
 const links = (entries: Entry[]): Link[] => entries.flatMap((entry) => (entry.type === "link" ? [entry] : links(entry.entries)));
 
+/** The pages in reading order. The first of a group is its overview, which goes by the group's name outside of it. */
+const readingOrder = (entries: Entry[]): Link[] =>
+  entries.flatMap((entry) => {
+    if (entry.type === "link") return [entry];
+    const [overview, ...pages] = readingOrder(entry.entries);
+    return [{ ...overview, label: entry.label }, ...pages];
+  });
+
 /**
  * The API reference has a sidebar to itself: it is as long as all the other sections together.
  *
@@ -15,7 +23,7 @@ const splitSidebar = (route: StarlightRouteData) => {
   if (api?.type !== "group") return;
   const inside = links(api.entries).some((link) => link.isCurrent);
   route.sidebar = inside ? [api] : route.sidebar.slice(0, -1);
-  const pages = links(route.sidebar);
+  const pages = readingOrder(route.sidebar);
   const current = pages.findIndex((link) => link.isCurrent);
   if (current >= 0) route.pagination = { prev: pages[current - 1], next: pages[current + 1] };
 };

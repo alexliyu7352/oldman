@@ -1,12 +1,18 @@
 ---
 import { Icon } from "@astrojs/starlight/components";
+
 import { translator } from "../i18n/index.ts";
 
 const label = translator(Astro.locals.starlightRoute.locale)("theme.toggle");
 ---
 
 <theme-toggle>
-  <button type="button" aria-label={label} title={label}>
+  <button
+    type="button"
+    class="cursor-pointer bg-transparent"
+    aria-label={label}
+    title={label}
+  >
     <Icon name="moon" class="dark:sl-hidden" size="1.125rem" />
     <Icon name="sun" class="light:sl-hidden" size="1.125rem" />
   </button>
@@ -35,11 +41,3 @@ const label = translator(Astro.locals.starlightRoute.locale)("theme.toggle");
   }
   customElements.define("theme-toggle", ThemeToggle);
 </script>
-
-<style>
-  button {
-    border: 0;
-    background: none;
-    cursor: pointer;
-  }
-</style>

@@ -1,15 +1,17 @@
 // 文档站配置。内容不在这里，也不属于这里：源是 docs/public/<语言>/，
 // scripts/build-docs-site.py 把它组装成 Starlight 要的形状，侧边栏也由它生成。
 //
-// 外观分两层：src/theme/ 是与项目无关的版式和组件，src/brand.css 是 Oldman 自己的颜色与字体。
+// 外观是 Tailwind：src/styles/global.css 是主题变量，docs.css 是文档页的版式。首页（src/components/Home.astro）
+// 有自己的版面，用同一套主题变量。项目的名字、地址和导航在 src/site.ts。
 
 import { satteri } from "@astrojs/markdown-satteri";
 import starlight from "@astrojs/starlight";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
-import { SEARCH_STRINGS } from "./src/i18n/index.ts";
+import { STARLIGHT_STRINGS } from "./src/i18n/index.ts";
 import sidebar from "./src/sidebar.json";
 import { NAME, REPOSITORY, SITE } from "./src/site.ts";
-import { tableScroll } from "./src/theme/table-scroll.ts";
+import { tableScroll } from "./src/plugins/table-scroll.ts";
 
 export default defineConfig({
   site: SITE,
@@ -24,26 +26,26 @@ export default defineConfig({
     processor: satteri({ hastPlugins: [tableScroll], features: { smartPunctuation: false } }),
   },
 
+  vite: { plugins: [tailwindcss()] },
+
   integrations: [
     starlight({
       title: NAME,
       favicon: "/img/logo.svg",
       social: [{ icon: "github", label: "GitHub", href: REPOSITORY }],
       customCss: [
-        "@fontsource/dm-sans/latin-400.css",
-        "@fontsource/dm-sans/latin-500.css",
-        "@fontsource/dm-sans/latin-600.css",
-        "@fontsource/dm-sans/latin-700.css",
-        "./src/theme/theme.css",
-        "./src/brand.css",
+        "./src/styles/global.css",
+        "./src/styles/fonts.css",
+        "./src/styles/theme.css",
       ],
       components: {
-        Footer: "./src/theme/Footer.astro",
-        Header: "./src/theme/Header.astro",
-        PageTitle: "./src/theme/PageTitle.astro",
-        ThemeSelect: "./src/theme/ThemeSelect.astro",
+        Footer: "./src/components/Footer.astro",
+        Head: "./src/components/Head.astro",
+        Header: "./src/components/Header.astro",
+        PageTitle: "./src/components/PageTitle.astro",
+        ThemeSelect: "./src/components/ThemeSelect.astro",
       },
-      routeMiddleware: "./src/theme/route-data.ts",
+      routeMiddleware: "./src/plugins/route-data.ts",
       // 404 页在 src/pages/ 下，每种语言一份。
       disable404Route: true,
 
@@ -57,9 +59,9 @@ export default defineConfig({
       sidebar,
       plugins: [
         {
-          name: "search-strings",
+          name: "strings",
           hooks: {
-            "i18n:setup": ({ injectTranslations }) => injectTranslations(SEARCH_STRINGS),
+            "i18n:setup": ({ injectTranslations }) => injectTranslations(STARLIGHT_STRINGS),
             // Starlight 要求每个插件都有这一个。
             "config:setup": () => {},
           },
@@ -78,7 +80,7 @@ export default defineConfig({
           codeBackground: "var(--subtle)",
           codeFontFamily: "var(--__sl-font-mono)",
           codeFontSize: "var(--sl-text-code)",
-          codeLineHeight: "1.65",
+          codeLineHeight: "1.7",
           codePaddingBlock: "0.9375rem",
           codePaddingInline: "1.125rem",
           frames: { shadowColor: "transparent" },

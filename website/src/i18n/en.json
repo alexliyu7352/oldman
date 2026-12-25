@@ -96,6 +96,8 @@
   "notFound.docs": "Open the documentation",
   "notFound.text": "Nothing is published at this address. It may be mistyped, or the page may have moved; the search box at the top looks through every page.",
   "notFound.title": "Page not found",
+  "page.nextLink": "Next",
+  "page.previousLink": "Previous",
   "pagefind.alt_search": "No results for [SEARCH_TERM]. Showing results for [DIFFERENT_TERM] instead",
   "pagefind.clear_search": "Clear",
   "pagefind.load_more": "Load more results",

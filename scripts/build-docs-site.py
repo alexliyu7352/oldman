@@ -78,7 +78,7 @@ LOCALES = (
 
 #: Every page is published below this path; the home page is the site's own.
 DOCS = "docs"
-#: Has a sidebar to itself (website/src/theme/route-data.ts), so the README above it need not list it.
+#: Has a sidebar to itself (website/src/plugins/route-data.ts), so the README above it need not list it.
 API = "api"
 #: Directories whose sidebar name is an interface string; any other uses the title of its README.
 SECTION_LABELS = {
@@ -255,6 +255,7 @@ def sidebar(trees: dict[Locale, dict[str, Page]], strings: dict[str, dict[str, s
 
     The README is where a reader is told what to read first, so the order is written there
     and nowhere else. A page the README does not mention comes last, with a warning.
+    Every group starts closed; Starlight opens the one that holds the current page.
     """
     default = next(locale for locale in LOCALES if locale.language == DEFAULT_LANGUAGE)
     names = sorted(trees[default])
@@ -281,7 +282,7 @@ def sidebar(trees: dict[Locale, dict[str, Page]], strings: dict[str, dict[str, s
         readme = f"{directory}/README.md"
         label = labelled(lambda locale: strings[locale.strings][key] if key else title_of(trees[locale][readme]))
         overview = {"slug": slug(readme), **labelled(lambda locale: strings[locale.strings]["nav.overview"])}
-        return {**label, "collapsed": "/" in directory, "items": [overview, *items(directory)]}
+        return {**label, "collapsed": True, "items": [overview, *items(directory)]}
 
     return [{"slug": DOCS}, *items(""), group(API)]
 

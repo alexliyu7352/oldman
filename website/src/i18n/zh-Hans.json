@@ -96,6 +96,8 @@
   "notFound.docs": "打开文档",
   "notFound.text": "这个地址上没有页面，可能是地址写错了，也可能页面挪了位置；顶部的搜索框可以搜全部页面。",
   "notFound.title": "页面不存在",
+  "page.nextLink": "下一页",
+  "page.previousLink": "上一页",
   "pagefind.alt_search": "没有找到“[SEARCH_TERM]”，改为显示“[DIFFERENT_TERM]”的结果",
   "pagefind.clear_search": "清除",
   "pagefind.load_more": "加载更多结果",
