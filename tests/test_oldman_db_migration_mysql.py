@@ -337,6 +337,20 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         with self.assertRaises(pymysql.err.OperationalError):
             self.server.query(self.database, "INSERT INTO shop (id, rate) VALUES (2, '100%')")
 
+    def test_two_percent_signs_stay_two_in_both_directions(self) -> None:
+        """A migration is rendered once per direction, and each time the signs may be put right only once."""
+
+        def shop(default: str) -> str:
+            return f"""
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+                rate: Mapped[str] = mapped_column(sa.String(20), server_default=sa.text("'{default}'"))
+            """
+
+        self.step(shop("50%%"), """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step(shop("a"), """up, down = generate().split("def downgrade"); assert "50%%" in down and "50%%%" not in down, down""")
+
     def test_a_server_that_requires_primary_keys_can_be_used(self) -> None:
         """Some hosted servers refuse every table without a primary key, a temporary one included."""
         self.server.query(None, "SET GLOBAL sql_require_primary_key = ON")

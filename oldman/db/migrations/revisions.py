@@ -357,12 +357,15 @@ def _render_operations(
         return rendered.replace("%%", "%") if context.dialect.identifier_preparer._double_percents else rendered
 
     impl.render_ddl_sql_expr = render_sql_text  # type: ignore[method-assign]
-    source = render_python_code(
-        operations,
-        render_as_batch=context.dialect.name == "sqlite",
-        render_item=remember_context,
-        migration_context=context,
-    )
+    try:
+        source = render_python_code(
+            operations,
+            render_as_batch=context.dialect.name == "sqlite",
+            render_item=remember_context,
+            migration_context=context,
+        )
+    finally:
+        impl.render_ddl_sql_expr = original  # type: ignore[method-assign]
     return source, set(collected[0].imports) if collected else set()
 
 
