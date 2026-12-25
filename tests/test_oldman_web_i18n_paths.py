@@ -150,7 +150,9 @@ class AccountPagesTest(LanguagePathTestCase):
         signed_in = self.call("/account/reset", "GET", self.get("/zh-hans/account/reset", session=FakeSession(user_id=5, is_active=True)))
         self.assertEqual("/zh-Hans/", signed_in.headers["Location"])
 
-        limited = self.call("/account/reset", "POST", self.submit("/zh-hans/account/reset", {"email": "mia@example.com"}))
+        request = self.submit("/zh-hans/account/reset", {"email": "mia@example.com"})
+        request.client_ip = "203.0.113.9"
+        limited = self.call("/account/reset", "POST", request)
         self.assertEqual((429, "/zh-Hans/account/reset"), (limited.status, limited.body.decode().split("|")[4]))
 
         confirm = "/account/reset/<uidb64:str>/<token:str>"
