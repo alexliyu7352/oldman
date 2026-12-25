@@ -81,6 +81,16 @@ Python 门禁（`pnpm verify:python`）里的 Redis、NATS、Taskiq 与 MySQL �
 
 项目不要把这些脚本复制进自己的 `scripts/`：升级框架时复制品不会跟着变。演示项目的 `scripts/verify-*.py` 只保留页面自己的断言和自己的配置差异，其余从 `oldman.testing` 导入。
 
+## 项目的前端单元测试
+
+项目用 Vitest 测自己的 TypeScript 时，在 `vite.config.ts` 的 `test` 里写上：
+
+```ts
+server: { deps: { inline: ["oldman-web"] } }
+```
+
+`oldman-web` 发布的模块互相 import 时不带扩展名，由打包工具解析。Vitest 默认把 `node_modules` 里的包交给 Node 直接加载，Node 要求写扩展名，于是所有用到 `oldman-web` 的测试文件都在加载时报 `Cannot find module`。写上这一行后由 Vitest 处理这个包。构建和开发模式不受影响。[EPG Dashboard 的配置](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/frontend/vite.config.ts)是现成的例子。
+
 ## 防止复制粘贴变成第二份实现
 
 `oldman.testing.duplication` 把“这段代码别处已经有了”变成一条测试，不靠人记：
