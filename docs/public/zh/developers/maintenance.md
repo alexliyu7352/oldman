@@ -112,7 +112,7 @@ uvx git-cliff@2.14.2 --unreleased
 
 预发布版本（版本号含 `-`）：PyPI 视为 pre-release，`pip install oldman` 默认不会选中它，需要 `--pre` 或精确版本；npm 发布到 `next` dist-tag，`latest` 不变；GitHub Release 标记为 prerelease。用预发布版本演练发布链路不会影响正式用户。
 
-`.github/workflows/ci.yml` 在每次推送和 PR 上运行静态检查、Python 与前端测试；真实服务检查需要 `redis-server`（6.2 或更新，取自 apt）和 `nats-server`（工作流下载固定版本并校验 SHA-256），缺了就失败，不跳过，见[测试隔离约束](testing.md#真实服务检查)。
+`.github/workflows/ci.yml` 在每次推送和 PR 上运行静态检查、Python 与前端测试；真实服务检查需要 `redis-server`（6.2 或更新，取自 apt）、`nats-server`（工作流下载固定版本并校验 SHA-256）和 `mysqld`（8.0 或更新，用运行环境自带的，没有就从 apt 安装），缺了就失败，不跳过，见[测试隔离约束](testing.md#真实服务检查)。
 
 本地复核发布产物时使用同一套命令：
 

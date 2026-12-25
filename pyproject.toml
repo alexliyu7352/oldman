@@ -70,6 +70,8 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    # The MySQL migration checks connect with it, the driver the documentation names; it brings PyMySQL.
+    "aiomysql>=0.3.2",
     "aiosmtpd>=1.4.6",
     "Babel>=2.15",
     # The form core's Email validator imports it on use; only its tests need it here.

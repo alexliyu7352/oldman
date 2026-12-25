@@ -8,6 +8,7 @@ import hashlib
 import importlib
 import os
 import stat
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -371,15 +372,32 @@ def _materialize_revision_operations(
         ops.ExecuteSQLOp(_ownership_downgrade_sql(change)) for change in reversed(changes.ownership_changes) if change.kind in {"drop", "rename"}
     ]
     return (
-        ops.UpgradeOps(ops=[*schema_upgrade.ops, *registry_upgrade]),
+        ops.UpgradeOps(ops=[*_without_redundant_index_drops(schema_upgrade.ops), *registry_upgrade]),
         ops.DowngradeOps(
             ops=[
                 *registry_downgrade_before,
-                *schema_downgrade.ops,
+                *_without_redundant_index_drops(schema_downgrade.ops),
                 *registry_downgrade_after,
             ]
         ),
     )
+
+
+def _without_redundant_index_drops(operations: Sequence[ops.MigrateOperation]) -> list[ops.MigrateOperation]:
+    """Leave out dropping the indexes of a table that the same direction drops anyway.
+
+    DROP TABLE 会一并删掉索引。MySQL 不允许先删外键正在用的索引（错误 1553），Alembic 默认的「先删索引再删表」在那里会失败。
+    """
+    dropped = {(operation.schema, operation.table_name) for operation in operations if isinstance(operation, ops.DropTableOp)}
+    kept: list[ops.MigrateOperation] = []
+    for operation in operations:
+        if isinstance(operation, ops.ModifyTableOps) and (operation.schema, operation.table_name) in dropped:
+            children = [child for child in operation.ops if not isinstance(child, ops.DropIndexOp)]
+            if children:
+                kept.append(ops.ModifyTableOps(operation.table_name, children, schema=operation.schema))
+            continue
+        kept.append(operation)
+    return kept
 
 
 def _ownership_upgrade_sql(change: OwnershipChange, revision_id: str) -> str:

@@ -1,0 +1,268 @@
+"""Project migrations against a real MySQL server: create, change, rename, adopt, recover, downgrade.
+
+MYSQL_SERVER names the mysqld executable, else the one on PATH; without it the checks fail rather than skip.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from tests.migration_support import MigrationProjectTestCase
+from tests.mysql_support import MySQLProcess, require_mysql_server
+
+FRAMEWORK_APPS = ("oldman.auth", "oldman.apps.roles", "oldman.web.messages.notifications")
+USER_MODEL = "oldman.auth.models.User"
+
+
+class MySQLMigrationTests(MigrationProjectTestCase):
+    """Run the public migration commands of one small project on an owned MySQL server."""
+
+    server: MySQLProcess
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.server = MySQLProcess(require_mysql_server())
+        cls.addClassCleanup(cls.server.stop)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.database = self.server.create_database()
+
+    def database_url(self) -> str:
+        return self.server.url(self.database)
+
+    def column_types(self, table: str) -> dict[str, str]:
+        """The column types MySQL reports for one table."""
+        rows = self.server.query(self.database, f"SHOW COLUMNS FROM {table}")
+        return {str(row[0]): row[1].decode() if isinstance(row[1], bytes) else str(row[1]) for row in rows}
+
+    def tables(self) -> set[str]:
+        """The table names in this test's database."""
+        return {str(row[0]) for row in self.server.query(self.database, "SHOW TABLES")}
+
+    def test_the_first_migrate_creates_the_framework_tables_and_nothing_is_left_to_generate(self) -> None:
+        """Every command reads the state tables back; their boolean column returns as TINYINT(1)."""
+        self.step(
+            """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+            """,
+            """
+            result = migrate(project, Answers("first use", "all"))
+            assert len(result.applied_revisions) == 3, result
+            assert differences() == {("shop", "CreateTableOp", None)}, differences()
+            generate()
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+            framework_apps=FRAMEWORK_APPS,
+            user_model_path=USER_MODEL,
+        )
+        self.assertLessEqual({"oldman_user", "oldman_role", "oldman_notification", "shop"}, self.tables())
+        self.step(
+            "",
+            """
+            for app in ("notifications", "roles", "auth"):
+                downgrade(project, Answers(app, "base", enter=(app, "base")))
+            """,
+            framework_apps=FRAMEWORK_APPS,
+            user_model_path=USER_MODEL,
+        )
+        self.assertEqual({"shop"}, {name for name in self.tables() if not name.startswith(("oldman_schema", "oldman_alembic", "oldman_migration"))})
+
+    def test_changed_columns_run_in_both_directions(self) -> None:
+        """A changed column is rendered with MySQL's own type, so the file has to import the dialect."""
+        before = """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True)
+                name: Mapped[str] = mapped_column(sa.String(80), index=True)
+                price: Mapped[object] = mapped_column(sa.Numeric(10, 2))
+                active: Mapped[bool] = mapped_column(sa.Boolean, server_default=sa.true())
+                hidden: Mapped[bool] = mapped_column(sa.Boolean, server_default=sa.false())
+                note: Mapped[str | None] = mapped_column(sa.Text)
+                created_at: Mapped[dt.datetime] = mapped_column(server_default=sa.func.now())
+                seen_at: Mapped[dt.datetime] = mapped_column(server_default=sa.text("(CURRENT_TIMESTAMP)"))
+                precise_at: Mapped[dt.datetime] = mapped_column(mysql.DATETIME(fsp=6), server_default=sa.text("CURRENT_TIMESTAMP(6)"))
+        """
+        after = (
+            before.replace("String(80)", "String(200)")
+            .replace("Numeric(10, 2)", "Numeric(12, 4)")
+            .replace("server_default=sa.false()", "server_default=sa.true()")
+            .replace("mapped_column(sa.Text)", "mapped_column(sa.String(500))")
+        )
+        self.step(
+            before,
+            """
+            generate()
+            migrate(project, Answers("first use", "all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.step(
+            after,
+            """
+            changed = {name for _app, _kind, name in differences()}
+            assert changed == {"name", "price", "hidden", "note"}, differences()
+            source = generate()
+            assert source.count("from sqlalchemy.dialects import mysql\\n") == 1, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        types = self.column_types("shop")
+        self.assertEqual(("varchar(200)", "decimal(12,4)", "varchar(500)"), (types["name"], types["price"], types["note"]))
+        self.step(before, """downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))""")
+        types = self.column_types("shop")
+        self.assertEqual(("varchar(80)", "decimal(10,2)", "text"), (types["name"], types["price"], types["note"]))
+
+    def test_mysql_types_indexes_and_an_extended_user_survive_a_round_trip(self) -> None:
+        """The structures a site moving from another framework's MySQL schema brings along."""
+        self.step(
+            """
+            class Member(AbstractUser):
+                phone: Mapped[str | None] = mapped_column(sa.String(32), index=True)
+                member_until: Mapped[dt.datetime | None] = mapped_column(mysql.DATETIME(fsp=6))
+            class Post(DatabaseModel):
+                __tablename__ = "shop_post"
+                __table_args__ = (
+                    sa.Index("ft_shop_post_title", "title", mysql_prefix="FULLTEXT", mysql_with_parser="ngram"),
+                    sa.CheckConstraint("score >= 0", name="ck_shop_post_score"),
+                    sa.UniqueConstraint("author_id", "slug", name="uq_shop_post_author_slug"),
+                )
+                id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True, autoincrement=True)
+                slug: Mapped[str] = mapped_column(sa.String(120, collation="utf8mb4_bin"))
+                title: Mapped[str] = mapped_column(sa.String(200))
+                body: Mapped[str] = mapped_column(mysql.MEDIUMTEXT)
+                data: Mapped[dict] = mapped_column(sa.JSON)
+                kind: Mapped[str] = mapped_column(sa.Enum("news", "film", name="post_kind"))
+                score: Mapped[int]
+                created_at: Mapped[dt.datetime] = mapped_column(mysql.DATETIME(fsp=6))
+                author_id: Mapped[int] = mapped_column(sa.ForeignKey("oldman_user.id", ondelete="RESTRICT"))
+                editor_id: Mapped[int | None] = mapped_column(sa.ForeignKey("oldman_user.id", ondelete="SET NULL"))
+                owner_id: Mapped[int] = mapped_column(sa.ForeignKey("oldman_user.id", ondelete="CASCADE"))
+            """,
+            """
+            migrate(project, Answers("first use", "all"))
+            source = generate()
+            for part in ("mysql.MEDIUMTEXT()", "mysql.DATETIME(fsp=6)", "collation='utf8mb4_bin'", "mysql_with_parser='ngram'", "ondelete='RESTRICT'"):
+                assert part in source, (part, source)
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            engine = create_engine(project.database_url.replace("+aiomysql", "+pymysql"))
+            with engine.connect() as connection:
+                created = connection.exec_driver_sql("SHOW CREATE TABLE shop_post").one()[1]
+            for part in ("COLLATE utf8mb4_bin", "datetime(6)", "mediumtext", "FULLTEXT KEY", "ngram", "ck_shop_post_score", "ON DELETE SET NULL"):
+                assert part in created, (part, created)
+            downgrade(project, Answers("shop", "base", enter=("shop", "base")))
+            """,
+            framework_apps=FRAMEWORK_APPS,
+            user_model_path="shop.models.Member",
+        )
+        self.assertNotIn("shop_post", self.tables())
+        self.assertNotIn("phone", self.column_types("oldman_user"))
+
+    RENAMED = """
+        class Owner(DatabaseModel):
+            __tablename__ = "shop_owner"
+            id: Mapped[int] = mapped_column(primary_key=True)
+        class Shop(DatabaseModel):
+            __tablename__ = "shop"
+            __table_args__ = (sa.UniqueConstraint("code", name="uq_code"), sa.CheckConstraint("stock >= 0", name="ck_stock"))
+            id: Mapped[int] = mapped_column(primary_key=True)
+            code: Mapped[str] = mapped_column(sa.String(32))
+            price: Mapped[object] = mapped_column(sa.Numeric(10, 2))
+            active: Mapped[bool] = mapped_column(sa.Boolean, server_default=sa.true())
+            stock: Mapped[int]
+            owner_id: Mapped[int] = mapped_column(sa.ForeignKey("shop_owner.id", ondelete="CASCADE"), index=True)
+            buyer_id: Mapped[int | None] = mapped_column(sa.ForeignKey("shop_owner.id"))
+            created_at: Mapped[dt.datetime] = mapped_column(server_default=sa.func.now())
+    """
+
+    def test_a_renamed_column_keeps_its_data_and_its_type(self) -> None:
+        self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.fill_shop()
+        self.step(
+            self.RENAMED.replace("active: Mapped", "visible: Mapped"),
+            """
+            source = generate(confirm=True)
+            assert "new_column_name='visible'" in source, source
+            assert "type_=" not in source, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.assertEqual([(0,)], self.server.query(self.database, "SELECT visible FROM shop"))
+
+    def test_a_renamed_table_is_recognised_and_keeps_its_data(self) -> None:
+        """MySQL reports booleans, checks, unique keys and foreign-key indexes in its own words."""
+        self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.fill_shop()
+        self.step(
+            self.RENAMED.replace('__tablename__ = "shop"\n', '__tablename__ = "shop_store"\n')
+            .replace("uq_code", "uq_store")
+            .replace("ck_stock", "ck_store"),
+            """
+            source = generate(confirm=True)
+            assert "op.rename_table('shop', 'shop_store')" in source, source
+            assert "op.drop_table" not in source and "op.create_table" not in source, source
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.assertEqual([("a", 0)], self.server.query(self.database, "SELECT code, active FROM shop_store"))
+        self.step(
+            self.RENAMED,
+            """
+            downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
+            Path(next(Path("shop/migrations").glob("*rename*.py"))).unlink()
+            assert differences() == set(), differences()
+            """,
+        )
+        self.assertEqual([("a", 0)], self.server.query(self.database, "SELECT code, active FROM shop"))
+
+    def test_an_existing_table_can_be_adopted(self) -> None:
+        """An exact table made elsewhere is taken over without running CREATE."""
+        self.step(self.RENAMED, "")
+        self.server.query(self.database, "CREATE TABLE shop_owner (id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY)")
+        self.server.query(
+            self.database,
+            "CREATE TABLE shop (id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, code VARCHAR(32) NOT NULL, price NUMERIC(10, 2) NOT NULL, "
+            "active BOOL NOT NULL DEFAULT true, stock INTEGER NOT NULL, owner_id INTEGER NOT NULL, buyer_id INTEGER, created_at DATETIME NOT NULL DEFAULT now(), "
+            "CONSTRAINT uq_code UNIQUE (code), CONSTRAINT ck_stock CHECK (stock >= 0), INDEX ix_shop_owner_id (owner_id), "
+            "FOREIGN KEY (owner_id) REFERENCES shop_owner (id) ON DELETE CASCADE, FOREIGN KEY (buyer_id) REFERENCES shop_owner (id))",
+        )
+        self.fill_shop()
+        self.step(
+            self.RENAMED,
+            """
+            source = generate("adopt")
+            assert "oldman_adoption_tables" in source, source
+            migrate(project, Answers("first use", "all"))
+            assert differences() == set(), differences()
+            """,
+        )
+        self.assertEqual([("a", 0)], self.server.query(self.database, "SELECT code, active FROM shop"))
+
+    def test_lost_state_is_rebuilt_from_the_existing_tables(self) -> None:
+        self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all"))""")
+        for table in ("oldman_schema_registry", "oldman_alembic_version", "oldman_migration_owner"):
+            self.server.query(self.database, f"DROP TABLE {table}")
+        self.step(
+            self.RENAMED,
+            """
+            result = migrate(project, Answers("state lost", enter=(project.project_name, "recover migration state")))
+            assert result.recovered, result
+            assert differences() == set(), differences()
+            """,
+        )
+
+    def fill_shop(self) -> None:
+        """One inactive shop, so a lost or default value would show."""
+        self.server.query(self.database, "INSERT INTO shop_owner (id) VALUES (1)")
+        self.server.query(self.database, "INSERT INTO shop (code, price, active, stock, owner_id) VALUES ('a', 1.5, 0, 3, 1)")
+
+
+if __name__ == "__main__":
+    unittest.main()

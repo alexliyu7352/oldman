@@ -43,15 +43,16 @@
 
 ## 真实服务检查
 
-Python 门禁（`pnpm verify:python`）里的 Redis、NATS 与 Taskiq 检查都启动自己的服务进程，需要两个可执行文件：
+Python 门禁（`pnpm verify:python`）里的 Redis、NATS、Taskiq 与 MySQL 迁移检查都启动自己的服务进程，需要三个可执行文件：
 
 | 程序 | 从哪里找 | 要求 |
 | --- | --- | --- |
 | `redis-server` | 环境变量 `REDIS_SERVER`，没有就找 PATH | 6.2 或更新：taskiq-redis 用 `GETDEL` 读结果和计划 |
 | `nats-server` | 环境变量 `NATS_SERVER`，没有就找 PATH | 能开 JetStream（`-js`） |
+| `mysqld` | 环境变量 `MYSQL_SERVER`，没有就找 PATH | MySQL 8.0 或更新，不接受 MariaDB：它回报默认值和 CHECK 的写法不同 |
 
-找不到、或 Redis 低于 6.2 时，对应的检查报错并说明怎么配，不会跳过：跳过的检查在门禁里显示为通过，等于没有验证。
-查找逻辑在 `tests/redis_support.py` 的 `require_redis_server()` 和 `tests/nats_support.py` 的 `require_nats_server()`；新增的真实服务测试也调用它们，不写 `skipUnless`。它们只找可执行文件，每个检查在自己的端口或 Unix socket 上启动服务，从不连接已经在运行的 Redis 或 NATS。
+找不到、或版本不符合要求时，对应的检查报错并说明怎么配，不会跳过：跳过的检查在门禁里显示为通过，等于没有验证。
+查找逻辑在 `tests/redis_support.py` 的 `require_redis_server()`、`tests/nats_support.py` 的 `require_nats_server()` 和 `tests/mysql_support.py` 的 `require_mysql_server()`；新增的真实服务测试也调用它们，不写 `skipUnless`。它们只找可执行文件，每个检查在自己的端口或 Unix socket 上启动服务，从不连接已经在运行的 Redis、NATS 或 MySQL。Ubuntu 的 mysqld 受 AppArmor 限制，数据目录只能放在 `/tmp` 或 `/var/tmp` 下；设置 `TMPDIR` 时不要指到别处。
 现在仍会跳过的只有两项：NATS 凭据登录的检查要 `NATS_TEST_CREDS_DIR` 指向 nats.py 仓库公开的 nkeys 样例，Django 缓存互通检查要装 Django。
 
 ## 浏览器与进程门禁工具

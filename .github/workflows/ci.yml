@@ -41,13 +41,20 @@ jobs:
           pnpm install --frozen-lockfile
           uv sync --group dev
 
-      # The Redis, NATS and Taskiq checks fail (not skip) without redis-server (6.2 or newer)
-      # and nats-server; each check starts its own servers, so no system service is needed.
+      # The Redis, NATS, Taskiq and MySQL migration checks fail (not skip) without redis-server
+      # (6.2 or newer), nats-server and mysqld (8.0 or newer); each check starts its own servers,
+      # so no system service is needed.
       - name: Install redis-server for the integration gate
         run: |
           sudo apt-get update
           sudo apt-get install -y redis-server
           redis-server --version
+
+      # GitHub's Ubuntu images ship MySQL; the installation covers an image that no longer does.
+      - name: Provide mysqld for the integration gate
+        run: |
+          command -v mysqld || sudo apt-get install -y mysql-server
+          mysqld --version
 
       - name: Install nats-server for the integration gate
         env:

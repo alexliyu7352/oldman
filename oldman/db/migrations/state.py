@@ -18,6 +18,7 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy import inspect as sqlalchemy_inspect
+from sqlalchemy.dialects.mysql import TINYINT
 from sqlalchemy.engine import Connection
 from sqlalchemy.engine.reflection import Inspector
 from sqlalchemy.sql.sqltypes import String as StringType
@@ -310,6 +311,9 @@ def _validate_table_signature(inspector: Inspector, expected: Table) -> None:
 
 def _types_equivalent(actual: object, expected: object) -> bool:
     """Compare SQLAlchemy type affinity and meaningful String length."""
+    # MySQL has no boolean type: BOOL is stored, and reflected, as TINYINT(1).
+    if isinstance(expected, Boolean) and isinstance(actual, TINYINT):
+        return actual.display_width == 1
     actual_affinity = getattr(actual, "_type_affinity", None)
     expected_affinity = getattr(expected, "_type_affinity", None)
     if actual_affinity is not expected_affinity:
