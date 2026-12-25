@@ -66,7 +66,7 @@ API 与 Web 拆成两个代码工程、共用同一数据库时，应选择一�
 
 App 的默认目录是 `<package>/migrations/`，可通过 AppConfig.migrations_module 使用其他相对模块；revision 直接放在该包中，没有每 App 一份 env.py 或额外 versions 层。每 App 有独立分支，初始 revision 的 branch_labels 使用 App label，后续 down_revision 指向本分支前驱。
 
-新增跨 App 外键时会加入对方已应用 head 的 depends_on。目标 App 尚无迁移、未执行到 head 或出现多个 head 时先处理目标 App，不能把缺少依赖当作调整 apps 顺序即可解决。
+新增跨 App 外键时会加入对方已应用 head 的 depends_on；给 `oldman_user` 加扩展列的迁移会加入 Auth 的 head。目标 App 尚无迁移、未执行到 head 或出现多个 head 时先处理目标 App，不能把缺少依赖当作调整 apps 顺序即可解决。
 
 同一 App 因开发分支产生多个 head，makemigrations 会先询问是否生成标准 merge revision；它只写文件。migrate 不替用户生成 merge，安装第三方包时应选择作者已合并 heads 的版本。
 
@@ -91,7 +91,7 @@ App 的默认目录是 `<package>/migrations/`，可通过 AppConfig.migrations_
 
 adoption revision 在空数据库可创建表，在表已存在且与当前模型一致时，经确认跳过 CREATE，只登记归属。表结构不匹配会拒绝，不能假称已同步。其生成的 upgrade/downgrade 带一致性校验，**不要直接编辑这份接管文件的函数体**；额外操作另建普通 revision。
 
-接管别处建的表时，模型里没写名字的唯一约束和外键，接管文件会照抄数据库里的真实名字，空数据库重放也得到同一个。模型里写了名字的唯一约束要与数据库里的一致，否则当成结构不匹配而拒绝接管。SQLite 允许约束没有名字：这样的表可以接管，但以后改到那个约束的迁移可能报 `Constraint must have a name`，要手动重建那张表。
+接管别处建的表时，模型里没写名字的唯一约束和外键，接管文件会照抄数据库里的真实名字，空数据库重放也得到同一个。模型里写了名字的唯一约束要与数据库里的一致，否则当成结构不匹配而拒绝接管。外键的名字不同时仍可接管，但数据库保留原来的名字，空数据库重放得到的是模型里的名字，以后修改或删掉这个外键的迁移只能在其中一边执行；所以要写就写数据库里的那个。SQLite 允许约束没有名字：这样的表可以接管，但以后改到那个约束的迁移可能报 `Constraint must have a name`，要手动重建那张表。
 
 当前受管表不支持显式 SQL schema（Table.schema 必须为 None）；不要把 schema 名与数据库连接 URL、App label 或 Python 包名混为一谈。
 
@@ -102,10 +102,16 @@ adoption revision 在空数据库可创建表，在表已存在且与当前模�
 有些改动会被没有变的外键挡住，迁移会先拿掉它，改完再原样加回。加回时数据库要检查全表数据，大表会比较久：
 
 - 换掉外键指向的唯一约束或唯一索引（MySQL、PostgreSQL）。
-- 修改外键任意一端的列类型，例如主键从 `Integer` 换成 `BigInteger`（MySQL）。两端的类型要一起改。
+- 修改外键任意一端的列类型，两端要一起改。MySQL 上任何类型改动都算，例如主键从 `Integer` 换成 `BigInteger`；PostgreSQL 上只有换成另一种类型时才需要，例如数字换成文字。
 - 删掉或换掉外键自己那一列的索引（MySQL）。
 
-只有外键所在的表属于同一个 App 时才会这样做。外键在别的 App 的表上时，执行迁移会报数据库的错误：先在那个 App 里手写一份 revision 拿掉外键，改完再加回来。
+只有外键所在的表由同一个 App 管理时才会这样做，App 给自定义 User 加的外键也算。`managed = False` 的外部表不归迁移管，它的外键要自己处理。
+
+外键在别的 App 的表上时，执行迁移会报数据库的错误，要分三步。例如 `stock` 的表指向 `shop` 的表，现在要改 `shop` 那一端：
+
+1. 模型还没有改时，给 `stock` 生成一份空 revision，手写拿掉外键（降级里加回），执行。
+2. 修改两边的模型，生成 `shop` 的迁移，把文件里的 `depends_on` 写成第 1 步那份的编号，执行。不写的话，现有数据库能执行，空数据库重放会失败：那时 `stock` 的表会在 `shop` 改完之后才建。
+3. 生成 `stock` 的迁移，外键会自动加回来，执行。
 
 ## User 扩展的迁移
 
