@@ -66,7 +66,15 @@ These names are reserved by the framework. Do not declare them as business model
 
 An App's default directory is `<package>/migrations/`. AppConfig.migrations_module can select another relative module. Revisions live directly in that package, without a per-App env.py or extra versions directory. Each App has its own branch. The initial revision uses the App label in branch_labels; later down_revision values point to the previous revision on that branch.
 
-A new cross-App foreign key adds depends_on for the other App's applied head; a migration that adds extension columns to `oldman_user` adds Auth's head. If the target App has no migrations, has not reached its head, or has multiple heads, resolve that App first. Reordering apps does not resolve a missing dependency.
+The following migrations get `depends_on` automatically, so they wait for the current head of other Apps:
+
+- Adding a foreign key that points to another App: it waits for that App. When the foreign key points to an extension column of a custom User, it also waits for the App that adds that column.
+- Adding extension columns to `oldman_user`: it waits for Auth.
+- Dropping a table, renaming a table, or changing a key that a foreign key may point to (renaming, retyping, or dropping a primary key or unique column, or removing a unique constraint): it waits for every App whose tables point, or once pointed, to this App. On replay on an empty database, they have to create their own tables first.
+
+With such a dependency, the other App can no longer be retired (`retire`) or downgraded to an earlier revision on its own. When you are sure the dependency is no longer needed, remove that revision ID by hand from the migration file that depends on it.
+
+If the target App has no migrations, has not reached its head, or has multiple heads, resolve that App first. Reordering apps does not resolve a missing dependency.
 
 If development branches create multiple heads in one App, makemigrations first asks whether to generate a standard merge revision; it only writes the file. migrate does not generate merges for users. When installing a third-party package, choose a version whose author has merged its heads.
 
@@ -97,7 +105,7 @@ Managed tables currently do not support explicit SQL schemas: Table.schema must 
 
 ## Order of foreign key operations
 
-A generated migration always removes the foreign keys to be dropped first, then drops tables, renames tables, and changes columns and indexes, and adds the new foreign keys last; a downgrade runs in the reverse order. So one migration can drop a table together with the foreign keys pointing to it, or create two tables that point to each other (`use_alter=True` is optional).
+A generated migration always removes the foreign keys to be dropped first, then drops tables, renames tables, and changes columns and indexes of existing tables, then creates new tables, and finally adds the new foreign keys to existing tables; a downgrade runs in the reverse order. So one migration can drop a table together with the foreign keys pointing to it, can point a new table to a column that is only added or renamed in this migration, or can create two tables that point to each other (`use_alter=True` is optional).
 
 Some changes are blocked by a foreign key that has not itself changed. The migration removes it first and adds it back unchanged afterwards. The database checks the data of the whole table when adding it back, which takes a while on a large table:
 
@@ -107,10 +115,12 @@ Some changes are blocked by a foreign key that has not itself changed. The migra
 
 This happens only when the table holding the foreign key is managed by the same App; a foreign key that the App adds to a custom User counts too. External tables with `managed = False` are not handled by migrations, so you have to deal with their foreign keys yourself.
 
-If the foreign key is on another App's table, running the migration reports the database's error, and the change takes three steps. For example, a table in `stock` points to a table in `shop`, and you now want to change the `shop` end:
+PostgreSQL does not convert text back to numbers automatically: a migration that changes a column from numbers to text runs, but the downgrade reports `cannot be cast automatically`; for the opposite change, the upgrade already fails with it. Handwrite `postgresql_using="column_name::integer"` in the file's `alter_column`.
+
+If the foreign key is on another App's table, running the migration reports the database's error, and the change takes three steps. On SQLite, renaming a column may succeed, and `NoReferencedColumnError` appears only when you generate a migration later; this also takes three steps. For example, a table in `stock` points to a table in `shop`, and you now want to change the `shop` end:
 
 1. While the models are still unchanged, generate an empty revision for `stock`, handwrite the removal of the foreign key (adding it back in the downgrade), and run it.
-2. Change the models on both sides, generate the `shop` migration, set `depends_on` in that file to the revision ID from step 1, and run it. Without this, an existing database can run it, but replay on an empty database fails: there, the `stock` table would be created only after the `shop` change.
+2. Change the models on both sides, generate the `shop` migration, and run it. `depends_on` in that file is set to the revision ID from step 1 automatically. Do not remove it: without it, replay on an empty database fails.
 3. Generate the `stock` migration, which adds the foreign key back automatically, and run it.
 
 ## Migrations for User extensions
@@ -160,4 +170,4 @@ MySQL needs additional care:
 - An index that a foreign key is using cannot be dropped on its own (error 1553). A generated migration removes the foreign key first, swaps the index, then adds the foreign key back; MySQL checks the data of the whole table when adding it back, which takes a while on a large table. A handwritten operation must follow the same order, or create the new index before dropping the old one.
 - MySQL rewrites the definitions it stores: `true` reads back as `1`, `0` in a decimal column reads back as `0.00`, and `NOT (a > 3)` in a CHECK reads back as `a <= 3`. When generating a migration, detecting a rename, or adopting an existing table, the framework creates a temporary table from the model (`CREATE TEMPORARY TABLE`, visible only to the current connection and dropped after use), reads it back, and compares against that, so these rewrites produce no extra migrations. The account that runs `makemigrations` and `migrate` needs the `CREATE TEMPORARY TABLES` privilege.
 
-<!-- source: zh/developers/migrations.md @ 2abefd5b -->
+<!-- source: zh/developers/migrations.md @ d058e49a -->
