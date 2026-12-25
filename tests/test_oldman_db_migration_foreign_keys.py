@@ -188,6 +188,18 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
         ]
         self.round_trip("".join(before), "".join(after))
 
+    def test_a_new_table_comes_before_the_changes_that_nothing_in_it_needs(self) -> None:
+        """A statement that moves the data of a column to the new table fits between the two."""
+        before = table("shop", text_column("city"), "note: Mapped[int]")
+        after = table("shop", "note: Mapped[int]") + table("city", text_column("name"), points_to("shop.id"))
+        self.round_trip(
+            before, after, enter=("shop.city",), check="""assert source.index("op.create_table(") < source.index("drop_column("), source"""
+        )
+
+    def test_a_table_that_points_to_its_own_unique_index_can_be_dropped(self) -> None:
+        tree = table("tree", text_column("code", ", unique=True, index=True"), points_to("tree.code", name="parent", kind="sa.String(20), "))
+        self.round_trip(table("city") + tree, table("city"), enter=("tree",))
+
     def test_a_table_that_points_to_its_own_primary_key_is_created_in_one_step(self) -> None:
         self.step(table("tree", points_to("tree.id")), """assert "create_foreign_key" not in generate()""")
 
