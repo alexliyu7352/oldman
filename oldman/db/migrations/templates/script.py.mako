@@ -6,7 +6,7 @@ Revises: ${down_revision | comma,n}
 % else:
 Revises:
 % endif
-Create Date: ${create_date}
+Create Date: ${created if created else create_date}
 
 Review upgrade() and downgrade() before applying this migration.
 """

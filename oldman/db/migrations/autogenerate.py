@@ -604,10 +604,7 @@ def attach_cross_app_dependencies(
     connection: Connection,
     changes: AppSchemaChanges,
 ) -> AppSchemaChanges:
-    """Make the migration wait for the other Apps whose tables it points to, or whose tables point to what it changes.
-
-    现有数据库按生成的顺序执行，不写也能过；空数据库重放只看 depends_on，少了它可能先把表改名或删掉，再去建指向它的那张表。
-    """
+    """Bind newly introduced foreign keys to the applied head of the App that has what they point to."""
     metadata = load_migration_metadata(project)
     tables_by_name = {item.table.name: item for item in metadata.tables.values()}
     referenced_apps: set[str] = set()
@@ -621,17 +618,14 @@ def attach_cross_app_dependencies(
             if metadata.user is not None and table_name == metadata.user.table.name and column_name not in metadata.user.core.column_names:
                 referenced_apps.add(metadata.user.app_label)
 
-    graph = load_migration_graph(
-        project,
-        config=build_alembic_config(project),
-    )
-    if _changes_what_foreign_keys_point_to(connection, changes.upgrade_ops.ops):
-        # A foreign key that is gone by now still counts: an empty database creates it first and removes it later.
-        referenced_apps.update(graph.dependent_apps(changes.app_label))
     referenced_apps.discard(changes.app_label)
     if not referenced_apps:
         return changes
 
+    graph = load_migration_graph(
+        project,
+        config=build_alembic_config(project),
+    )
     state = MigrationState.inspect(connection)
     applied_revisions = graph.revision_closure(state.revisions)
     dependencies: list[str] = []
@@ -667,32 +661,6 @@ def _introduced_foreign_key_targets(operation: ops.MigrateOperation) -> tuple[tu
     columns = [operation.column] if isinstance(operation, ops.AddColumnOp) else operation.columns if isinstance(operation, ops.CreateTableOp) else []
     foreign_keys = [foreign_key for item in columns if isinstance(item, Column) for foreign_key in item.foreign_keys]
     return tuple((foreign_key.column.table.name, foreign_key.column.name) for foreign_key in foreign_keys)
-
-
-def _changes_what_foreign_keys_point_to(connection: Connection, operations: Sequence[ops.MigrateOperation]) -> bool:
-    """Whether a table goes away or gets another name, or a key that a foreign key can point to changes."""
-    if any(isinstance(operation, ops.DropTableOp | ops.RenameTableOp) for operation in operations):
-        return True
-    inspector = sqlalchemy_inspect(connection)
-    existing = set(inspector.get_table_names())
-    for operation in operations:
-        if not isinstance(operation, ops.ModifyTableOps) or operation.table_name not in existing:
-            continue
-        primary, unique = inspector.get_pk_constraint(operation.table_name), inspector.get_unique_constraints(operation.table_name)
-        keys = {*primary["constrained_columns"], *(column for item in unique for column in item["column_names"])}
-        keys.update(str(column) for item in inspector.get_indexes(operation.table_name) if item["unique"] for column in item["column_names"])
-        for child in operation.ops:
-            if isinstance(child, ops.DropIndexOp):
-                changed = bool(child.to_index().unique)
-            elif isinstance(child, ops.DropConstraintOp):
-                changed = child.constraint_type == "unique"
-            elif isinstance(child, ops.AlterColumnOp):
-                changed = child.column_name in keys and (child.modify_name is not None or child.modify_type is not None)
-            else:
-                changed = isinstance(child, ops.DropColumnOp) and child.column_name in keys
-            if changed:
-                return True
-    return False
 
 
 def _resolve_table_intent(

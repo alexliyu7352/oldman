@@ -504,7 +504,7 @@ def _choose_upgrade_plan(
         targets = (graph.branches[choice].heads[0].revision,)
         target_app = choice
     scripts = tuple(script for script in reversed(tuple(graph.script_directory.iterate_revisions(targets, "base"))) if script.revision not in applied)
-    return _UpgradePlan(target_app=target_app, scripts=scripts)
+    return _UpgradePlan(target_app=target_app, scripts=graph.in_creation_order(scripts))
 
 
 def _execute_upgrade(

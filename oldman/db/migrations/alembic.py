@@ -5,9 +5,11 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import os
+import re
 import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -71,12 +73,23 @@ class MigrationGraph:
         """Expand version rows through standard down_revision and depends_on edges."""
         return _closure(self.script_directory.revision_map, revisions)
 
-    def dependent_apps(self, app_label: str) -> tuple[str, ...]:
-        """Return the Apps that have a revision which waits for one of this App."""
-        own = {script.revision for script in self.branches[app_label].revisions}
-        return tuple(
-            label for label, branch in self.branches.items() if any(not own.isdisjoint(_revision_ids(item.dependencies)) for item in branch.revisions)
-        )
+    def in_creation_order(self, scripts: Iterable[Script]) -> tuple[Script, ...]:
+        """Put revisions in the order they were written; each one still comes after those it waits for.
+
+        makemigrations 要求数据库已经执行完全部迁移，所以按生成的先后执行是走得通的；只看 down_revision 与 depends_on 的话，
+        空数据库可能先把一张表删掉或改名，再去建当时指向它的那张表。`scripts` 要先排在它们依赖的迁移之后。
+        """
+        dates: dict[str, datetime] = {}
+        ordered = tuple(scripts)
+        for script in ordered:
+            waits_for = _waits_for(self.script_directory.revision_map, script)
+            dates[script.revision] = max([_creation_date(script), *(dates[revision] for revision in waits_for if revision in dates)])
+        return tuple(sorted(ordered, key=lambda script: dates[script.revision]))
+
+    def next_creation_date(self) -> datetime:
+        """Return the date for a new revision: now, but later than every existing one whatever the clocks and time zones."""
+        latest = max((_creation_date(script) for branch in self.branches.values() for script in branch.revisions), default=datetime.min)
+        return max(datetime.now(), latest + timedelta(seconds=1))
 
 
 class _Step(RevisionStep):
@@ -143,6 +156,15 @@ def _waits_for(revision_map: RevisionMap, script: Revision) -> tuple[str, ...]:
     """Return the revisions this one names; a depends_on written by hand may name a branch label or the start of an ID."""
     named = (*_revision_ids(script.down_revision), *_revision_ids(script.dependencies))
     return tuple(found.revision for name in named if (found := revision_map.get_revision(name)) is not None)
+
+
+def _creation_date(script: Script) -> datetime:
+    """Read the `Create Date` line Alembic writes; without one the revision runs as soon as it can."""
+    match = re.search(r"^Create Date: (.+)$", script.module.__doc__ or "", re.MULTILINE)
+    try:
+        return datetime.fromisoformat(match[1].strip()).replace(tzinfo=None) if match else datetime.min
+    except ValueError:
+        return datetime.min
 
 
 def collect_migration_locations(project: MigrationProject) -> tuple[AppMigrationLocation, ...]:

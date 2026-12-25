@@ -201,6 +201,54 @@ class AlembicAppGraphTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
+    def test_revisions_run_in_the_order_they_were_written(self) -> None:
+        """What each one waits for comes first; without a date it runs as soon as it can; a new one is later than all others.
+
+        depends_on 也可以写 App 的 label，指它的第一份迁移。
+        """
+
+        def migrations(label: str, **revisions: tuple[str | None, str]) -> dict[str, str]:
+            files = {f"{label}/__init__.py": "", f"{label}/apps.py": _app(label), f"{label}/migrations/__init__.py": ""}
+            for name, (date, source) in revisions.items():
+                files[f"{label}/migrations/{name}.py"] = source if date is None else source.replace('."""', f'.\n\nCreate Date: {date}\n"""', 1)
+            return files
+
+        completed = _run_project(
+            {
+                **migrations(
+                    "shop",
+                    a1=("2026-03-01 10:00:00.123456", _revision("a1", down_revision=None, branch_labels=("shop",))),
+                    a2=("2026-03-04 10:00:00", _revision("a2", down_revision="a1")),
+                    a3=(None, _revision("a3", down_revision="a2")),
+                ),
+                **migrations(
+                    "stock",
+                    b1=("2026-03-01 09:00:00", _revision("b1", down_revision=None, branch_labels=("stock",), depends_on="a1")),
+                    b2=("2026-03-03 10:00:00+00:00", _revision("b2", down_revision="b1")),
+                    b3=("2999-01-01 00:00:00", _revision("b3", down_revision="b2")),
+                ),
+                **migrations(
+                    "depot",
+                    c1=("yesterday", _revision("c1", down_revision=None, branch_labels=("depot",))),
+                    c2=("2026-01-01 10:00:00", _revision("c2", down_revision="c1", depends_on="stock")),
+                ),
+            },
+            _project_source(("shop", "stock", "depot"))
+            + textwrap.dedent(
+                """
+                from datetime import datetime
+                from oldman.db.migrations.alembic import load_migration_graph
+
+                graph = load_migration_graph(project)
+                scripts = reversed(tuple(graph.script_directory.walk_revisions("base", "heads")))
+                order = [script.revision for script in graph.in_creation_order(scripts)]
+                assert order == ["c1", "a1", "b1", "c2", "b2", "a2", "a3", "b3"], order
+                assert graph.next_creation_date() == datetime(2999, 1, 1, 0, 0, 1), graph.next_creation_date()
+                """
+            ),
+        )
+        self.assertEqual(0, completed.returncode, completed.stderr)
+
     def test_empty_missing_and_read_only_locations_remain_readable(self) -> None:
         completed = _run_project(
             {

@@ -10,7 +10,7 @@ from typing import Any
 import sqlalchemy as sa
 from alembic.operations import ops
 
-from oldman.db.migrations.autogenerate import _changes_what_foreign_keys_point_to, _with_detached_foreign_keys
+from oldman.db.migrations.autogenerate import _with_detached_foreign_keys
 from tests.migration_support import MODEL_IMPORTS, MigrationProjectTestCase
 from tests.mysql_support import MySQLProcess, require_mysql_server
 from tests.test_oldman_db_makemigrations import _app, _joined, _write_project
@@ -205,6 +205,41 @@ class ForeignKeyMigrationCases(MigrationProjectTestCase):
         both, item = table("owner") + table("city"), table("item", points_to("owner.id"))
         without = table("item", "owner_id: Mapped[int | None]")
         self.in_order_and_from_nothing(("shop", both, ""), ("stock", both, item), ("stock", both, without), ("shop", table("city"), without))
+
+    def test_a_table_two_apps_pointed_to_can_be_dropped(self) -> None:
+        """The App that drops it waits for neither, so it can go back beside them, and they can still retire."""
+        both, plain = table("owner") + table("city"), "owner_id: Mapped[int | None]"
+        item, crate = (table(name, points_to("owner.id")) for name in ("item", "crate"))
+        plain_item, plain_crate = table("item", plain), table("crate", plain)
+        self.in_order_and_from_nothing(
+            ("shop", both),
+            ("stock", both, item),
+            ("depot", both, item, crate),
+            ("stock", both, plain_item, crate),
+            ("depot", both, plain_item, plain_crate),
+            ("shop", table("city"), plain_item, plain_crate),
+        )
+        for path in (self.root / "shop/migrations").glob("[!_]*.py"):
+            self.assertIn("depends_on: str | Sequence[str] | None = None", path.read_text(encoding="utf-8"))
+        self.step(
+            table("city"),
+            """
+            from oldman.db.migrations.commands import retire
+            downgrade(project, Answers("shop", first_revision(), enter=("shop", first_revision())))
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            retire(project, Answers("stock", enter=("stock",)))
+            """,
+            framework_apps=("stock", "depot"),
+        )
+
+    def test_a_new_migration_is_dated_later_than_all_others(self) -> None:
+        """An empty database runs them by date, and the other files may come from a clock that is ahead or another time zone."""
+        self.step(table("owner"), CREATE_EVERYTHING)
+        (path,) = (self.root / "shop/migrations").glob("[!_]*.py")
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        path.write_text("".join("Create Date: 2999-01-01 00:00:00\n" if line.startswith("Create Date") else line for line in lines), encoding="utf-8")
+        self.step(table("owner", "note: Mapped[int]"), """source = generate(); assert "Create Date: 2999-01-01 00:00:01\\n" in source, source""")
 
     def test_the_type_of_a_key_another_app_points_to_changes_in_three_steps(self) -> None:
         """The other App takes its foreign key off, and adds it again after the change."""
@@ -575,56 +610,9 @@ class DetachedForeignKeyTests(unittest.TestCase):
         self.assertEqual(["DropConstraintOp shoe.fk_brand", "CreateForeignKeyOp shoe.fk_brand"], self.detached(statements, retyped(sa.String(20))))
 
 
-class PointedToTests(unittest.TestCase):
-    """Which changes have to wait for the Apps whose tables point to the App that makes them."""
-
-    def test_only_a_key_that_changes_matters(self) -> None:
-        engine = sa.create_engine("sqlite://")
-        self.addCleanup(engine.dispose)
-        brand = sa.Table(
-            "brand",
-            sa.MetaData(),
-            sa.Column("id", sa.Integer, primary_key=True),
-            sa.Column("code", sa.Integer),
-            sa.Column("label", sa.Integer, unique=True, index=True),
-            sa.Column("note", sa.Integer, index=True),
-            sa.UniqueConstraint("code", name="uq_code"),
-        )
-        brand.create(engine)
-        unique, plain = sorted(brand.indexes, key=lambda index: not index.unique)
-        constraint = next(item for item in brand.constraints if isinstance(item, sa.UniqueConstraint))
-
-        def changed(column: str, **change: Any) -> ops.MigrateOperation:
-            return ops.AlterColumnOp("brand", column, existing_type=sa.Integer(), **change)
-
-        def matters(operation: ops.MigrateOperation) -> bool:
-            with engine.connect() as connection:
-                return _changes_what_foreign_keys_point_to(connection, [operation])
-
-        for operation in (ops.DropTableOp("brand"), ops.RenameTableOp("brand", "label")):
-            self.assertTrue(matters(operation), operation)
-        for child in (
-            ops.DropConstraintOp.from_constraint(constraint),
-            ops.DropIndexOp.from_index(unique),
-            *(ops.DropColumnOp("brand", name) for name in ("id", "code", "label")),
-            changed("id", modify_type=sa.BigInteger()),
-            changed("code", modify_name="number"),
-        ):
-            self.assertTrue(matters(ops.ModifyTableOps("brand", [child])), child)
-        for child in (
-            ops.DropIndexOp.from_index(plain),
-            ops.DropColumnOp("brand", "note"),
-            ops.AddColumnOp("brand", sa.Column("size", sa.Integer)),
-            changed("note", modify_type=sa.BigInteger()),
-            changed("code", modify_nullable=False),
-        ):
-            self.assertFalse(matters(ops.ModifyTableOps("brand", [child])), child)
-        self.assertFalse(matters(ops.ModifyTableOps("created_here", [ops.AddColumnOp("created_here", sa.Column("size", sa.Integer))])))
-
-
 def load_tests(loader: unittest.TestLoader, _tests: unittest.TestSuite, _pattern: str | None) -> unittest.TestSuite:
     """Leave out the shared cases, which name no database themselves."""
-    cases = (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests, DetachedForeignKeyTests, PointedToTests)
+    cases = (SQLiteForeignKeyMigrationTests, MySQLForeignKeyMigrationTests, DetachedForeignKeyTests)
     return unittest.TestSuite(loader.loadTestsFromTestCase(case) for case in cases)
 
 
