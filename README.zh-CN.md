@@ -137,7 +137,7 @@ uv sync
 
 ## 文档
 
-- [文档站](https://alexliyu7352.github.io/oldman/)：英文、简体中文、繁体中文，可本地搜索。
+- [文档站](https://oldman.go5.si)：英文、简体中文、繁体中文，可本地搜索。
 - [用户文档](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/users/README.md)：安装、创建项目和实际使用。
 - [开发者参考](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/developers/README.md)：准确的接口、加载顺序和扩展方法。
 - [Agent 应用开发指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md)：给编码 agent，按任务选择文件、完成接线与验证。
