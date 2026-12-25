@@ -13,7 +13,21 @@ from dataclasses import dataclass
 from typing import Any
 
 from alembic.migration import MigrationContext
-from sqlalchemy import Boolean, CheckConstraint, Column, ColumnElement, Connection, DefaultClause, Enum, MetaData, Table, column, inspect, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    ColumnElement,
+    Connection,
+    DefaultClause,
+    Enum,
+    Integer,
+    MetaData,
+    Table,
+    column,
+    inspect,
+    text,
+)
 from sqlalchemy.engine import Dialect
 from sqlalchemy.sql import visitors
 from sqlalchemy.types import TypeEngine
@@ -21,6 +35,7 @@ from sqlalchemy.types import TypeEngine
 _MYSQL_DIALECTS = frozenset({"mysql", "mariadb"})
 _CURRENT_TIME = re.compile(r"\(?(?:now|current_timestamp|localtime|localtimestamp)(?:\((\d*)\))?\)?", re.IGNORECASE)
 _PROBE_TABLE = "oldman_stored_form"
+_PROBE_KEY = "oldman_stored_form_id"
 
 
 def is_mysql(dialect: Dialect) -> bool:
@@ -49,6 +64,8 @@ def stored_form(connection: Connection, declared: Table, *, existing: str) -> St
     probe = Table(
         _PROBE_TABLE,
         MetaData(),
+        # Some servers refuse a table without a primary key (sql_require_primary_key).
+        Column(_PROBE_KEY, Integer, primary_key=True, autoincrement=False),
         *(Column(item.name, _plain_type(item), nullable=item.nullable, server_default=_plain_default(item)) for item in declared.columns),
         # MySQL keeps check names unique in a database, so the model's own names are taken.
         *(CheckConstraint(_detached(check.sqltext), name=f"{_PROBE_TABLE}_{index}") for index, check in enumerate(checks)),
@@ -62,7 +79,10 @@ def stored_form(connection: Connection, declared: Table, *, existing: str) -> St
         texts = {check["name"]: normalized_check(check["sqltext"]) for check in inspector.get_check_constraints(_PROBE_TABLE)}
     finally:
         connection.execute(text(f"DROP TEMPORARY TABLE {_PROBE_TABLE}"))
-    return StoredForm(dict(columns.items()), {check: texts[f"{_PROBE_TABLE}_{index}"] for index, check in enumerate(checks)})
+    return StoredForm(
+        {name: item for name, item in columns.items() if name != _PROBE_KEY},
+        {check: texts[f"{_PROBE_TABLE}_{index}"] for index, check in enumerate(checks)},
+    )
 
 
 def column_type_changed(reflected: Column[Any], stored: Column[Any], dialect: Dialect) -> bool:

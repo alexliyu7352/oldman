@@ -337,6 +337,20 @@ class MySQLMigrationTests(MigrationProjectTestCase):
         with self.assertRaises(pymysql.err.OperationalError):
             self.server.query(self.database, "INSERT INTO shop (id, rate) VALUES (2, '100%')")
 
+    def test_a_server_that_requires_primary_keys_can_be_used(self) -> None:
+        """Some hosted servers refuse every table without a primary key, a temporary one included."""
+        self.server.query(None, "SET GLOBAL sql_require_primary_key = ON")
+        self.addCleanup(self.server.query, None, "SET GLOBAL sql_require_primary_key = OFF")
+        self.step(self.RENAMED, """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""")
+        self.step(
+            self.RENAMED.replace("price:", "cost:"),
+            """
+            assert "new_column_name='cost'" in generate(confirm=True)
+            migrate(project, Answers("all"))
+            assert differences() == set(), differences()
+            """,
+        )
+
     RENAMED = """
         class Owner(DatabaseModel):
             __tablename__ = "shop_owner"
