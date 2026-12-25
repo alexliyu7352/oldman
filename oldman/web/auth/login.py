@@ -26,7 +26,7 @@ from oldman.web.authentication import forget_session_authentication, record_auth
 from oldman.web.i18n.paths import localized_path
 from oldman.web.request import get_arg
 from oldman.web.routing import Router, router
-from oldman.web.security.csrf import add_csrf_token, csrf_protect
+from oldman.web.security.csrf import add_csrf_token, csrf_exempt, csrf_protect
 from oldman.web.security.rate_limiter import WindowCounter, redis_rate_limiter, window_retry_after
 from oldman.web.session import Session, SessionData
 
@@ -238,7 +238,8 @@ class LoginFlow:
         The page renders through `render(request, "login", **context)` or, without one, through
         `render_template("<template_prefix>/login.html")`. The context carries `login_form`,
         `login_url`, `next_url`, `login_error` and `password_reset_url`. A browser that
-        `is_authenticated` (by default: its session is signed in) skips the page for its `next`.
+        `is_authenticated` (by default: its session is signed in) skips the page for its `next`,
+        and so does submitting a form that was left open in another tab.
         Route names are `<name_prefix>login`, `..._login_submit` and `..._logout`; `app` omitted,
         the routes register through `oldman.web.router`.
         """
@@ -262,11 +263,20 @@ class LoginFlow:
                 return redirect(next_url)
             return await login_page(request, error=request.args.get("error"), next_url=next_url)
 
-        @csrf_protect()
-        @add_csrf_token()
+        # sign_in below checks the token.
+        @csrf_exempt
         async def login_submit(request: Any):
             requested_next = form_value(request, "next", str(request.args.get("next", "") or ""))
             next_url = safe_next_url(requested_next, localized_path(request, self.home_path))
+            # Another tab has signed in since this form was opened, so the form's token no longer fits.
+            # 与 GET 一样直接跳转，不看提交的账户和密码；只跳转、不改变任何状态，所以不需要先验证 CSRF。
+            if is_authenticated(request):
+                return redirect(next_url)
+            return await sign_in(request, next_url=next_url)
+
+        @csrf_protect()
+        @add_csrf_token()
+        async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
             username = form_value(request, "username").strip()
             limiter = self.limiter()
             # Before the password is checked, so a spent budget costs no PBKDF2 round.

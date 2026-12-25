@@ -148,13 +148,23 @@ def dashboard_session(request: Request) -> DashboardSessionData:
 
 Demo 不另写登录：账户页面用框架的 `LoginFlow`（下节），和 dashboard 骨架一样不传 `accept_user`，所有启用的账户都能登录，登录后能用全部页面；只有演示权限的示例另加 `staff_required` 或角色权限。普通业务网站不必沿用 Admin 的 staff 限制。
 
-登录表单、用户筛选表单和用户创建/编辑 ModelForm 都来自 `oldman.web.auth`（`LoginForm`、`UserFilterForm`、`user_create_form_class(User)`、`user_edit_form_class(User)`），用户列表表格来自 `oldman.web.auth.UserTable`（它列出全部账户的邮箱和标志，自己在 `check_permission` 里要求 `auth.users.view`，超级用户持有；子类只提供 `model`、路由名和 `object_url(row, action)`；单元格与行菜单也可单独用 `user_cell_value`、`user_row_actions`），用户管理的自保护规则（`set_user_active`、`validate_user_delete`、`UserManagementError`）来自 `oldman.auth`；staff 和超级用户账号只归超级用户管理，这条规则是 `oldman.web.auth.can_manage_user(request, target=None, *, makes_privileged=False)`：用户表单按它绑定的请求判断操作者，非超级用户新建、编辑这类账号或勾选这两个标志时报「没有权限」；不经过表单的删除、启停、改密由视图在取到用户后调用 `can_manage_user(request, user)`（内置 Admin 与 `UserManagementFlow` 都这样做）。改了密码、停用、删除，或改了标志、角色之后，视图调用 `await finish_user_change(request, user_id, login_url=...)` 结束该账户的登录：改的是操作者自己时它返回一个说明"请重新登录"并跳到 `login_url` 的应答，视图直接返回它，否则返回 None；成功提示用 `user_change_text(change, username=..., request=request)`，各处说同一句话；行菜单里的启停和删除弹窗来自 `oldman.web.auth.user_status_modal_response(request, user, action=...)` 和 `user_delete_modal_response(...)`，视图只负责按 id 取用户（取不到就传 `None`，助手会回 404 的 modal 文案）和给出表单要 POST 的地址；项目和内置 Admin 共用同一份，不各自定义。dashboard 与内置 Admin 的登录提交都是 `LoginFlow`（下节）装的同一个处理函数，原文如下（`oldman/web/auth/login.py` 的 `register_routes()` 内，去掉了方法体缩进）。form_value、remember_me_requested、login_error_url、login_user 和 safe_next_url 都来自 `oldman.web.auth`（safe_next_url 只放行站内路径，拒绝外站、`//host`、反斜杠和控制字符）；`authenticate_credentials` 见上文；`self.limiter()` 按 Auth 设置 `login` 的限额给失败的登录计数；`redirect` 来自 `oldman_server`，CSRF 装饰器来自框架。它是原生登录提交，不是 JSON Form：
+登录表单、用户筛选表单和用户创建/编辑 ModelForm 都来自 `oldman.web.auth`（`LoginForm`、`UserFilterForm`、`user_create_form_class(User)`、`user_edit_form_class(User)`），用户列表表格来自 `oldman.web.auth.UserTable`（它列出全部账户的邮箱和标志，自己在 `check_permission` 里要求 `auth.users.view`，超级用户持有；子类只提供 `model`、路由名和 `object_url(row, action)`；单元格与行菜单也可单独用 `user_cell_value`、`user_row_actions`），用户管理的自保护规则（`set_user_active`、`validate_user_delete`、`UserManagementError`）来自 `oldman.auth`；staff 和超级用户账号只归超级用户管理，这条规则是 `oldman.web.auth.can_manage_user(request, target=None, *, makes_privileged=False)`：用户表单按它绑定的请求判断操作者，非超级用户新建、编辑这类账号或勾选这两个标志时报「没有权限」；不经过表单的删除、启停、改密由视图在取到用户后调用 `can_manage_user(request, user)`（内置 Admin 与 `UserManagementFlow` 都这样做）。改了密码、停用、删除，或改了标志、角色之后，视图调用 `await finish_user_change(request, user_id, login_url=...)` 结束该账户的登录：改的是操作者自己时它返回一个说明"请重新登录"并跳到 `login_url` 的应答，视图直接返回它，否则返回 None；成功提示用 `user_change_text(change, username=..., request=request)`，各处说同一句话；行菜单里的启停和删除弹窗来自 `oldman.web.auth.user_status_modal_response(request, user, action=...)` 和 `user_delete_modal_response(...)`，视图只负责按 id 取用户（取不到就传 `None`，助手会回 404 的 modal 文案）和给出表单要 POST 的地址；项目和内置 Admin 共用同一份，不各自定义。dashboard 与内置 Admin 的登录提交都是 `LoginFlow`（下节）装的同一个处理函数，原文如下（`oldman/web/auth/login.py` 的 `register_routes()` 内，去掉了方法体缩进）。form_value、remember_me_requested、login_error_url、login_user 和 safe_next_url 都来自 `oldman.web.auth`（safe_next_url 只放行站内路径，拒绝外站、`//host`、反斜杠和控制字符）；`authenticate_credentials` 见上文；`self.limiter()` 按 Auth 设置 `login` 的限额给失败的登录计数；`redirect` 来自 `oldman_server`，CSRF 装饰器来自框架。它是原生登录提交，不是 JSON Form。`localized_path`（`oldman.web.i18n.paths`）在语言写进路径时给地址加上语言前缀；`is_authenticated` 是 `register_routes()` 的同名参数：
 
 ```python
+# sign_in below checks the token.
+@csrf_exempt
+async def login_submit(request: Any):
+    requested_next = form_value(request, "next", str(request.args.get("next", "") or ""))
+    next_url = safe_next_url(requested_next, localized_path(request, self.home_path))
+    # Another tab has signed in since this form was opened, so the form's token no longer fits.
+    # 与 GET 一样直接跳转，不看提交的账户和密码；只跳转、不改变任何状态，所以不需要先验证 CSRF。
+    if is_authenticated(request):
+        return redirect(next_url)
+    return await sign_in(request, next_url=next_url)
+
 @csrf_protect()
 @add_csrf_token()
-async def login_submit(request: Any):
-    next_url = safe_next_url(form_value(request, "next", str(request.args.get("next", "") or "")), self.home_path)
+async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
     username = form_value(request, "username").strip()
     limiter = self.limiter()
     # Before the password is checked, so a spent budget costs no PBKDF2 round.
@@ -175,16 +185,19 @@ async def login_submit(request: Any):
     # them apart would confirm the password was right.
     if user is None or (self.accept_user is not None and not self.accept_user(user)):
         await limiter.record_failure(request, username)
-        return redirect(login_error_url(self.login_path, next_url, INVALID_CREDENTIALS), status=303)
+        return redirect(login_error_url(localized_path(request, self.login_path), next_url, INVALID_CREDENTIALS), status=303)
     return await login_user(
         request,
         user,
         response=redirect(next_url),
         remember=remember_me_requested(request),
+        exclusive=self.exclusive,
         auth_settings=self.auth_settings,
         db_manager=self.db_manager,
     )
 ```
+
+同一个浏览器开着两个登录页时，在其中一个登录后，再提交另一个的表单会直接跳到 `next`，与重新打开登录页一样，不看表单里的账户和密码。这时那张表单的 token 是登录前签发的，已经对不上，所以要先看是否已登录，再验证 CSRF；这一步只跳转、不改变任何状态。
 
 `user` 是刚通过认证的真实 User。`login_user()` 用 `session_data_for_user()` 按请求上挂的 Session 类型（Demo 里是 DashboardSessionData）创建会话数据，传入“记住我”决定的有效期和代理感知的登录 IP，创建登录并写 Cookie。默认是排他登录：这个人的其他登录全部结束，包括共用同一套会话的其他服务里的。要让同一个人能在多台设备上同时登录，传 `exclusive=False`；也可以按人决定，例如 `exclusive=user.is_staff` 只限制工作人员。当前请求退出用 `await logout_user(request, "/login")`（内部是 `Session.logout_session`，同时安排清除 Cookie）；强制退出某用户用 `await session_manager.force_logout_user(user_id)`。这些是服务端操作，不是在浏览器中删除一个标志就算注销。错误密码回到带错误说明的 GET 登录页，重新生成 CSRF；过期 CSRF 是下面的 403 错误页流程，不能当作密码错误绕过。
 
@@ -194,7 +207,7 @@ async def login_submit(request: Any):
 
 | 流程 | 路由 | 页面与上下文 | 谁能用 |
 | --- | --- | --- | --- |
-| `LoginFlow(login_path, logout_path, home_path, password_reset_path=None, accept_user=None, rate_limit=None, exclusive=True, ...)` | GET/POST `login_path`、GET `logout_path`；路由名 `login`、`login_submit`、`logout` | `login`：`login_form`、`login_url`、`next_url`、`login_error`、`password_reset_url` | 启用的账户（上节的底线）；`accept_user(user)` 再加站点自己的条件，被它拒绝和密码错误得到同样的回答。已登录的浏览器打开登录页直接去 `next`（判断用 `register_routes(is_authenticated=...)`，默认看会话）。失败的登录按 Auth App 设置 `login` 的 `ip_limit`、`username_limit` 计数，超出返回 429。`exclusive=False` 让同一账户能在多台设备上同时登录；要按人决定时自己写登录视图，调用 `login_user()` |
+| `LoginFlow(login_path, logout_path, home_path, password_reset_path=None, accept_user=None, rate_limit=None, exclusive=True, ...)` | GET/POST `login_path`、GET `logout_path`；路由名 `login`、`login_submit`、`logout` | `login`：`login_form`、`login_url`、`next_url`、`login_error`、`password_reset_url` | 启用的账户（上节的底线）；`accept_user(user)` 再加站点自己的条件，被它拒绝和密码错误得到同样的回答。已登录的浏览器打开登录页或提交登录表单，都直接去 `next`（判断用 `register_routes(is_authenticated=...)`，默认看会话）。失败的登录按 Auth App 设置 `login` 的 `ip_limit`、`username_limit` 计数，超出返回 429。`exclusive=False` 让同一账户能在多台设备上同时登录；要按人决定时自己写登录视图，调用 `login_user()` |
 | `AccountFlow(profile_path, login_path, logout_path, language_path, notification_routes=None, user_events_path=None, ...)` | 个人页 `profile_path`，改自己密码 `<profile_path>/password-modal` 与 `<profile_path>/password`，语言偏好 POST `language_path`，它是语言 cookie 唯一的写入方；传了 `notification_routes` 时通知中心页装在它的 `center_url`；传了 `user_events_path` 且 `web.sse.enabled` 时装用户事件流，`register_routes` 返回这个路径，否则返回 None | `user_session`：`session_profile`、`session_path`、`password_modal_path`、`logout_path`；`user_notifications`：`notification_center_content` | `register_routes(allow=...)` 决定，默认已登录即可，拒绝时已登录回 403、未登录走登录协议；语言偏好对所有访客开放，登录页也能切换语言 |
 | `UserManagementFlow(base_path, login_path, user_model=None, ...)` | 列表 `base_path`、表格数据 `<base_path>/table`、新建 `<base_path>/new`，每个账户 `<base_path>/<id>/edit`、`/password`、`/status`、`/delete`，以及装入弹窗内容的 `/password-modal`、`/status-modal`、`/delete-modal`；表格数据接口的路由名是 `users_table` | `users/index`：`table`、`filter_form`、`users_url`、`new_url`；`users/form`：`form`、`user`（新建时 None）、`action`、`users_url` | 查看、新建、修改（编辑、改密、启停）、删除分别要求 `auth.users.view`、`.add`、`.change`、`.delete`（超级用户都有），之上再套 `can_manage_user` |
 | `RoleManagementFlow(base_path, login_path, db_manager=None)` | 列表 `base_path`、表格数据 `<base_path>/table`、新建 `<base_path>/new`，每个角色 `<base_path>/<id>/edit`、`/delete`，以及装入删除弹窗内容的 `/delete-modal`；表格数据接口的路由名是 `roles_table` | `roles/index`：`table`、`roles_url`、`new_url`；`roles/form`：`form`、`role`（新建时 None）、`action`、`roles_url` | 查看、新建、修改、删除分别要求 `roles.view`、`.add`、`.change`、`.delete`（超级用户都有）；表单用 `RoleForm`，不是超级用户的人新加的权限必须自己持有。保存、删除按 Admin 的顺序维护角色的缓存键，Redis 不可用时回 503 和「权限存储暂时不可用」，删除时什么都不删。删除角色不结束任何人的登录。传入的 `app` 没装 roles App 时 `register_routes` 报错 |
