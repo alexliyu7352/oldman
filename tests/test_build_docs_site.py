@@ -1,31 +1,39 @@
-"""The docs-site staging script's Traditional Chinese conversion."""
+"""The docs-site script: Traditional Chinese conversion, page assembly and the link check."""
 
 from __future__ import annotations
 
 import importlib.util
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "build-docs-site.py"
+EN, ZH_HANS, ZH_HANT = "", "zh-Hans", "zh-Hant"
 
 
-def load_stager() -> ModuleType:
+def _load_stager() -> ModuleType:
     spec = importlib.util.spec_from_file_location("build_docs_site", SCRIPT)
     if spec is None or spec.loader is None:
         raise RuntimeError("Cannot load the docs-site staging script")
     module = importlib.util.module_from_spec(spec)
+    # A dataclass looks its own module up while it is being defined.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
+stager = _load_stager()
+LOCALES = {locale.path: locale for locale in stager.LOCALES}
+
+
 class ConvertMarkdownTest(unittest.TestCase):
-    """Prose becomes Traditional Chinese with Taiwan vocabulary; code and outside URLs stay as written."""
+    """What the Traditional Chinese staging converts, and what it must leave alone."""
 
     def setUp(self) -> None:
-        stager = load_stager()
-        convert = stager.converter(stager.CONVERTED_LOCALES["zh-Hant"][1])
+        convert = stager.converter(LOCALES[ZH_HANT].conversion)
         self.convert = lambda text: stager.convert_markdown(text, convert)
 
     def test_prose_and_headings_use_taiwan_vocabulary(self) -> None:
@@ -43,6 +51,83 @@ class ConvertMarkdownTest(unittest.TestCase):
     def test_links_to_other_sites_stay_as_written(self) -> None:
         link = "[源码](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/users/admin.md#找回密码)"
         self.assertEqual(link.replace("[源码]", "[原始碼]"), self.convert(link))
+
+
+class PublishedPageTest(unittest.TestCase):
+    """A repository page as the site gets it."""
+
+    def pages(self, **texts: str) -> dict[str, object]:
+        """Pages by file name, `__` standing for a directory and a leading `b_` for a page in another language."""
+        pages = {}
+        for key, text in texts.items():
+            name = f"{key.removeprefix('b_').replace('__', '/')}.md"
+            pages[name] = stager.Page(stager.PUBLIC_DOCS / "zh" / name, text, key.startswith("b_"))
+        return pages
+
+    def test_the_heading_becomes_the_title_and_the_edit_link_names_the_source(self) -> None:
+        page = stager.published("users/a.md", self.pages(users__a='# `x` "a"\n\n第一段 [b](a.md)。\n\n## 二\n'), LOCALES[ZH_HANS])
+        head, _, body = page.partition("\n---\n\n")
+        self.assertIn('title: "x \\"a\\""', head)
+        self.assertIn('description: "第一段 b。"', head)
+        self.assertIn('editUrl: "https://github.com/alexliyu7352/oldman/edit/main/docs/public/zh/users/a.md"', head)
+        self.assertEqual("第一段 [b](/zh-Hans/docs/users/a)。\n\n## 二\n", body)
+
+    def test_links_name_the_published_address_in_the_same_language(self) -> None:
+        text = "# a\n\n[1](b.md#节) [2](../README.md) [3](README.md) [4](https://e.com/x.md) [5](#节) `[6](b.md)`\n\n```md\n[7](b.md)\n```\n"
+        pages = self.pages(users__a=text, users__b="# b\n", users__README="# u\n", README="# r\n")
+        for path, prefix in ((EN, ""), (ZH_HANT, "/zh-Hant")):
+            body = stager.published("users/a.md", pages, LOCALES[path]).split("\n---\n\n")[1]
+            self.assertEqual(
+                f"[1]({prefix}/docs/users/b#节) [2]({prefix}/docs) [3]({prefix}/docs/users) [4](https://e.com/x.md) [5](#节) `[6](b.md)`\n\n```md\n[7](b.md)\n```\n",
+                body,
+            )
+
+    def test_an_anchor_is_dropped_when_the_other_page_is_in_another_language(self) -> None:
+        pages = self.pages(a="# a\n\n[b](b.md#heading)\n", b_b="# b\n\n[a](a.md#节) [c](c.md#same)\n", b_c="# c\n")
+        self.assertIn("[b](/docs/b)\n", stager.published("a.md", pages, LOCALES[EN]))
+        self.assertIn("[a](/docs/a) [c](/docs/c#same)\n", stager.published("b.md", pages, LOCALES[EN]))
+
+    def test_a_link_to_no_page_stops_the_build(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"docs/public/zh/a\.md: no page for the link 'gone\.md'"):
+            stager.published("a.md", self.pages(a="# a\n\n[x](gone.md)\n"), LOCALES[EN])
+
+
+class SidebarTest(unittest.TestCase):
+    """The order comes from each README, and nothing is lost."""
+
+    def test_pages_follow_their_readme_and_the_api_reference_is_last(self) -> None:
+        texts = {
+            "README.md": "# r\n\n[u](users/README.md)\n",
+            "users/README.md": "# u\n\n[b](b.md) [a](a.md#x) [other](../api/README.md)\n",
+            "users/a.md": "# a\n",
+            "users/b.md": "# b\n",
+            "users/late.md": "# late\n",
+            "api/README.md": "# api\n\n[m](oldman.web.md)\n",
+            "api/oldman.web.md": "# m\n",
+        }
+        pages = {name: stager.Page(stager.PUBLIC_DOCS / "en" / name, text, False) for name, text in texts.items()}
+        strings = {locale.strings: dict.fromkeys(["nav.overview", *stager.SECTION_LABELS.values()], locale.strings) for locale in stager.LOCALES}
+        root, users, api = stager.sidebar(dict.fromkeys(stager.LOCALES, pages), strings)
+        self.assertEqual({"slug": "docs"}, root)
+        self.assertEqual(["docs/users", "docs/users/b", "docs/users/a", "docs/users/late"], [item["slug"] for item in users["items"]])
+        self.assertEqual(["docs/api", "docs/api/oldman.web"], [item["slug"] for item in api["items"]])
+        self.assertEqual({"zh-CN": "zh-Hans", "zh-TW": "zh-Hant"}, users["translations"])
+
+
+class DeadLinksTest(unittest.TestCase):
+    """The check of the built site finds what a reader would run into."""
+
+    def test_missing_pages_and_headings_are_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            dist = Path(directory)
+            (dist / "docs").mkdir()
+            (dist / "logo.svg").write_text("<svg/>")
+            links = ["/docs/b#y", "/docs/b.html", "/docs/b/", "/", "#x", "/logo.svg", "https://e.com/q", "/docs/c", "/docs/b#z", "b#%E8%8A%82"]
+            anchors = "".join(f'<a href="{link}">l</a>' for link in links)
+            (dist / "docs/a.html").write_text(f'<h1 id="x">a</h1>{anchors}', encoding="utf-8")
+            (dist / "docs/b.html").write_text('<h2 id="y">b</h2><h2 id="节">c</h2>', encoding="utf-8")
+            (dist / "index.html").write_text("<p>home</p>")
+            self.assertEqual(["/docs/a: no such heading on the page: /docs/b#z", "/docs/a: no page at /docs/c"], stager.dead_links(dist))
 
 
 if __name__ == "__main__":

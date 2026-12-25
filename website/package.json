@@ -3,28 +3,22 @@
   "version": "0.0.0",
   "private": true,
   "description": "Documentation site for Oldman, built from docs/public/<language>/",
+  "type": "module",
   "scripts": {
-    "stage": "uv run --project .. python ../scripts/build-docs-site.py",
+    "stage": "uv run --project .. python ../scripts/build-docs-site.py stage",
     "check": "uv run --project .. python ../scripts/build-docs-site.py check",
-    "start": "pnpm stage && docusaurus start",
-    "build": "pnpm stage && docusaurus build",
-    "serve": "docusaurus serve",
-    "clear": "docusaurus clear"
+    "verify": "uv run --project .. python ../scripts/build-docs-site.py verify",
+    "dev": "pnpm stage && astro dev",
+    "build": "pnpm stage && astro build && pnpm verify",
+    "preview": "astro preview"
   },
   "dependencies": {
-    "@docusaurus/core": "3.10.2",
-    "@docusaurus/plugin-client-redirects": "3.10.2",
-    "@docusaurus/preset-classic": "3.10.2",
-    "@easyops-cn/docusaurus-search-local": "0.55.3",
+    "@astrojs/markdown-satteri": "^0.5.1",
+    "@astrojs/starlight": "^0.43.4",
     "@fontsource/dm-sans": "^5.2.7",
-    "prism-react-renderer": "^2.4.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
-  },
-  "devDependencies": {
-    "@docusaurus/module-type-aliases": "3.10.2"
+    "astro": "^7.5.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.23.4"
   }
 }

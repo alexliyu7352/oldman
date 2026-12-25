@@ -1,0 +1,51 @@
+---
+import type { StarlightRouteData } from "@astrojs/starlight/route-data";
+
+const { entry, sidebar } = Astro.locals.starlightRoute;
+const { title, template } = entry.data;
+
+/** The names of the sidebar groups that lead to the current page. */
+const trail = (entries: StarlightRouteData["sidebar"]): string[] | undefined => {
+  for (const item of entries) {
+    if (item.type === "link") {
+      if (item.isCurrent) return [];
+    } else {
+      const rest = trail(item.entries);
+      if (rest) return [item.label, ...rest];
+    }
+  }
+};
+const groups = (trail(sidebar) ?? []).filter((label) => label !== title);
+---
+
+{/* A page without a sidebar brings its own heading */}
+{
+  template !== "splash" && (
+    <>
+      {groups.length > 0 && <p>{groups.join(" / ")}</p>}
+      <h1 id="_top">{title}</h1>
+    </>
+  )
+}
+
+<style>
+  p {
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--sl-color-gray-3);
+  }
+
+  h1 {
+    font-size: clamp(1.875rem, 1.4rem + 1.6vw, 2.25rem);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    color: var(--sl-color-white);
+  }
+
+  h1:lang(zh) {
+    letter-spacing: 0;
+  }
+</style>

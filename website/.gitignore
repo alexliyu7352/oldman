@@ -1,11 +1,9 @@
 node_modules/
-build/
-.docusaurus/
-.cache-loader/
+dist/
+.astro/
 
-# 由 scripts/build-docs-site.py 在构建期组装，源在 docs/public/<语言>/
-.staging/
-# 只有文档树本身是组装出来的；同目录的 current.json（侧边栏分区名的译文）是源文件。
-i18n/*/docusaurus-plugin-content-docs/current/
-# 繁体整个是组装时从简体转换出来的，界面文字也一样。
-i18n/zh-Hant/
+# 由 scripts/build-docs-site.py 在构建期组装：页面的源在 docs/public/<语言>/，侧边栏的顺序取自各目录的 README，
+# 繁体的界面文字由 zh-Hans.json 转换得到。
+src/content/docs/
+src/sidebar.json
+src/i18n/zh-Hant.json

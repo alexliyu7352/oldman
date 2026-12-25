@@ -1,0 +1,47 @@
+---
+// 404 页的内容：说明可能的原因，并给出文档与 API 两个入口。
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { localized, translator } from "../i18n/index.ts";
+import { NAVIGATION } from "../site.ts";
+
+const { locale } = Astro.props as { locale?: string };
+const t = translator(locale);
+const [docs, api] = NAVIGATION.map(({ path }) => localized(locale, path));
+---
+
+<StarlightPage frontmatter={{ title: t("notFound.title"), template: "splash", tableOfContents: false, pagefind: false }}>
+  <div class="not-content">
+    <h1 id="_top">{t("notFound.title")}</h1>
+    <p>{t("notFound.text")}</p>
+    <p><a href={docs}>{t("notFound.docs")}</a> <a href={api}>{t("notFound.api")}</a></p>
+  </div>
+</StarlightPage>
+
+<style>
+  div {
+    max-width: 40rem;
+    margin-inline: auto;
+    padding-block: clamp(3rem, 10vw, 8rem);
+  }
+
+  h1 {
+    font-size: clamp(1.875rem, 1.4rem + 1.6vw, 2.5rem);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--sl-color-white);
+  }
+
+  p {
+    margin-top: 1rem;
+    line-height: 1.7;
+    color: var(--sl-color-text);
+  }
+
+  a {
+    display: inline-block;
+    margin-inline-end: 1.25rem;
+    font-weight: 500;
+    color: var(--sl-color-text-accent);
+    text-underline-offset: 0.25em;
+  }
+</style>

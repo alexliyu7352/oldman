@@ -1,48 +1,45 @@
 name: Documentation site
 
-# Publishes website/ (the documentation site) to GitHub Pages after each final release, from that
-# release's tag, so the published documentation always matches the version on PyPI and npm.
+# Publishes website/ (the documentation site) to Cloudflare Pages when a push to main changes what the
+# site is made of, so a correction is online at once and does not wait for a release. A push that only
+# changes code leaves the site alone. The API reference is generated into docs/public/en/api/ and
+# committed there, so a change of the public interface updates the site as well.
 #
-# It follows the Release workflow instead of being a job inside it: a deployment runs from this
-# repository's default branch, which the github-pages environment allows by default, whereas a job of
-# the tag-triggered Release run would deploy from the tag and be refused by that environment's rules.
-# Run it by hand (workflow_dispatch) to publish the documentation from the selected branch or tag.
-#
-# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+# One-time setup: the Pages project "oldman-docs", and two Actions secrets: CLOUDFLARE_API_TOKEN
+# (a token whose only permission is Cloudflare Pages: Edit) and CLOUDFLARE_ACCOUNT_ID.
 
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - docs/public/**
+      - website/**
+      - scripts/build-docs-site.py
+      # The footer names the latest release.
+      - pyproject.toml
+      - .github/workflows/docs.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One deployment at a time; a newer release waits for the running one instead of cancelling it.
+# One deployment at a time; a newer push waits for the running one instead of cancelling it.
 concurrency:
-  group: pages
+  group: docs-site
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: build
-    # Prerelease tags carry a "-" (v0.6.0-rc.1): their documentation is not published.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && !contains(github.event.workflow_run.head_branch, '-'))
+  publish:
+    name: publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # For a release, head_branch is the tag the Release run was started by.
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
 
       # pnpm/action-setup reads "packageManager" from package.json (pnpm 9.12.3).
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: website/package.json
           cache: pnpm
           cache-dependency-path: website/pnpm-lock.yaml
       # website's build step assembles the pages with scripts/build-docs-site.py through uv.
@@ -53,20 +50,9 @@ jobs:
       - name: Build the site
         run: pnpm verify:docs
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: website/build
-
-  deploy:
-    name: deploy
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: npx --yes wrangler@4.177.0 pages deploy website/dist --project-name=oldman-docs --branch=main

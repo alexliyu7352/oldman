@@ -84,7 +84,11 @@ pnpm --filter oldman-admin build
 
 `.github/workflows/release.yml` 依次执行：校验标签名等于 `pyproject.toml` 版本；按提交标题生成发行说明（见下一节）；`pnpm build:python` 与 `pnpm pack:web`；`verify-wheel-contents`、`verify-sdist-contents`、`verify-python-package-install`（Python 3.12、3.13 与 3.14）、`verify-oldman-web-package`；全部通过后通过 Trusted Publishing（OIDC 身份，不保存长期令牌）发布到 PyPI 与 npm，并创建 GitHub Release：正文是生成的发行说明，附带三个产物和 `SHA256SUMS`。任何一步失败都不会发布任何内容；修复后删除该标签并重新打在新的提交上即可。
 
-文档站（`website/`）由 `.github/workflows/docs.yml` 发布到 GitHub Pages（`https://alexliyu7352.github.io/oldman/`）：Release 运行成功、而且标签是正式版（不含 `-`）时，它检出那个标签、运行 `pnpm verify:docs` 并部署，所以线上文档与 PyPI、npm 上的版本一致；预发布不更新文档。它跟在 Release 之后单独运行、而不是作为 Release 里的一个 job，是因为 Pages 的部署环境默认只允许从默认分支部署，从标签部署会被拒绝。需要在两次发版之间更新文档时，在 Actions 里手动运行它并选分支或标签。首次使用前在仓库 Settings → Pages 把 Source 设为 GitHub Actions。
+文档站（`website/`，用 Astro Starlight 构建）放在 Cloudflare Pages 的 `oldman-docs` 项目，地址是 `https://oldman.go5.si`。`.github/workflows/docs.yml` 在推送到 GitHub 的 `main`、而且这次推送改了网站的内容时构建并发布它，不等发版：`docs/public/`、`website/`、`scripts/build-docs-site.py`、`pyproject.toml` 或这个工作流本身。只改代码的推送不会触发它；API 参考是生成后提交到 `docs/public/en/api/` 的文件，所以公开接口有变化时网站也会更新。也可以在 Actions 里手动运行它。
+
+因此网站对应的是开发中的版本，可能提到还没发布的功能；页脚写着最新的发布版号，取自 `pyproject.toml`。工作流需要两个 Actions secret：`CLOUDFLARE_API_TOKEN`（只有 Cloudflare Pages 编辑权限的令牌）和 `CLOUDFLARE_ACCOUNT_ID`；没有设置时构建照常，发布那一步失败。
+
+在本地预览用 `pnpm --dir website dev`（先运行一次 `pnpm --dir website install`）；搜索只在构建后的网站里有，用 `pnpm --dir website build` 和 `pnpm --dir website preview` 查看。
 
 ### 提交标题与发行说明
 
@@ -153,7 +157,7 @@ pnpm verify:docs
 - web-package：当前版本 npm 产物及真实消费者验证。
 - python-package：当前版本 wheel/sdist 内容、Python 3.12 到 3.14 安装及内置 Admin Chrome 验证（Release 工作流运行其中不依赖浏览器的部分）。
 - scaffold-matrix：使用实际发行产物创建项目并验证生成服务，包含需要的浏览器环节。API 项目另用 `startapp` 的 mcp 模板加一个 App、照 [MCP 服务端](mcp.md) 接上 `install_mcp`，再用生成的 API key 按握手代与 2026-07-28 两代协议调用它的工具。
-- docs：安装 `website/` 自己的依赖并构建文档站的英文、简体中文和繁体中文三个语言（繁体不翻译，组装时由简体经 OpenCC 按台湾用语转换，代码块和行内代码保持原样）；死链让构建失败（锚点失效目前只警告，翻译期间未译页面回退中文，锚点暂时对不上）。CI 在 3.12 上也跑它。
+- docs：安装 `website/` 自己的依赖并构建文档站的英文、简体中文和繁体中文三个语言（繁体不翻译，组装时由简体经 OpenCC 按台湾用语转换，代码块和行内代码保持原样）；它要求的 Node 版本比框架其余部分新，写在 `website/package.json` 的 `engines`。站内链接指向不存在的页面或标题时构建失败；还没有译文的页面以另一种语言补上，链接到这些页面时去掉标题锚点，因为两种语言的标题不同。CI 在 3.12 上也跑它。
 
 包和脚手架阶段会建立隔离环境、下载依赖并构建，明显比普通单元测试消耗更多磁盘和内存。先检查可用空间、内存及已运行的服务，Chrome 一次只运行一个任务。不能给所有机器保证固定空间上限；环境和下载缓存会改变实际占用。
 

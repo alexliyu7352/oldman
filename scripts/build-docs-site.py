@@ -1,27 +1,22 @@
 #!/usr/bin/env python3
-"""Assemble the documentation site's content trees from `docs/public/<language>/`.
+"""Assemble the documentation site's content from `docs/public/<language>/`, and check the built site.
 
 The repository keeps one directory per language, so both are readable on GitHub at a
-sane path. Docusaurus wants something else: one directory for the default locale and
-one `i18n/<locale>/docusaurus-plugin-content-docs/current/` per other locale. This
-script is the adapter, and it is the only place that knows Docusaurus' shape — the
-repository layout never has to follow it.
+sane path. Starlight wants something else: one content tree with a directory per locale,
+a title in each page's frontmatter, and links that name the published address. This
+script is the adapter, so neither the repository layout nor the pages follow Starlight.
 
-It also does the thing Docusaurus cannot do for us. Docusaurus falls back per file to
-the default locale, but its relative `./x.md` and `../x.md` links do **not** follow
-that fallback (facebook/docusaurus#10907, still open), so a page that links across the
-translated/untranslated boundary breaks the build. Both staged trees are therefore
-**complete**: each locale's own file when it exists, the other language's file when it
-does not. No boundary exists, so no link can cross one.
+Every locale's tree is **complete**: its own file when it exists, the other language's
+file when it does not. No link can lead to a page that one language lacks.
 
-Traditional Chinese has no directory of its own. It is the staged Simplified tree, and
-the Simplified interface strings beside it, run through OpenCC with Taiwan vocabulary.
-Nothing of it is committed, so it cannot fall behind the Simplified pages.
+Traditional Chinese has no directory of its own. It is the Simplified tree, and the
+Simplified interface strings, run through OpenCC with Taiwan vocabulary. Nothing of it
+is committed, so it cannot fall behind the Simplified pages.
 
 Usage:
     build-docs-site.py check     report gaps and stale translations; exit 1 if any
-    build-docs-site.py stage     assemble the staged trees
-    build-docs-site.py           stage, reporting gaps without failing
+    build-docs-site.py stage     assemble the site's content, reporting gaps without failing
+    build-docs-site.py verify    look for links and anchors in website/dist that lead nowhere
 """
 
 from __future__ import annotations
@@ -33,40 +28,73 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
+from posixpath import dirname, join, normpath
+from typing import Any
+from urllib.parse import unquote, urljoin
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_DOCS = ROOT / "docs" / "public"
 WEBSITE = ROOT / "website"
 
-#: Repository directory name -> Docusaurus locale. The repository uses language codes;
-#: Docusaurus wants its own locale spelling, and only this map knows the difference.
-LANGUAGES = {"en": "en", "zh": "zh-Hans"}
-#: The locale served without a URL prefix. English first, per the site's audience.
+#: Staged content, the sidebar and the interface strings; the first two are not committed.
+CONTENT = WEBSITE / "src" / "content" / "docs"
+SIDEBAR = WEBSITE / "src" / "sidebar.json"
+STRINGS = WEBSITE / "src" / "i18n"
+DIST = WEBSITE / "dist"
+REPOSITORY = "https://github.com/alexliyu7352/oldman"
+
+#: Languages with a directory in docs/public, the site's default one first.
+LANGUAGES = ("en", "zh")
 DEFAULT_LANGUAGE = "en"
 #: Language a missing file falls back to. Documents are authored in Chinese and
 #: translated, so an untranslated page shows Chinese rather than disappearing.
 FALLBACK_LANGUAGE = "zh"
-#: Locale -> (the locale it is converted from, OpenCC configuration). s2twp converts
-#: characters and phrases to Taiwan usage: 函数 -> 函式, 数据 -> 資料, 线程 -> 執行緒.
-CONVERTED_LOCALES = {"zh-Hant": ("zh-Hans", "s2twp")}
+
+
+@dataclass(frozen=True)
+class Locale:
+    """One language of the site: where its pages come from and where they are published."""
+
+    #: Directory of the locale's pages and first part of their address; empty for the default language.
+    path: str
+    #: Name of its interface strings in website/src/i18n.
+    strings: str
+    #: Language tag of the pages; Starlight has its own interface strings under these tags.
+    tag: str
+    language: str
+    #: OpenCC configuration when the locale is converted. s2twp converts characters and
+    #: phrases to Taiwan usage: 函数 -> 函式, 数据 -> 資料, 线程 -> 執行緒.
+    conversion: str | None = None
+
+
+LOCALES = (
+    Locale("", "en", "en", "en"),
+    Locale("zh-Hans", "zh-Hans", "zh-CN", "zh"),
+    Locale("zh-Hant", "zh-Hant", "zh-TW", "zh", "s2twp"),
+)
+
+#: Every page is published below this path; the home page is the site's own.
+DOCS = "docs"
+#: Has a sidebar to itself (website/src/theme/route-data.ts), so the README above it need not list it.
+API = "api"
+#: Directories whose sidebar name is an interface string; any other uses the title of its README.
+SECTION_LABELS = {
+    "users": "home.guides.users.title",
+    "developers": "home.guides.developers.title",
+    "agents": "home.guides.agents.title",
+    API: "home.guides.api.title",
+}
 
 FENCE = re.compile(r"^\s*(```|~~~)")
 #: A code span, or the target of a Markdown link (`](target`).
 CODE_OR_LINK_TARGET = re.compile(r"(`+).+?\1|\]\(([^)\s]+)")
 URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-
-
-def staged_root(language: str) -> Path:
-    """Where Docusaurus expects this language's Markdown to be."""
-    if language == DEFAULT_LANGUAGE:
-        return WEBSITE / ".staging" / language
-    return locale_docs_root(LANGUAGES[language])
-
-
-def locale_docs_root(locale: str) -> Path:
-    """Where Docusaurus expects the Markdown of a locale other than the default one."""
-    return WEBSITE / "i18n" / locale / "docusaurus-plugin-content-docs" / "current"
+TITLE = re.compile(r"^#\s+(.+)$")
+#: What a page's description leaves out: link targets, and the marks of code and emphasis.
+MARKUP = re.compile(r"\]\([^)]*\)|[\[`*]")
 
 
 def source_files(language: str) -> dict[str, Path]:
@@ -116,34 +144,146 @@ def report(languages: dict[str, dict[str, Path]]) -> list[str]:
     return problems
 
 
-def stage(languages: dict[str, dict[str, Path]]) -> dict[str, int]:
-    """Write one complete tree per language, filling gaps from the other languages."""
-    every_name = sorted(set().union(*(set(files) for files in languages.values())))
-    filled: dict[str, int] = {}
+@dataclass(frozen=True)
+class Page:
+    """One page of a locale, still written as in the repository."""
 
-    for language in languages:
-        destination = staged_root(language)
-        if destination.exists():
-            shutil.rmtree(destination)
-        destination.mkdir(parents=True)
-        borrowed = 0
+    source: Path
+    text: str
+    #: The text is in another language, because this one has no such page yet.
+    borrowed: bool
 
-        for name in every_name:
-            source = languages[language].get(name)
-            if source is None:
-                # Prefer the authoring language, then anything that has the page at all.
-                order = [FALLBACK_LANGUAGE, *(lang for lang in languages if lang != FALLBACK_LANGUAGE)]
-                source = next((languages[lang][name] for lang in order if name in languages[lang]), None)
-                if source is None:  # pragma: no cover - name came from the union
-                    continue
-                borrowed += 1
-            target = destination / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
 
-        filled[language] = borrowed
+def pages_of(locale: Locale, languages: dict[str, dict[str, Path]]) -> dict[str, Page]:
+    """The complete tree of one locale, gaps filled from the other languages."""
+    convert = converter(locale.conversion) if locale.conversion else None
+    # Prefer the authoring language, then anything that has the page at all.
+    order = [locale.language, FALLBACK_LANGUAGE, *languages]
+    pages: dict[str, Page] = {}
+    for name in sorted(set().union(*(set(files) for files in languages.values()))):
+        language = next(language for language in order if name in languages[language])
+        source = languages[language][name]
+        text = source.read_text(encoding="utf-8")
+        borrowed = language != locale.language
+        # An English page shown in a converted locale has nothing to convert.
+        if convert is not None and not borrowed:
+            text = convert_markdown(text, convert)
+        pages[name] = Page(source, text, borrowed)
+    return pages
 
-    return filled
+
+def slug(name: str) -> str:
+    """The published path of a repository file: `users/admin.md` -> `docs/users/admin`."""
+    path = join(DOCS, name.removesuffix(".md"))
+    return path.removesuffix("/README")
+
+
+def title_of(page: Page) -> str:
+    """The page's first heading, without the marks of code spans."""
+    for line in page.text.splitlines():
+        if match := TITLE.match(line):
+            return match.group(1).strip().replace("`", "")
+    return page.source.stem
+
+
+def description_of(text: str) -> str:
+    """The first paragraph below the title, for search engines."""
+    for block in text.split("\n\n"):
+        if re.match(r"[^\s#>|`~<-]", block := block.strip()):
+            plain = " ".join(MARKUP.sub("", block).split())
+            return plain if len(plain) <= 160 else f"{plain[:159].rstrip()}…"
+    return ""
+
+
+def published(name: str, pages: dict[str, Page], locale: Locale) -> str:
+    """One page as Starlight reads it: frontmatter, no title of its own, links to published addresses.
+
+    Raises ValueError for a relative link that leads to no page.
+    """
+    page = pages[name]
+
+    def address(match: re.Match[str]) -> str:
+        target = match.group(2)
+        if target is None or target.startswith("#") or URL_SCHEME.match(target):
+            return match.group(0)
+        path, _, fragment = target.partition("#")
+        linked = normpath(join(dirname(name), path))
+        if linked not in pages:
+            raise ValueError(f"{page.source.relative_to(ROOT)}: no page for the link {target!r}")
+        # The headings of a page in another language are others, so their anchors do not exist.
+        if fragment and page.borrowed == pages[linked].borrowed:
+            return f"](/{join(locale.path, slug(linked))}#{fragment}"
+        return f"](/{join(locale.path, slug(linked))}"
+
+    lines: list[str] = []
+    fenced = titled = False
+    for line in page.text.splitlines(keepends=True):
+        if FENCE.match(line):
+            fenced = not fenced
+        elif not fenced and not titled and TITLE.match(line):
+            titled = True
+            continue
+        lines.append(line if fenced else CODE_OR_LINK_TARGET.sub(address, line))
+    body = "".join(lines).lstrip("\n")
+
+    fields = {
+        "title": title_of(page),
+        "description": description_of(body),
+        # The staged copy is not in the repository, so the link names the file it was made from.
+        "editUrl": f"{REPOSITORY}/edit/main/{page.source.relative_to(ROOT)}",
+    }
+    # A JSON string is a valid YAML string.
+    head = "".join(f"{key}: {json.dumps(value, ensure_ascii=False)}\n" for key, value in fields.items() if value)
+    return f"---\n{head}---\n\n{body}"
+
+
+def readme_order(text: str) -> list[str]:
+    """What a README lists of its own directory, in that order: files, and subdirectories once.
+
+    Links to other sections are cross references in the prose, not part of this directory.
+    """
+    order: list[str] = []
+    for match in re.finditer(r"\]\((?:\./)?([\w.\-/]+)\.md[^)]*\)", text):
+        entry = match.group(1).split("/")[0]
+        if entry not in ("..", "README") and entry not in order:
+            order.append(entry)
+    return order
+
+
+def sidebar(trees: dict[Locale, dict[str, Page]], strings: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
+    """The sidebar in Starlight's form: one group per directory, in the order its README lists the pages.
+
+    The README is where a reader is told what to read first, so the order is written there
+    and nowhere else. A page the README does not mention comes last, with a warning.
+    """
+    default = next(locale for locale in LOCALES if locale.language == DEFAULT_LANGUAGE)
+    names = sorted(trees[default])
+
+    def labelled(label: Callable[[Locale], str]) -> dict[str, Any]:
+        others = {locale.tag: label(locale) for locale in LOCALES if locale is not default}
+        return {"label": label(default), "translations": others}
+
+    def items(directory: str) -> list[dict[str, Any]]:
+        prefix = f"{directory}/" if directory else ""
+        present = list(dict.fromkeys(name[len(prefix) :].removesuffix(".md").split("/")[0] for name in names if name.startswith(prefix)))
+        present = [entry for entry in present if entry != "README" and f"{prefix}{entry}" != API]
+        listed = [entry for entry in readme_order(trees[default][f"{prefix}README.md"].text) if entry in present]
+        unlisted = [entry for entry in present if entry not in listed]
+        if unlisted:
+            print(f"note     {prefix}README.md does not list {', '.join(unlisted)}; shown last")
+        return [
+            group(f"{prefix}{entry}") if f"{prefix}{entry}/README.md" in names else {"slug": slug(f"{prefix}{entry}.md")}
+            for entry in [*listed, *unlisted]
+        ]
+
+    def group(directory: str) -> dict[str, Any]:
+        key = SECTION_LABELS.get(directory)
+        readme = f"{directory}/README.md"
+        label = labelled(lambda locale: strings[locale.strings][key] if key else title_of(trees[locale][readme]))
+        overview = {"slug": slug(readme), **labelled(lambda locale: strings[locale.strings]["nav.overview"])}
+        return {**label, "collapsed": "/" in directory, "items": [overview, *items(directory)]}
+
+    return [{"slug": DOCS}, *items(""), group(API)]
 
 
 def converter(configuration: str) -> Callable[[str], str]:
@@ -187,39 +327,94 @@ def convert_markdown(text: str, convert: Callable[[str], str]) -> str:
     return "".join(lines)
 
 
-def convert_locales() -> list[str]:
-    """Write every converted locale from the staged tree and interface strings of its source."""
-    written: list[str] = []
-    for locale, (source_locale, configuration) in CONVERTED_LOCALES.items():
-        convert = converter(configuration)
-        source, destination = WEBSITE / "i18n" / source_locale, WEBSITE / "i18n" / locale
-        if destination.exists():
-            shutil.rmtree(destination)
+def interface_strings() -> dict[str, dict[str, str]]:
+    """The interface strings of every locale; the converted ones are written beside their source.
 
-        # Interface strings: navbar, footer, sidebar categories, the home and 404 pages.
-        source_docs = locale_docs_root(source_locale)
-        for path in sorted(source.rglob("*.json")):
-            if path.is_relative_to(source_docs):
+    Raises ValueError when a language lacks a string that another one has.
+    """
+    strings: dict[str, dict[str, str]] = {}
+    source = {locale.language: locale.strings for locale in LOCALES if locale.conversion is None}
+    for locale in LOCALES:
+        path = STRINGS / f"{locale.strings}.json"
+        if locale.conversion is not None:
+            convert = converter(locale.conversion)
+            strings[locale.strings] = {key: convert(text) for key, text in strings[source[locale.language]].items()}
+            path.write_text(json.dumps(strings[locale.strings], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        else:
+            strings[locale.strings] = json.loads(path.read_text(encoding="utf-8"))
+        if different := set(strings[locale.strings]) ^ set(strings[LOCALES[0].strings]):
+            raise ValueError(f"interface strings not in every language: {', '.join(sorted(different))}")
+    return strings
+
+
+def stage(languages: dict[str, dict[str, Path]]) -> None:
+    """Write the content of every locale and the sidebar."""
+    strings = interface_strings()
+    trees = {locale: pages_of(locale, languages) for locale in LOCALES}
+    shutil.rmtree(CONTENT, ignore_errors=True)
+    for locale, pages in trees.items():
+        for name in pages:
+            # `docs/users.md` beside `docs/users/` is published as the page of that directory.
+            target = CONTENT / locale.path / f"{slug(name)}.md"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(published(name, pages, locale), encoding="utf-8")
+        borrowed = sum(page.borrowed for page in pages.values())
+        origin = f", converted with {locale.conversion}" if locale.conversion else ""
+        print(f"staged {locale.strings}: {len(pages)} pages ({borrowed} filled from another language{origin})")
+    SIDEBAR.write_text(json.dumps(sidebar(trees, strings), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+class Links(HTMLParser):
+    """The anchors of one built page and the addresses its links lead to."""
+
+    def __init__(self, page: Path) -> None:
+        super().__init__()
+        self.anchors: set[str] = set()
+        self.targets: set[str] = set()
+        self.feed(page.read_text(encoding="utf-8"))
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if identifier := values.get("id"):
+            self.anchors.add(identifier)
+        if tag == "a" and (target := values.get("href")):
+            self.targets.add(target)
+
+
+def dead_links(dist: Path) -> list[str]:
+    """Links between the built pages that lead to no page, or to an anchor the page does not have."""
+
+    def address(page: Path) -> str:
+        path = f"/{page.relative_to(dist).as_posix().removesuffix('.html')}"
+        return path.removesuffix("/index") or "/"
+
+    pages = {address(path): Links(path) for path in sorted(dist.rglob("*.html"))}
+    problems: list[str] = []
+    for page, links in pages.items():
+        for target in sorted(links.targets):
+            if URL_SCHEME.match(target) or target.startswith("//"):
                 continue
-            strings = json.loads(path.read_text(encoding="utf-8"))
-            for entry in strings.values():
-                entry["message"] = convert(entry["message"])
-            target = destination / path.relative_to(source)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps(strings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-        for path in sorted(source_docs.rglob("*.md")):
-            target = locale_docs_root(locale) / path.relative_to(source_docs)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(convert_markdown(path.read_text(encoding="utf-8"), convert), encoding="utf-8")
-        written.append(f"staged {locale} -> {destination.relative_to(ROOT)} (converted from {source_locale} with {configuration})")
-    return written
+            path, _, fragment = urljoin(page, unquote(target)).partition("#")
+            path = path.removesuffix(".html").rstrip("/") or "/"
+            if path not in pages:
+                if not (dist / path[1:]).is_file():
+                    problems.append(f"{page}: no page at {target}")
+            elif fragment and fragment not in pages[path].anchors:
+                problems.append(f"{page}: no such heading on the page: {unquote(target)}")
+    return problems
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", nargs="?", default="build", choices=("check", "stage", "build"))
+    parser.add_argument("action", choices=("check", "stage", "verify"))
     arguments = parser.parse_args()
+
+    if arguments.action == "verify":
+        problems = dead_links(DIST)
+        for problem in problems:
+            print(problem)
+        print(f"{len(problems)} links lead nowhere")
+        return 1 if problems else 0
 
     languages = {language: source_files(language) for language in LANGUAGES}
     if not languages[FALLBACK_LANGUAGE]:
@@ -235,11 +430,11 @@ def main() -> int:
     if arguments.action == "check":
         return 1 if any(not p.startswith("note ") for p in problems) else 0
 
-    filled = stage(languages)
-    for language, borrowed in sorted(filled.items()):
-        print(f"staged {language} -> {staged_root(language).relative_to(ROOT)} ({borrowed} filled from another language)")
-    for line in convert_locales():
-        print(line)
+    try:
+        stage(languages)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     return 0
 
 
