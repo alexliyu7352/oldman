@@ -267,8 +267,8 @@ def language_switch_url(request: Any, language: str, *, default_language: str, u
     """The current page in `language`: a path prefix when i18n paths are on, never a stale ?lang= override."""
     request_context = getattr(request, "ctx", None)
     clean_path = str(getattr(request_context, "clean_path", "") or getattr(request, "path", "") or "/")
-    if not clean_path.startswith("/"):
-        clean_path = f"/{clean_path}"
+    # A browser takes a path that starts with two slashes, or a slash and a backslash, for another host.
+    clean_path = "/" + clean_path.lstrip("/\\")
     target_path = clean_path
     if use_i18n_path and language != default_language:
         target_path = f"/{quote(language, safe='')}{clean_path}"

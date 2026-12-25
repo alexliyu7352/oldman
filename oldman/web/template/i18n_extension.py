@@ -94,12 +94,12 @@ class I18nExtension(Extension):
             return Markup("")
 
         current_language = service.resolve_language(str(getattr(request.ctx, "locale", "") or "")) or service.default_language
-        query_string = str(request.query_string or "")
-        full_path = f"{request.path}?{query_string}" if query_string else request.path
+        # oldman.web.i18n adds this extension to the environment, so its helper is imported here.
+        from oldman.web.i18n.translation import language_switch_url
+
         language_data: list[dict[str, Any]] = []
 
         for definition in service.definitions:
-            path = full_path if definition.code == service.default_language else f"/{definition.code}{full_path}"
             language_data.append(
                 {
                     "code": definition.code,
@@ -109,7 +109,7 @@ class I18nExtension(Extension):
                         definition.flag,
                         static_url=service.static_url,
                     ),
-                    "url": path,
+                    "url": language_switch_url(request, definition.code, default_language=service.default_language, use_i18n_path=True),
                     "is_current": definition.code == current_language,
                 }
             )
