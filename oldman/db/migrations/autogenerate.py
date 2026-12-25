@@ -1037,6 +1037,7 @@ def _with_constraint_names(connection: Connection, metadata: MetaData, operation
         },
     }
     taken.update(name.casefold() for name in existing.values())
+    adopted = {operation.table_name for operation in operations if isinstance(operation, ops.CreateTableOp)}
 
     def named(prefix: str, table: str, columns: Sequence[str]) -> str:
         name = f"{prefix}_{table}_{'_'.join(columns)}"
@@ -1056,7 +1057,8 @@ def _with_constraint_names(connection: Connection, metadata: MetaData, operation
         elif isinstance(operation, ops.CreateUniqueConstraintOp) and operation.constraint_name is None:
             operation.constraint_name = named("uq", operation.table_name, operation.columns)
         elif isinstance(operation, ops.CreateForeignKeyOp) and operation.constraint_name is None:
-            operation.constraint_name = named("fk", operation.source_table, operation.local_cols)
+            present = existing.get(("fk", operation.source_table, tuple(operation.local_cols))) if operation.source_table in adopted else None
+            operation.constraint_name = present or named("fk", operation.source_table, operation.local_cols)
         elif isinstance(operation, ops.CreateTableOp):
             table = operation.to_table()
             for constraint in sorted(table.constraints, key=lambda item: ",".join(column.name for column in getattr(item, "columns", ()))):

@@ -213,6 +213,17 @@ class MySQLForeignKeyMigrationTests(ForeignKeyMigrationCases):
             check='assert "foreignkey" not in source.split("def downgrade")[0], source',
         )
 
+    def test_adopted_tables_that_point_to_each_other_keep_the_names_in_the_database(self) -> None:
+        models = table("team", points_to("member.id", name="leader_id")) + table("member", points_to("team.id", name="team_id"))
+        column = "id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY"
+        for statement in (
+            f"CREATE TABLE team ({column}, leader_id INTEGER)",
+            f"CREATE TABLE member ({column}, team_id INTEGER, CONSTRAINT real_team FOREIGN KEY (team_id) REFERENCES team (id))",
+            "ALTER TABLE team ADD CONSTRAINT real_leader FOREIGN KEY (leader_id) REFERENCES member (id)",
+        ):
+            self.server.query(self.database, statement)
+        self.step(models, """source = generate("adopt"); assert "'real_team'" in source and "'real_leader'" in source, source""")
+
 
 def load_tests(loader: unittest.TestLoader, _tests: unittest.TestSuite, _pattern: str | None) -> unittest.TestSuite:
     """Leave out the shared cases, which name no database themselves."""
