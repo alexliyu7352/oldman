@@ -111,6 +111,8 @@ CORRECTIONS = (
 TITLE = re.compile(r"^#\s+(.+)$")
 #: What a page's description leaves out: link targets, and the marks of code and emphasis.
 MARKUP = re.compile(r"\]\([^)]*\)|[\[`*]")
+#: A block of code, from its first line to its last.
+CODE_BLOCK = re.compile(r"^ *(```|~~~).*\n(?:.*\n)*? *\1 *$", re.MULTILINE)
 
 
 def source_files(language: str) -> dict[str, Path]:
@@ -203,9 +205,9 @@ def title_of(page: Page) -> str:
 
 
 def description_of(text: str) -> str:
-    """The first paragraph below the title, for search engines."""
-    for block in text.split("\n\n"):
-        if re.match(r"[^\s#>|`~<-]", block := block.strip()):
+    """The first paragraph below the title, for search engines; it may begin with a code span, but is never a block of code."""
+    for block in CODE_BLOCK.sub("", text).split("\n\n"):
+        if re.match(r"[^\s#>|<-]", block := block.strip()):
             plain = " ".join(MARKUP.sub("", block).split())
             return plain if len(plain) <= 160 else f"{plain[:159].rstrip()}…"
     return ""

@@ -88,6 +88,12 @@ class PublishedPageTest(unittest.TestCase):
         self.assertIn('editUrl: "https://github.com/alexliyu7352/oldman/edit/main/docs/public/zh/users/a.md"', head)
         self.assertEqual("第一段 [b](/zh-Hans/docs/users/a)。\n\n## 二\n", body)
 
+    def test_the_description_is_the_first_paragraph_and_never_code(self) -> None:
+        for before in ("", "```python\nx = 1\n\ny = 2\n```\n\n", "~~~\na\n\nb\n~~~\n\n", "- a\n\n  ```css\n  a: b\n\n  c: d\n  ```\n\n"):
+            with self.subTest(before):
+                page = stager.published("a.md", self.pages(a=f"# a\n\n{before}`x.y` is\n*first*.\n\nMore.\n"), LOCALES[EN])
+                self.assertIn('\ndescription: "x.y is first."\n', page)
+
     def test_links_name_the_published_address_in_the_same_language(self) -> None:
         text = "# a\n\n[1](b.md#节) [2](../README.md) [3](README.md) [4](https://e.com/x.md) [5](#节) `[6](b.md)`\n\n```md\n[7](b.md)\n```\n"
         pages = self.pages(users__a=text, users__b="# b\n", users__README="# u\n", README="# r\n")
