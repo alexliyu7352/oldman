@@ -430,7 +430,7 @@ async def tasks(request):
     return json(request.app.tasks.status())
 ```
 
-有多个 worker 时，每个服务进程各自运行一份 `add()` 的任务。任务抛出的异常（取消除外）连同堆栈写入 `oldman_server.error` 日志，并发出 `server.exception.report`，见[上报异常](errors-and-logging.md#上报异常)。
+有多个 worker 时，每个服务进程各自运行一份 `add()` 的任务。`spawn()` 与 `add()` 的任务抛出的异常（取消除外）连同堆栈写入 `oldman_server.error` 日志，并发出 `server.exception.report`，见[上报异常](errors-and-logging.md#上报异常)。
 
 ### 只运行一次：spawn()
 
@@ -451,12 +451,14 @@ async def tasks(request):
 
 ### 服务器停止时
 
-请求全部结束之前，任务继续运行，请求也可以启动新的任务。之后 `add()` 的任务被取消，服务器等它们的 `finally` 执行完；`spawn()` 的任务可以做完，从停止开始算起超过 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）仍在运行的也被取消，日志里有它们的名称。所有任务结束之后才执行 `after_server_stop`，所以任务收尾时还能用监听器里建立的连接。
+请求全部结束（或者因超时被取消）之前，任务继续运行，请求也可以启动新的任务。之后 `add()` 的任务被取消；`spawn()` 的任务可以做完，从 `before_server_stop` 监听器执行完算起超过 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）仍在运行的也被取消，日志里有它们的名称。
+
+被取消的任务可以在 `finally` 里收尾，服务器最多等一个 `GRACEFUL_SHUTDOWN_TIMEOUT`；因为超时才被取消的 `spawn()` 任务至少有 1 秒。到时还没有结束的任务不再等，日志里有一条警告。随后执行 `after_server_stop`，所以任务收尾时还能用监听器里建立的连接，条件是在期限内完成。
 
 进程被强制结束时也不能丢的工作，要放进进程之外的队列，例如数据库表或消息队列。
 
 ### Sanic 的 app.add_task()
 
-`app.add_task(task, name=None)` 与 `app.get_task(name)`、`await app.cancel_task(name)`、`app.purge_tasks()` 照旧可用，底层是同一个管理器。`task` 可以是协程对象，也可以是协程函数等可调用对象：可调用对象接受一个参数时以应用调用它，否则不带参数调用。它们只运行一次；服务器停止时被取消，不会等到做完：有名称的在停止一开始就取消，其余的在最后一个请求之后取消。
+`app.add_task(task, name=None)` 与 `app.get_task(name)`、`await app.cancel_task(name)`、`app.purge_tasks()` 照旧可用，底层是同一个管理器。`task` 可以是协程对象，也可以是协程函数等可调用对象：可调用对象接受一个参数时以应用调用它，否则不带参数调用。它们只运行一次；服务器停止时被取消，不会等到做完：有名称的在停止一开始就取消，其余的在最后一个请求之后取消，收尾的期限与上面相同。它们抛出的异常只发出 `server.exception.report`，服务器不写错误日志。
 
 应用运行之前调用 `add_task()` 返回 None，任务在每个服务进程开始服务之后（`after_server_start` 时）启动；这时不能带 `name`，带了会抛出 `RuntimeError`。传协程函数而不是协程对象，每个服务进程才各自得到一个新的协程。
