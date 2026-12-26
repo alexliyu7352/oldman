@@ -72,12 +72,10 @@
 
 /* Colours that follow the light or dark theme */
 @theme inline {
-  --color-canvas: var(--sl-color-bg);
   --color-ink: var(--sl-color-white);
   --color-body: var(--sl-color-text);
   --color-muted: var(--sl-color-gray-3);
   --color-line: var(--sl-color-hairline);
-  --color-subtle: var(--subtle);
   --color-hover: var(--hover);
   --color-link: var(--sl-color-text-accent);
 }

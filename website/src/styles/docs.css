@@ -131,6 +131,9 @@ body {
 .sidebar-content a[aria-current="page"],
 .sidebar-content a[aria-current="page"]:is(:hover, :focus) {
   background: color-mix(in srgb, var(--color-accent-500) 8%, transparent);
+}
+
+.sidebar-content .top-level a[aria-current="page"] {
   color: var(--sl-color-text-accent);
 }
 
@@ -357,6 +360,11 @@ mobile-starlight-toc:not(:has(li + li)) {
 /* The copy button sits in the title bar and is always shown there; without a bar it appears over the code */
 .expressive-code .has-title .copy {
   inset-block-start: 0;
+}
+
+/* Its own background would cover the lines of the bar */
+.expressive-code .has-title .copy button {
+  background: none;
 }
 
 .expressive-code .copy button {
