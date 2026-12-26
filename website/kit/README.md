@@ -81,10 +81,10 @@ A language:
 ## How pages are written
 
 - **Title**: the first line, `# ...`.
-- **Links** between pages are relative and name the file: `[Routing](../basics/routing.md#path-parameters)`.
+- **Links** between pages are relative and name the file, as in `../basics/routing.md#path-parameters`.
 - **Menu**: order and names come from the links in the `README.md` of each directory. A page it does not mention comes last, by its title, and `stage` says so.
 - **Notices** are GitHub's: `> [!NOTE]`, `[!IMPORTANT]`, `[!TIP]`, `[!WARNING]`, `[!CAUTION]`. A first line that is all bold becomes the title.
-- **Pictures** are in `<docs>/images/`: `![text](../../images/name.png)`.
+- **Pictures** are in `<docs>/images/` and written as Markdown pictures, not as HTML, with a relative address such as `../../images/name.png`.
 - **A translation** names what it was made from: `<!-- source: en/basics/routing.md @ <commit> -->`. `check` calls it stale when that file changed after the commit, or does not exist. Without the line, or in a clone that lacks the commit, the later of the two last changes decides.
 - **A page taken from another project** says so, and whether it has been checked: `<!-- from: <where from>; not verified -->` or `<!-- from: <where from>; verified with <what> -->`. The site shows a note on pages that are not verified; its texts are `unverified.title` and `unverified.text`, its link is `unverified` in `src/site.ts`. Both lines may stand in one page.
 
