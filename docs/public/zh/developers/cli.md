@@ -120,7 +120,7 @@ Demo 的 `WebService.get_default_commands()` 保留父类命令并增加 `dev`�
 ./run.sh web changepassword admin
 ```
 
-先迁移数据库，再创建账户。`changepassword admin` 中的 admin 应换成已经创建的真实用户名；不存在的用户会报错，不会顺便创建；改完后该用户已有的登录全部结束。`createsuperuser` 遇到重名同样报错，不会修改旧账户。密码使用隐藏输入并再次确认，不通过命令行明文参数传入；不合[新密码的规则](security.md#新密码的规则)时列出原因，再问要不要照用；仅生成数据库不自动创建默认管理员。脚本里用环境变量给密码：`createsuperuser --noinput --username … [--email …]` 读 `OLDMAN_SUPERUSER_PASSWORD`；`changepassword` 读[预置答案](tui.md#预置答案无人值守) `OLDMAN_ANSWER_CHANGEPASSWORD_PASSWORD`。都不从管道读密码。这些命令只依赖 App 注册和数据库，不要求挂载或启动 `/admin` 页面。
+先迁移数据库，再创建账户。`changepassword admin` 中的 admin 应换成已经创建的真实用户名；不存在的用户会报错，不会顺便创建；改完后该用户已有的登录全部结束。`createsuperuser` 遇到重名同样报错，不会修改旧账户。密码使用隐藏输入并再次确认，不通过命令行明文参数传入；不合[新密码的规则](security.md#新密码的规则)时列出原因，再问要不要照用；仅生成数据库不自动创建默认管理员。脚本里用环境变量给密码：`createsuperuser --noinput --username … [--email …]` 读 `OLDMAN_SUPERUSER_PASSWORD`；`changepassword` 读[预置答案](tui.md#预置答案无人值守) `OLDMAN_ANSWER_CHANGEPASSWORD_PASSWORD`。这样给的密码不合规则时只列出原因，不会停下来问。都不从管道读密码。这些命令只依赖 App 注册和数据库，不要求挂载或启动 `/admin` 页面。
 
 ## 自定义 App 命令
 
