@@ -27,11 +27,11 @@ COMMON_PASSWORDS_PATH = Path(__file__).with_name("common-passwords.txt.gz")
 
 
 class PasswordValidationError(ValueError):
-    """A new password breaks one or more rules; ``messages`` holds one sentence for each."""
+    """A new password breaks one or more rules; ``messages`` holds one sentence for each, and there is at least one."""
 
-    def __init__(self, *messages: str | LazyTranslation) -> None:
-        super().__init__(*messages)
-        self.messages = messages
+    def __init__(self, message: str | LazyTranslation, *more: str | LazyTranslation) -> None:
+        super().__init__(message, *more)
+        self.messages = (message, *more)
 
     def __str__(self) -> str:
         return " ".join(str(message) for message in self.messages)

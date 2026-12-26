@@ -57,6 +57,14 @@ class NotTheEmail:
             raise PasswordValidationError(self.reason)
 
 
+class NoReason:
+    """A project's rule that refuses without saying why."""
+
+    async def validate(self, password: str, user: Any | None) -> None:
+        del password, user
+        raise PasswordValidationError  # type: ignore[call-arg]
+
+
 class DjangoStyle:
     """What a rule copied from a Django project looks like."""
 
@@ -168,6 +176,11 @@ class SettingTest(unittest.TestCase):
                 _ = rules((path, options)).built_password_validators
         with self.assertRaisesRegex(SettingsError, "dotted import path"):
             rules(("LengthValidator", {}))
+
+    def test_a_refusal_without_a_reason_is_a_programming_error_not_a_pass(self) -> None:
+        """There would be nothing to show on the form, and the password must not go through."""
+        with self.assertRaisesRegex(TypeError, "message"):
+            problems(rules((f"{HERE}.NoReason", {})), "Str0ngPass2026")
 
     def test_rules_are_built_once_per_settings(self) -> None:
         settings = rules((f"{RULES}.CommonPasswordValidator", {}))

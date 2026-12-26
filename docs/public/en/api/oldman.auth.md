@@ -296,12 +296,12 @@ class · defined in `oldman.auth.password_validation`
 class PasswordValidationError(ValueError)
 ```
 
-A new password breaks one or more rules; ``messages`` holds one sentence for each.
+A new password breaks one or more rules; ``messages`` holds one sentence for each, and there is at least one.
 
 Constructor:
 
 ```python
-PasswordValidationError(*messages: str | LazyTranslation) -> None
+PasswordValidationError(message: str | LazyTranslation, *more: str | LazyTranslation) -> None
 ```
 
 ## `PasswordValidator`
