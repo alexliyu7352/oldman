@@ -259,7 +259,7 @@ Account links in project templates use the template global `account_urls(request
 
 ## Request authentication: request.ctx.user
 
-Before views, every request passes an authentication pipeline. Results occupy two fixed locations regardless of credentials:
+When the service enables Session or lists methods in `web.auth.authenticators`, every request passes an authentication pipeline before views. Results occupy two fixed locations regardless of credentials:
 
 - `request.ctx.user`: a signed-in user snapshot (`id`, `username`, `display_name`, `is_staff`, `is_superuser`, `role_ids`, and true `is_authenticated`), or an anonymous user with false `is_authenticated` and all permission flags false. It is a snapshot taken at authentication time, rather than a database row; reading it does not query the database. Fetch the full User by `id` when needed.
 - `request.ctx.auth`: recognized authenticator (`method`, such as `"session"`), or `None` when anonymous.
@@ -271,7 +271,7 @@ async def me(request: Request):
     return json({"id": request.ctx.user.id, "via": request.ctx.auth.method})
 ```
 
-The pipeline tries `web.auth.authenticators` in order. The first authenticator recognizing credentials decides; if none does, the request is anonymous. Without an explicit setting, it uses only `session` when Session is enabled, otherwise no authenticators. Listing `session` without enabling Session fails startup. Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `async authenticate(request)`, and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer.
+The pipeline tries `web.auth.authenticators` in order. The first authenticator recognizing credentials decides; if none does, the request is anonymous. Without an explicit setting, it uses only `session` when Session is enabled, otherwise no authenticators: there is then no pipeline and no `request.ctx.user` or `request.ctx.auth`, and reading them raises `AttributeError`. Listing `session` without enabling Session fails startup. Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `async authenticate(request)`, and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer.
 
 ```yaml
 web:
@@ -521,4 +521,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ e98a2a55 -->
+<!-- source: zh/developers/web.md @ a55b2d76 -->
