@@ -183,7 +183,7 @@ When it receives SIGTERM or SIGINT (or `app.stop()` is called), the server proce
 2. Stops accepting new connections and closes idle connections.
 3. Keeps serving busy connections (including pipelined requests that have already arrived) and waits, for up to `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default), until in-flight requests finish and their responses are written. A busy connection is closed after its last response, which carries `Connection: close`.
 4. Cancels the handlers that are still running after the deadline: their requests get no answer at all, and the connections are simply closed. Behind nginx, nginx resends idempotent requests to other workers (the default `error` of `proxy_next_upstream`). After cancelling, it waits at most 1 more second. A handler that ignores the cancellation and keeps running is left behind (a warning is logged), and the server stops as usual.
-5. Cancels the named tasks registered with `app.add_task()` and waits for them to end (for at most one more `GRACEFUL_SHUTDOWN_TIMEOUT`).
+5. Finishes the background tasks: the tasks of `app.tasks.add()` and `app.add_task()` are cancelled, and the server waits for their cleanup to complete; the tasks of `app.tasks.spawn()` may run to completion, for at most `GRACEFUL_SHUTDOWN_TIMEOUT` counted from step 1 (see [background tasks](middleware-and-listeners.md#when-the-server-stops)).
 6. Runs the `after_server_stop` listeners and exits.
 
 SIGTERM and SIGINT received during the shutdown are ignored.
@@ -249,4 +249,4 @@ sudo systemctl enable --now app
 - After the main process starts stopping, it waits at most 2 × `GRACEFUL_SHUTDOWN_TIMEOUT` + 5 seconds (65 seconds in the example above) and then forcibly ends the processes that are still running (for example, a worker stuck in code that does not await in `before_server_start`). `TimeoutStopSec` (90 seconds by default) must be longer than this limit, so raise `TimeoutStopSec` when you raise `GRACEFUL_SHUTDOWN_TIMEOUT`.
 - When `PRELOAD` is set (see [Native host](native-host.md#memory-allocator)), the program executes itself once more, which works under systemd as well. You can also write `Environment=LD_PRELOAD=...` directly in the unit.
 
-<!-- source: zh/oldman-server/deployment.md @ ee8ed455 -->
+<!-- source: zh/oldman-server/deployment.md @ 92c72aaa -->

@@ -307,7 +307,7 @@ With it, `logger.info("stock refreshed")` writes one line such as `{"timestamp":
 When the main process starts serving, it logs one INFO line to `oldman_server.root` with the application name, the address, the run mode, and the number of workers, for example:
 
 ```text
-oldman-server 0.1.3: shop on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.1.4: shop on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 This line is logged only once, by the process that starts the server. It is not logged again by worker processes or after an auto-reload.
@@ -328,4 +328,4 @@ Main |2026-10-27 15:41:11 -0700 INFO: 127.0.0.1:54960 GET http://shop/?page=2 20
 
 The access log adds one more log record to every request. Behind a front proxy such as nginx, the proxy usually writes the access log, and you keep it off on the application side.
 
-<!-- source: zh/oldman-server/errors-and-logging.md @ ee8ed455 -->
+<!-- source: zh/oldman-server/errors-and-logging.md @ 92c72aaa -->

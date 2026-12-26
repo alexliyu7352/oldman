@@ -391,25 +391,35 @@ These handlers run in order in the request's own Task (the framework waits for t
 
 ## Background tasks
 
-`app.add_task(task, name=None)` attaches a task to the application. `task` can be a coroutine object, or a callable such as a coroutine function. A callable that accepts one argument is called with the application; otherwise it is called without arguments.
+`app.tasks` runs coroutines outside requests: `spawn()` runs one once, and `add()` keeps one running with the server. Both methods take a coroutine function and its arguments, not a coroutine object: write `spawn(send_receipt, order_id)`, not `spawn(send_receipt(order_id))`.
 
 ```python
 import asyncio
+import logging
 
 from oldman_server import OldmanServer
 from oldman_server.response import json
 
 app = OldmanServer("shop")
+shop_log = logging.getLogger("shop")
 
-async def refresh_rates(app):
-    while True:
-        app.ctx.rates = {"USD": 1.0, "EUR": 0.92}
-        await asyncio.sleep(60)
-
-@app.after_server_start
-async def start_refresh(app):
+@app.before_server_start
+async def prepare(app):
     app.ctx.rates = {}
-    app.add_task(refresh_rates, name="refresh_rates")
+
+async def refresh_rates():
+    app.ctx.rates = {"USD": 1.0, "EUR": 0.92}
+
+app.tasks.add("refresh_rates", refresh_rates, restart_delay=60)
+
+async def send_receipt(order_id):
+    await asyncio.sleep(0.2)
+    shop_log.info("receipt for order %s sent", order_id)
+
+@app.post("/orders/<order_id:int>")
+async def order(request, order_id):
+    request.app.tasks.spawn(send_receipt, order_id)
+    return json({"accepted": order_id})
 
 @app.get("/rates")
 async def rates(request):
@@ -417,28 +427,38 @@ async def rates(request):
 
 @app.get("/tasks")
 async def tasks(request):
-    request.app.purge_tasks()
-    return json(sorted(task.get_name() for task in request.app.tasks))
+    return json(request.app.tasks.status())
 ```
 
-When `add_task()` is called while the server is running, the task is created on the current event loop right away and the `asyncio.Task` is returned. A task given a `name` is registered on the application:
+With multiple workers, each server process runs its own copy of the `add()` tasks. An exception raised by a task (other than cancellation) is written with its traceback to the `oldman_server.error` log and sends `server.exception.report`; see [reporting exceptions](errors-and-logging.md#reporting-exceptions).
 
-- `app.get_task(name)` returns it, and raises `OldmanServerException` when it cannot be found (with `raise_exception=False` it returns None instead).
-- `await app.cancel_task(name)` cancels it and waits for it to end.
-- `app.tasks` lists the registered tasks, and `app.purge_tasks()` removes those that have finished or been cancelled.
-- When the server stops, or startup fails or is interrupted, the registered tasks are cancelled once, and the server waits for them to end (including the cleanup in `finally`) before it runs `after_server_stop`, so the cleanup can still use the connections that were opened in listeners. It waits at most `GRACEFUL_SHUTDOWN_TIMEOUT`; tasks still running by then are no longer waited for, and a warning is logged.
+### Run once: spawn()
 
-A task without a name is not registered, so the code that created it must keep the returned Task and cancel it. An exception raised by a task (other than cancellation) sends `server.exception.report`; see [reporting exceptions](errors-and-logging.md#reporting-exceptions).
+`app.tasks.spawn(func, *args, name=None, **kwargs)` starts the function right away and returns its `asyncio.Task`. You do not have to keep it: `app.tasks` holds a reference to it until it ends. When `name` is given and a task with the same name is still running, it raises `ValueError`.
 
-You can also call `add_task()` before the server starts (when the event loop is not running yet):
+Call it on the event loop, for example in handlers, listeners, and other tasks; otherwise it raises `RuntimeError`. From another thread, use `loop.call_soon_threadsafe(app.tasks.spawn, func)`.
 
-```python
-async def warm_up(app):
-    app.ctx.warmed = True
+### Run with the server: add()
 
-app.add_task(warm_up)
-```
+`app.tasks.add(name, func, *args, restart_delay=30, max_restarts=-1, **kwargs)` can be called before the application runs, and the function then starts after the `before_server_start` listeners; when the server is already running, it starts right away.
 
-In this case `add_task()` returns None, and the task starts in each server process after it starts serving (at `after_server_start`). A task added this way cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
+After the function ends, it is started again, whether it returned normally or failed, and two starts are at least `restart_delay` seconds apart. So the function can contain its own loop (and is started again after an error), or do its work once and return, like `refresh_rates` above, which runs every 60 seconds. `max_restarts` limits the number of times it is started again, and 0 means it is not started again.
 
-<!-- source: zh/oldman-server/middleware-and-listeners.md @ ee8ed455 -->
+- `await app.tasks.stop(name)` cancels the task and waits for it to end, and the registration is kept; when it is called in a `before_server_start` listener, the task does not start.
+- `await app.tasks.start(name)` starts a task that is not running; a running one is stopped and then started afresh.
+- `await app.tasks.remove(name)` stops the task and removes the registration.
+- `app.tasks.status()` gives, by name, the `status` (`running`, `restarting`, `stopped`, `completed`, `failed`), `restarts`, and `started_at` of each task.
+
+### When the server stops
+
+Until all requests have finished, tasks keep running, and requests can still start new ones. After that, the `add()` tasks are cancelled, and the server waits for their `finally` blocks to complete. The `spawn()` tasks may run to completion; those still running more than `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) after the stop began are cancelled too, and the log contains their names. `after_server_stop` runs only after all tasks have ended, so tasks can still use the connections opened in listeners while they wrap up.
+
+Work that must not be lost even when the process is forcibly killed belongs in a queue outside the process, such as a database table or a message queue.
+
+### Sanic's app.add_task()
+
+`app.add_task(task, name=None)`, together with `app.get_task(name)`, `await app.cancel_task(name)`, and `app.purge_tasks()`, works as before, on top of the same manager. `task` can be a coroutine object, or a callable such as a coroutine function: a callable that accepts one argument is called with the application; otherwise it is called without arguments. These tasks run only once. When the server stops, they are cancelled and not waited for to finish their work: named ones are cancelled as soon as the stop begins, and the others after the last request.
+
+When `add_task()` is called before the application runs, it returns None, and the task starts in each server process after it starts serving (at `after_server_start`). In this case it cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
+
+<!-- source: zh/oldman-server/middleware-and-listeners.md @ 92c72aaa -->
