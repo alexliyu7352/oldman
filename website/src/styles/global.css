@@ -12,12 +12,12 @@
   --breakpoint-md: 50rem;
   --breakpoint-lg: 72rem;
 
-  --font-sans:
-    "Public Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC Variable",
-    "Noto Sans CJK SC", sans-serif;
+  --font-sans: "Public Sans", var(--han), sans-serif;
+  /* Tree lines and arrows are not in our file of JetBrains Mono. They come from a system font whose
+     characters are as wide (Consolas is narrower), not from the Chinese font, where they are wider. */
   --font-mono:
-    "JetBrains Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans SC Variable",
-    "Noto Sans CJK SC", monospace;
+    "JetBrains Mono", Menlo, "Courier New", "Liberation Mono",
+    "DejaVu Sans Mono", var(--han), monospace;
 
   --color-gray-50: oklch(0.984 0.002 240);
   --color-gray-100: oklch(0.965 0.003 240);
@@ -51,20 +51,22 @@
       transform: translateY(0.625rem);
     }
   }
-
 }
 
 /* Chinese: no tight tracking, and lines break at spaces and punctuation, not inside a word */
 @custom-variant zh (&:lang(zh));
 
+:root {
+  --han:
+    "PingFang SC", "Microsoft YaHei", "Noto Sans SC Variable",
+    "Noto Sans CJK SC";
+}
+
 /* Traditional Chinese has fonts of its own: in the Simplified ones its characters take the mainland shapes */
 :root:lang(zh-TW) {
-  --font-sans:
-    "Public Sans", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC Variable",
-    "Noto Sans CJK TC", sans-serif;
-  --font-mono:
-    "JetBrains Mono", "PingFang TC", "Microsoft JhengHei",
-    "Noto Sans TC Variable", "Noto Sans CJK TC", monospace;
+  --han:
+    "PingFang TC", "Microsoft JhengHei", "Noto Sans TC Variable",
+    "Noto Sans CJK TC";
 }
 
 /* Colours that follow the light or dark theme */
