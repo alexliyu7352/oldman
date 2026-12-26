@@ -1,7 +1,7 @@
 name: Documentation redirect
 
-# The documentation moved to https://oldman.go5.si. The README of release 0.9.0 on PyPI and npm still
-# links to the old address on GitHub Pages, so every old address leads to the same page of the new site.
+# The documentation moved to https://oldman.go5.si. The README of release 0.9.0 on PyPI still links
+# to the old address on GitHub Pages, so every old address leads to the same page of the new site.
 #
 # A push of this file publishes the redirects; they do not change with the documentation.
 
