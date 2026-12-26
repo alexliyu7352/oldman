@@ -264,7 +264,10 @@ def not_verified(text: str) -> bool:
 
 
 def with_asides(text: str) -> str:
-    """GitHub's notices as Starlight's. A first line that is all bold becomes the title of the notice."""
+    """GitHub's notices as Starlight's. A first line that is all bold becomes the title of the notice.
+
+    Raises ValueError for a kind GitHub does not have.
+    """
     out: list[str] = []
     lines = text.split("\n")
     fenced = False
@@ -278,14 +281,16 @@ def with_asides(text: str) -> str:
         if notice is None:
             out.append(line)
             continue
-        indent = notice.group(1)
+        indent, kind = notice.groups()
+        if kind not in ASIDES:
+            raise ValueError(f"no notice is called [!{kind}], only {', '.join(ASIDES)}")
         body: list[str] = []
         while lines and lines[0].startswith(f"{indent}>"):
             body.append(lines.pop(0).removeprefix(f"{indent}>").removeprefix(" "))
         title = re.fullmatch(r"\*\*([^*]+)\*\*", body[0]) if body else None
         label = f"[{title.group(1)}]" if title else ""
         content = body[1:] if title else body
-        out += [f"{indent}{part}".rstrip() for part in (f":::{ASIDES[notice.group(2)]}{label}", *content, ":::")]
+        out += [f"{indent}{part}".rstrip() for part in (f":::{ASIDES[kind]}{label}", *content, ":::")]
     return "\n".join(out)
 
 
@@ -308,9 +313,13 @@ def original_address(site: Site, name: str, page: Page) -> str:
 def published(site: Site, name: str, pages: dict[str, Page], locale: Locale) -> str:
     """One page as Starlight reads it: frontmatter, no title of its own, links to published addresses.
 
-    Raises ValueError for a relative link that leads to no page and no picture.
+    Raises ValueError for a relative link that leads to no page and no picture, and for an unknown notice.
     """
     page = pages[name]
+    try:
+        text = with_asides(page.text)
+    except ValueError as error:
+        raise ValueError(f"{page.source.relative_to(site.root)}: {error}") from error
     staged_in = (site.content / locale.path / slug(name)).parent
 
     def address(match: re.Match[str]) -> str:
@@ -331,7 +340,7 @@ def published(site: Site, name: str, pages: dict[str, Page], locale: Locale) -> 
 
     lines: list[str] = []
     fenced = titled = False
-    for line in with_asides(page.text).splitlines(keepends=True):
+    for line in text.splitlines(keepends=True):
         if FENCE.match(line):
             fenced = not fenced
         elif not fenced and not titled and TITLE.match(line):
@@ -389,6 +398,9 @@ def sidebar(site: Site, trees: dict[Locale, dict[str, Page]], strings: dict[str,
     """
     default = site.locales[0]
     names = sorted(trees[default])
+    for directory in ("", site.own_menu):
+        if directory is not None and join(directory, "README.md") not in names:
+            raise ValueError(f"no language has the page {join(directory, 'README.md')}, which gives the order and the names of a menu")
 
     def labelled(label: Callable[[Locale], str]) -> dict[str, Any]:
         others = {locale.tag: label(locale) for locale in site.locales if locale is not default}
@@ -481,18 +493,23 @@ def convert_markdown(text: str, convert: Callable[[str], str]) -> str:
 def interface_strings(site: Site) -> dict[str, dict[str, str]]:
     """The interface strings of every locale; the converted ones are written beside their source.
 
-    Raises ValueError when a language lacks a string that another one has.
+    Raises ValueError when a language lacks a string that another one has, and for a conversion of nothing.
     """
     strings: dict[str, dict[str, str]] = {}
-    source = {locale.directory: locale.strings for locale in site.locales if locale.conversion is None}
-    for locale in site.locales:
+    source: dict[str, str] = {}
+    # The converted ones last: any language may be the default one, which is the first in the settings.
+    for locale in sorted(site.locales, key=lambda locale: locale.conversion is not None):
         path = site.home / "src" / "i18n" / f"{locale.strings}.json"
-        if locale.conversion is not None:
+        if locale.conversion is None:
+            source[locale.directory] = locale.strings
+            strings[locale.strings] = json.loads(path.read_text(encoding="utf-8"))
+        elif locale.directory not in source:
+            raise ValueError(f"site.json: {locale.tag} is converted, but no other language has the directory {locale.directory!r}")
+        else:
             convert = converter(locale.conversion)
             strings[locale.strings] = {key: convert(text) for key, text in strings[source[locale.directory]].items()}
             path.write_text(json.dumps(strings[locale.strings], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        else:
-            strings[locale.strings] = json.loads(path.read_text(encoding="utf-8"))
+    for locale in site.locales:
         if different := set(strings[locale.strings]) ^ set(strings[site.locales[0].strings]):
             raise ValueError(f"interface strings not in every language: {', '.join(sorted(different))}")
     return strings

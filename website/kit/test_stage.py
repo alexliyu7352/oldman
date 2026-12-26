@@ -215,6 +215,10 @@ class NoticeTest(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(text, stager.with_asides(text))
 
+    def test_a_kind_github_does_not_have_stops_the_build(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"docs/public/en/users/a.md: no notice is called \[!INFO\], only NOTE, "):
+            body("# a\n\n> [!INFO]\n> text\n")
+
     def test_the_links_in_it_are_published_too(self) -> None:
         self.assertEqual(":::tip\n[b](/docs/users/a)\n:::\n", body("# a\n\n> [!TIP]\n> [b](a.md)\n"))
 
@@ -293,6 +297,35 @@ class SidebarTest(unittest.TestCase):
     def test_a_directory_without_a_readme_stops_the_build(self) -> None:
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "directory users has no README"):
             stager.sidebar(SMALL, {SMALL.locales[0]: pages(README="# r\n", users__a="# a\n")}, {"en": {"nav.overview": "Overview"}})
+
+    def test_a_menu_without_a_readme_stops_the_build(self) -> None:
+        for site, tree, missing in (
+            (SMALL, pages(a="# a\n"), "README.md"),
+            (replace(SMALL, own_menu="reference"), pages(README="# r\n"), "reference/README.md"),
+        ):
+            with self.subTest(missing), self.assertRaisesRegex(ValueError, f"no language has the page {missing}"):
+                stager.sidebar(site, {site.locales[0]: tree}, {"en": {"nav.overview": "Overview"}})
+
+
+class InterfaceStringsTest(unittest.TestCase):
+    """The texts outside of the pages, of which a converted language has none of its own."""
+
+    def strings(self, *paths: str) -> dict[str, dict[str, str]]:
+        """Those of a site with these languages, the default one first."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        site = replace(SITE, home=Path(directory.name), locales=tuple(LOCALES[path] for path in paths))
+        texts = site.home / "src" / "i18n"
+        texts.mkdir(parents=True)
+        (texts / "zh-Hans.json").write_text('{"a": "数据"}', encoding="utf-8")
+        return stager.interface_strings(site)
+
+    def test_a_converted_language_may_be_the_default_one(self) -> None:
+        self.assertEqual({"zh-Hans": {"a": "数据"}, "zh-Hant": {"a": "資料"}}, self.strings(ZH_HANT, ZH_HANS))
+
+    def test_a_conversion_of_nothing_is_an_error(self) -> None:
+        with self.assertRaisesRegex(ValueError, "zh-TW is converted, but no other language has the directory 'zh'"):
+            self.strings(ZH_HANT)
 
 
 class ReportTest(unittest.TestCase):
