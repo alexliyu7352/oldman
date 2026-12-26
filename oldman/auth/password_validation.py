@@ -12,7 +12,7 @@ from __future__ import annotations
 import gzip
 import inspect
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from difflib import SequenceMatcher
 from functools import cache
 from pathlib import Path
@@ -41,10 +41,7 @@ class PasswordValidator(Protocol):
     """One rule, built from its entry in ``password_validators`` with ``options`` as keyword arguments.
 
     ``validate`` 在密码不合规则时抛 ``PasswordValidationError``，合格就什么也不做。``user`` 是这个密码所属的账户；
-    新建账户时它还没有存进数据库，只有表单里填的字段。没有账户可言时是 None。
-
-    类上可以另有 ``input_attributes``：一个字典，写进密码输入框的 HTML 属性（``minlength``、``pattern`` 这类），
-    让浏览器在提交之前就先拦一次。
+    新建账户时它还没有存进数据库，只有表单里填的字段。没有账户可言，或新建账户的表单还有别的错误时是 None。
     """
 
     async def validate(self, password: str, user: Any | None) -> None: ...
@@ -58,7 +55,6 @@ class LengthValidator:
             raise ValueError("LengthValidator needs 1 <= min_length <= max_length")
         self.min_length = min_length
         self.max_length = max_length
-        self.input_attributes = {"minlength": min_length} | ({} if max_length is None else {"maxlength": max_length})
 
     async def validate(self, password: str, user: Any | None) -> None:
         del user
@@ -71,8 +67,6 @@ class LengthValidator:
 
 class LettersAndNumbersValidator:
     """The password has at least one letter (a-z, either case) and one digit."""
-
-    input_attributes = {"pattern": r"(?=.*[A-Za-z])(?=.*[0-9]).*"}
 
     async def validate(self, password: str, user: Any | None) -> None:
         del user
@@ -167,18 +161,6 @@ def resolve_password_validators(*, auth_settings: AuthSettings | None = None) ->
     return _auth_settings(auth_settings).built_password_validators
 
 
-def password_input_attributes(*, auth_settings: AuthSettings | None = None) -> dict[str, Any]:
-    """The HTML attributes that let the browser check a new password before it is sent.
-
-    两条规则给出同一个属性时，以排在前面的为准；另一条仍由服务器检查。
-    """
-    attributes: dict[str, Any] = {}
-    for validator in reversed(resolve_password_validators(auth_settings=auth_settings)):
-        declared: Mapping[str, Any] = getattr(validator, "input_attributes", {})
-        attributes.update(declared)
-    return attributes
-
-
 async def validate_password(password: str, user: Any | None, *, auth_settings: AuthSettings | None = None) -> None:
     """Check a new password against every configured rule; raise one error with all the reasons.
 
@@ -202,7 +184,6 @@ __all__ = [
     "PasswordValidationError",
     "PasswordValidator",
     "UserAttributeSimilarityValidator",
-    "password_input_attributes",
     "resolve_password_validators",
     "validate_password",
 ]

@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import ANY, AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from pydantic import ValidationError as SettingsError
 
@@ -22,7 +22,6 @@ from oldman.auth import (
     PasswordResetTokenGenerator,
     PasswordValidationError,
     encode_user_id,
-    password_input_attributes,
     validate_password,
 )
 from oldman.auth.models import User
@@ -187,21 +186,6 @@ class SettingTest(unittest.TestCase):
         settings = rules((f"{RULES}.CommonPasswordValidator", {}))
         self.assertIs(settings.built_password_validators, settings.built_password_validators)
         self.assertIs(CommonPasswordValidator().passwords, CommonPasswordValidator().passwords, "the list is read once")
-
-    def test_the_browser_gets_the_attributes_of_the_configured_rules_only(self) -> None:
-        self.assertEqual({"minlength": 8, "maxlength": 128, "pattern": ANY}, password_input_attributes(auth_settings=AuthSettings()))
-        settings = rules(
-            (f"{RULES}.LengthValidator", {"min_length": 12}), (f"{RULES}.LengthValidator", {"min_length": 10}), (f"{HERE}.NotTheEmail", {})
-        )
-        self.assertEqual({"minlength": 12, "maxlength": 128}, password_input_attributes(auth_settings=settings), "the first in the list wins")
-
-        user = User(username="mia")
-        configured = UserPasswordForm(user=user, auth_settings=settings)
-        default = UserPasswordForm(user=user, auth_settings=AuthSettings())
-        self.assertEqual(12, configured.password.render_kw["minlength"])
-        self.assertNotIn("pattern", configured.password.render_kw)
-        self.assertEqual(8, default.password.render_kw["minlength"], "one form's attributes do not leak into the next")
-        self.assertNotIn("minlength", default.confirm_password.render_kw)
 
 
 class EveryPageThatTakesANewPasswordTest(unittest.TestCase):

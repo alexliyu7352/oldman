@@ -12,7 +12,6 @@ from oldman.auth.password_reset import (
 from oldman.auth.password_validation import (
     PasswordValidationError,
     PasswordValidator,
-    password_input_attributes,
     validate_password,
 )
 from oldman.auth.permissions import (
@@ -76,7 +75,6 @@ __all__ = [
     "get_user_by_username",
     "has_staff_access",
     "is_ordinary_user",
-    "password_input_attributes",
     "touch_last_login",
     "set_user_active",
     "set_user_password",

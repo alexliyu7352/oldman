@@ -9,7 +9,6 @@ from typing import Any
 from oldman.auth import AuthSettings
 from oldman.auth.models import User
 from oldman.web.auth import SessionPasswordForm, UserPasswordForm, user_create_form_class
-from oldman.web.components.forms import PasswordField
 
 RULES = "oldman.auth.password_validation"
 CreateForm: Any = user_create_form_class(User)
@@ -68,27 +67,6 @@ class NewAccountFormTest(unittest.TestCase):
             {"username": ["This field is required."], "password": ["Password must be 8-128 characters"]}, self.errors(NamesThemselves, "", "abc")
         )
         self.assertEqual({}, self.errors(NamesThemselves, "mia.keller", "Str0ngPass2026"))
-
-    def test_a_password_input_declared_again_keeps_its_own_attributes(self) -> None:
-        class Plain(UserPasswordForm):
-            password = PasswordField("New password")
-
-        class Styled(UserPasswordForm):
-            password = PasswordField("New password", render_kw={"minlength": 4, "placeholder": "At least 12"})
-
-        account = {"user": User(username="mia"), "auth_settings": AuthSettings()}
-        self.assertEqual({"minlength", "maxlength", "pattern"}, set(Plain(**account).password.render_kw))
-        styled = Styled(**account).password.render_kw
-        self.assertEqual((4, 128, "At least 12"), (styled["minlength"], styled["maxlength"], styled["placeholder"]))
-
-    def test_the_browser_checks_the_password_of_a_new_account_too(self) -> None:
-        settings = AuthSettings.model_validate(
-            {"password_validators": [{"validator": f"{RULES}.LengthValidator", "options": {"min_length": 12, "max_length": 64}}]}
-        )
-        form = CreateForm(auth_settings=settings)
-        self.assertEqual((12, 64), (form.password.render_kw["minlength"], form.password.render_kw["maxlength"]))
-        self.assertTrue(form.password.render_kw["required"], "what the form declares is still there")
-        self.assertNotIn("minlength", form.confirm_password.render_kw)
 
 
 if __name__ == "__main__":

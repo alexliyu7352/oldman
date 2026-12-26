@@ -237,16 +237,6 @@ def normalize_email(value: str | None) -> str | None
 
 One spelling per address: stripped and lowercased; blank becomes None. Every writer of User.email uses it.
 
-## `password_input_attributes`
-
-function · defined in `oldman.auth.password_validation`
-
-```python
-def password_input_attributes(*, auth_settings: AuthSettings | None=None) -> dict[str, Any]
-```
-
-The HTML attributes that let the browser check a new password before it is sent.
-
 ## `PasswordResetSettings`
 
 class · defined in `oldman.auth.settings`

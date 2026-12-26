@@ -13,7 +13,6 @@ from oldman.auth import (
     AuthSettings,
     PasswordValidationError,
     normalize_email,
-    password_input_attributes,
     set_user_password,
     user_identity,
     user_identity_matches,
@@ -41,12 +40,6 @@ from oldman.web.components.forms import (
 )
 from oldman.web.components.forms.models import model_field_for_column
 from oldman.web.components.forms.validators import DataRequired, InputRequired, Length, Optional, ValidationError
-
-
-def _show_password_rules(form: Any, auth_settings: AuthSettings | None) -> None:
-    """Put the HTML attributes of the configured rules on the form's new-password input; its own ``render_kw`` wins."""
-    # A new dict: the declared render_kw belongs to the class, so every form of the process shares it.
-    form.password.render_kw = {**password_input_attributes(auth_settings=auth_settings), **(form.password.render_kw or {})}
 
 
 async def _check_new_password(form: Any, user: Any, auth_settings: AuthSettings | None) -> None:
@@ -86,11 +79,10 @@ class UserPasswordForm(TailwindForm):
     )
 
     def __init__(self, *args: Any, user: Any, auth_settings: AuthSettings | None = None, **kwargs: Any) -> None:
-        """Keep the account whose password this is, and let the browser check the configured rules too."""
+        """Keep the account whose password this is."""
         super().__init__(*args, **kwargs)
         self.user = user
         self.auth_settings = auth_settings
-        _show_password_rules(self, auth_settings)
 
     async def clean(self) -> None:
         """Apply the configured rules and require the confirmation to match."""
@@ -205,11 +197,9 @@ class UserModelForm(TailwindModelForm):
     username: Any
 
     def __init__(self, *args: Any, auth_settings: AuthSettings | None = None, **kwargs: Any) -> None:
-        """Offer roles only where the service installs the roles App; a create form also shows the password rules."""
+        """Offer roles only where the service installs the roles App."""
         super().__init__(*args, **kwargs)
         self.auth_settings = auth_settings
-        if "password" in self._fields:
-            _show_password_rules(self, auth_settings)
         self._roles_prepared = False
         if "roles" in self._fields and not roles_installed(getattr(self.request, "app", None)):
             del self["roles"]
