@@ -9,7 +9,16 @@ from typing import Any, cast
 from sqlalchemy import func, select
 from sqlalchemy import inspect as sqlalchemy_inspect
 
-from oldman.auth import normalize_email, set_user_password, user_identity, user_identity_matches
+from oldman.auth import (
+    AuthSettings,
+    PasswordValidationError,
+    normalize_email,
+    password_input_attributes,
+    set_user_password,
+    user_identity,
+    user_identity_matches,
+    validate_password,
+)
 from oldman.db import explicit_primary_key_column, session_dialect
 from oldman.i18n import gettext, gettext_lazy
 from oldman.web.auth.permissions import can_manage_user, permissions_not_held, roles_installed
@@ -31,42 +40,47 @@ from oldman.web.components.forms import (
     TailwindTableFilterForm,
 )
 from oldman.web.components.forms.models import model_field_for_column
-from oldman.web.components.forms.validators import DataRequired, InputRequired, Length, Optional, Regexp, ValidationError
+from oldman.web.components.forms.validators import DataRequired, InputRequired, Length, Optional, ValidationError
 
-PASSWORD_PATTERN = r"^(?=.*[A-Za-z])(?=.*\d).{8,128}$"
-PASSWORD_MESSAGE = cast(
-    str,
-    gettext_lazy("Password must be 8-128 characters and include letters and numbers"),
-)
+
+def _show_password_rules(form: Any, auth_settings: AuthSettings | None) -> None:
+    """Put the HTML attributes of the configured rules on the form's new-password input."""
+    # A new dict: the declared render_kw belongs to the class, so every form of the process shares it.
+    form.password.render_kw = {**form.password.render_kw, **password_input_attributes(auth_settings=auth_settings)}
+
+
+async def _check_new_password(form: Any, user: Any, auth_settings: AuthSettings | None) -> None:
+    """Report every configured rule the entered password breaks on the ``password`` field.
+
+    字段本身已经有错（没填）时不再检查。确认栏只要求与新密码一致，规则不在那里重复报一遍。
+    """
+    password = form.cleaned_data.get("password")
+    if password is not None:
+        try:
+            await validate_password(str(password), user, auth_settings=auth_settings)
+        except PasswordValidationError as error:
+            for message in error.messages:
+                form.add_error("password", message)
+    if form.password.data != form.confirm_password.data:
+        form.add_error("confirm_password", gettext("Passwords do not match"))
 
 
 class UserPasswordForm(TailwindForm):
-    """Validate a new password through the shared Web account policy."""
+    """A new password for one account, entered twice, under the Auth setting ``password_validators``.
+
+    ``user`` 是要改密码的账户，必须传：有的规则拿新密码和账户的资料比较，不传就会不声不响地失效。
+    ``auth_settings`` 省略时用已安装的 Auth App 的设置。
+    """
 
     password = PasswordField(
         cast(str, gettext_lazy("New Password")),
-        validators=[
-            DataRequired(),
-            Length(min=8, max=128),
-            Regexp(PASSWORD_PATTERN, message=PASSWORD_MESSAGE),
-        ],
-        render_kw={
-            "required": True,
-            "minlength": 8,
-            "maxlength": 128,
-            "pattern": PASSWORD_PATTERN,
-            "autocomplete": "new-password",
-        },
+        validators=[DataRequired()],
+        render_kw={"required": True, "autocomplete": "new-password"},
     )
     confirm_password = PasswordField(
         cast(str, gettext_lazy("Confirm Password")),
-        validators=[DataRequired(), Length(min=8, max=128)],
-        render_kw={
-            "required": True,
-            "minlength": 8,
-            "maxlength": 128,
-            "autocomplete": "new-password",
-        },
+        validators=[DataRequired()],
+        render_kw={"required": True, "autocomplete": "new-password"},
     )
 
     field_layout = (
@@ -74,10 +88,16 @@ class UserPasswordForm(TailwindForm):
         FieldLayout("confirm_password", "md:col-span-12"),
     )
 
+    def __init__(self, *args: Any, user: Any, auth_settings: AuthSettings | None = None, **kwargs: Any) -> None:
+        """Keep the account whose password this is, and let the browser check the configured rules too."""
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.auth_settings = auth_settings
+        _show_password_rules(self, auth_settings)
+
     async def clean(self) -> None:
-        """Require the confirmation to match the new password."""
-        if self.password.data != self.confirm_password.data:
-            self.add_error("confirm_password", gettext("Passwords do not match"))
+        """Apply the configured rules and require the confirmation to match."""
+        await _check_new_password(self, self.user, self.auth_settings)
 
 
 class SessionPasswordForm(UserPasswordForm):
@@ -191,9 +211,12 @@ class UserModelForm(TailwindModelForm):
     roles: Any
     username: Any
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """Offer roles only where the service installs the roles App."""
+    def __init__(self, *args: Any, auth_settings: AuthSettings | None = None, **kwargs: Any) -> None:
+        """Offer roles only where the service installs the roles App; a create form also shows the password rules."""
         super().__init__(*args, **kwargs)
+        self.auth_settings = auth_settings
+        if "password" in self._fields:
+            _show_password_rules(self, auth_settings)
         self._roles_prepared = False
         if "roles" in self._fields and not roles_installed(getattr(self.request, "app", None)):
             del self["roles"]
@@ -301,8 +324,11 @@ class UserModelForm(TailwindModelForm):
                 self.add_error("is_staff", gettext("cannot remove current user staff access"))
             if self.cleaned_data.get("is_superuser") is False:
                 self.add_error("is_superuser", gettext("cannot remove current user superuser access"))
-        if "confirm_password" in self._fields and self.password.data != self.confirm_password.data:
-            self.add_error("confirm_password", gettext("Passwords do not match"))
+        if "password" in self._fields:
+            # The account does not exist yet; the rules that compare the password with it read what the form says so far.
+            account = self.model()
+            self.populate_obj(account)
+            await _check_new_password(self, account, self.auth_settings)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:
         """Persist profile fields and hash the create-form password."""
@@ -431,23 +457,13 @@ def _user_model_form_class(
         fields.update(
             password=PasswordField(
                 cast(str, gettext_lazy("Password")),
-                validators=[
-                    DataRequired(),
-                    Length(min=8, max=128),
-                    Regexp(PASSWORD_PATTERN, message=PASSWORD_MESSAGE),
-                ],
-                render_kw={
-                    "required": True,
-                    "minlength": 8,
-                    "maxlength": 128,
-                    "pattern": PASSWORD_PATTERN,
-                    "autocomplete": "new-password",
-                },
+                validators=[DataRequired()],
+                render_kw={"required": True, "autocomplete": "new-password"},
             ),
             confirm_password=PasswordField(
                 cast(str, gettext_lazy("Confirm Password")),
-                validators=[DataRequired(), Length(min=8, max=128)],
-                render_kw={"required": True, "minlength": 8, "maxlength": 128, "autocomplete": "new-password"},
+                validators=[DataRequired()],
+                render_kw={"required": True, "autocomplete": "new-password"},
             ),
         )
         field_layout.extend(
@@ -475,8 +491,6 @@ __all__ = [
     "BOOLEAN_FILTER_CHOICES",
     "EDITABLE_USER_FIELDS",
     "LoginForm",
-    "PASSWORD_MESSAGE",
-    "PASSWORD_PATTERN",
     "SessionPasswordForm",
     "UserFilterForm",
     "UserModelForm",

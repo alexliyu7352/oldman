@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from oldman_server import OldmanServer
 
 import oldman.conf as conf
+from oldman.auth import AuthSettings
 from oldman.auth.models import User
 from oldman.i18n.registry import LanguageRegistry
 from oldman.web.auth import LoginFlow, PasswordResetFlow
@@ -210,6 +211,7 @@ class AccountPagesTest(LanguagePathTestCase):
         user = User(id=7, username="mia")
         with (
             patch("oldman.web.auth.user_session.get_user_by_id", AsyncMock(return_value=user)),
+            patch("oldman.auth.password_validation._auth_settings", return_value=AuthSettings()),
             patch("oldman.web.auth.user_session.check_user_password", AsyncMock(return_value=True)),
             patch("oldman.web.auth.user_session.change_user_password", AsyncMock(return_value=user)),
             patch("oldman.web.auth.user_session.revoke_user_logins", AsyncMock(return_value=True)),

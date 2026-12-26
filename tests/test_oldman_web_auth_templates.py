@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from oldman.auth import AuthSettings
 from oldman.web.auth import UserPasswordForm, UserSessionProfile
 from oldman.web.template import default_template_environment, render_component_template
 
@@ -70,11 +71,11 @@ class SharedUserSessionTemplateTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_password_fragment_uses_shared_form_renderer_and_clean_identity_layout(self) -> None:
         """The current-user Modal should retain password toggles without badge styling."""
-        form = UserPasswordForm(request=SimpleNamespace(ctx=SimpleNamespace(csrf_token="csrf-token")))
         user = SimpleNamespace(
             username="very_long_account_name",
             email="alice@example.test",
         )
+        form = UserPasswordForm(request=SimpleNamespace(ctx=SimpleNamespace(csrf_token="csrf-token")), user=user, auth_settings=AuthSettings())
 
         html = str(
             await render_component_template(

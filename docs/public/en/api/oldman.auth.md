@@ -51,14 +51,16 @@ class · defined in `oldman.auth.settings`
 class AuthSettings(BaseModel)
 ```
 
-Select the sole concrete User model used by one service.
+The User model of one service and the rules its accounts follow.
 
 Members:
 
 - `user_model: str = Field(default='oldman.auth.models.User', min_length=1, description='Import path of the configured U…`
+- `password_validators: list[PasswordValidatorConfig] = Field(default_factory=_default_password_validators, description='Rules a new password must meet, wh…`
 - `password_reset: PasswordResetSettings = Field(default_factory=PasswordResetSettings, description='Password reset link lifetime and request …`
 - `login: LoginSettings = Field(default_factory=LoginSettings, description='Failed sign-in limits per client address and per …`
 - `classmethod def normalize_user_model_path(value: str) -> str` — Strip the import path and require a module attribute.
+- `property built_password_validators: tuple[PasswordValidator, ...]` — The configured rules, built once per settings instance.
 
 ## `change_user_password`
 
@@ -235,6 +237,16 @@ def normalize_email(value: str | None) -> str | None
 
 One spelling per address: stripped and lowercased; blank becomes None. Every writer of User.email uses it.
 
+## `password_input_attributes`
+
+function · defined in `oldman.auth.password_validation`
+
+```python
+def password_input_attributes(*, auth_settings: AuthSettings | None=None) -> dict[str, Any]
+```
+
+The HTML attributes that let the browser check a new password before it is sent.
+
 ## `PasswordResetSettings`
 
 class · defined in `oldman.auth.settings`
@@ -275,6 +287,52 @@ Members:
 - `property expiry: int`
 - `def make_token(user: Any) -> str` — Token for `user` issued now.
 - `def check_token(user: Any, token: str | None) -> bool` — True when `token` was made for the user's current state and has not expired.
+
+## `PasswordValidationError`
+
+class · defined in `oldman.auth.password_validation`
+
+```python
+class PasswordValidationError(ValueError)
+```
+
+A new password breaks one or more rules; ``messages`` holds one sentence for each.
+
+Constructor:
+
+```python
+PasswordValidationError(*messages: str | LazyTranslation) -> None
+```
+
+## `PasswordValidator`
+
+class · defined in `oldman.auth.password_validation`
+
+```python
+class PasswordValidator(Protocol)
+```
+
+One rule, built from its entry in ``password_validators`` with ``options`` as keyword arguments.
+
+Members:
+
+- `async def validate(password: str, user: Any | None) -> None`
+
+## `PasswordValidatorConfig`
+
+class · defined in `oldman.auth.settings`
+
+```python
+class PasswordValidatorConfig(BaseModel)
+```
+
+One rule for new passwords and the options it is built with.
+
+Members:
+
+- `validator: str = Field(description='Import path of the password validator class')`
+- `options: dict[str, Any] = Field(default_factory=dict, description='Keyword arguments the class is built with')`
+- `classmethod def normalize_validator_path(value: str) -> str` — Strip the import path and require a module attribute.
 
 ## `Permission`
 
@@ -399,6 +457,16 @@ class UserModelContractError(TypeError)
 ```
 
 Raised when a concrete User changes the stable database identity.
+
+## `validate_password`
+
+function · defined in `oldman.auth.password_validation`
+
+```python
+async def validate_password(password: str, user: Any | None, *, auth_settings: AuthSettings | None=None) -> None
+```
+
+Check a new password against every configured rule; raise one error with all the reasons.
 
 ## `validate_user_delete`
 
@@ -704,6 +772,96 @@ def password_reset_settings(auth_settings: AuthSettings | None=None) -> Password
 ```
 
 The reset settings of the given or the installed Auth app.
+
+## Module `oldman.auth.password_validation`
+
+Rules a new password must meet, after django.contrib.auth.password_validation.
+
+Import with `from oldman.auth.password_validation import <name>`.
+
+### `CommonPasswordValidator`
+
+class · defined in `oldman.auth.password_validation`
+
+```python
+class CommonPasswordValidator
+```
+
+The password is not in a list of common ones, by default the 20,000 that Django ships.
+
+Constructor:
+
+```python
+CommonPasswordValidator(password_list_path: str | Path=COMMON_PASSWORDS_PATH) -> None
+```
+
+Members:
+
+- `async def validate(password: str, user: Any | None) -> None`
+
+### `LengthValidator`
+
+class · defined in `oldman.auth.password_validation`
+
+```python
+class LengthValidator
+```
+
+The password has at least ``min_length`` characters and, unless ``max_length`` is None, at most that many.
+
+Constructor:
+
+```python
+LengthValidator(min_length: int=8, max_length: int | None=128) -> None
+```
+
+Members:
+
+- `async def validate(password: str, user: Any | None) -> None`
+
+### `LettersAndNumbersValidator`
+
+class · defined in `oldman.auth.password_validation`
+
+```python
+class LettersAndNumbersValidator
+```
+
+The password has at least one letter (a-z, either case) and one digit.
+
+Members:
+
+- `async def validate(password: str, user: Any | None) -> None`
+
+### `resolve_password_validators`
+
+function · defined in `oldman.auth.password_validation`
+
+```python
+def resolve_password_validators(*, auth_settings: AuthSettings | None=None) -> tuple[PasswordValidator, ...]
+```
+
+The rules in force, of the given settings or the installed Auth App's; the first call builds them.
+
+### `UserAttributeSimilarityValidator`
+
+class · defined in `oldman.auth.password_validation`
+
+```python
+class UserAttributeSimilarityValidator
+```
+
+The password is not much like the account's own details: ``user_attributes``, whole or any word of them.
+
+Constructor:
+
+```python
+UserAttributeSimilarityValidator(user_attributes: Sequence[str]=('username', 'email', 'display_name'), max_similarity: float=0.7) -> None
+```
+
+Members:
+
+- `async def validate(password: str, user: Any | None) -> None`
 
 ## Module `oldman.auth.user_permissions`
 

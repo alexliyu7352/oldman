@@ -18,7 +18,7 @@ from sqlalchemy.sql.sqltypes import String, Text
 
 from oldman.apps.admin.crud import coerce_value
 from oldman.apps.admin.permissions import has_admin_permission
-from oldman.auth import Permission, declare_permission, get_permission, validate_user_model
+from oldman.auth import AuthSettings, Permission, declare_permission, get_permission, validate_user_model
 from oldman.db import APP_LABEL_INFO_KEY, ModelMetadata, explicit_primary_key_column, resolve_model_display_names, session_dialect
 from oldman.i18n import gettext, gettext_lazy
 from oldman.web.auth.permissions import has_perm
@@ -426,6 +426,8 @@ class AdminUserModelAdmin(ModelAdmin):
     show_form_card_header = False
     # Users and roles share the auth group whichever App holds the project's User model.
     menu_group = "auth"
+    # Set when the site installs its routes; None is the installed Auth App's settings.
+    auth_settings: AuthSettings | None = None
 
     @property
     def verbose_name(self) -> str:
@@ -510,15 +512,15 @@ class AdminUserModelAdmin(ModelAdmin):
         from oldman.web.auth.forms import user_create_form_class, user_edit_form_class
 
         form_class = user_create_form_class(self.model, session=session) if instance is None else user_edit_form_class(self.model)
-        form = form_class.from_request(request, instance=instance, session=session)
+        form = form_class.from_request(request, instance=instance, session=session, auth_settings=self.auth_settings)
         form.current_user_id = request_user_id(request)
         return form
 
-    def build_password_form(self, request: Any, *, session: Any = None):
-        """Bind the shared password-policy form."""
+    def build_password_form(self, request: Any, *, instance: Any, session: Any = None):
+        """Bind the shared password form for one account."""
         from oldman.web.auth.forms import UserPasswordForm
 
-        return UserPasswordForm.from_request(request, session=session)
+        return UserPasswordForm.from_request(request, session=session, user=instance, auth_settings=self.auth_settings)
 
     def get_form_success_payload(self, instance: Any, *, created: bool, admin_prefix: str) -> dict[str, Any]:
         """Preserve the source user Form redirect, toast and notification contract."""

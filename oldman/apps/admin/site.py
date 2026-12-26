@@ -248,6 +248,9 @@ class AdminSite:
             from oldman.auth.apps import app as auth_app
 
             auth_settings = auth_app.settings
+        for registered in self.each_model_admin():
+            if isinstance(registered.admin, AdminUserModelAdmin):
+                registered.admin.auth_settings = auth_settings
         if admin_settings is None:
             from oldman.apps.admin.apps import app as admin_app
 
@@ -744,7 +747,7 @@ class AdminSite:
                         )
                     if not await current_admin.has_change_permission(request, instance):
                         return await access_denied_response(request, login_url=login_path)
-                    form = current_admin.build_password_form(request, session=session)
+                    form = current_admin.build_password_form(request, instance=instance, session=session)
                     modal_html = await render_fragment(
                         request,
                         "oldman/auth/partials/password_form.html",
@@ -775,7 +778,7 @@ class AdminSite:
                         return await access_denied_response(request, login_url=login_path)
                     if not can_manage_user(request, instance):
                         return form_error_response(gettext("Permission denied", request=request))
-                    form = current_admin.build_password_form(request, session=session)
+                    form = current_admin.build_password_form(request, instance=instance, session=session)
                     if not await form.validate():
                         return json(form.to_api_response().to_dict())
                     # A hash takes tens of milliseconds; in a worker thread it keeps no other request waiting.

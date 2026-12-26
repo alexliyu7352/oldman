@@ -92,7 +92,7 @@ async def render_session_password_modal(
             gettext("Current session user not found.", request=request),
         )
 
-    form = SessionPasswordForm(request=request)
+    form = SessionPasswordForm(request=request, user=user, auth_settings=auth_settings)
     modal_html = await render_component_template(
         form,
         "oldman/auth/partials/password_form.html",
@@ -124,10 +124,6 @@ async def update_session_password(
 
     `login_url` is where the browser goes afterwards; omitted, the site's `web.account.login_url`.
     """
-    form = SessionPasswordForm.from_request(request)
-    if not await form.validate():
-        return json(form.to_api_response().to_dict())
-
     session_data = authenticated_session(request)
     user_id = _authenticated_user_id(session_data)
     current = await get_user_by_id(user_id, auth_settings=auth_settings, db_manager=db_manager)
@@ -136,6 +132,9 @@ async def update_session_password(
             gettext("Current session user not found", request=request),
             status=404,
         )
+    form = SessionPasswordForm.from_request(request, user=current, auth_settings=auth_settings)
+    if not await form.validate():
+        return json(form.to_api_response().to_dict())
     if not await check_user_password(current, str(form.cleaned_data["current_password"])):
         message = gettext("Current password is incorrect.", request=request)
         return form_error_response(message, errors={"current_password": message})

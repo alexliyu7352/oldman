@@ -12,7 +12,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.apps`](oldman.apps.md) | 5 | @author:alex |
 | [`oldman.apps.admin`](oldman.apps.admin.md) | 17 | Built-in Admin application. |
 | [`oldman.apps.roles`](oldman.apps.roles.md) | 21 | Roles: named sets of permissions that users hold. |
-| [`oldman.auth`](oldman.auth.md) | 64 | Framework authentication models and identity services. |
+| [`oldman.auth`](oldman.auth.md) | 74 | Framework authentication models and identity services. |
 | [`oldman.cache`](oldman.cache.md) | 15 | Native cache contracts. |
 | [`oldman.cache.backends`](oldman.cache.backends.md) | 5 |  |
 | [`oldman.cli`](oldman.cli.md) | 35 | Lazy public entry point for the Oldman command line. |
@@ -44,7 +44,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.utils`](oldman.utils.md) | 14 | @author:alex |
 | [`oldman.web`](oldman.web.md) | 26 | What oldman adds to the server for applications: class views, route registration, the action protocol, templates. |
 | [`oldman.web.api`](oldman.web.api.md) | 24 | Public browser response protocol. |
-| [`oldman.web.auth`](oldman.web.auth.md) | 71 | Public Web authentication adapters. |
+| [`oldman.web.auth`](oldman.web.auth.md) | 69 | Public Web authentication adapters. |
 | [`oldman.web.authentication`](oldman.web.authentication.md) | 39 | Request authentication: who is calling, and how they proved it. |
 | [`oldman.web.components`](oldman.web.components.md) | 4 | @author:alex |
 | [`oldman.web.components.charts`](oldman.web.components.charts.md) | 11 | Backend Chart component entry point. |

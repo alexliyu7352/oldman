@@ -103,7 +103,7 @@ class SharedUserSessionBehaviorTest(unittest.IsolatedAsyncioTestCase):
             method="POST",
             form={"password": "short", "confirm_password": "different"},
         )
-        form = UserPasswordForm.from_request(request)
+        form = UserPasswordForm.from_request(request, user=User(username="alice"), auth_settings=self.auth_settings)
 
         self.assertFalse(await form.validate())
         self.assertIn("password", form.errors)
@@ -250,7 +250,9 @@ class SharedUserSessionBehaviorTest(unittest.IsolatedAsyncioTestCase):
             self.make_request(
                 method="POST",
                 form={"password": "NewPass2026", "confirm_password": "NewPass2026"},
-            )
+            ),
+            user=User(username="alice"),
+            auth_settings=self.auth_settings,
         )
 
         self.assertFalse(await form.validate())

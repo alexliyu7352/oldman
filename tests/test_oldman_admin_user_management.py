@@ -15,7 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from oldman.apps.admin.model_admin import AdminUserModelAdmin, ModelAdmin
 from oldman.apps.admin.table import AdminModelTable, _AdminUserModelTable
-from oldman.auth import UserManagementError, UserModelContractError, set_user_active, validate_user_delete
+from oldman.auth import AuthSettings, UserManagementError, UserModelContractError, set_user_active, validate_user_delete
 from oldman.auth.models import User
 from oldman.db import explicit_primary_key_column
 from oldman.db.models import DatabaseModel
@@ -64,6 +64,7 @@ class OldmanAdminUserManagementTest(unittest.TestCase):
     def test_create_form_hashes_password_and_rejects_weak_or_mismatched_passwords(self) -> None:
         """User creation must preserve the source password policy and hashing path."""
         admin = AdminUserModelAdmin(User)
+        admin.auth_settings = AuthSettings()
         valid = admin.build_form(
             make_request(
                 form={
@@ -103,6 +104,7 @@ class OldmanAdminUserManagementTest(unittest.TestCase):
         """Unique constraint failures must become field errors, not database 500s."""
         existing = User(id=12, username="alice", email="alice@example.test", password_hash="")
         admin = AdminUserModelAdmin(User)
+        admin.auth_settings = AuthSettings()
         form = admin.build_form(
             make_request(
                 form={
@@ -157,6 +159,7 @@ class OldmanAdminUserManagementTest(unittest.TestCase):
     def test_only_a_superuser_may_touch_or_make_a_staff_account(self) -> None:
         """Staff manage ordinary accounts; staff and superuser accounts are a superuser's."""
         admin = AdminUserModelAdmin(User)
+        admin.auth_settings = AuthSettings()
         profile = {"username": "bob", "email": "bob@example.test", "display_name": "Bob", "is_active": "y"}
         new_account = {**profile, "password": "Str0ngPass!2026", "confirm_password": "Str0ngPass!2026"}
 
@@ -349,7 +352,7 @@ class OldmanAdminUserManagementTest(unittest.TestCase):
         self.assertIsNone(explicit_primary_key_column(mapper(identity_table.c.id), dialect=oracle.dialect()))
         self.assertIsNone(explicit_primary_key_column(mapper(sequence_table.c.id), dialect=oracle.dialect()))
         self.assertIs(manual_table.c.id, explicit_primary_key_column(mapper(manual_table.c.id), dialect=postgresql.dialect()))
-        oracle_form = user_create_form_class(User, dialect=oracle.dialect())()
+        oracle_form = user_create_form_class(User, dialect=oracle.dialect())(auth_settings=AuthSettings())
         self.assertIn("id", oracle_form._fields)
         self.assertIn("InputRequired", [type(validator).__name__ for validator in oracle_form._fields["id"].validators])
 

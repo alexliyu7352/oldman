@@ -10,7 +10,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from oldman.auth import AuthSettings
 from oldman.auth.commands import SUPERUSER_PASSWORD_ENV, ChangePassword, CreateSuperuser
+from oldman.auth.models import User
 from oldman.cli import tui
 from tests.tui_support import without_preset_answers
 
@@ -23,6 +25,12 @@ def setUpModule() -> None:
 
 class AuthUserCommandTests(unittest.IsolatedAsyncioTestCase):
     """Verify the account commands remain thin, secure Auth service adapters."""
+
+    def setUp(self) -> None:
+        """Stand in for the Auth App that a bootstrapped command line has installed."""
+        self.auth_settings = AuthSettings()
+        self.enterContext(patch("oldman.auth.password_validation._auth_settings", side_effect=lambda _given: self.auth_settings))
+        self.enterContext(patch("oldman.auth.commands.get_user_model", return_value=User))
 
     def test_the_auth_app_owns_the_commands_and_importing_them_needs_no_web_layer(self) -> None:
         """A dashboard without the built-in Admin creates its first account with them; oldman.auth never imports oldman.web."""
@@ -203,6 +211,74 @@ class AuthUserCommandTests(unittest.IsolatedAsyncioTestCase):
 
         change.assert_awaited_once_with(7, "Scripted123")
         self.assertEqual("Password: *** (OLDMAN_ANSWER_CHANGEPASSWORD_PASSWORD)\n", terminal.stdout)
+
+    async def test_a_weak_password_is_explained_and_kept_only_on_a_yes(self) -> None:
+        """The command line is how an administrator gets back in: it warns, it does not lock the door."""
+        create = AsyncMock()
+        with (
+            patch("oldman.auth.commands.get_user_by_username", AsyncMock(return_value=None)),
+            patch("oldman.auth.commands.ensure_superuser", create),
+            tui.simulate_input(["", "short", "short", "", "abcdefgh", "abcdefgh", "y"]) as terminal,
+        ):
+            await CreateSuperuser().handle(username="root")
+
+        create.assert_awaited_once_with("root", "abcdefgh", None)
+        self.assertEqual(1, terminal.stdout.count("Password must be 8-128 characters"))
+        self.assertEqual(2, terminal.stdout.count("Password must include letters and numbers"))
+        self.assertEqual(2, terminal.stdout.count("Use this password anyway? [y/N]: "))
+
+        change = AsyncMock(return_value=object())
+        with (
+            patch("oldman.auth.commands.get_user_by_username", AsyncMock(return_value=object())),
+            patch("oldman.auth.commands.user_identity", return_value=7),
+            patch("oldman.auth.commands.change_user_password", change),
+            patch("oldman.web.auth.end_user_logins", AsyncMock()),
+            tui.simulate_input(["short", "short", "n", "Changed123", "Changed123"]),
+        ):
+            await ChangePassword().handle("root")
+        change.assert_awaited_once_with(7, "Changed123")
+
+    async def test_a_scripted_weak_password_is_only_warned_about(self) -> None:
+        """Nobody is there to answer, and a deployment script must not start failing."""
+        create = AsyncMock()
+        with (
+            patch("oldman.auth.commands.get_user_by_username", AsyncMock(return_value=None)),
+            patch("oldman.auth.commands.ensure_superuser", create),
+            patch.dict("os.environ", {SUPERUSER_PASSWORD_ENV: "short"}),
+            tui.simulate_input([]) as terminal,
+        ):
+            await CreateSuperuser().handle(username="gate", noinput=True)
+        create.assert_awaited_once_with("gate", "short", None)
+        self.assertIn("Password must be 8-128 characters", terminal.stdout)
+        self.assertNotIn("anyway", terminal.stdout)
+
+        change = AsyncMock(return_value=object())
+        with (
+            patch("oldman.auth.commands.get_user_by_username", AsyncMock(return_value=object())),
+            patch("oldman.auth.commands.user_identity", return_value=7),
+            patch("oldman.auth.commands.change_user_password", change),
+            patch("oldman.web.auth.end_user_logins", AsyncMock()),
+            patch.dict("os.environ", {"OLDMAN_ANSWER_CHANGEPASSWORD_PASSWORD": "short"}),
+            tui.simulate_input([]) as terminal,
+        ):
+            await ChangePassword().handle("root")
+        change.assert_awaited_once_with(7, "short")
+        self.assertIn("Password must be 8-128 characters", terminal.stdout)
+        self.assertNotIn("anyway", terminal.stdout)
+
+    async def test_the_rules_see_the_account_being_created(self) -> None:
+        self.auth_settings = AuthSettings.model_validate(
+            {"password_validators": [{"validator": "oldman.auth.password_validation.UserAttributeSimilarityValidator"}]}
+        )
+        with (
+            patch("oldman.auth.commands.get_user_by_username", AsyncMock(return_value=None)),
+            patch("oldman.auth.commands.ensure_superuser", AsyncMock()),
+            tui.simulate_input(["keller", "keller", "y", "riverbank", "riverbank", "y"]) as terminal,
+        ):
+            await CreateSuperuser().handle(username="keller", email="Root@Riverbank.test")
+            await CreateSuperuser().handle(username="keller", email="Root@Riverbank.test")
+        self.assertIn("too similar to the account's details: Username", terminal.stdout)
+        self.assertIn("too similar to the account's details: Email", terminal.stdout)
 
     async def test_changepassword_rejects_an_unknown_user_before_prompting(self) -> None:
         with (

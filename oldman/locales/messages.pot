@@ -110,19 +110,20 @@ msgid "Save"
 msgstr ""
 
 #: oldman/apps/admin/model_admin.py oldman/auth/commands.py
-#: oldman/web/auth/forms.py oldman/web/auth/tables.py
+#: oldman/auth/password_validation.py oldman/web/auth/forms.py
+#: oldman/web/auth/tables.py
 #: oldman/web/templates/oldman/auth/user_session_content.html
 msgid "Username"
 msgstr ""
 
 #: oldman/apps/admin/model_admin.py oldman/auth/commands.py
-#: oldman/web/auth/forms.py oldman/web/auth/password_reset.py
-#: oldman/web/auth/tables.py
+#: oldman/auth/password_validation.py oldman/web/auth/forms.py
+#: oldman/web/auth/password_reset.py oldman/web/auth/tables.py
 msgid "Email"
 msgstr ""
 
-#: oldman/apps/admin/model_admin.py oldman/web/auth/forms.py
-#: oldman/web/auth/tables.py
+#: oldman/apps/admin/model_admin.py oldman/auth/password_validation.py
+#: oldman/web/auth/forms.py oldman/web/auth/tables.py
 #: oldman/web/templates/oldman/auth/user_session_content.html
 msgid "Display Name"
 msgstr ""
@@ -454,6 +455,10 @@ msgid "Password"
 msgstr ""
 
 #: oldman/auth/commands.py
+msgid "Use this password anyway?"
+msgstr ""
+
+#: oldman/auth/commands.py
 #, python-format
 msgid "%(variable)s must be set for a non-interactive run."
 msgstr ""
@@ -468,6 +473,29 @@ msgstr ""
 
 #: oldman/auth/commands.py
 msgid "User updated"
+msgstr ""
+
+#: oldman/auth/password_validation.py
+#, python-format
+msgid "Password must be at least %(min)s characters"
+msgstr ""
+
+#: oldman/auth/password_validation.py
+#, python-format
+msgid "Password must be %(min)s-%(max)s characters"
+msgstr ""
+
+#: oldman/auth/password_validation.py
+msgid "Password must include letters and numbers"
+msgstr ""
+
+#: oldman/auth/password_validation.py
+msgid "This password is too common"
+msgstr ""
+
+#: oldman/auth/password_validation.py
+#, python-format
+msgid "Password is too similar to the account's details: %(field)s"
 msgstr ""
 
 #: oldman/auth/services.py oldman/web/auth/forms.py
@@ -1498,7 +1526,7 @@ msgid "Superuser permission required"
 msgstr ""
 
 #: oldman/web/auth/forms.py
-msgid "Password must be 8-128 characters and include letters and numbers"
+msgid "Passwords do not match"
 msgstr ""
 
 #: oldman/web/auth/forms.py
@@ -1507,10 +1535,6 @@ msgstr ""
 
 #: oldman/web/auth/forms.py
 msgid "Confirm Password"
-msgstr ""
-
-#: oldman/web/auth/forms.py
-msgid "Passwords do not match"
 msgstr ""
 
 #: oldman/web/auth/forms.py

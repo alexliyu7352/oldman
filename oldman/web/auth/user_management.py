@@ -199,7 +199,7 @@ class UserManagementFlow:
                 return await refuse(request)
             # The form lists the roles to give from the database.
             async with self.database().get_read_session() as session:
-                form = user_create_form_class(self.model(), session=session)(request=request, session=session)
+                form = user_create_form_class(self.model(), session=session)(request=request, session=session, auth_settings=self.auth_settings)
                 return await render_view(request, "users/form", form=form, user=None, action=f"{base}/new", users_url=base)
 
         @csrf_protect()
@@ -207,7 +207,8 @@ class UserManagementFlow:
             if not await has_perm(request, ADD_USERS):
                 return await refuse(request)
             async with self.database().get_session() as session:
-                form = user_create_form_class(self.model(), session=session).from_request(request, session=session)
+                form_class = user_create_form_class(self.model(), session=session)
+                form = form_class.from_request(request, session=session, auth_settings=self.auth_settings)
                 if not await form.validate():
                     return json(form.to_api_response().to_dict())
                 user = await form.save(commit=True, session=session)
@@ -279,7 +280,7 @@ class UserManagementFlow:
                 user = await session.get(self.model(), user_id)
             if user is None:
                 return modal_not_found_response(gettext("Change Password", request=request), gettext("User not found.", request=request))
-            form = UserPasswordForm(request=request)
+            form = UserPasswordForm(request=request, user=user, auth_settings=self.auth_settings)
             html = await render_fragment(
                 request, "oldman/auth/partials/password_form.html", action=self.object_url(user, "password"), user=user, form=form
             )
@@ -295,7 +296,7 @@ class UserManagementFlow:
                     return form_error_response(gettext("User not found", request=request), status=404)
                 if not can_manage_user(request, user):
                     return form_error_response(gettext("Permission denied", request=request))
-                form = UserPasswordForm.from_request(request, session=session)
+                form = UserPasswordForm.from_request(request, session=session, user=user, auth_settings=self.auth_settings)
                 if not await form.validate():
                     return json(form.to_api_response().to_dict())
                 await set_user_password(user, str(form.cleaned_data["password"]))

@@ -232,7 +232,7 @@ EPG 第一次初始化时使用同目录的 `web_settings.example.yaml`，所以
 | `mail` | `MailConfig` | 外发邮件后端、默认发件人、管理员收件人和 SMTP 参数 |
 | `proxy` | `ProxyConfig` | 代理连接和读取超时等设置 |
 
-Auth 的 `user_model` 和找回密码的 `password_reset`（`expiry` 24 小时、`ip_limit`/`ip_window` 5 次每 15 分钟、`email_limit`/`email_window` 3 封每小时）从 `oldman.auth.apps.app.settings` 读取；Admin 的 `require_superuser` 与挂载路径 `prefix`（默认 `/admin`）从 `oldman.apps.admin.apps.app.settings` 读取。它们保存为 `app_settings.auth`、`app_settings.admin`，不属于根设置。
+Auth 的 `user_model`、新密码的规则 `password_validators`（默认 8 到 128 位，字母和数字都要有，见[新密码的规则](security.md#新密码的规则)）和找回密码的 `password_reset`（`expiry` 24 小时、`ip_limit`/`ip_window` 5 次每 15 分钟、`email_limit`/`email_window` 3 封每小时）从 `oldman.auth.apps.app.settings` 读取；Admin 的 `require_superuser` 与挂载路径 `prefix`（默认 `/admin`）从 `oldman.apps.admin.apps.app.settings` 读取。它们保存为 `app_settings.auth`、`app_settings.admin`，不属于根设置。
 
 ### 常用非 Web 默认值
 

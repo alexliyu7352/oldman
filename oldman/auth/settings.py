@@ -1,6 +1,23 @@
 """Strongly typed settings owned by the Auth application."""
 
+from __future__ import annotations
+
+from functools import cached_property
+from typing import TYPE_CHECKING, Any
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+if TYPE_CHECKING:
+    from oldman.auth.password_validation import PasswordValidator
+
+
+def _dotted_path(value: str, *, setting: str) -> str:
+    """Strip one configured import path and require a module attribute."""
+    normalized = value.strip()
+    module_name, separator, attribute = normalized.rpartition(".")
+    if not separator or not module_name or not attribute:
+        raise ValueError(f"{setting} must be a dotted import path")
+    return normalized
 
 
 class PasswordResetSettings(BaseModel):
@@ -33,8 +50,31 @@ class LoginSettings(BaseModel):
     username_window: int = Field(default=60 * 15, gt=0, description="Window in seconds for username_limit")
 
 
+class PasswordValidatorConfig(BaseModel):
+    """One rule for new passwords and the options it is built with."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    validator: str = Field(description="Import path of the password validator class")
+    options: dict[str, Any] = Field(default_factory=dict, description="Keyword arguments the class is built with")
+
+    @field_validator("validator")
+    @classmethod
+    def normalize_validator_path(cls, value: str) -> str:
+        """Strip the import path and require a module attribute."""
+        return _dotted_path(value, setting="auth.password_validators[].validator")
+
+
+def _default_password_validators() -> list[PasswordValidatorConfig]:
+    """8 to 128 characters, with letters and numbers."""
+    return [
+        PasswordValidatorConfig(validator="oldman.auth.password_validation.LengthValidator"),
+        PasswordValidatorConfig(validator="oldman.auth.password_validation.LettersAndNumbersValidator"),
+    ]
+
+
 class AuthSettings(BaseModel):
-    """Select the sole concrete User model used by one service."""
+    """The User model of one service and the rules its accounts follow."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -42,6 +82,13 @@ class AuthSettings(BaseModel):
         default="oldman.auth.models.User",
         min_length=1,
         description="Import path of the configured User model",
+    )
+    password_validators: list[PasswordValidatorConfig] = Field(
+        default_factory=_default_password_validators,
+        description=(
+            "Rules a new password must meet, wherever someone enters one; the list replaces the default "
+            "(8-128 characters, letters and numbers). Services that share users need the same list"
+        ),
     )
     password_reset: PasswordResetSettings = Field(
         default_factory=PasswordResetSettings,
@@ -56,11 +103,17 @@ class AuthSettings(BaseModel):
     @classmethod
     def normalize_user_model_path(cls, value: str) -> str:
         """Strip the import path and require a module attribute."""
-        normalized = value.strip()
-        module_name, separator, attribute = normalized.rpartition(".")
-        if not separator or not module_name or not attribute:
-            raise ValueError("auth.user_model must be a dotted import path")
-        return normalized
+        return _dotted_path(value, setting="auth.user_model")
+
+    @cached_property
+    def built_password_validators(self) -> tuple[PasswordValidator, ...]:
+        """The configured rules, built once per settings instance.
+
+        规则类可能在构造时读文件，所以不在每次改密码时重建。延后导入：规则所在的模块要用到这里的类型。
+        """
+        from oldman.auth.password_validation import build_password_validators
+
+        return build_password_validators(self.password_validators)
 
 
-__all__ = ["AuthSettings", "PasswordResetSettings"]
+__all__ = ["AuthSettings", "LoginSettings", "PasswordResetSettings", "PasswordValidatorConfig"]

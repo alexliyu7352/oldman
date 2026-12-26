@@ -29,6 +29,7 @@ from oldman_server.signals import RESERVED_NAMESPACES
 from pydantic import ValidationError
 
 import oldman.conf as conf
+from oldman.auth import AuthSettings
 from oldman.conf.schemas import DefaultSettings, WebConfig
 
 # Web consumers intentionally require project settings before import. Preserve an
@@ -218,6 +219,24 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         with patch("oldman.runtime.web.OldmanServer", return_value=web_app), self.assertRaisesRegex(ValueError, "web.auth.login_backends"):
             application.init()
 
+    def test_a_misnamed_password_rule_stops_startup_where_auth_is_installed(self) -> None:
+        """Found at startup, not by the first visitor who changes a password; the models a rule may import are loaded by then."""
+        settings = AuthSettings.model_validate({"password_validators": [{"validator": "no.such.module.Rule"}]})
+        web_app = Mock()
+        web_app.ctx = SimpleNamespace()
+        web_app.router.routes_all = {}
+
+        with (
+            patch("oldman.runtime.web.OldmanServer", return_value=web_app),
+            patch("oldman.auth.password_validation._auth_settings", return_value=settings),
+        ):
+            ConcreteWebApplication("no-auth-app").init()
+            self.app_registry.load_models.reset_mock()
+            self.app_registry.packages = ("oldman.auth",)
+            with self.assertRaisesRegex(ValueError, "auth.password_validators: 'no.such.module.Rule'"):
+                ConcreteWebApplication("bad-password-rule").init()
+        self.app_registry.load_models.assert_called_once_with()
+
     def test_server_fallback_error_format_comes_from_web_settings(self) -> None:
         """Allow each Web service to select the server's fallback response negotiation."""
         self.settings.web.fallback_error_format = "html"
@@ -360,7 +379,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
     def test_web_runtime_loads_models_then_extensions_then_views(self) -> None:
         """Views see complete models and every decorator-backed Web extension."""
         events: list[str] = []
-        apps = Mock()
+        apps = Mock(packages=())
         apps.load_models.side_effect = lambda: events.append("models")
         apps.load_views.side_effect = lambda: events.append("views")
         context = ServiceBootstrapContext(

@@ -250,6 +250,8 @@ class OldmanSdistContentsTest(unittest.TestCase):
                 self.assertFalse(any(name.endswith("/.gitignore") for name in names))
                 prefix = next(name.split("/", 1)[0] for name in names)
                 self.assertIn(f"{prefix}/LICENSES/aiocache-BSD-3-Clause.txt", names)
+                self.assertIn(f"{prefix}/LICENSES/Django-BSD-3-Clause.txt", names)
+                self.assertIn(f"{prefix}/oldman/auth/common-passwords.txt.gz", names)
                 self.assertIn(f"{prefix}/LICENSES/flag-icons-LICENSE.txt", names)
                 self.assertIn(f"{prefix}/LICENSES/WTForms-BSD-3-Clause.txt", names)
                 self.assertIn(f"{prefix}/oldman/db/migrations/templates/env.py", names)

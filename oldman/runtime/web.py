@@ -17,6 +17,7 @@ from oldman_server.worker.loader import AppLoader
 import oldman.conf as conf
 import oldman.web.messages as messages
 from oldman.auth.backends import resolve_login_backends
+from oldman.auth.password_validation import resolve_password_validators
 from oldman.conf.constants import _find_project_root
 from oldman.conf.schemas import CORSConfig
 from oldman.i18n.catalogs import translation_roots
@@ -178,6 +179,9 @@ class WebApplication(BaseApplication):
         sse.init_app(self._app)
 
         self.bootstrap_context.apps.load_models()
+        if "oldman.auth" in self.bootstrap_context.apps.packages:
+            # Built now for the same reason as the login backends, but after the models: a project's rule may import them.
+            resolve_password_validators()
         # Modules imported before this application existed — App commands, the service
         # module's own imports — registered through router as well; their routes join
         # here, where the views' routes would, ahead of the views themselves.

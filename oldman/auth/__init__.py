@@ -9,6 +9,12 @@ from oldman.auth.password_reset import (
     encode_user_id,
     get_user_by_email,
 )
+from oldman.auth.password_validation import (
+    PasswordValidationError,
+    PasswordValidator,
+    password_input_attributes,
+    validate_password,
+)
 from oldman.auth.permissions import (
     Permission,
     PermissionSet,
@@ -37,7 +43,7 @@ from oldman.auth.services import (
     user_identity_matches,
     validate_user_delete,
 )
-from oldman.auth.settings import AuthSettings, LoginSettings, PasswordResetSettings
+from oldman.auth.settings import AuthSettings, LoginSettings, PasswordResetSettings, PasswordValidatorConfig
 
 __all__ = [
     "AbstractUser",
@@ -45,6 +51,9 @@ __all__ = [
     "LoginSettings",
     "PasswordResetSettings",
     "PasswordResetTokenGenerator",
+    "PasswordValidationError",
+    "PasswordValidator",
+    "PasswordValidatorConfig",
     "Permission",
     "PermissionSet",
     "UserIdentityError",
@@ -67,12 +76,14 @@ __all__ = [
     "get_user_by_username",
     "has_staff_access",
     "is_ordinary_user",
+    "password_input_attributes",
     "touch_last_login",
     "set_user_active",
     "set_user_password",
     "user_access_flags",
     "user_identity",
     "user_identity_matches",
+    "validate_password",
     "validate_user_delete",
     "validate_user_model",
 ]

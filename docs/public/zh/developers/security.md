@@ -47,6 +47,88 @@ flow.register_routes(template_prefix="pages/password_reset")
 
 `register_routes()` 装好六个视图：申请页与提交、"请查收邮件"页、设置新密码页与提交、完成页，CSRF 装饰器、`no-store`/`Referrer-Policy: same-origin`(带令牌的地址不会作为 Referer 发给别的站,本站表单提交仍带真实 Origin)、429 的 `Retry-After`、已登录跳 `home_path` 都在里面，不需要各自再写一遍。`template_prefix` 下要有 `request/sent/confirm/invalid/done.html` 五个模板，模板拿到 `csrf_token`、`login_url`、`request_url`、`expiry_hours`，申请页和设置页另有 `form`、`action`，设置页有 `username`，被限流的申请页有 `rate_limited`。需要自己的渲染上下文（例如 Admin 要带菜单）就传 `render=` 换掉默认渲染，签名是 `async def render(request, page, /, **context)`；两个参数只能给一个。路由名前缀由 `name_prefix=` 决定。省略第一个参数时路由经 `oldman.web` 的 `router` 注册;显式传入仍然支持(Admin 传它安装时拿到的实例)。申请接口用下面的固定窗口限流，IP 超限返回 429，邮箱超限静默不发，这样限流本身不能用来探测账号。IP 取的是 `request.client_ip`，反向代理后面要把代理列进 `web.trusted_proxies`（见 [客户端地址与代理](web.md#客户端地址与代理)），否则所有访客共用代理的一个计数桶。发信交给进程内后台任务（`request.app.ctx.tasks.spawn()`），页面不等 SMTP 往返，发信失败也只写日志、不改变页面的回答，所以响应时间和状态码都不暴露账号是否存在。
 
+## 新密码的规则
+
+Auth App 的设置 `password_validators` 列出新密码要通过的检查，做法照 Django 的 `AUTH_PASSWORD_VALIDATORS`。框架里每个有人输入新密码的地方都用这一份：找回密码、改自己的密码、`UserManagementFlow` 和内置 Admin 的新建用户与改别人的密码，以及 `createsuperuser`、`changepassword` 两个命令。不设置时等于：
+
+```yaml
+app_settings:
+  auth:
+    password_validators:
+      - validator: oldman.auth.password_validation.LengthValidator
+      - validator: oldman.auth.password_validation.LettersAndNumbersValidator
+```
+
+`validator` 是类的导入路径，`options` 是构造它的关键字参数，可以省略。写了这个列表就整份取代默认值，要保留默认规则就把它们一起写上；空列表表示只要求不为空。框架自带四个类，都在 `oldman.auth.password_validation`：
+
+| 类 | 检查 | `options` |
+| --- | --- | --- |
+| `LengthValidator` | 字符数 | `min_length`（默认 8）、`max_length`（默认 128，`null` 为不限） |
+| `LettersAndNumbersValidator` | 至少有一个英文字母和一个数字 | 无 |
+| `CommonPasswordValidator` | 不在常见密码的名单里，不分大小写；默认用 Django 附带的两万个 | `password_list_path`：换成自己的名单，UTF-8 文本，一行一个，全部小写，文件名以 `.gz` 结尾时先解压 |
+| `UserAttributeSimilarityValidator` | 与账户资料不太相似，资料里的每个词也分开比较 | `user_attributes`（默认 `username`、`email`、`display_name`）、`max_similarity`（默认 0.7，越小越严） |
+
+下面要求 10 位以上，挡住常见密码和与账户资料相近的密码，再加一条项目自己的规则：
+
+```yaml
+app_settings:
+  auth:
+    password_validators:
+      - validator: oldman.auth.password_validation.LengthValidator
+        options:
+          min_length: 10
+      - validator: oldman.auth.password_validation.CommonPasswordValidator
+      - validator: oldman.auth.password_validation.UserAttributeSimilarityValidator
+      - validator: apps.accounts.passwords.BannedWordsValidator
+        options:
+          words: [acme, dashboard]
+```
+
+```python
+"""Password rules of this project (apps/accounts/passwords.py)."""
+
+from typing import Any
+
+from oldman.auth import PasswordValidationError
+from oldman.i18n import gettext
+
+
+class BannedWordsValidator:
+    """The password contains none of the given words."""
+
+    def __init__(self, words: list[str]) -> None:
+        self.words = [word.lower() for word in words]
+
+    async def validate(self, password: str, user: Any | None) -> None:
+        if any(word in password.lower() for word in self.words):
+            raise PasswordValidationError(gettext("Password must not contain the name of this service"))
+```
+
+`validate` 必须是 `async def`，不合规则就抛 `PasswordValidationError`，合格什么也不用返回；里面可以查数据库。`user` 是这个密码所属的账户，新建账户时它还没有存进数据库，只有表单里填的字段。每条规则都会执行，原因一起交给表单。类上另有字典 `input_attributes` 时，它会写进密码输入框的 HTML 属性（例如 `{"minlength": 10}`），让浏览器在提交前先拦一次；两条规则给出同一个属性，以排在前面的为准。Web 服务启动时就构造全部规则，路径或参数写错会在启动时报错，不会等到有人改密码。
+
+- **命令行只提醒，不阻挡**：密码不合规则时，`createsuperuser`、`changepassword` 列出原因，再问要不要照用。`--noinput` 和用环境变量预置的密码没有人可以回答，只列出原因。
+- **已有的密码不受影响**：规则只在设置新密码时检查，登录时不检查。
+- **几个服务共用用户时，每个服务都要写同一份**：设置属于各个服务，少写的那一个仍用默认规则，不合规则的密码就能从那里设进来。
+
+`set_password()`、`set_user_password()`、`change_user_password()` 和 `ensure_superuser()` 不检查：调用它们的是开发者写的代码。项目自己的页面让人输入新密码时，写入之前先调用 `validate_password(password, user)`。例如注册表单：
+
+```python
+async def clean(self) -> None:
+    """Hold a new account's password to the configured rules."""
+    await super().clean()
+    password = self.cleaned_data.get("password")
+    if password is None:
+        return
+    account = User(username=self.cleaned_data.get("username"), email=self.cleaned_data.get("email"))
+    try:
+        await validate_password(password, account)
+    except PasswordValidationError as error:
+        for message in error.messages:
+            self.add_error("password", message)
+```
+
+`validate_password` 和 `PasswordValidationError` 来自 `oldman.auth`，`User` 是项目的用户模型，这里只用来比较，不存库。给已有账户改密码的页面可以直接用 `oldman.web.auth.UserPasswordForm`，它已经做了这些检查；构造时必须传 `user=`（要改密码的账户），省略会报错。
+
 ## 请求限流
 
 下面是公开接口用法，不是 Demo 已经安装的全站限流。namespace、subject 和 path 由应用按自己的接口填写；仅有配置或创建 limiter 不会自动拦截请求。

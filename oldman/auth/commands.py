@@ -11,10 +11,15 @@ from __future__ import annotations
 import os
 
 from oldman.auth import (
+    AbstractUser,
+    PasswordValidationError,
     change_user_password,
     ensure_superuser,
     get_user_by_username,
+    get_user_model,
+    normalize_email,
     user_identity,
+    validate_password,
 )
 from oldman.cli import Command, tui
 from oldman.i18n import gettext
@@ -37,13 +42,32 @@ def _username(value: str | None, *, noinput: bool = False) -> str:
 SUPERUSER_PASSWORD_ENV = "OLDMAN_SUPERUSER_PASSWORD"
 
 
-def _prompt_password(*, key: str | None = None) -> str:
+async def _warn_about_password(password: str, user: AbstractUser) -> bool:
+    """Say which of the configured password rules it breaks; True when it breaks none."""
+    try:
+        await validate_password(password, user)
+    except PasswordValidationError as error:
+        for message in error.messages:
+            tui.warning(message)
+        return False
+    return True
+
+
+async def _prompt_password(user: AbstractUser, *, key: str | None = None) -> str:
     """Read one password twice without exposing it in command arguments or terminal output.
 
     With `key` the password can be preset through the environment (see `tui.answer_variable`),
     which, like `OLDMAN_SUPERUSER_PASSWORD`, keeps it out of the process list and shell history.
+
+    密码不合 `password_validators` 的规则时说明原因，再问要不要照用（与 Django 的 createsuperuser 相同）：命令行是管理员的
+    救急手段，不能把人挡在外面。预置的密码没有人可以回答，只提醒。
     """
-    return str(tui.ask(gettext("Password"), secret=True, confirm_secret=True, key=key))
+    while True:
+        password = str(tui.ask(gettext("Password"), secret=True, confirm_secret=True, key=key))
+        if await _warn_about_password(password, user) or (key is not None and tui.answer_variable(key) in os.environ):
+            return password
+        if tui.confirm(gettext("Use this password anyway?")):
+            return password
 
 
 def _noninteractive_password() -> str:
@@ -72,7 +96,7 @@ class CreateSuperuser(Command):
     ) -> str:
         """Prompt for missing credentials and create one configured User.
 
-        `--noinput` 给脚本和门禁用：用户名和邮箱来自参数，密码来自 `OLDMAN_SUPERUSER_PASSWORD`。
+        `--noinput` 给脚本和门禁用：用户名和邮箱来自参数，密码来自 `OLDMAN_SUPERUSER_PASSWORD`；密码不合规则时只提醒。
 
         同名用户存在时默认拒绝，`--noinput` 也一样：`ensure_superuser` 会覆盖密码并把账号提成
         active+staff+superuser，发布脚本重复执行会静默回滚管理员自己改过的密码，拿一个普通用户名
@@ -84,12 +108,16 @@ class CreateSuperuser(Command):
         if existing is not None and not update:
             raise ValueError(gettext("Username already exists"))
 
-        selected_email = email if email is not None or noinput else tui.ask(gettext("Email"), required=False)
-        await ensure_superuser(
-            selected_username,
-            _noninteractive_password() if noinput else _prompt_password(),
-            (selected_email or "").strip() or None,
-        )
+        answered_email = email if email is not None or noinput else tui.ask(gettext("Email"), required=False)
+        selected_email = (answered_email or "").strip() or None
+        # Only for the rules that compare the password with the account's details; nothing is written with it.
+        account = existing or get_user_model()(username=selected_username, email=normalize_email(selected_email))
+        if noinput:
+            password = _noninteractive_password()
+            await _warn_about_password(password, account)
+        else:
+            password = await _prompt_password(account)
+        await ensure_superuser(selected_username, password, selected_email)
         if existing is None:
             return gettext("User created")
         from oldman.web.auth import end_user_logins
@@ -112,7 +140,7 @@ class ChangePassword(Command):
             raise ValueError(gettext("User not found."))
 
         user_id = user_identity(user)
-        changed = await change_user_password(user_id, _prompt_password(key="changepassword.password"))
+        changed = await change_user_password(user_id, await _prompt_password(user, key="changepassword.password"))
         if changed is None:
             raise ValueError(gettext("User not found."))
         from oldman.web.auth import end_user_logins

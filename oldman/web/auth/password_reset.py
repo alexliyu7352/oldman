@@ -274,7 +274,11 @@ class PasswordResetFlow:
             if user is None:
                 return await page(request, "invalid")
             return await page(
-                request, "confirm", form=PasswordResetForm(request=request), action=original_request_path(request), username=user.username
+                request,
+                "confirm",
+                form=PasswordResetForm(request=request, user=user, auth_settings=self.auth_settings),
+                action=original_request_path(request),
+                username=user.username,
             )
 
         @csrf_protect()
@@ -283,7 +287,7 @@ class PasswordResetFlow:
             user = await self.verify(uidb64, token)
             if user is None:
                 return await page(request, "invalid")
-            form = PasswordResetForm.from_request(request)
+            form = PasswordResetForm.from_request(request, user=user, auth_settings=self.auth_settings)
             if not await form.validate():
                 return await page(request, "confirm", form=form, action=original_request_path(request), username=user.username)
             await self.complete(request, user, str(form.cleaned_data["password"]))

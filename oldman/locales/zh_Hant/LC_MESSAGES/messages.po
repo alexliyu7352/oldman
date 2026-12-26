@@ -14,7 +14,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: oldman/apps/admin/apps.py oldman/apps/admin/templates/admin/index.html
 msgid "Administration"
@@ -128,19 +128,20 @@ msgid "Save"
 msgstr "儲存"
 
 #: oldman/apps/admin/model_admin.py oldman/auth/commands.py
-#: oldman/web/auth/forms.py oldman/web/auth/tables.py
+#: oldman/auth/password_validation.py oldman/web/auth/forms.py
+#: oldman/web/auth/tables.py
 #: oldman/web/templates/oldman/auth/user_session_content.html
 msgid "Username"
 msgstr "使用者名稱"
 
 #: oldman/apps/admin/model_admin.py oldman/auth/commands.py
-#: oldman/web/auth/forms.py oldman/web/auth/password_reset.py
-#: oldman/web/auth/tables.py
+#: oldman/auth/password_validation.py oldman/web/auth/forms.py
+#: oldman/web/auth/password_reset.py oldman/web/auth/tables.py
 msgid "Email"
 msgstr "電子郵件"
 
-#: oldman/apps/admin/model_admin.py oldman/web/auth/forms.py
-#: oldman/web/auth/tables.py
+#: oldman/apps/admin/model_admin.py oldman/auth/password_validation.py
+#: oldman/web/auth/forms.py oldman/web/auth/tables.py
 #: oldman/web/templates/oldman/auth/user_session_content.html
 msgid "Display Name"
 msgstr "顯示名稱"
@@ -472,6 +473,10 @@ msgid "Password"
 msgstr "密碼"
 
 #: oldman/auth/commands.py
+msgid "Use this password anyway?"
+msgstr "仍要使用這個密碼嗎？"
+
+#: oldman/auth/commands.py
 #, python-format
 msgid "%(variable)s must be set for a non-interactive run."
 msgstr "非互動執行需要設定 %(variable)s。"
@@ -487,6 +492,29 @@ msgstr "使用者名稱已存在"
 #: oldman/auth/commands.py
 msgid "User updated"
 msgstr "使用者已更新"
+
+#: oldman/auth/password_validation.py
+#, python-format
+msgid "Password must be at least %(min)s characters"
+msgstr "密碼至少需要 %(min)s 個字元"
+
+#: oldman/auth/password_validation.py
+#, python-format
+msgid "Password must be %(min)s-%(max)s characters"
+msgstr "密碼必須為 %(min)s 至 %(max)s 個字元"
+
+#: oldman/auth/password_validation.py
+msgid "Password must include letters and numbers"
+msgstr "密碼必須同時包含字母和數字"
+
+#: oldman/auth/password_validation.py
+msgid "This password is too common"
+msgstr "這個密碼太常見"
+
+#: oldman/auth/password_validation.py
+#, python-format
+msgid "Password is too similar to the account's details: %(field)s"
+msgstr "密碼與帳號資料太相似：%(field)s"
 
 #: oldman/auth/services.py oldman/web/auth/forms.py
 msgid "cannot disable current user"
@@ -1527,8 +1555,8 @@ msgid "Superuser permission required"
 msgstr "需要超級使用者權限"
 
 #: oldman/web/auth/forms.py
-msgid "Password must be 8-128 characters and include letters and numbers"
-msgstr "密碼必須為 8 至 128 個字元，並同時包含字母和數字"
+msgid "Passwords do not match"
+msgstr "兩次輸入的密碼不一致"
 
 #: oldman/web/auth/forms.py
 msgid "New Password"
@@ -1537,10 +1565,6 @@ msgstr "新密碼"
 #: oldman/web/auth/forms.py
 msgid "Confirm Password"
 msgstr "確認密碼"
-
-#: oldman/web/auth/forms.py
-msgid "Passwords do not match"
-msgstr "兩次輸入的密碼不一致"
 
 #: oldman/web/auth/forms.py
 msgid "Current Password"

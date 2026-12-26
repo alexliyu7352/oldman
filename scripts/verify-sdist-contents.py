@@ -53,6 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RELEASE_SOURCE_FILES = (
     "LICENSE",
     "LICENSES/aiocache-BSD-3-Clause.txt",
+    "LICENSES/Django-BSD-3-Clause.txt",
     "LICENSES/flag-icons-LICENSE.txt",
     "LICENSES/nats-py-Apache-2.0.txt",
     "LICENSES/WTForms-BSD-3-Clause.txt",
@@ -65,6 +66,7 @@ SDIST_MTIME = 1_580_601_600
 REQUIRED_PATHS = {
     "LICENSE",
     "LICENSES/aiocache-BSD-3-Clause.txt",
+    "LICENSES/Django-BSD-3-Clause.txt",
     "LICENSES/flag-icons-LICENSE.txt",
     "LICENSES/nats-py-Apache-2.0.txt",
     "LICENSES/WTForms-BSD-3-Clause.txt",

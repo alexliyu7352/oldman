@@ -609,7 +609,7 @@ Shared validation and persistence for the configured User model (create and edit
 Constructor:
 
 ```python
-UserModelForm(*args: Any, **kwargs: Any) -> None
+UserModelForm(*args: Any, auth_settings: AuthSettings | None=None, **kwargs: Any) -> None
 ```
 
 Members:
@@ -639,11 +639,17 @@ class · defined in `oldman.web.auth.forms`
 class UserPasswordForm(TailwindForm)
 ```
 
-Validate a new password through the shared Web account policy.
+A new password for one account, entered twice, under the Auth setting ``password_validators``.
+
+Constructor:
+
+```python
+UserPasswordForm(*args: Any, user: Any, auth_settings: AuthSettings | None=None, **kwargs: Any) -> None
+```
 
 Members:
 
-- `async def clean() -> None` — Require the confirmation to match the new password.
+- `async def clean() -> None` — Apply the configured rules and require the confirmation to match.
 
 ## `UserSessionProfile`
 
@@ -765,22 +771,6 @@ value · defined in `oldman.web.auth.forms`
 
 ```python
 EDITABLE_USER_FIELDS = ('username', 'email', 'display_name', 'is_active', 'is_staff', 'is_superuser')
-```
-
-### `PASSWORD_MESSAGE`
-
-value · defined in `oldman.web.auth.forms`
-
-```python
-PASSWORD_MESSAGE = cast(str, gettext_lazy('Password must be 8-128 characters and include letters and numbers'))
-```
-
-### `PASSWORD_PATTERN`
-
-value · defined in `oldman.web.auth.forms`
-
-```python
-PASSWORD_PATTERN = '^(?=.*[A-Za-z])(?=.*\\d).{8,128}$'
 ```
 
 ## Module `oldman.web.auth.login`

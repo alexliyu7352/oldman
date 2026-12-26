@@ -64,6 +64,7 @@ AdminUserModelAdmin(model: type[Any], site: Any=None) -> None
 
 Members:
 
+- `auth_settings: AuthSettings | None = None`
 - `property verbose_name: str` — Keep the source user-manager singular label independent of model class name.
 - `property verbose_name_plural: str` — Keep the source user-manager plural label independent of model class name.
 - `def permission(action: str) -> Permission` — User management checks the auth App's permissions, not Admin model permissions.
@@ -77,7 +78,7 @@ Members:
 - `def get_table_columns() -> tuple[object, ...]` — Keep the source user-management header contract.
 - `def build_filter_form(request: Any) -> Any | None` — Bind the shared Admin user filter form to the list query.
 - `def build_form(request: Any, *, instance: Any | None=None, session: Any=None)` — Use dedicated create/edit forms without exposing password hashes.
-- `def build_password_form(request: Any, *, session: Any=None)` — Bind the shared password-policy form.
+- `def build_password_form(request: Any, *, instance: Any, session: Any=None)` — Bind the shared password form for one account.
 - `def get_form_success_payload(instance: Any, *, created: bool, admin_prefix: str) -> dict[str, Any]` — Preserve the source user Form redirect, toast and notification contract.
 - `def table_cell_value(instance: Any, field_name: str, *, admin_prefix: str) -> Any` — Render source-compatible identity links, status badges and login state.
 - `def table_action_html(instance: Any, *, admin_prefix: str) -> Markup` — Expose edit, password, status and delete through the shared Dropdown.
