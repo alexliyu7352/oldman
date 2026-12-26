@@ -232,7 +232,7 @@ Pydantic group types are defined in `oldman.conf.schemas`. `settings sync` gener
 | `mail` | `MailConfig` | Outgoing backend, default sender, admin recipients, SMTP |
 | `proxy` | `ProxyConfig` | Proxy connection/read timeouts and other settings |
 
-Auth's `user_model` and password-reset `password_reset` settings (`expiry` 24 hours; `ip_limit`/`ip_window` 5 per 15 minutes; `email_limit`/`email_window` 3 emails per hour) come from `oldman.auth.apps.app.settings`. Admin's `require_superuser` and mount `prefix` (default `/admin`) come from `oldman.apps.admin.apps.app.settings`. They are stored under `app_settings.auth`/`app_settings.admin`, not root settings.
+Auth's `user_model`, `password_validators` for new passwords (by default 8 to 128 characters with both letters and digits, see [rules for new passwords](security.md#rules-for-new-passwords)), and the password-reset `password_reset` settings (`expiry` 24 hours; `ip_limit`/`ip_window` 5 per 15 minutes; `email_limit`/`email_window` 3 emails per hour) come from `oldman.auth.apps.app.settings`. Admin's `require_superuser` and mount `prefix` (default `/admin`) come from `oldman.apps.admin.apps.app.settings`. They are stored under `app_settings.auth`/`app_settings.admin`, not root settings.
 
 ### Common non-Web defaults
 
@@ -610,4 +610,4 @@ Both remain usable but emit `DeprecationWarning` on construction. New code shoul
 | `RedisSettings` set methods | `RedisSet` |
 | `RedisSettings` list methods, `set_value(..., ttl=)` | Not provided |
 
-<!-- source: zh/developers/configuration.md @ 8bd0c97a -->
+<!-- source: zh/developers/configuration.md @ 222cd4c1 -->

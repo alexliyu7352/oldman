@@ -120,7 +120,7 @@ All services installing Auth (`oldman.auth`) have these two account commands, wh
 ./run.sh web changepassword admin
 ```
 
-Migrate before creating accounts. Replace admin in `changepassword admin` with an existing username. Missing users fail without creation; password changes end all existing sign-ins for that user. Duplicate `createsuperuser` names also fail without modifying accounts. Passwords use hidden input and confirmation, not plaintext command arguments. Database creation does not create a default administrator. Scripts provide passwords through environment variables: `createsuperuser --noinput --username … [--email …]` reads `OLDMAN_SUPERUSER_PASSWORD`; `changepassword` reads preset `OLDMAN_ANSWER_CHANGEPASSWORD_PASSWORD` ([preset answers](tui.md#preset-answers-for-unattended-use)). Neither reads passwords from pipes. These commands need App registration and a database, not mounted/running `/admin` pages.
+Migrate before creating accounts. Replace admin in `changepassword admin` with an existing username. Missing users fail without creation; password changes end all existing sign-ins for that user. Duplicate `createsuperuser` names also fail without modifying accounts. Passwords use hidden input and confirmation, not plaintext command arguments. When a password does not meet the [rules for new passwords](security.md#rules-for-new-passwords), the command lists the reasons and then asks whether to use it anyway. Database creation does not create a default administrator. Scripts provide passwords through environment variables: `createsuperuser --noinput --username … [--email …]` reads `OLDMAN_SUPERUSER_PASSWORD`; `changepassword` reads preset `OLDMAN_ANSWER_CHANGEPASSWORD_PASSWORD` ([preset answers](tui.md#preset-answers-for-unattended-use)). When a password given this way does not meet the rules, the commands list the reasons without stopping to ask. Neither reads passwords from pipes. These commands need App registration and a database, not mounted/running `/admin` pages.
 
 ## Custom App commands
 
@@ -263,4 +263,4 @@ App command help uses `gettext_lazy()` and translates at runtime. Python, Jinja,
 
 Missing translations fall back to original text. After command-copy changes, extract, complete simplified/traditional Chinese translations, and compile. Framework CLI messages live in `oldman/locales`; see instructions at the start of [scripts/framework_i18n.py](https://github.com/alexliyu7352/oldman/blob/main/scripts/framework_i18n.py).
 
-<!-- source: zh/developers/cli.md @ 97be78c1 -->
+<!-- source: zh/developers/cli.md @ f4dce3c7 -->

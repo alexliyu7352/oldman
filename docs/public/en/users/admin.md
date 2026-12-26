@@ -131,7 +131,7 @@ See [the ModelAdmin reference](../developers/admin.md#modeladmin) for custom for
 Use “Forgot password?” at the lower right of the sign-in card to open `/admin/password-reset`. The flow matches Django:
 
 1. Enter your account email and submit. The page always opens “Check your email”, whether an account exists or not, without revealing account existence. If an active account exists, its inbox receives an email with a link.
-2. Open the email link (`web.domain` plus `/admin/password-reset/<user-id>/<token>`), set a new password, and confirm it. Rules match Admin password changes: 8 to 128 characters, including both letters and digits.
+2. Open the email link (`web.domain` plus `/admin/password-reset/<user-id>/<token>`), set a new password, and confirm it. Rules match Admin password changes: by default 8 to 128 characters, including both letters and digits. You can replace them in settings; see [rules for new passwords](../developers/security.md#rules-for-new-passwords).
 3. After the change, all of that user's sign-in sessions in other browsers are invalidated, and the page asks them to sign in with the new password.
 
 Links are valid for 24 hours by default and become invalid after a password change, signing in again, or expiry. Each link can be used only once. Accounts without email cannot use self-service recovery; an administrator can change their password in the user list. Each IP can request at most 5 resets per 15 minutes (excess requests return 429), and each email address can receive at most 3 emails per hour (excess requests still display “Sent” but send no email). These values are in the Auth App's `password_reset` settings; see [the configuration reference](../developers/configuration.md#app-settings).
@@ -153,4 +153,4 @@ Local development defaults to the console mail backend, which prints emails and 
 
 Read [Deployment and operation](deployment.md) before deployment. Being able to run the demo does not mean production security configuration is complete.
 
-<!-- source: zh/users/admin.md @ 25b7ec11 -->
+<!-- source: zh/users/admin.md @ 222cd4c1 -->
