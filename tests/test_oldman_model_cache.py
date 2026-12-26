@@ -1151,11 +1151,21 @@ class BoundaryTest(ModelCacheTestCase):
         key = ProgrammeRow.get_cache_manager()._generation_key("any")
         before = await self.redis.get(key)
 
-        async with self.sessions() as session:
-            session.add(ProgrammeRow(id=3, channel_id=5, title="late", starts_at=at(1)))
-            await session.commit()
-        self.assertTrue(model_cache._invalidation_tasks, "the task is held until it ends")
-        await model_cache.wait_for_invalidations()
+        # On a busy machine the invalidation may end before the commit returns, so it waits to be let go.
+        release = asyncio.Event()
+        bump = model_cache._bump
+
+        async def held_bump(keys: Any) -> None:
+            await release.wait()
+            await bump(keys)
+
+        with patch.object(model_cache, "_bump", held_bump):
+            async with self.sessions() as session:
+                session.add(ProgrammeRow(id=3, channel_id=5, title="late", starts_at=at(1)))
+                await session.commit()
+            self.assertTrue(model_cache._invalidation_tasks, "the task is held until it ends")
+            asyncio.get_running_loop().call_later(0.05, release.set)
+            await model_cache.wait_for_invalidations()
 
         self.assertFalse(model_cache._invalidation_tasks)
         self.assertNotEqual(before, await self.redis.get(key))
