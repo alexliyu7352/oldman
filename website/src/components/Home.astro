@@ -141,7 +141,7 @@ const caption = "border-b border-line px-4 py-2.5 text-xs font-medium text-muted
         </div>
         <p class={`mt-6 ${note}`}>{t("home.hero.requirements")}</p>
       </div>
-      <div class="min-w-0 delay-100 motion-safe:animate-rise">
+      <div class="min-w-0 motion-safe:animate-rise motion-safe:[animation-delay:100ms]">
         <figure class={figure}>
           <figcaption class={caption}>{t("home.quickStart.title")}</figcaption>
           <Code code={QUICK_START} lang="sh" />
@@ -163,7 +163,7 @@ const caption = "border-b border-line px-4 py-2.5 text-xs font-medium text-muted
       <div class="divide-y divide-line">
         {
           FEATURES.map(({ id, title, text, list, link: more, code }, index) => (
-            <section class:list={["grid items-center gap-8 py-10 md:py-14 lg:gap-16", index % 2 ? "lg:grid-cols-[6fr_5fr]" : "lg:grid-cols-[5fr_6fr]"]} aria-labelledby={id}>
+            <section class:list={["grid items-center gap-8 py-10 md:py-14 lg:gap-16", index % 2 ? "lg:grid-cols-[5fr_4fr]" : "lg:grid-cols-[4fr_5fr]"]} aria-labelledby={id}>
               <div class:list={{ "lg:order-2": index % 2 }}>
                 <h3 id={id} class={`text-xl md:text-2xl ${heading}`}>{t(title)}</h3>
                 {text.map((key) => (
