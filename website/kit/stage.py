@@ -169,13 +169,16 @@ def git_log(site: Site, *arguments: str) -> str | None:
 
 
 def stale(site: Site, source: Path, translation: Path) -> bool:
-    """Whether the source changed after the translation was made.
+    """Whether the source changed after the translation was made. Raises ValueError when it names a source that does not exist.
 
     译文写了 `<!-- source: … @ 提交 -->` 就看那次提交之后原文有没有改过：之后只改译文错字，不会让它看起来是新的。
     没写，或者这份克隆里没有那次提交（CI 的浅克隆），就比较两个文件最后一次提交的时间。
     """
     if match := TRANSLATED.search(translation.read_text(encoding="utf-8")):
-        changes = git_log(site, "-1", "--format=%h", f"{match.group(2)}..HEAD", "--", str(site.docs / match.group(1)))
+        # `git log` prints nothing for a file that never existed, as for one that did not change.
+        if not (named := site.docs / match.group(1)).is_file():
+            raise ValueError(f"{translation.relative_to(site.root)}: its source {match.group(1)} does not exist; the path begins with the language")
+        changes = git_log(site, "-1", "--format=%h", f"{match.group(2)}..HEAD", "--", str(named))
         if changes is not None:
             return bool(changes)
     source_time, translation_time = (int(git_log(site, "-1", "--format=%ct", "--", str(path)) or 0) for path in (source, translation))

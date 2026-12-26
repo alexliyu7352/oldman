@@ -369,6 +369,12 @@ class ReportTest(unittest.TestCase):
         self.commit("en/a.md", f"# A\n\n<!-- source: zh/a.md @ {made_from} -->\n<!-- from: x; not verified -->\n", 4)
         self.assertEqual(["stale    en/a.md  (zh changed later)"], self.problems())
 
+    def test_a_translation_of_a_file_that_does_not_exist_is_an_error(self) -> None:
+        made_from = self.commit("zh/a.md", "# a\n", 1)
+        self.commit("en/a.md", f"# a\n\n<!-- source: a.md @ {made_from} -->\n", 2)
+        with self.assertRaisesRegex(ValueError, "docs/en/a.md: its source a.md does not exist"):
+            self.problems()
+
     def test_without_the_commit_the_later_change_decides(self) -> None:
         self.commit("zh/a.md", "# a\n", 1)
         # In a shallow clone every file changed in the one commit there is, at the same time.
