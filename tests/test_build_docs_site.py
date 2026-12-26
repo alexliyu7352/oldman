@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "build-docs-site.py"
@@ -126,6 +129,41 @@ class SidebarTest(unittest.TestCase):
         self.assertEqual(["docs/api", "docs/api/oldman.web"], [item["slug"] for item in api["items"]])
         self.assertEqual({"zh-CN": "zh-Hans", "zh-TW": "zh-Hant"}, users["translations"])
         self.assertEqual([True, True], [users["collapsed"], api["collapsed"]])
+
+    def sidebar(self, **readmes: str) -> tuple[list[dict[str, Any]], str]:
+        """The pages of the group `users` when each language has the README given for it, and what was reported."""
+        trees = {}
+        for locale in stager.LOCALES:
+            texts = {
+                "README.md": "# r\n\n[u](users/README.md)\n",
+                "users/README.md": readmes[locale.language],
+                "users/a.md": "# Long title of a\n",
+                "users/b.md": "# Long title of b\n",
+                "api/README.md": "# api\n",
+            }
+            trees[locale] = {name: stager.Page(stager.PUBLIC_DOCS / locale.language / name, text, False) for name, text in texts.items()}
+        strings = {locale.strings: dict.fromkeys(["nav.overview", *stager.SECTION_LABELS.values()], "x") for locale in stager.LOCALES}
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            _, users, _ = stager.sidebar(trees, strings)
+        return users["items"][1:], output.getvalue()
+
+    def test_a_page_goes_by_the_words_of_its_first_link_in_each_language(self) -> None:
+        items, reported = self.sidebar(en="# u\n\n[`A` short](a.md#x), [again](a.md)\n", zh="# u\n\n[乙](b.md) [甲](./a.md)\n")
+        first = {"slug": "docs/users/a", "label": "A short", "translations": {"zh-CN": "甲", "zh-TW": "甲"}}
+        self.assertEqual([first, {"slug": "docs/users/b", "label": "Long title of b", "translations": {"zh-CN": "乙", "zh-TW": "乙"}}], items)
+        self.assertEqual("note     users/README.md does not list b; shown last\n", reported)
+
+    def test_a_link_to_the_page_in_the_other_language_lists_it_too(self) -> None:
+        github = f"{stager.REPOSITORY}/blob/main/docs/public"
+        readme = f"# u\n\n[B (in Chinese)]({github}/zh/users/b.md) [A](a.md) [no]({github}/zh/developers/c.md) [no](https://e.com/users/d.md) [no](../b.md)\n"
+        items, reported = self.sidebar(en=readme, zh=readme)
+        self.assertEqual(["B (in Chinese)", "A"], [item["label"] for item in items])
+        self.assertEqual("", reported)
+
+    def test_a_name_that_needs_a_second_line_is_reported(self) -> None:
+        fits, long = "x" * stager.NAME_WIDTH, "中" * (stager.NAME_WIDTH // 2 + 1)
+        _, reported = self.sidebar(en=f"[{fits}](a.md) [b](b.md)", zh=f"[{long}](a.md) [b](b.md)")
+        self.assertEqual(f"note     users/a.md has a name too long for one line of the sidebar: {long}\n", reported)
 
 
 class DeadLinksTest(unittest.TestCase):

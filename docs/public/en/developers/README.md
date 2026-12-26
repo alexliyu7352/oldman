@@ -14,33 +14,33 @@ A name is public when included in its exporting package/module's `__all__`; impo
 | [Terminal interaction](tui.md) | CLI/operations output, tables, waiting, questions, forms, menus, cancellation, non-terminals, testing |
 | [Operations primitives](ops.md) | Repeatable configuration editing, os-release, systemd units |
 | [Remote files](remote.md) | Remote Python files/scripts in operations menus: base URLs, cache/refresh, conventions, credentials |
-| [Web requests, templates, and permissions](web.md) | Routes, template loading, Session, permissions, CSRF, error pages |
+| [Requests and templates](web.md) | Routes, template loading, Session, permissions, CSRF, error pages |
 | [Permissions](permissions.md) | Code declarations, naming/startup checks, roles, role cache |
-| [Forms, fields, and remote choices](forms.md) | Where fields and validators come from, binding/validation, ModelForm, layouts, remote choices |
-| [Static, HTML, and JSON Tables](tables.md) | HTML/JSON data, queries, column paths, sorting, stable DOM |
-| [Chart](charts.md) | Data endpoints, shells, request allowlists, time windows, result objects |
-| [Browser responses and ordered actions](responses.md) | JSON/Form/HTML boundaries, ordered actions, targets, errors |
-| [Pages, components, and dynamic content](frontend.md) | Page, components, Modal, dynamic mounting, HTTP, navigation cleanup |
-| [Frontend assets, styles, icons, and translation](assets.md) | Vite, bundles, fonts, icons, visual variables, shared translation |
-| [Models and database sessions](database.md) | Mapping, sessions, transactions, queries, User foreign keys, connection cleanup |
-| [Project database migrations](migrations.md) | Project scope, App branches, renaming, external tables, downgrade, state recovery |
-| [JSON data import and export](fixtures.md) | Service imports/exports, field types, foreign-key ordering, failure boundaries |
-| [File storage and model file fields](storage.md) | Aliases, async I/O, file fields, replacement/deletion, private downloads |
+| [Forms and fields](forms.md) | Where fields and validators come from, binding/validation, ModelForm, layouts, remote choices |
+| [Tables](tables.md) | HTML/JSON data, queries, column paths, sorting, stable DOM |
+| [Charts](charts.md) | Data endpoints, shells, request allowlists, time windows, result objects |
+| [Browser responses](responses.md) | JSON/Form/HTML boundaries, ordered actions, targets, errors |
+| [Pages and components](frontend.md) | Page, components, Modal, dynamic mounting, HTTP, navigation cleanup |
+| [Assets and styles](assets.md) | Vite, bundles, fonts, icons, visual variables, shared translation |
+| [Models and sessions](database.md) | Mapping, sessions, transactions, queries, User foreign keys, connection cleanup |
+| [Database migrations](migrations.md) | Project scope, App branches, renaming, external tables, downgrade, state recovery |
+| [JSON import and export](fixtures.md) | Service imports/exports, field types, foreign-key ordering, failure boundaries |
+| [File storage](storage.md) | Aliases, async I/O, file fields, replacement/deletion, private downloads |
 | [Mail](mail.md) | Message objects, backends, template emails, locmem tests, `mail sendtest` |
 | [Caching](cache.md) | Memory/Redis/two-level caches, TTL, response/model caches, Django interoperability, image caches |
 | [Redis and NATS providers](providers.md) | Named connections, locks, managed buses, typed events/RPC, addressing, startup/shutdown ownership |
 | [Backend HTTP client](http-client.md) | Three backends, shared responses, retries, streams, Cookies, TLS |
 | [Media streaming proxy](proxy.md) | Upstream status forwarding, final player-visible failures, route-handler responsibilities, live entry points, browser fingerprints |
 | [MCP server](mcp.md) | Expose App tools/resources/prompts to AI agents: installation, access, rate limits, protocol versions, known limits |
-| [Processes and background tasks](background.md) | Coroutines, short-lived processes, controlled external commands, long-lived Workers, reliability limits |
-| [Taskiq interfaces and runtime](distributed-tasks.md) | Native task API, JetStream/Redis, Worker/Scheduler, result/acknowledgment failure boundaries |
+| [Background tasks](background.md) | Coroutines, short-lived processes, controlled external commands, long-lived Workers, reliability limits |
+| [Taskiq runtime](distributed-tasks.md) | Native task API, JetStream/Redis, Worker/Scheduler, result/acknowledgment failure boundaries |
 | [Logging](logging.md) | Standard Logger, initialization, rotation, child processes, shutdown |
-| [Page messages, feedback, and notifications](messages.md) | Cookie messages, Form/Feedback, database notifications, shared top bar/center |
+| [Messages and notifications](messages.md) | Cookie messages, Form/Feedback, database notifications, shared top bar/center |
 | [SSE and WebSocket](sse.md) | Direct output, Redis publication, Session, translation, backpressure, browser connections |
-| [Built-in Admin and extensions](admin.md) | Explicit site installation, ModelAdmin, permissions, template/asset extensions |
-| [Security boundaries and rate limiting](security.md) | Shared keys, trust boundaries, Redis rate limits, actual fingerprint-tool responsibilities |
-| [Source development, verification, and releases](maintenance.md) | Builds, versions, sequential acceptance, installed artifacts, evidence cleanup |
-| [Test isolation requirements](testing.md) | Test boundaries for settings, Apps, models, processes, databases |
+| [Built-in Admin](admin.md) | Explicit site installation, ModelAdmin, permissions, template/asset extensions |
+| [Security and rate limits](security.md) | Shared keys, trust boundaries, Redis rate limits, actual fingerprint-tool responsibilities |
+| [Development and releases](maintenance.md) | Builds, versions, sequential acceptance, installed artifacts, evidence cleanup |
+| [Test isolation](testing.md) | Test boundaries for settings, Apps, models, processes, databases |
 
 Reference classes/functions use public installed-package imports. Private methods appear only to explain call order, not as application entry points.
 

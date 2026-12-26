@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -88,10 +89,17 @@ SECTION_LABELS = {
     API: "home.guides.api.title",
 }
 
+#: The longest name that stays on one line of the sidebar in a window 1440 pixels wide; a Chinese character counts as two.
+NAME_WIDTH = 27
+
 FENCE = re.compile(r"^\s*(```|~~~)")
 #: A code span, or the target of a Markdown link (`](target`).
 CODE_OR_LINK_TARGET = re.compile(r"(`+).+?\1|\]\(([^)\s]+)")
 URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+#: A link to a Markdown file: its words, and its target without the anchor.
+LINK = re.compile(r"\[([^\]]+)\]\(([^)\s#]+\.md)[^)]*\)")
+#: Where GitHub shows docs/public; the language comes next.
+ON_GITHUB = f"{REPOSITORY}/blob/main/{PUBLIC_DOCS.relative_to(ROOT)}/"
 #: Words OpenCC's phrase tables split in the wrong place, as they come out of the conversion.
 #: 这些页面从不用量词“隻”；“并”是“并且”时写“並”，只有“并发”“合并”“一并”才是“併”。
 #: 所以“合併列表”“一併列出”保持原样，而“集合并发送”里的“合并”不是一个词。
@@ -245,24 +253,33 @@ def published(name: str, pages: dict[str, Page], locale: Locale) -> str:
     return f"---\n{head}---\n\n{body}"
 
 
-def readme_order(text: str) -> list[str]:
-    """What a README lists of its own directory, in that order: files, and subdirectories once.
+def readme_entries(directory: str, text: str) -> dict[str, str]:
+    """What a README lists of its own directory, in that order, with the words of the first link to each.
 
-    Links to other sections are cross references in the prose, not part of this directory.
+    文件按文件名列，子目录只列一次；指向别的目录的链接是正文里的参考，不算。
+    只有另一种语言的页面，README 用它在 GitHub 上的地址链接，它也属于这个目录。
     """
-    order: list[str] = []
-    for match in re.finditer(r"\]\((?:\./)?([\w.\-/]+)\.md[^)]*\)", text):
-        entry = match.group(1).split("/")[0]
-        if entry not in ("..", "README") and entry not in order:
-            order.append(entry)
-    return order
+    prefix = f"{directory}/" if directory else ""
+    entries: dict[str, str] = {}
+    for words, target in LINK.findall(text):
+        if target.startswith(ON_GITHUB):
+            path = target.removeprefix(ON_GITHUB).partition("/")[2]
+        elif URL_SCHEME.match(target):
+            continue
+        else:
+            path = normpath(join(directory, target))
+        entry = path.removeprefix(prefix).removesuffix(".md").split("/")[0]
+        if path.startswith(prefix) and entry not in ("..", "README"):
+            entries.setdefault(entry, words.replace("`", ""))
+    return entries
 
 
 def sidebar(trees: dict[Locale, dict[str, Page]], strings: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
     """The sidebar in Starlight's form: one group per directory, in the order its README lists the pages.
 
     The README is where a reader is told what to read first, so the order is written there
-    and nowhere else. A page the README does not mention comes last, with a warning.
+    and nowhere else, and so are the names: a page goes by the words of its link, which are
+    shorter than its title. A page the README does not mention comes last, by its title, with a warning.
     Every group starts closed; Starlight opens the one that holds the current page.
     """
     default = next(locale for locale in LOCALES if locale.language == DEFAULT_LANGUAGE)
@@ -276,14 +293,22 @@ def sidebar(trees: dict[Locale, dict[str, Page]], strings: dict[str, dict[str, s
         prefix = f"{directory}/" if directory else ""
         present = list(dict.fromkeys(name[len(prefix) :].removesuffix(".md").split("/")[0] for name in names if name.startswith(prefix)))
         present = [entry for entry in present if entry != "README" and f"{prefix}{entry}" != API]
-        listed = [entry for entry in readme_order(trees[default][f"{prefix}README.md"].text) if entry in present]
+        links = {locale: readme_entries(directory, trees[locale][f"{prefix}README.md"].text) for locale in LOCALES}
+        listed = [entry for entry in links[default] if entry in present]
         unlisted = [entry for entry in present if entry not in listed]
         if unlisted:
             print(f"note     {prefix}README.md does not list {', '.join(unlisted)}; shown last")
-        return [
-            group(f"{prefix}{entry}") if f"{prefix}{entry}/README.md" in names else {"slug": slug(f"{prefix}{entry}.md")}
-            for entry in [*listed, *unlisted]
-        ]
+
+        def page(entry: str) -> dict[str, Any]:
+            name = f"{prefix}{entry}.md"
+            label = labelled(lambda locale: links[locale].get(entry) or title_of(trees[locale][name]))
+            # The API pages go by module names, which cannot be shorter.
+            for words in dict.fromkeys([label["label"], *label["translations"].values()]) if directory != API else ():
+                if sum(2 if unicodedata.east_asian_width(character) in "WF" else 1 for character in words) > NAME_WIDTH:
+                    print(f"note     {name} has a name too long for one line of the sidebar: {words}")
+            return {"slug": slug(name), **label}
+
+        return [group(f"{prefix}{entry}") if f"{prefix}{entry}/README.md" in names else page(entry) for entry in [*listed, *unlisted]]
 
     def group(directory: str) -> dict[str, Any]:
         key = SECTION_LABELS.get(directory)

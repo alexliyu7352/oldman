@@ -23,15 +23,15 @@ if __name__ == "__main__":
 | Page | Contents |
 |---|---|
 | [Getting started](getting-started.md) | Installation, a first application, ways of running, multiple workers, loading an application by name |
-| [Application and configuration](application.md) | The application object, `app.ctx`, where configuration comes from and common settings |
+| [Application and settings](application.md) | The application object, `app.ctx`, where configuration comes from and common settings |
 | [Routing](routing.md) | Routes, path parameters, methods, static files, `url_for`, versions and hosts |
 | [Requests](request.md) | Query parameters, the request body, forms and files, JSON, request headers, cookies, client addresses |
 | [Responses](response.md) | Response helper functions, JSON, files, streaming responses, `abort()`, cookies |
 | [Middleware and listeners](middleware-and-listeners.md) | Middleware, path rewriting, listeners, signals, background tasks |
-| [Blueprints and class-based views](blueprints-and-views.md) | Blueprints, blueprint groups, class-based views and `before_dispatch`, decorators |
+| [Blueprints and views](blueprints-and-views.md) | Blueprints, blueprint groups, class-based views and `before_dispatch`, decorators |
 | [Exceptions and logging](errors-and-logging.md) | Exceptions, error handlers, error page formats, logging |
 | [WebSocket](websockets.md) | WebSocket routes and the connection object |
-| [Cross-origin requests (CORS)](cors.md) | The default policy, `cors=` on a route, requests with credentials, preflight |
+| [CORS](cors.md) | The default policy, `cors=` on a route, requests with credentials, preflight |
 | [Native host](native-host.md) | Shards, same-thread mode, multiple workers, the fast path, fixed responses, the native micro-cache, io_uring |
 | [Deployment](deployment.md) | nginx, trusted proxies, unix socket permissions, systemd |
 | [Testing](testing.md) | The test client |

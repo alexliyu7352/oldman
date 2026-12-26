@@ -4,16 +4,16 @@ This guide is for people developing applications with Oldman. You do not need to
 
 ## Learn in order
 
-1. [Run the EPG dashboard demo](getting-started.md): installation, a separate directory, configuration, migrations, data, accounts, and startup.
-2. [Real demo data, migrations, and queries](tutorial-tasks.md): follow actual models, fixtures, migrations, and database queries.
-3. [Demo HTML/JSON tables and Modal forms](tutorial-dashboard.md): operate existing HTML/JSON Tables and understand sign-in, forms, and create, update, and delete flows.
-4. [Settings, Apps, and services](settings-and-apps.md): use different settings for multiple services and register reusable Apps.
-5. [Demo data import and file upload](data-and-files.md): the demo's two file fields, uploads, replacements, deletion, and rollback checks.
-6. [Cache examples and external HTTP](cache-and-http.md): operate real Redis project statistics and backend HTTP JSON, upstream errors, timeouts, and stream reads.
-7. [Distributed background tasks](distributed-tasks.md): run actual Taskiq Workers/Schedulers and operate project summaries, exports, queues, broadcasts, schedules, results, and duplicate business effects.
-8. [Let running services communicate with each other](service-communication.md): start two real Simple receiving services and operate NATS RPC, competing consumers/broadcasts, failures, and RPC from tasks.
+1. [Run the EPG demo](getting-started.md): installation, a separate directory, configuration, migrations, data, accounts, and startup.
+2. [Demo data and migrations](tutorial-tasks.md): follow actual models, fixtures, migrations, and database queries.
+3. [Tables and Modal forms](tutorial-dashboard.md): operate existing HTML/JSON Tables and understand sign-in, forms, and create, update, and delete flows.
+4. [Settings, Apps, services](settings-and-apps.md): use different settings for multiple services and register reusable Apps.
+5. [Data import and uploads](data-and-files.md): the demo's two file fields, uploads, replacements, deletion, and rollback checks.
+6. [Cache and external HTTP](cache-and-http.md): operate real Redis project statistics and backend HTTP JSON, upstream errors, timeouts, and stream reads.
+7. [Distributed tasks](distributed-tasks.md): run actual Taskiq Workers/Schedulers and operate project summaries, exports, queues, broadcasts, schedules, results, and duplicate business effects.
+8. [Service communication](service-communication.md): start two real Simple receiving services and operate NATS RPC, competing consumers/broadcasts, failures, and RPC from tasks.
 
-The core tutorials use the standalone EPG demo directly, without creating another teaching application. Each chapter identifies source files and excerpt boundaries; see the [Demo page and source index](demo-examples.md) for more pages. Run in the demo's own environment, without creating business files in the framework source root. To create an empty API from scratch, see [Creating a service](../agents/create-service.md).
+The core tutorials use the standalone EPG demo directly, without creating another teaching application. Each chapter identifies source files and excerpt boundaries; see the [Demo source index](demo-examples.md) for more pages. Run in the demo's own environment, without creating business files in the framework source root. To create an empty API from scratch, see [Creating a service](../agents/create-service.md).
 
 ## Look up a problem
 
@@ -22,7 +22,7 @@ The core tutorials use the standalone EPG demo directly, without creating anothe
 - App-specific settings and IDE completion: [an App's own settings](settings-and-apps.md#an-apps-own-settings).
 - Generating versus applying migrations: [the tutorial's data-preparation steps](tutorial-tasks.md#3-run-existing-migrations-on-the-first-run).
 - Custom and built-in commands: [CLI reference](../developers/cli.md).
-- Basic UI, dropdowns, Tabs, Slider, Carousel, and charts: [Dashboard UI and interactive components](components.md).
+- Basic UI, dropdowns, Tabs, Slider, Carousel, and charts: [Dashboard UI components](components.md).
 - Form cleaning, dynamic JSON fields, tags, and remote selection: [Forms, fields, and remote choices](../developers/forms.md).
 - Choosing icons and building styles and translations: [Frontend assets, styles, icons, and translation](../developers/assets.md).
 - Renaming, adopting external tables, or restoring migration state: [Project database migrations](../developers/migrations.md).
@@ -30,11 +30,11 @@ The core tutorials use the standalone EPG demo directly, without creating anothe
 - Shared caches, named Redis connections, and reading caches across Django and Oldman: [Caching](../developers/cache.md) and [Redis and NATS providers](../developers/providers.md).
 - Backend external API calls, stream downloads, or NATS RPC: [Backend HTTP client](../developers/http-client.md) and [NATS](../developers/providers.md#nats-connections-and-publishing).
 
-- Periodic work, computation processes, and long-lived Workers: [Run jobs in the background](background-work.md).
-- Page messages, the notification center, and realtime data: [User messages and realtime updates](messages-and-live-updates.md).
-- Installing the built-in admin site and creating administrators: [Run and understand the Admin demo](admin.md).
+- Periodic work, computation processes, and long-lived Workers: [Background jobs](background-work.md).
+- Page messages, the notification center, and realtime data: [Messages and live updates](messages-and-live-updates.md).
+- Installing the built-in admin site and creating administrators: [Run the Admin demo](admin.md).
 - Preparing production, static assets, and resource cleanup: [Deployment and operation](deployment.md).
 
-Consult the [Developer reference](../developers/README.md) when you need exact signatures or extensions. Use the [Demo page and source index](demo-examples.md) to find specific pages, backends, and templates, avoiding copying only the UI while missing data or component initialization.
+Consult the [Developer reference](../developers/README.md) when you need exact signatures or extensions. Use the [Demo source index](demo-examples.md) to find specific pages, backends, and templates, avoiding copying only the UI while missing data or component initialization.
 
 <!-- source: zh/users/README.md @ 1147cb3f -->
