@@ -8,7 +8,7 @@ from typing import Any
 
 from oldman.auth import AuthSettings
 from oldman.auth.models import User
-from oldman.web.auth import UserPasswordForm, user_create_form_class
+from oldman.web.auth import SessionPasswordForm, UserPasswordForm, user_create_form_class
 from oldman.web.components.forms import PasswordField, StringField
 
 RULES = "oldman.auth.password_validation"
@@ -42,6 +42,12 @@ class UserPasswordFormTest(unittest.TestCase):
 
     def test_an_empty_password_is_reported_as_missing_not_as_weak(self) -> None:
         self.assertEqual(["This field is required."], self.errors("", "")["password"])
+
+    def test_the_current_password_has_no_length_limit(self) -> None:
+        """It was accepted under whatever rules held then; a cut-off one could never be replaced."""
+        form = SessionPasswordForm(user=User(username="mia"), auth_settings=AuthSettings())
+        self.assertLessEqual({"required", "autocomplete"}, set(form.current_password.render_kw))
+        self.assertFalse({"minlength", "maxlength", "pattern"} & set(form.current_password.render_kw))
 
 
 class ProjectSubclassTest(unittest.TestCase):

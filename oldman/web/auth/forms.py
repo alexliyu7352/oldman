@@ -127,11 +127,7 @@ class SessionPasswordForm(UserPasswordForm):
     current_password = PasswordField(
         cast(str, gettext_lazy("Current Password")),
         validators=[DataRequired()],
-        render_kw={
-            "required": True,
-            "maxlength": 128,
-            "autocomplete": "current-password",
-        },
+        render_kw={"required": True, "autocomplete": "current-password"},
     )
 
     field_layout = (
