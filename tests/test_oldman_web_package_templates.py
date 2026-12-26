@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
+from xml.etree import ElementTree
 
 from jinja2 import BaseLoader, ChoiceLoader, DictLoader, Environment, PrefixLoader, TemplateNotFound, nodes
 from jinja2.ext import Extension
@@ -223,6 +224,17 @@ class OldmanWebPackageTemplatesTest(unittest.TestCase):
                 self.assertEqual(1, shipped[name].count(mark))
                 self.assertEqual(1, replaced[name].count('<img src="/static/acme.png" alt="">'))
                 self.assertNotIn("<svg", replaced[name])
+
+    def test_the_brand_mark_file_is_a_plain_svg(self) -> None:
+        """The documentation site reads the template as text, for its header, its favicon and the README's picture.
+
+        所以文件里只能有 SVG：Jinja 语法会原样印在网页上，`<svg>` 前面的文字会让单独的图片文件损坏。
+        """
+        source = (package_template_dir() / "oldman" / "brand_mark.html").read_text(encoding="utf-8")
+
+        self.assertTrue(source.startswith("<svg "))
+        self.assertNotRegex(source, r"\{[{%#]")
+        self.assertEqual("{http://www.w3.org/2000/svg}svg", ElementTree.fromstring(source).tag)
 
     def test_framework_names_reach_only_framework_directories(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

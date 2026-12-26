@@ -7,4 +7,4 @@ import { LOGO } from "../../logo.ts";
 const DARK = "<style>@media (prefers-color-scheme: dark) { svg { --om-brand-tile: #1d293d } }</style>";
 
 export const GET: APIRoute = () =>
-  new Response(LOGO.replace(">", `>${DARK}`), { headers: { "Content-Type": "image/svg+xml" } });
+  new Response(LOGO.replace(/<svg[^>]*>/, `$&${DARK}`), { headers: { "Content-Type": "image/svg+xml" } });
