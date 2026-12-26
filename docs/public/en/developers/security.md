@@ -149,6 +149,8 @@ async def clean(self) -> None:
 
 `validate_password` and `PasswordValidationError` come from `oldman.auth`. `User` is the project's user model; here it is only used for comparison and is not saved. A page that changes the password of an existing account can use `oldman.web.auth.UserPasswordForm` directly, which already performs these checks. You must pass `user=` (the account whose password is being changed) when constructing it; omitting it is an error.
 
+In the forms that create and edit accounts (`user_create_form_class`, `user_edit_form_class`), a subclass can make the password input optional (`validators=[Optional()]`), for example to create the account first and send an invitation afterwards. A password left blank is not checked against the rules: an edit form keeps the current password; a create form stores a random password that nobody knows, until the user sets one through password reset or your own invitation flow. `UserPasswordForm` exists only to set a password and does not accept a blank one.
+
 ## Request rate limiting
 
 This is public API usage, not site-wide limiting installed in the demo. Applications supply namespace, subject, and path for their endpoints. Settings or limiter construction alone do not intercept requests.
@@ -210,4 +212,4 @@ guards the margin between these defaults.
 
 Fingerprints browsers help generate are not user credentials. These tools do not cover all routes merely because settings exist. They need business wiring and replace neither passwords, Session, CSRF, nor server permission checks.
 
-<!-- source: zh/developers/security.md @ b70688fd -->
+<!-- source: zh/developers/security.md @ 765e7833 -->
