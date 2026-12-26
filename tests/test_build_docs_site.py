@@ -39,6 +39,19 @@ class ConvertMarkdownTest(unittest.TestCase):
     def test_prose_and_headings_use_taiwan_vocabulary(self) -> None:
         self.assertEqual("## 前臺命令\n\n普通函式在事件迴圈裡呼叫。\n", self.convert("## 前台命令\n\n普通函数在事件循环里调用。\n"))
 
+    def test_words_the_dictionary_splits_wrongly_are_corrected(self) -> None:
+        for source, expected in (
+            ("这只影响显示，不是只隐藏", "這只影響顯示，不是只隱藏"),
+            ("校验并发布一次，并发送信号", "校驗並發布一次，並發送訊號"),
+            ("不要捕获并吞掉，并为连接配置", "不要捕獲並吞掉，並為連線配置"),
+            ("它不合并并发请求，合并为一项", "它不合併併發請求，合併為一項"),
+            ("并发出现时限制并发任务", "併發出現時限制併發任務"),
+            ("合并列表，一并列出", "合併列表，一併列出"),
+            ("合并并发布，更新集合并发送通知", "合併並發布，更新集合並發送通知"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(expected, self.convert(source))
+
     def test_code_blocks_and_code_spans_stay_as_written(self) -> None:
         page = '调用 `tui.ask("默认值")` 即可：\n\n```python\n# 默认配置\nname = "软件"\n```\n'
         self.assertEqual('呼叫 `tui.ask("默认值")` 即可：\n\n```python\n# 默认配置\nname = "软件"\n```\n', self.convert(page))

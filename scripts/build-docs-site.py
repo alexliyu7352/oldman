@@ -92,6 +92,14 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 #: A code span, or the target of a Markdown link (`](target`).
 CODE_OR_LINK_TARGET = re.compile(r"(`+).+?\1|\]\(([^)\s]+)")
 URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+#: Words OpenCC's phrase tables split in the wrong place, as they come out of the conversion.
+#: 这些页面从不用量词“隻”；“并”是“并且”时写“並”，只有“并发”“合并”“一并”才是“併”。
+#: 所以“合併列表”“一併列出”保持原样，而“集合并发送”里的“合并”不是一个词。
+CORRECTIONS = (
+    (re.compile("隻"), "只"),
+    (re.compile("(?<!一)(?<!(?<!集)合)併(?=發[布送]|發出(?![現錯])|吞掉|列)|(?<=，)併(?=為)"), "並"),
+    (re.compile("合並(?=併)"), "合併"),
+)
 TITLE = re.compile(r"^#\s+(.+)$")
 #: What a page's description leaves out: link targets, and the marks of code and emphasis.
 MARKUP = re.compile(r"\]\([^)]*\)|[\[`*]")
@@ -288,10 +296,18 @@ def sidebar(trees: dict[Locale, dict[str, Page]], strings: dict[str, dict[str, s
 
 
 def converter(configuration: str) -> Callable[[str], str]:
-    """OpenCC's converter for one configuration. Imported here: only staging needs it."""
+    """OpenCC's converter for one configuration, with our corrections. Imported here: only staging needs it."""
     import opencc
 
-    return opencc.OpenCC(configuration).convert
+    convert = opencc.OpenCC(configuration).convert
+
+    def corrected(text: str) -> str:
+        text = convert(text)
+        for wrong, right in CORRECTIONS:
+            text = wrong.sub(right, text)
+        return text
+
+    return corrected
 
 
 def convert_markdown(text: str, convert: Callable[[str], str]) -> str:
