@@ -662,7 +662,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             DefaultSessionInterface(session_model=WrongDefaultTypeSessionData)
         with self.assertRaisesRegex(ValueError, "anonymous session cannot contain privileges"):
             DefaultSessionInterface(session_model=PrivilegedDefaultSessionData)
-        # G1-6: only the two flags used to be refused.
+        # Only the two flags used to be refused.
         with self.assertRaisesRegex(ValueError, "anonymous session cannot contain privileges"):
             DefaultSessionInterface(session_model=RoleDefaultSessionData)
 

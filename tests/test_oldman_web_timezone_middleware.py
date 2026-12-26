@@ -71,7 +71,7 @@ class TimezoneMiddlewareTest(unittest.TestCase):
         self.assertEqual("Asia/Singapore", self._resolve(self._request(header="Not/AZone")))
 
     def test_a_name_the_tzdata_package_cannot_open_falls_back_too(self) -> None:
-        """G5-1: with the tzdata package installed, an over-long name or a directory's name raised OSError, a 500."""
+        """With the tzdata package installed, an over-long name or a directory's name raised OSError, a 500."""
         with tempfile.TemporaryDirectory() as root:
             # A tzdata package of the real layout; zoneinfo reads it when the system has no such file.
             zones = Path(root, "tzdata", "zoneinfo")

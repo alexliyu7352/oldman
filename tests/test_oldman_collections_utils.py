@@ -30,7 +30,7 @@ class OldmanCollectionsUtilsTest(unittest.TestCase):
         self.assertEqual("called", CollectionUtils.try_call(lambda: "called"))
 
     def test_try_call_gives_every_function_the_same_arguments(self) -> None:
-        """G5-9: a generator passed as args was used up by the first function; the next one got no arguments."""
+        """A generator passed as args was used up by the first function; the next one got no arguments."""
 
         def fails(value: int) -> int:
             raise KeyError(value)
@@ -40,7 +40,7 @@ class OldmanCollectionsUtilsTest(unittest.TestCase):
 
 class OptimizedFixedSizeListTest(unittest.TestCase):
     def test_an_unhashable_item_is_refused_before_it_is_stored(self) -> None:
-        """G5-10: the item was stored first, and once it was the oldest every later append failed until clear()."""
+        """The item was stored first, and once it was the oldest every later append failed until clear()."""
         items = OptimizedFixedSizeList(2)
 
         with self.assertRaises(TypeError):

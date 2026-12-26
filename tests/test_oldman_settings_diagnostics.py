@@ -151,7 +151,7 @@ class SettingsDiagnosticsTest(unittest.TestCase):
         self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
     def test_unknown_keys_below_the_top_are_reported(self) -> None:
-        """G4-5: nested sections ignore keys they do not declare, so a removed or misspelt key was silently dropped."""
+        """Nested sections ignore keys they do not declare, so a removed or misspelt key was silently dropped."""
         completed = run_fresh_python(
             """
             import tempfile

@@ -16,7 +16,7 @@ class CleanTextTest(unittest.TestCase):
         self.assertEqual("abcdefgh", clean_text("a​b﻿c‎d‮e­f⁠g\U000e0001h"))
 
     def test_joiners_that_shape_the_text_are_kept(self) -> None:
-        """G5-7: every Cf character was removed, which split emoji sequences and changed Persian spelling."""
+        """Every Cf character was removed, which split emoji sequences and changed Persian spelling."""
         family = "\U0001f468‍\U0001f469‍\U0001f467"
         persian = "می‌خواهم"
         for text in (family, persian):

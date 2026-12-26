@@ -189,7 +189,7 @@ class OldmanWebCsrfDependencyTest(unittest.TestCase):
         referer_bad = request_with({"Referer": "https://attacker.test/page"})
         self.assertFalse(manager.validate_token(referer_bad, referer_bad.form["csrfmiddlewaretoken"])[0])
 
-        # A subdomain is no longer blanket-trusted (W-7).
+        # A subdomain is no longer blanket-trusted.
         subdomain = request_with({"Origin": "https://evil.example.test"})
         self.assertFalse(manager.validate_token(subdomain, subdomain.form["csrfmiddlewaretoken"])[0])
 

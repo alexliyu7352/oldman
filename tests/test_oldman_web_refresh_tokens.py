@@ -114,13 +114,13 @@ class RefreshTokenStoreTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(await rotate_refresh_token(other_user.token))
 
     async def test_malformed_tokens_are_simply_not_valid(self) -> None:
-        # "\ud800": a lone surrogate, which JSON can carry and UTF-8 cannot encode (G1-1).
+        # "\ud800": a lone surrogate, which JSON can carry and UTF-8 cannot encode.
         for token in ("", "garbage", None, 7, "\ud800"):
             with self.subTest(token=token):
                 self.assertIsNone(await rotate_refresh_token(token))
 
     async def test_a_store_that_answers_in_bytes_works_as_well(self) -> None:
-        """G1-5: with decode_responses false on the alias, rotation read the record as text and raised TypeError."""
+        """With decode_responses false on the alias, rotation read the record as text and raised TypeError."""
         alias = {"redis_url": f"unix://{self._redis.socket_path.as_posix()}?db=5", "health_check_interval": 0, "decode_responses": False}
         registry = RedisClientRegistry(RedisConfig.model_validate({"SESSION": alias}))
         self.addAsyncCleanup(registry.close)

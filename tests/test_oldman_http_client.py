@@ -3401,7 +3401,7 @@ class ReconnectStreamRecoveryTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(11, len(origin.requests))
 
     async def test_asking_again_without_a_refused_range_uses_no_retry(self) -> None:
-        """Agreed rule (W2): re-asking without the refused Range is not a retry, so even retry_count=0 gets the body."""
+        """Re-asking without the refused Range is not a retry, so even retry_count=0 gets the body."""
 
         def refuses_range(attempt: int, headers: dict[str, str]) -> bytes:
             if "range" in headers:

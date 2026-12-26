@@ -650,7 +650,7 @@ class OldmanApplicationLifecycleTest(unittest.TestCase):
         self.assertEqual([("before", "custom"), ("command", "payload"), ("after", "custom")], events)
 
     def test_app_command_runs_after_command_before_publishers_invalidations_and_resources(self) -> None:
-        """N-1: after_command ran after taskiq and NATS were closed, so it could no longer enqueue or publish.
+        """after_command ran after taskiq and NATS were closed, so it could no longer enqueue or publish.
 
         A command that commits and returns at once must not lose the invalidation either (asyncio.run would cancel it).
         """

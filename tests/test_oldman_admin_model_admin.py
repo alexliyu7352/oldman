@@ -371,7 +371,7 @@ class OldmanModelAdminTest(unittest.TestCase):
         self.assertEqual("admin.shop.adminshopitem.change", ModelAdmin(AdminShopItem).permission("change").name)
 
     def test_a_model_registered_before_its_app_was_loaded_stops_the_admin_from_starting(self) -> None:
-        """G6-2: registered before load_models(), its permissions were declared without the App and checked with it."""
+        """Registered before load_models(), its permissions were declared without the App and checked with it."""
         early = type(
             "EarlyItem",
             (DatabaseModel,),

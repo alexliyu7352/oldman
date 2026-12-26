@@ -800,7 +800,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.assertEqual([sse_stop, application.before_server_stop], stop_handlers)
 
     def test_the_request_language_is_bound_before_authentication_runs(self) -> None:
-        """G1-4: i18n was registered last, so a 503 raised while authenticating was always English."""
+        """i18n was registered last, so a 503 raised while authenticating was always English."""
         self.settings.i18n.use_i18n = True
         application = ConcreteWebApplication("i18n-order")
         web_app = Mock(spec=OldmanServer)
@@ -1329,7 +1329,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.assertEqual(["redis", "database"], events)
 
     def test_after_server_stop_runs_before_the_publishers_and_the_resources_close(self) -> None:
-        """N-1: the hook ran after taskiq and NATS were closed, so it could no longer publish or enqueue.
+        """The hook ran after taskiq and NATS were closed, so it could no longer publish or enqueue.
 
         taskiq 的 shutdown 钩子可能还要写库，所以资源仍在发布连接之后才关，否则会惰性新建一个没人关的引擎。
         """

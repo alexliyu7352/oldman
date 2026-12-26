@@ -164,7 +164,7 @@ class ServiceBootstrapTest(unittest.TestCase):
         self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
 
     def test_every_service_declares_the_apps_permissions_at_bootstrap(self) -> None:
-        """G2-6: only the Web service loaded permission modules; a command creating roles found every name undeclared."""
+        """Only the Web service loaded permission modules; a command creating roles found every name undeclared."""
         completed = _run_project(
             """
             import sys

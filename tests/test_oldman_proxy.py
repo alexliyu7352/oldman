@@ -363,7 +363,7 @@ class ProxyRealUrlTest(unittest.IsolatedAsyncioTestCase):
         self.redis.set.assert_awaited_once()
 
     async def test_every_lookup_lock_lives_under_the_service_namespace(self) -> None:
-        """G4-6: three lock names skipped core.namespace, so two services sharing a Redis waited on each other's locks."""
+        """Three lock names skipped core.namespace, so two services sharing a Redis waited on each other's locks."""
 
         class Taken(Exception):
             """Stops each lookup at its lock; only the lock's name is of interest here."""

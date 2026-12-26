@@ -81,7 +81,7 @@ class AppendQueryTest(unittest.TestCase):
         self.assertEqual("http://up/live?c=1&x=2", append_query("http://up/live", "c=1&channel_id=5&x=2", ["channel_id"]))
 
     def test_a_string_is_refused_as_the_keys_to_exclude(self) -> None:
-        """G5-8: ``key in "channel_id"`` tests for a substring, so a string also excluded keys such as "c" and "id"."""
+        """``key in "channel_id"`` tests for a substring, so a string also excluded keys such as "c" and "id"."""
         with self.assertRaises(TypeError):
             append_query("http://up/live", "c=1&channel_id=5&x=2", "channel_id")
 

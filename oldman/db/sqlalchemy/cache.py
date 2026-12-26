@@ -153,7 +153,7 @@ class RowCodec:
                 self.encode_primary_key = encode
         #: Changes whenever a column is added, removed, renamed or changes representation, so a
         #: deploy that changes the model never reads rows cached by the previous code.
-        #: Not fixed (G3-3): ``partition_by`` and ``invalidate_on`` are not part of it. During a rolling
+        #: Not fixed: ``partition_by`` and ``invalidate_on`` are not part of it. During a rolling
         #: deploy that changes them, old processes invalidate by the old rules and bump counters the new
         #: entries do not depend on, so a new process can keep a stale entry until it expires. Putting the
         #: rules into the key would not help, as the old code still writes by its own rules; the docs ask

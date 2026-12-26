@@ -228,7 +228,7 @@ class OldmanHTTPViewTest(unittest.TestCase):
         self.assertEqual([], handled)
 
     def test_a_table_answers_a_denial_with_the_message_it_was_given(self) -> None:
-        """G6-5: tables dropped the check's message and always said "Permission denied"; charts and views kept it."""
+        """Tables dropped the check's message and always said "Permission denied"; charts and views kept it."""
         from oldman.web.components.tables import BaseTableView
 
         class ClosedTable(BaseTableView):
@@ -355,7 +355,7 @@ class DenialMessageTranslationTest(unittest.TestCase):
         return json.loads(response.body)["message"]
 
     def test_the_components_request_errors_are_translated(self) -> None:
-        """G6-7: tables, charts and selects built their request errors as English f-strings."""
+        """Tables, charts and selects built their request errors as English f-strings."""
         from oldman.web.components.charts.exceptions import ChartInvalidRequest
         from oldman.web.components.selects.providers import SelectInvalidRequest, read_positive_int_arg
         from oldman.web.components.tables import BaseTableView

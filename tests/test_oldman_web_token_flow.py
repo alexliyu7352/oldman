@@ -222,7 +222,7 @@ class TokenFlowTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(401, (await self.post("/token/refresh", {"refresh_token": refresh_token})).status)
 
     async def test_refusals_answer_in_the_requests_language(self) -> None:
-        """G2-7: the token routes wrote their refusals as literal English."""
+        """The token routes wrote their refusals as literal English."""
         from babel.support import Translations
 
         from oldman.i18n import bind_translations, reset_translations
@@ -240,7 +240,7 @@ class TokenFlowTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(message, (await self.post(path, body)).json["message"])
 
     async def test_a_failed_user_lookup_leaves_the_refresh_token_usable(self) -> None:
-        """G2-3: the token was used up before the user was read; a database hiccup then cost the client its only token."""
+        """The token was used up before the user was read; a database hiccup then cost the client its only token."""
         refresh_token = (await self.obtain()).json["data"]["refresh_token"]
         with patch("oldman.web.auth.tokens.get_user_by_id", AsyncMock(side_effect=RuntimeError("database down"))):
             failed = await self.post("/token/refresh", {"refresh_token": refresh_token})
@@ -251,7 +251,7 @@ class TokenFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(200, retried.status, retried.body)
 
     async def test_an_inactive_user_from_a_login_backend_gets_401_not_500(self) -> None:
-        """G2-4: backends are not bound to refuse disabled accounts; one that returned such a user made obtain fail with 500."""
+        """Backends are not bound to refuse disabled accounts; one that returned such a user made obtain fail with 500."""
         async with self.database.get_session() as session:
             user = await session.get(User, await self.ops_id())
             assert user is not None

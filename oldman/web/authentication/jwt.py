@@ -119,7 +119,7 @@ async def revoke_user_tokens(user_id: int) -> None:
 
     Nothing is kept per token. The user's cutoff time is written, and an access token
     whose ``iat`` is not after it is refused — one issued in the same second included —
-    as is a refresh token from a sign-in that is not after it. Not fixed (G1-3): ``iat`` is whole
+    as is a refresh token from a sign-in that is not after it. Not fixed: ``iat`` is whole
     seconds, as JWT has it, so a token issued in the same second as the cutoff is refused too; no
     flow of the framework issues one right after revoking, and a project's own flow waits for the
     next second. The cutoff is kept as long

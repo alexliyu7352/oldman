@@ -104,7 +104,7 @@ class ConfSingleSettingsTest(unittest.TestCase):
             self.assertEqual([settings_file], list(config_dir.iterdir()))
 
     def test_writing_a_linked_settings_file_keeps_the_link(self) -> None:
-        """G4-9: services that share one settings file by linking to it were split by the next sync."""
+        """Services that share one settings file by linking to it were split by the next sync."""
         with tempfile.TemporaryDirectory() as temporary_directory:
             shared = Path(temporary_directory) / "shared" / "worker_settings.yaml"
             shared.parent.mkdir()

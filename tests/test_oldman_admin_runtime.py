@@ -1148,7 +1148,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         self.assertEqual(200, get(superuser).status)
 
     def test_a_site_for_superusers_only_refuses_staff_on_every_admin_page(self) -> None:
-        """G6-1: only model pages checked the site-wide switch; staff reached the index, their session page and their password form."""
+        """Only model pages checked the site-wide switch; staff reached the index, their session page and their password form."""
         app, _model_path = install_user_admin(make_admin_user(), admin_settings=AdminSettings(prefix="/control", require_superuser=True))
         staff = FakeSession(user_id=99, is_active=True, is_staff=True, is_superuser=False)
         superuser = FakeSession(user_id=98, is_active=True, is_staff=True, is_superuser=True)
@@ -1610,7 +1610,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
                 app.ctx.session.interface.force_logout_user.assert_not_awaited()
 
     def test_status_and_password_changes_run_the_after_save_hook(self) -> None:
-        """G6-4: the hook runs after every committed save; these two routes save the user row and skipped it."""
+        """The hook runs after every committed save; these two routes save the user row and skipped it."""
         saved: list[tuple[int, bool]] = []
 
         class RecordingUserAdmin(AdminUserModelAdmin):

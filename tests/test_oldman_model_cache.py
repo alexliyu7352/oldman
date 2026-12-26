@@ -103,7 +103,7 @@ class ProgrammeRow(CacheableModel):
 
 @cached_model()
 class LookupRow(CacheableModel):
-    """Two columns whose names begin with the same two letters (E-10)."""
+    """Two columns whose names begin with the same two letters."""
 
     __tablename__ = "mc_lookup"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -113,7 +113,7 @@ class LookupRow(CacheableModel):
 
 @cached_model()
 class ShapeKeyRow(CacheableModel):
-    """An enum primary key: the cached row names it ROUND, str() names it Shape.ROUND (G3-2)."""
+    """An enum primary key: the cached row names it ROUND, str() names it Shape.ROUND."""
 
     __tablename__ = "mc_shape_key"
     shape: Mapped[Shape] = mapped_column(Enum(Shape), primary_key=True)
@@ -122,7 +122,7 @@ class ShapeKeyRow(CacheableModel):
 
 @cached_model()
 class SlotKeyRow(CacheableModel):
-    """A datetime primary key: the cached row names it in ISO form, str() with a space (G3-2)."""
+    """A datetime primary key: the cached row names it in ISO form, str() with a space."""
 
     __tablename__ = "mc_slot_key"
     starts_at: Mapped[datetime] = mapped_column(primary_key=True)
@@ -131,7 +131,7 @@ class SlotKeyRow(CacheableModel):
 
 @cached_model(partition_by=("published",))
 class NoticeRow(CacheableModel):
-    """A boolean partition (G3-10)."""
+    """A boolean partition."""
 
     __tablename__ = "mc_notice"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -157,7 +157,7 @@ class CascadeProgrammeRow(CacheableModel):
 
 @cached_model()
 class TreeRow(CacheableModel):
-    """Deleting a node deletes its subtree in the database; the class cannot name itself in invalidate_on (G3-11)."""
+    """Deleting a node deletes its subtree in the database; the class cannot name itself in invalidate_on."""
 
     __tablename__ = "mc_tree"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -265,7 +265,7 @@ class RowCodecTest(unittest.TestCase):
             numbers: Mapped[list[int]] = mapped_column(ARRAY(Integer))
 
         class DeferredColumn(Isolated):
-            """G3-5: never loaded with the row, so every cached read used to fail on an incomplete row."""
+            """Never loaded with the row, so every cached read used to fail on an incomplete row."""
 
             __tablename__ = "mc_deferred_column"
             id: Mapped[int] = mapped_column(primary_key=True)
@@ -297,7 +297,7 @@ class RowCodecTest(unittest.TestCase):
         self.assertEqual(["id"], [key for key, _, _ in RowCodec(Project).columns])
 
     def test_floats_keep_nan_and_infinity(self) -> None:
-        """G3-6: JSON has no NaN or infinity; orjson wrote them as null, and they read back as None."""
+        """JSON has no NaN or infinity; orjson wrote them as null, and they read back as None."""
         codec = TypedRow.get_cache_manager().codec
         assert codec is not None
         for ratio in (math.inf, -math.inf, math.nan, 0.25):
@@ -307,7 +307,7 @@ class RowCodecTest(unittest.TestCase):
                 self.assertTrue(math.isnan(restored.ratio) if math.isnan(ratio) else restored.ratio == ratio)
 
     def test_a_float_column_returning_decimals_keeps_them(self) -> None:
-        """G3-5: Float(asdecimal=True) returns Decimal values, which the float codec passed on and JSON refused."""
+        """Float(asdecimal=True) returns Decimal values, which the float codec passed on and JSON refused."""
 
         class Isolated(DeclarativeBase):
             """Keeps this model out of the shared metadata other tests create tables from."""
@@ -492,7 +492,7 @@ class CachedRowTypesTest(ModelCacheTestCase):
 
 class QueryInvalidationTest(ModelCacheTestCase):
     async def test_an_inserted_row_reaches_a_cached_query(self) -> None:
-        """E-8: an insert used to leave cached queries showing the old result for the whole TTL."""
+        """An insert used to leave cached queries showing the old result for the whole TTL."""
         await self.seed_programmes()
         self.assertEqual(["news"], await self.titles(ProgrammeRow.channel_id == 5))
 
@@ -537,7 +537,7 @@ class QueryInvalidationTest(ModelCacheTestCase):
         self.assertEqual(fills + 1, self.fills, "a query without a partition is refilled after any write")
 
     async def test_boolean_partitions_are_recognised_as_they_are_usually_written(self) -> None:
-        """G3-10: only `flag == bindparam(...)` counted, so `flag == True`, `flag.is_(True)` or a bare `flag` was refilled by any write."""
+        """Only `flag == bindparam(...)` counted, so `flag == True`, `flag.is_(True)` or a bare `flag` was refilled by any write."""
         await self.add(NoticeRow(id=1, published=True, title="live"), NoticeRow(id=2, published=False, title="draft"))
         spellings: dict[bool, dict[str, Any]] = {
             True: {"== True": NoticeRow.published == True, "is_(True)": NoticeRow.published.is_(True), "bare": NoticeRow.published},  # noqa: E712
@@ -633,7 +633,7 @@ class RowInvalidationTest(ModelCacheTestCase):
         self.assertEqual(10, moved.id)
 
     async def test_field_lookups_on_different_columns_return_their_own_rows(self) -> None:
-        """E-10: field keys kept two letters of each name, so employee_id=5 was served email=5's row."""
+        """Field keys kept two letters of each name, so employee_id=5 was served email=5's row."""
         await self.add(LookupRow(id=10, email="5"), LookupRow(id=11, employee_id="5"))
         async with self.sessions() as session:
             by_email = await LookupRow.cached_get(session, email="5")
@@ -642,7 +642,7 @@ class RowInvalidationTest(ModelCacheTestCase):
         self.assertEqual((10, 11), (by_email.id, by_employee_id.id))
 
     async def test_a_lookup_by_an_enum_member_and_one_by_its_value_answer_as_the_database_does(self) -> None:
-        """G3-8: JSON writes a member as its value, so shape="s" was served the row cached for Shape.SQUARE."""
+        """JSON writes a member as its value, so shape="s" was served the row cached for Shape.SQUARE."""
         await self.add(TypedRow(**typed_values(1)))
         async with self.sessions() as session:
             for shape in (Shape.SQUARE, "s", Shape.SQUARE, "s"):
@@ -652,7 +652,7 @@ class RowInvalidationTest(ModelCacheTestCase):
                     self.assertEqual(getattr(direct, "id", None), getattr(cached, "id", None))
 
     async def test_cached_get_many_keys_rows_as_the_caller_asked_on_every_path(self) -> None:
-        """G3-14: a hit came back under the caller's "1", a miss under the database's 1."""
+        """A hit came back under the caller's "1", a miss under the database's 1."""
         await self.seed_programmes()
         async with self.sessions() as session:
             miss = await ProgrammeRow.cached_get_many(session, ["1"])
@@ -694,7 +694,7 @@ class RowInvalidationTest(ModelCacheTestCase):
             self.assertEqual({}, await model.cached_get_many(session, [pk]))
 
     async def test_writes_reach_rows_cached_under_an_enum_primary_key(self) -> None:
-        """G3-2: the write advanced row:Shape.ROUND while the lookup's entry depended on row:ROUND."""
+        """The write advanced row:Shape.ROUND while the lookup's entry depended on row:ROUND."""
         await self.assert_writes_reach_the_cached_row(ShapeKeyRow, "shape", Shape.ROUND)
 
     async def test_writes_reach_rows_cached_under_a_datetime_primary_key(self) -> None:
@@ -748,7 +748,7 @@ class TransactionTest(ModelCacheTestCase):
         self.assertEqual(["kept", "news"], await self.titles(ProgrammeRow.channel_id == 5))
 
     async def test_an_uncommitted_enum_assigned_by_name_reads_back_as_the_member(self) -> None:
-        """G3-4: SQLAlchemy takes a member's name for an enum column; the bypass snapshot used to fail on the string."""
+        """SQLAlchemy takes a member's name for an enum column; the bypass snapshot used to fail on the string."""
         await self.add(TypedRow(**typed_values(1)))
         async with self.sessions() as session:
             row = await session.get(TypedRow, 1)
@@ -835,8 +835,8 @@ class SavepointTest(ModelCacheTestCase):
     """Savepoints as PostgreSQL and MySQL run them.
 
     pysqlite and aiosqlite emit no BEGIN before a SAVEPOINT, so on SQLite a released savepoint
-    commits at once and hid G3-1. These tests apply the SQLAlchemy SQLite dialect recipe to the
-    callers' engine: BEGIN is emitted by the engine, and RELEASE commits nothing.
+    commits at once and hides the failure tested here. These tests apply the SQLAlchemy SQLite
+    dialect recipe to the callers' engine: BEGIN is emitted by the engine, and RELEASE commits nothing.
     """
 
     async def asyncSetUp(self) -> None:
@@ -987,7 +987,7 @@ class CascadeTest(ModelCacheTestCase):
             self.assertEqual([], await ChainLeafRow.cached_filter(session, ChainLeafRow.middle_id == 1))
 
     async def test_rows_deleted_by_a_cascade_into_their_own_table_leave_the_cache(self) -> None:
-        """G3-11: only the node the ORM deleted was invalidated; its subtree, deleted by the database, stayed cached."""
+        """Only the node the ORM deleted was invalidated; its subtree, deleted by the database, stayed cached."""
         await self.add(TreeRow(id=1, parent_id=None, title="root"))
         await self.add(TreeRow(id=2, parent_id=1, title="leaf"))
         async with self.sessions() as session:
@@ -1028,7 +1028,7 @@ class BoundaryTest(ModelCacheTestCase):
             "locks": select(ProgrammeRow).with_for_update(),
             "loads a relationship": select(ProgrammeRow).options(selectinload(ProgrammeRow.channel)),
             "loads some columns only": select(ProgrammeRow).options(load_only(ProgrammeRow.id)),
-            # G3-7: the statement's cache key has the parameter, not what the callable returns.
+            # The statement's cache key has the parameter, not what the callable returns.
             "computes a parameter": select(ProgrammeRow).where(ProgrammeRow.id == bindparam("chosen", callable_=lambda: 1)),
         }
         async with self.sessions() as session:

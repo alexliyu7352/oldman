@@ -237,7 +237,7 @@ class RoleAdminTest(AdminWithRolesCase):
         self.assertIsNone(await self.role_named("Auditors"))
 
     async def test_saving_a_role_keeps_the_permissions_another_service_declares(self) -> None:
-        """G2-2: services sharing the role table declare different names; this one used to drop the ones it did not know."""
+        """Services sharing the role table declare different names; this one used to drop the ones it did not know."""
         async with self.database.get_session() as session:
             session.add(Role(name="Analysts", permissions=["billing.invoices.export", "role_admin_test.view"]))
         role = await self.role_named("Analysts")
@@ -257,7 +257,7 @@ class RoleAdminTest(AdminWithRolesCase):
         self.assertEqual(expected, await self.cached(role.id))
 
     async def test_staff_may_add_to_a_role_only_permissions_they_hold(self) -> None:
-        """G2-1: an operator who could edit roles could add any permission to a role they held themselves."""
+        """An operator who could edit roles could add any permission to a role they held themselves."""
         async with self.database.get_session() as session:
             session.add(Role(name="Analysts", permissions=["role_admin_test.export"]))
         role = await self.role_named("Analysts")
@@ -280,7 +280,7 @@ class RoleAdminTest(AdminWithRolesCase):
         self.assertEqual(["role_admin_test.view"], getattr(await self.role_named("Analysts"), "permissions", None))
 
     async def test_a_role_missing_from_the_cache_is_read_from_the_admins_own_database(self) -> None:
-        """G2-5: on a cache miss the permission check read roles through the process's default database."""
+        """On a cache miss the permission check read roles through the process's default database."""
         role_admin = self.site.get_model_admin(Role)
         async with self.database.get_session() as session:
             session.add(Role(id=1, name="Viewers", permissions=[role_admin.permission("view").name]))
@@ -293,7 +293,7 @@ class RoleAdminTest(AdminWithRolesCase):
         self.assertEqual([role_admin.permission("view").name], await self.cached(1))
 
     async def test_a_role_saved_while_redis_is_down_is_kept_and_the_response_says_so(self) -> None:
-        """G6-7: the 503 was the server's own error body, without error_code, so the Admin could only say "Request failed"."""
+        """The 503 was the server's own error body, without error_code, so the Admin could only say "Request failed"."""
         form_path = f"{ROLES_PATH}/new"
         with patch("oldman.apps.roles.store.publish_role", AsyncMock(side_effect=RedisConnectionError("down"))):
             response = await self.call(form_path, ("POST",), self.post(form_path, {"name": "Analysts", "permissions": ["role_admin_test.view"]}))
@@ -403,7 +403,7 @@ class UserRolesTest(AdminWithRolesCase):
         self.assertEqual([], await self.held())
 
     async def test_staff_may_hand_out_only_roles_whose_permissions_they_hold(self) -> None:
-        """G2-1: an operator allowed to edit users could give an ordinary account the most powerful role."""
+        """An operator allowed to edit users could give an ordinary account the most powerful role."""
         async with self.database.get_session() as session:
             session.add(User(id=13, username="bob", password_hash="", is_active=True, is_staff=False, is_superuser=False))
             for role in (await session.exec(select(Role))).all():

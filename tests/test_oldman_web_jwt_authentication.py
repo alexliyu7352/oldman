@@ -311,7 +311,7 @@ class RevocationTest(JWTSettingsTestCase):
             asyncio.run(JWTAuthentication().authenticate(SimpleNamespace(headers={"authorization": f"Bearer {token}"})))
 
     def test_a_service_that_signs_no_tokens_still_writes_the_cutoff(self) -> None:
-        """G1-2: an Admin without the jwt secret disabled a user, and the tokens the API service had issued stayed valid."""
+        """An Admin without the jwt secret disabled a user, and the tokens the API service had issued stayed valid."""
         import asyncio
 
         from oldman.web.authentication import revoke_user_tokens

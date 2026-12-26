@@ -24,7 +24,7 @@ class Point(DataclassModelMixin):
 
 
 class LinkedFileWriteTest(unittest.IsolatedAsyncioTestCase):
-    """G4-9 / G5-3: the atomic replace swapped a linked file for a regular one, splitting what the link shared."""
+    """The atomic replace swapped a linked file for a regular one, splitting what the link shared."""
 
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()

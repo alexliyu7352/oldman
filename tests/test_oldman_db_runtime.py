@@ -146,7 +146,7 @@ class DatabaseSessionLifecycleTest(unittest.IsolatedAsyncioTestCase):
         for invalid in ({"cache_pool_size": 0}, {"cache_pool_timeout": 0}):
             with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
                 DatabaseConfig.model_validate({"url": url, **invalid})
-            # G3-12: the manager's own arguments used to pass 0 on, which QueuePool takes as "no limit".
+            # The manager's own arguments used to pass 0 on, which QueuePool takes as "no limit".
             with self.subTest(argument=invalid), self.assertRaises(ValueError):
                 DatabaseManager(configured, **cast(dict[str, Any], invalid))
 

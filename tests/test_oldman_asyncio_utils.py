@@ -22,7 +22,7 @@ async def current_loop() -> asyncio.AbstractEventLoop:
 
 class RunSyncTest(unittest.TestCase):
     def test_a_thread_reuses_its_loop_and_the_loop_closes_when_the_thread_ends(self) -> None:
-        """G5-5: every thread that called run_sync used to keep its loop, and its file descriptors, until exit."""
+        """Every thread that called run_sync used to keep its loop, and its file descriptors, until exit."""
         loops: list[tuple[asyncio.AbstractEventLoop, asyncio.AbstractEventLoop]] = []
 
         def worker() -> None:
@@ -42,7 +42,7 @@ class RunSyncTest(unittest.TestCase):
         self.assertTrue(all(first.is_closed() for first, _ in loops))
 
     def test_exit_closes_the_loops_left_and_skips_one_still_running(self) -> None:
-        """G5-5: a thread stopped inside run_sync at exit made closing fail and kept the other loops open."""
+        """A thread stopped inside run_sync at exit made closing fail and kept the other loops open."""
         script = textwrap.dedent(
             """
             import asyncio
@@ -89,7 +89,7 @@ class RunSyncTest(unittest.TestCase):
 
 class SafeCancellableSleepTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_swallowed_cancellation_leaves_no_count_behind(self) -> None:
-        """G5-6: two cancels left one on the count, and a TaskGroup in the cleanup then ended cancelled (3.13+)."""
+        """Two cancels left one on the count, and a TaskGroup in the cleanup then ended cancelled (3.13+)."""
         started = asyncio.Event()
 
         async def background_loop() -> tuple[bool, int]:

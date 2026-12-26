@@ -15,7 +15,7 @@ class Role(DatabaseModel):
     __tablename__ = "oldman_role"
     # Sessions and tokens carry role ids, and deleting a role does not end them: an id handed
     # out again would give those sessions the new role. SQLite reuses the highest id unless told not to.
-    # Not fixed (G2-9): MySQL 5.7 and earlier keep the counter in memory and restart it from the highest
+    # Not fixed: MySQL 5.7 and earlier keep the counter in memory and restart it from the highest
     # id after a server restart; the permissions docs say so.
     __table_args__ = (
         UniqueConstraint("name", name="uq_oldman_role_name"),

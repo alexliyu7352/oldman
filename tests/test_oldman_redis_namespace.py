@@ -149,7 +149,7 @@ class RedisNamespaceTest(unittest.IsolatedAsyncioTestCase):
         for invalid in ("a:b", "a b"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 DefaultSettings.model_validate({"core": {"namespace": invalid}})
-            # G4-11: app_name stands in for an unset namespace, so the same rule applies to it.
+            # app_name stands in for an unset namespace, so the same rule applies to it.
             with self.subTest(app_name=invalid), self.assertRaisesRegex(ValueError, "core.namespace"):
                 DefaultSettings.model_validate({"core": {"app_name": invalid}})
             # A namespace of its own leaves app_name free to read as it likes.

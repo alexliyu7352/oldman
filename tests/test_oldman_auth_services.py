@@ -283,7 +283,7 @@ async def assert_non_integer_identity_rejected(
         await manager.initialize()
         async with manager.engine.begin() as connection:
             await connection.run_sync(cast(Table, User.__table__).create)
-        # G2-8: an int subclass was let through here while every other boundary refused it.
+        # An int subclass was let through here while every other boundary refused it.
         for value in ("1", 1.0, True, None, UserNumber.ONE):
             with test.subTest(value=value):
                 with test.assertRaisesRegex(TypeError, "user_id must be an int"):

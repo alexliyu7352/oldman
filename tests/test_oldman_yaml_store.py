@@ -156,7 +156,7 @@ class YamlStoreTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["http://proxy-b"], saved.proxies)
 
     async def test_an_update_starts_from_what_another_process_just_saved(self) -> None:
-        """G4-4: update() changed the value this process read up to check_interval ago, rolling back another process's save."""
+        """update() changed the value this process read up to check_interval ago, rolling back another process's save."""
         first, second = RecordingStore(self.path, check_interval=60), RecordingStore(self.path, check_interval=60)
         await first.get()
         await second.get()
@@ -167,7 +167,7 @@ class YamlStoreTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({"mode": "fast", "proxies": ["http://proxy-b"]}, {key: file_data(self.path)[key] for key in ("mode", "proxies")})
 
     async def test_update_returns_the_value_as_saved(self) -> None:
-        """G4-8: it returned the object before validation, so a string stood where the file holds a datetime."""
+        """It returned the object before validation, so a string stood where the file holds a datetime."""
         store = RecordingStore(self.path)
 
         updated = await store.update(updated_at=cast(Any, "2026-09-27T10:00:00+00:00"))
@@ -207,7 +207,7 @@ class YamlStoreTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(valid, fixed)], store.changes)
 
     async def test_a_file_saved_in_another_encoding_keeps_the_last_valid_value(self) -> None:
-        """G4-7: a file saved as GBK raised UnicodeDecodeError on every check instead of being treated as invalid."""
+        """A file saved as GBK raised UnicodeDecodeError on every check instead of being treated as invalid."""
         edit_outside(self.path, "channels:\n  news:\n    limit: 2\n")
         store = RecordingStore(self.path)
         valid = await store.get()

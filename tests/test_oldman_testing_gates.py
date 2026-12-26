@@ -129,7 +129,7 @@ class UseOwnedRedisTest(unittest.TestCase):
         self.assertEqual("redis://127.0.0.1:6399/1", payload["redis"]["SESSION"]["redis_url"])
         self.assertEqual(30, payload["redis"]["SESSION"]["health_check_interval"])
         self.assertEqual("sqlite+aiosqlite:///data/app.db", payload["database"]["url"])
-        # G4-3: the built-in DEFAULT alias was not written here, so it kept pointing at localhost:6379.
+        # The built-in DEFAULT alias was not written here, so it kept pointing at localhost:6379.
         urls = {alias: connection.redis_url for alias, connection in RedisConfig.model_validate(payload["redis"]).items()}
         self.assertEqual({"CACHE", "DEFAULT", "SESSION"}, set(urls))
         self.assertTrue(all(url.startswith("redis://127.0.0.1:6399/") for url in urls.values()), urls)
@@ -192,7 +192,7 @@ class GateSettingsTest(unittest.TestCase):
             self.assertEqual("http://127.0.0.1:18999", payload["web"]["domain"])
             self.assertEqual(f"sqlite+aiosqlite:///{state_root / 'probe.sqlite3'}", payload["database"]["url"])
             # 每一个别名都要落到门禁自己那台 Redis 的一个独立 database：漏掉一个就会写开发机的真实 Redis。
-            # 示例没写的内置别名 DEFAULT 也在内（G4-3），排在写出来的别名后面，已有的编号不变。
+            # 示例没写的内置别名 DEFAULT 也在内，排在写出来的别名后面，已有的编号不变。
             self.assertEqual(
                 {
                     "CACHE": "redis://127.0.0.1:6399/0",
