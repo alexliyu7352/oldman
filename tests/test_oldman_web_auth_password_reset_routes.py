@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, AsyncMock, Mock, patch
 
 from jinja2 import DictLoader, Environment
 
@@ -51,6 +52,12 @@ class AlwaysLimited:
         return str(subject).startswith("ip:")
 
 
+class NeverLimited:
+    async def is_rate_limited(self, subject: int | str, path: str, limit: int, period: int) -> bool:
+        del subject, path, limit, period
+        return False
+
+
 def make_flow(**overrides: Any) -> PasswordResetFlow:
     options: dict[str, Any] = {
         "base_path": "/account/reset",
@@ -77,6 +84,11 @@ class PasswordResetRoutesTest(unittest.TestCase):
     def get(self, path: str, *, session: FakeSession | None = None) -> Any:
         return make_request(self.app, path=path, session=session)
 
+    def post(self, path: str, form: dict[str, str]) -> Any:
+        request = make_post_request(self.app, path=path, session=FakeSession(), accept="text/html", form=form)
+        request.ip = request.client_ip = "203.0.113.9"
+        return request
+
     def test_routes_and_names_follow_the_flow_paths(self) -> None:
         make_flow().register_routes(cast(Any, self.app), template_prefix="reset", name_prefix="account_")
 
@@ -91,6 +103,64 @@ class PasswordResetRoutesTest(unittest.TestCase):
             },
             self.app.route_names,
         )
+
+    def test_a_subclass_moves_the_pages_and_every_link_follows(self) -> None:
+        """A site whose addresses end in a slash overrides the three paths; nothing may still use the original ones."""
+
+        class SlashedFlow(PasswordResetFlow):
+            @property
+            def sent_path(self) -> str:
+                return f"{self.base_path}mailed/"
+
+            @property
+            def done_path(self) -> str:
+                return f"{self.base_path}finished/"
+
+            def confirm_path(self, uidb64: str, token: str) -> str:
+                return f"{self.base_path}{uidb64}/{token}/"
+
+        user = User(id=3, username="alice", email="alice@example.test", password_hash="", is_active=True)
+        flow = SlashedFlow(
+            base_path="/account/reset/",
+            login_path="/account/login/",
+            auth_settings=AuthSettings(),
+            rate_limiter=NeverLimited(),
+            public_url="https://site.example",
+        )
+        self.app.ctx.tasks = SimpleNamespace(spawn=Mock())
+        flow.register_routes(cast(Any, self.app), template_prefix="reset", name_prefix="account_")
+        confirm_route = "/account/reset/<uidb64:str>/<token:str>/"
+        self.assertEqual(
+            {
+                ("/account/reset/", ("GET",)): "account_password_reset",
+                ("/account/reset/", ("POST",)): "account_password_reset_submit",
+                ("/account/reset/mailed/", ("GET",)): "account_password_reset_sent",
+                (confirm_route, ("GET",)): "account_password_reset_confirm",
+                (confirm_route, ("POST",)): "account_password_reset_confirm_submit",
+                ("/account/reset/finished/", ("GET",)): "account_password_reset_done",
+            },
+            self.app.route_names,
+        )
+
+        with (
+            patch("oldman.web.auth.password_reset.get_user_by_email", AsyncMock(return_value=user)),
+            patch("oldman.web.auth.password_reset.get_user_by_id", AsyncMock(return_value=user)),
+            patch("oldman.web.auth.password_reset.change_user_password", AsyncMock(return_value=user)) as change,
+            patch("oldman.web.auth.password_reset.revoke_user_logins", AsyncMock()),
+        ):
+            asked = self.call("/account/reset/", "POST", self.post("/account/reset/", {"email": "alice@example.test"}))
+            self.assertEqual("/account/reset/mailed/", asked.headers["Location"])
+
+            link = flow.reset_url(user)
+            address = link.removeprefix("https://site.example")
+            uidb64, token = address.removeprefix("/account/reset/").removesuffix("/").split("/")
+            page = self.call(confirm_route, "GET", self.get(address), uidb64=uidb64, token=token)
+            self.assertEqual(f"confirm|alice|{address}", page.body.decode())
+
+            password = {"password": "NewPass2026", "confirm_password": "NewPass2026"}
+            changed = self.call(confirm_route, "POST", self.post(address, password), uidb64=uidb64, token=token)
+            self.assertEqual("/account/reset/finished/", changed.headers["Location"])
+        change.assert_awaited_once()
 
     def test_exactly_one_renderer_must_be_given(self) -> None:
         flow = make_flow()

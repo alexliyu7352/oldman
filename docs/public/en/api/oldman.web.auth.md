@@ -269,7 +269,7 @@ Members:
 - `property request_path: str` — The request page and its submit.
 - `property sent_path: str` — Where a submitted request lands, mail or not.
 - `property done_path: str` — Where a new password lands.
-- `def confirm_path(uidb64: str, token: str) -> str` — The set-password page one mailed link opens.
+- `def confirm_path(uidb64: str, token: str) -> str` — The set-password page one mailed link opens; also called with the route placeholders.
 - `def generator() -> PasswordResetTokenGenerator` — Token generator bound to this flow's reset settings (lifetime from `auth_settings`).
 - `def limiter() -> RateLimiter`
 - `async def request_reset(request: Any, email: str, *, language: str | None=None) -> RequestOutcome` — Apply both limits, look the address up and mail the link when there is an active account.

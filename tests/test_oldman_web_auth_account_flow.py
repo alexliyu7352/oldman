@@ -114,6 +114,31 @@ class AccountFlowRoutesTest(unittest.TestCase):
 
         self.assertEqual("session|mia|/me|/me/password-modal|/signout", body)
 
+    def test_a_subclass_moves_the_password_change_and_the_pages_follow(self) -> None:
+        class SlashedFlow(AccountFlow):
+            @property
+            def password_modal_path(self) -> str:
+                return f"{self.profile_path}new-password/"
+
+            @property
+            def password_path(self) -> str:
+                return f"{self.profile_path}save-password/"
+
+        SlashedFlow(profile_path="/me/", login_path="/signin", logout_path="/signout", language_path="/language").register_routes(
+            cast(Any, self.app), template_prefix="account"
+        )
+
+        self.assertEqual(
+            {("/me/", ("GET",)), ("/me/new-password/", ("GET",)), ("/me/save-password/", ("POST",)), ("/language", ("POST",))},
+            set(self.app.route_names),
+        )
+        page = self.call("/me/", "GET", make_request(cast(Any, self.app), path="/me/", session=member_session()))
+        self.assertEqual("session|mia|/me/|/me/new-password/|/signout", page.body.decode())
+        with patch("oldman.web.auth.account.render_session_password_modal", AsyncMock()) as modal:
+            self.call("/me/new-password/", "GET", make_request(cast(Any, self.app), path="/me/new-password/", session=member_session()))
+        assert modal.await_args is not None
+        self.assertEqual("/me/save-password/", modal.await_args.kwargs["action"])
+
     def test_a_visitor_who_has_not_signed_in_is_sent_to_the_login_page(self) -> None:
         make_flow().register_routes(cast(Any, self.app), template_prefix="account")
         page = make_request(cast(Any, self.app), path="/me")

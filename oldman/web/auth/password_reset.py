@@ -85,6 +85,10 @@ class PasswordResetFlow:
     A dashboard passes `settings.web.account.password_reset_url`, the address its login page links
     to; the built-in Admin passes the one under its prefix. `home_path` is where a browser that is
     already signed in goes instead of the request page.
+
+    A subclass may override `sent_path`, `done_path` and `confirm_path()`; routes, redirects and the
+    mailed link all read them. 覆写 `confirm_path()` 时只拼接字符串：登记路由时传给它的是 `<uidb64:str>`、
+    `<token:str>` 两个占位符，不是真实的值，而且两个都必须各占地址里完整的一段。
     """
 
     base_path: str
@@ -115,7 +119,7 @@ class PasswordResetFlow:
         return f"{self.base_path}/done"
 
     def confirm_path(self, uidb64: str, token: str) -> str:
-        """The set-password page one mailed link opens."""
+        """The set-password page one mailed link opens; also called with the route placeholders."""
         return f"{self.base_path}/{uidb64}/{token}"
 
     def generator(self) -> PasswordResetTokenGenerator:

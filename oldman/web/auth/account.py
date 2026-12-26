@@ -40,7 +40,8 @@ class AccountFlow:
     """The pages around one site's signed-in user.
 
     The profile page sits at `profile_path`, its password change at `/password-modal` and
-    `/password` below it. The language choice is posted to `language_path` from any page,
+    `/password` below it (a subclass may override `password_modal_path` and `password_path`;
+    routes and pages read them). The language choice is posted to `language_path` from any page,
     signed in or not, since the login page switches language too. With `notification_routes`
     (what the host's notifications `init_app` returned) the notification center page is
     installed at their `center_url`; with `user_events_path`, and only while
