@@ -178,7 +178,8 @@ Demo 已将生成命令接入上述生命周期，并提交生成结果。生成
 | success / info / warning / danger | emerald-600 / sky-600 / amber-600 / rose-600；各有 `-soft`、`-text`、`-border` |
 | 背景 / surface / 边框 | slate-50 / white / `--om-color-border` 8% 黑（`-soft` 5%、`-strong` 16%） |
 | 正文 / 次要文字 | slate-600 / slate-500，标题 slate-900 |
-| 签名渐变 | `--om-signature`：blue-600 → green-600，只用于品牌标、切页进度条、图表主序列面积 |
+| 签名渐变 | `--om-signature`：blue-600 → green-600，只用于切页进度条、图表主序列面积 |
+| 品牌标底色 | `--om-brand-tile`：slate-900，暗色 slate-800；桥与倒影的颜色两种主题相同。换成自己的标志见[换掉品牌标](web.md#换掉品牌标) |
 | 控件高 | `--om-control-height-xs/-sm//-lg`：1.5 / 2 / 2.25 / 2.5rem；内边距 `--om-control-padding-sm//-lg`：0.75 / 1 / 1.5rem |
 | 控件 / 菜单项 / 卡片与浮层圆角 | 0.5rem / 0.375rem / 0.75rem |
 | 字号 | `--om-font-size-page-title` 1.375rem、`-group-title` 1.125rem、`-section-title` 1rem、`-body` / `-control` / `-label` 0.875rem、`-meta` 0.75rem |

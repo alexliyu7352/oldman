@@ -188,6 +188,42 @@ class OldmanWebPackageTemplatesTest(unittest.TestCase):
         self.assertIn('<div class="status" aria-hidden="true">403</div>', html)
         self.assertTrue(html.startswith("<title>"), "the project's base wraps the framework page")
 
+    def test_one_project_file_replaces_the_brand_mark_everywhere(self) -> None:
+        """The sidebar, the sign-in page and both error pages draw `oldman/brand_mark.html`; a project file changes all four.
+
+        语言切换、页脚和站点名与标志无关，用空模板和固定值代替。
+        """
+        pages = {
+            "sidebar": '{% from "oldman/dashboard/partials/shell.html" import dashboard_sidebar %}{% call dashboard_sidebar("/", "Menu") %}{% endcall %}',
+            "sign-in": '{% from "oldman/auth/partials/auth_layout.html" import auth_layout %}{% call auth_layout("/", "Acme") %}{% endcall %}',
+            "site error": '{% extends "oldman/errors/404.html" %}',
+            "dashboard error": '{% extends "oldman/dashboard/errors/404.html" %}',
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            project = Path(tmp_dir)
+            for name in ("language_switcher.html", "footer.html"):
+                stub = project / "oldman" / "dashboard" / "partials" / name
+                stub.parent.mkdir(parents=True, exist_ok=True)
+                stub.write_text("", encoding="utf-8")
+
+            def render(source: str) -> str:
+                environment = install_template_loaders(Environment(autoescape=True), project)
+                template_globals(environment).update(
+                    _=lambda value: value, site_name=lambda: "Acme", account_urls=lambda _request: SimpleNamespace(home="/")
+                )
+                return environment.from_string(source).render(request=SimpleNamespace(ctx=SimpleNamespace(locale="en")), status_code=404)
+
+            shipped = {name: render(source) for name, source in pages.items()}
+            (project / "oldman" / "brand_mark.html").write_text('<img src="/static/acme.png" alt="">', encoding="utf-8")
+            replaced = {name: render(source) for name, source in pages.items()}
+
+        mark = (package_template_dir() / "oldman" / "brand_mark.html").read_text(encoding="utf-8").strip()
+        for name in pages:
+            with self.subTest(page=name):
+                self.assertEqual(1, shipped[name].count(mark))
+                self.assertEqual(1, replaced[name].count('<img src="/static/acme.png" alt="">'))
+                self.assertNotIn("<svg", replaced[name])
+
     def test_framework_names_reach_only_framework_directories(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             (Path(tmp_dir) / "sample.html").write_text("project only", encoding="utf-8")

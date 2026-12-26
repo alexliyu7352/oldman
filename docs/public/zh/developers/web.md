@@ -104,6 +104,16 @@ class WebService(WebApplication):
 
 覆盖某个页面又只想改其中一块时，继承框架原版：名字前加 `framework:` 就只在框架自带的模板目录里查找（共享模板，以及框架 App 登记的目录，例如已安装的 Admin）。例如项目里的 `templates/oldman/dashboard/account/login.html` 写 `{% extends "framework:oldman/dashboard/account/login.html" %}`，再重写 `auth_description` 块。原版里按普通名字继承的模板（例如 `base.html`）仍先找项目目录。Jinja 按名字缓存模板，新增覆盖文件后要重启服务才生效。要一次拿到全部框架模板来改，用 `./run.sh <服务> templates copy`（见 [CLI](cli.md)）。框架 App 用 `oldman.web.template.add_framework_template_dir(environment, directory)` 登记自己的目录，`framework_template_dirs(environment)` 返回登记的清单。
 
+#### 换掉品牌标
+
+侧栏、登录与找回密码页、站点错误页和 dashboard 错误页上的标志都来自同一个模板 `oldman/brand_mark.html`，内置 Admin 用的也是它。在项目里放同名文件 `templates/oldman/brand_mark.html`，重启服务，这些地方就一起换成自己的标志，不需要构建前端。文件里只写标志本身，一段内联 SVG 或一个 `<img>`：
+
+```html
+<img src="/static/brand/logo.svg" alt="">
+```
+
+外面的方框由框架提供，1.5rem 见方，标志等比缩放到框内；`alt` 留空，因为旁边已经有站点名。内联 SVG 可以用 `var(--om-brand-tile)` 等共享变量跟随明暗；`<img>` 里的 SVG 读不到页面的变量。错误页不加载前端产物，只认内联写在那一页的变量，所以给变量写上备用值，例如 `var(--om-brand-tile, #0f172b)`。标志旁边的名字是 `core.site_name`，Admin 是 `site_title`。
+
 完整 HTTP 响应与 HTML 内容不要混淆。`render_template(template_name, status=200, headers=None, content_type="text/html; charset=utf-8", app=None, environment=None, context=None, *, template_source="")` 返回一个 HTTP 响应：`template_name` 和 `template_source` 二选一，都给或都不给时抛 `ValueError`；当前请求以 `request` 写进传入的 `context`（`{% csrf_token %}` 和壳层 partial 都从这里读），`environment` 默认是 app 的环境。下面是 Demo [apps/dashboard/views.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/dashboard/views.py) 的首页入口；router、Request、`login_required` 和 render_template 由原模块导入，`dashboard_page_context()` 在同一文件：
 
 ```python

@@ -211,7 +211,9 @@
     --om-color-danger-soft: var(--color-rose-50);
     --om-color-danger-text: var(--color-rose-700);
     --om-color-danger-border: var(--color-rose-200);
-    /* The brand gradient is the only decorative colour: brand mark, page progress bar, main chart area. */
+    /* The square behind the brand mark; the bridge and its reflection keep their colours in both themes. */
+    --om-brand-tile: var(--color-slate-900);
+    /* The signature gradient is the only decorative colour: page progress bar, main chart area. */
     --om-signature: linear-gradient(135deg, var(--color-blue-600), var(--color-green-600));
     /* Type scale (ratio 1.25 from a 14px base); CJK line heights stay at 1.5 or above for prose. */
     --om-font-size-display: 1.75rem;
@@ -331,6 +333,7 @@
     --om-color-danger-soft: color-mix(in srgb, var(--color-rose-950) 40%, var(--color-slate-900));
     --om-color-danger-text: var(--color-rose-300);
     --om-color-danger-border: var(--color-rose-800);
+    --om-brand-tile: var(--color-slate-800);
     --om-signature: linear-gradient(135deg, var(--color-blue-500), var(--color-green-500));
     --om-shadow-dropdown: 0 4px 12px -2px rgb(0 0 0 / 0.5), 0 0 0 1px var(--om-color-border-strong);
     --om-shadow-modal: 0 24px 48px -12px rgb(0 0 0 / 0.7);
@@ -576,19 +579,14 @@
     line-height: 1.25;
   }
 
-  /* The signature gradient: brand mark, page progress bar and chart area fills only. */
+  /* The box of the brand mark. What is in it comes from the template oldman/brand_mark.html, which a project can
+     replace with its own SVG or image. */
   .oldman-brand-mark {
-    @apply relative grid size-6 shrink-0 place-items-center rounded-item;
-    background: var(--om-signature);
+    @apply size-6 shrink-0;
   }
 
-  .oldman-brand-mark::before {
-    content: "";
-    @apply size-2.5 rounded-full bg-white;
-  }
-
-  .oldman-brand-mark > span {
-    @apply hidden;
+  .oldman-brand-mark > * {
+    @apply block size-full object-contain;
   }
 
   /* The menu scrolls without a scrollbar: a classic one is a 15px bar with arrows that squeezes long items onto

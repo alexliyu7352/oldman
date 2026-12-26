@@ -3,9 +3,7 @@
     <aside class="app-menu oldman-sidebar" data-om-sidebar data-om-component="sidebar-menu" aria-label="{{ _('Primary navigation') }}">
       <div class="logo-box oldman-sidebar-brand">
         <a href="{{ home_href }}" class="flex min-w-0 items-center gap-2.5">
-          <span class="oldman-brand-mark" aria-hidden="true">
-            <span></span>
-          </span>
+          <span class="oldman-brand-mark" aria-hidden="true">{% include "oldman/brand_mark.html" %}</span>
           <span class="min-w-0">
             <span class="oldman-brand-name">{{ brand_name or site_name() }}</span>
             {% if brand_subtitle %}
