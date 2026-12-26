@@ -88,6 +88,8 @@ The documentation site, `website/`, is built with Astro Starlight and hosted in 
 
 The site therefore describes the version under development and may mention features that are not released yet. The footer shows the latest released version number, taken from `pyproject.toml`. While `main` carries a prerelease, it shows no version number. The workflow needs two Actions secrets: `CLOUDFLARE_API_TOKEN`, a token that has only the Cloudflare Pages edit permission, and `CLOUDFLARE_ACCOUNT_ID`. Without them the build runs as usual and the publishing step fails.
 
+The site used to be on GitHub Pages, and the README of release 0.9.0 on PyPI still links there. `.github/workflows/docs-redirect.yml` replaces every page of the old address with a redirect to the same page of the new site. It runs only when it is changed itself or when you start it manually in Actions. Keep GitHub Pages enabled for the repository: this link stops working when it is turned off.
+
 To preview the site locally, run `pnpm --dir website dev`, after running `pnpm --dir website install` once. Search works only in the built site. To try it, run `pnpm --dir website build` and then `pnpm --dir website preview`.
 
 ### Commit titles and release notes
@@ -157,7 +159,7 @@ pnpm verify:docs
 - web-package verifies current npm artifacts and real consumers.
 - python-package checks wheel and sdist contents, installation on Python 3.12 through 3.14, and built-in Admin in Chrome. The Release workflow runs the parts that do not require a browser.
 - scaffold-matrix creates projects from actual release artifacts and verifies generated services, including browser checks where needed. API projects also create an App using the mcp template in `startapp`, wire `install_mcp` according to [MCP server](mcp.md), and invoke its tools with the generated API key using both the handshake generation and 2026-07-28 protocols.
-- docs installs the dependencies of `website/` and builds the documentation site in three languages: English, Simplified Chinese, and Traditional Chinese. Traditional Chinese is not translated: staging converts the Simplified pages with OpenCC using Taiwan vocabulary, leaving code blocks and inline code unchanged. It requires a newer Node version than the rest of the framework, set in `engines` in `website/package.json`; CI and the publishing workflow use the major version in `website/.nvmrc`. The build fails when an internal link points to a page or heading that does not exist, or when a page refers to a stylesheet or image that does not exist. A page that has no translation yet is filled in from another language. Links to such a page drop the heading anchor, because the headings differ between the two languages. CI also runs this on 3.12.
+- docs installs the dependencies of `website/` and builds the documentation site in three languages: English, Simplified Chinese, and Traditional Chinese. Traditional Chinese is not translated: staging converts the Simplified pages with OpenCC using Taiwan vocabulary, leaving code blocks and inline code unchanged. Words that OpenCC converts wrongly are corrected in `CORRECTIONS` in the staging script. It requires a newer Node version than the rest of the framework, set in `engines` in `website/package.json`; CI and the publishing workflow use the major version in `website/.nvmrc`. The build fails when an internal link points to a page or heading that does not exist, or when a page refers to a stylesheet or image that does not exist. A page that has no translation yet is filled in from another language. Links to such a page drop the heading anchor, because the headings differ between the two languages. CI also runs this on 3.12.
 
 Package and scaffold stages create isolated environments, download dependencies, and build, consuming substantially more disk and memory than ordinary unit tests. Check available disk space, memory, and running services first, and run only one Chrome task at a time. No fixed space limit applies to every machine; environments and download caches change actual usage.
 
@@ -173,4 +175,4 @@ Building and verification do not upload automatically. Before publication, expli
 
 Report stages not run, known failures, deprecation warnings, and manual operations not performed. Rewritten documentation or a few passing targeted checks do not establish full acceptance for that invocation, nor prove that an external package registry contains the version.
 
-<!-- source: zh/developers/maintenance.md @ ff375719 -->
+<!-- source: zh/developers/maintenance.md @ 044f5ed1 -->
