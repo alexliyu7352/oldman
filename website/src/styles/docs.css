@@ -21,9 +21,9 @@ body {
 
 /* ---------- Frame ---------- */
 
-.page > header {
-  background: color-mix(in srgb, var(--sl-color-bg) 88%, transparent);
-  backdrop-filter: blur(0.75rem);
+/* The homepage's first screen is as wide as the window, scroll bar included */
+.page {
+  overflow-x: clip;
 }
 
 .main-frame {
@@ -130,9 +130,23 @@ body {
 
 .sidebar-content a[aria-current="page"],
 .sidebar-content a[aria-current="page"]:is(:hover, :focus) {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--color-accent-500) 8%, transparent);
   font-weight: 600;
-  color: var(--sl-color-white);
+  color: var(--sl-color-text-accent);
+}
+
+/* It is marked on the guide line of its group too, like the heading in the table of contents */
+.sidebar-content ul ul a[aria-current="page"] {
+  position: relative;
+}
+
+.sidebar-content ul ul a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: calc(-0.5rem - 1.5px);
+  width: 2px;
+  background: var(--sl-color-text-accent);
 }
 
 /* Menu button on phones */
@@ -333,6 +347,48 @@ mobile-starlight-toc:not(:has(li + li)) {
 
 .expressive-code .frame {
   border-radius: 0.75rem;
+}
+
+.expressive-code .title {
+  font-weight: 500;
+}
+
+/* The copy button sits in the title bar and is always shown there; without a bar it appears over the code */
+.expressive-code .has-title .copy {
+  inset-block-start: 0;
+}
+
+.expressive-code .copy button {
+  border-radius: 0.375rem;
+}
+
+.expressive-code .copy button::after {
+  margin: 0.4375rem;
+}
+
+/* A finger needs the whole height of the bar, a mouse does not */
+@media (hover: hover) {
+  .expressive-code .has-title .copy {
+    inset-block-start: 0.3125rem;
+  }
+
+  .expressive-code .copy button {
+    width: 1.875rem;
+    height: 1.875rem;
+  }
+
+  .expressive-code .has-title .copy button:not(:hover, :focus-visible) {
+    opacity: 0.6;
+  }
+}
+
+/* The scroll bar of a long line shows only while it is of use, like those beside the text */
+.expressive-code pre {
+  scrollbar-color: transparent transparent;
+}
+
+.expressive-code .frame:is(:hover, :focus-within) pre {
+  scrollbar-color: var(--color-gray-600) transparent;
 }
 
 /* ---------- Tables ---------- */

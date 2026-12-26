@@ -119,42 +119,48 @@ const frontmatter = {
   ],
 };
 
-const heading = "font-semibold tracking-tight text-balance text-ink zh:tracking-normal zh:break-keep zh:wrap-anywhere";
+const headingType = "font-semibold tracking-tight text-balance zh:tracking-normal zh:break-keep zh:wrap-anywhere";
+const heading = `text-ink ${headingType}`;
 const sectionTitle = `text-2xl md:text-3xl ${heading}`;
 const link = "text-link underline-offset-4 wrap-anywhere hover:underline [&:not(:hover)]:no-underline";
 const button = "rounded-lg border px-5 py-2.5 text-sm font-semibold no-underline transition-colors";
 const note = "text-sm leading-relaxed text-muted";
-/** A code block with a caption: one box, and a line between the two. */
-const figure = "overflow-hidden rounded-xl border border-line bg-subtle [&_.expressive-code]:m-0 [&_pre]:border-0!";
-const caption = "border-b border-line px-4 py-2.5 text-xs font-medium text-muted";
+const noteOnDark = "text-sm leading-relaxed text-gray-400";
+/** The screenshot lies half on the dark first screen, half on the page. */
+const screenshot = "h-auto w-full rounded-xl";
 ---
 
 <StarlightPage frontmatter={frontmatter}>
   <div class="not-content mx-auto max-w-6xl text-body">
-    <header class="grid items-center gap-10 pt-2 pb-12 md:pt-8 lg:grid-cols-2 lg:gap-16">
+    {/* The first screen is dark in both themes: the logo's slate, with its arch, from one edge of the window to the other.
+        上缘伸进固定的页头下面；代码块要和这块底色分开，所以比别处更深。 */}
+    <header class="relative isolate grid items-center gap-10 pt-2 pb-56 text-gray-300 md:pt-20 md:pb-72 lg:grid-cols-2 lg:gap-16">
+      <div class="absolute -top-40 bottom-0 left-1/2 -z-10 w-screen -translate-x-1/2 overflow-hidden bg-gray-900" aria-hidden="true">
+        <svg class="absolute bottom-0 left-1/2 h-[82%] -translate-x-1/2 stroke-gray-400 stroke-80" viewBox="-700 -640 1400 640" fill="none">
+          <path class="opacity-6" d="M-600 0A600 600 0 0 1 600 0" />
+          <path class="opacity-9" d="M-490 0A490 490 0 0 1 490 0" />
+        </svg>
+      </div>
       <div class="motion-safe:animate-rise">
-        <h1 id="_top" class={`text-4xl leading-tight md:text-5xl ${heading}`}>{t("home.hero.title")}</h1>
+        <h1 id="_top" class={`text-4xl leading-tight text-white md:text-5xl ${headingType}`}>{t("home.hero.title")}</h1>
         <p class="mt-5 max-w-xl text-lg leading-relaxed text-pretty">{t("home.hero.lead")}</p>
         <div class="mt-8 flex flex-wrap gap-3">
-          <a class={`border-ink bg-ink text-canvas hover:opacity-85 ${button}`} href={to("/docs/users/getting-started")}>{t("home.hero.start")}</a>
-          <a class={`border-line text-ink hover:bg-hover ${button}`} href={REPOSITORY}>{t("home.hero.github")}</a>
+          <a class={`border-white bg-white text-gray-900 hover:border-gray-200 hover:bg-gray-200 ${button}`} href={to("/docs/users/getting-started")}>{t("home.hero.start")}</a>
+          <a class={`border-gray-600 text-white hover:bg-gray-800 ${button}`} href={REPOSITORY}>{t("home.hero.github")}</a>
         </div>
-        <p class={`mt-6 ${note}`}>{t("home.hero.requirements")}</p>
+        <p class={`mt-6 ${noteOnDark}`}>{t("home.hero.requirements")}</p>
       </div>
-      <div class="min-w-0 motion-safe:animate-rise motion-safe:[animation-delay:100ms]">
-        <figure class={figure}>
-          <figcaption class={caption}>{t("home.quickStart.title")}</figcaption>
-          <Code code={QUICK_START} lang="sh" />
-        </figure>
-        <p class={`mt-3 ${note}`}>{t("home.quickStart.caption")}</p>
+      <div class="min-w-0 [--code-line:var(--color-gray-700)] [--code:var(--color-gray-950)] motion-safe:animate-rise motion-safe:[animation-delay:100ms]">
+        <Code code={QUICK_START} lang="sh" title={t("home.quickStart.title")} />
+        <p class={`mt-3 ${noteOnDark}`}>{t("home.quickStart.caption")}</p>
       </div>
     </header>
 
     {/* 截图来自 EPG Dashboard 示例（/channels-epg），亮暗各一张，1440×900 视口、2 倍像素。界面改版后重新截取。 */}
-    <figure class="mb-16">
+    <figure class="relative -mt-44 mb-16 md:-mt-60">
       {/* lazy：没有显示的那一张不下载。 */}
-      <img class="h-auto w-full rounded-xl border border-line dark:sl-hidden" src="/img/epg-channels-light.webp" alt={t("home.showcase.alt")} width="2880" height="1800" loading="lazy" />
-      <img class="h-auto w-full rounded-xl border border-line light:sl-hidden" src="/img/epg-channels-dark.webp" alt={t("home.showcase.alt")} width="2880" height="1800" loading="lazy" />
+      <img class={`shadow-2xl dark:sl-hidden ${screenshot}`} src="/img/epg-channels-light.webp" alt={t("home.showcase.alt")} width="2880" height="1800" loading="lazy" />
+      <img class={`ring-1 ring-gray-700 light:sl-hidden ${screenshot}`} src="/img/epg-channels-dark.webp" alt={t("home.showcase.alt")} width="2880" height="1800" loading="lazy" />
       <figcaption class={`mt-3 text-center ${note}`}>{t("home.showcase.caption")}</figcaption>
     </figure>
 
@@ -184,10 +190,7 @@ const caption = "border-b border-line px-4 py-2.5 text-xs font-medium text-muted
               </div>
               <div class="min-w-0">
                 {code ? (
-                  <figure class={figure}>
-                    <figcaption class={caption}>{t(code.title)}</figcaption>
-                    <Code code={code.source} lang={code.lang} />
-                  </figure>
+                  <Code code={code.source} lang={code.lang} title={t(code.title)} />
                 ) : (
                   <figure>
                     <figcaption class="font-semibold text-ink">{t("home.fast.chartTitle")}</figcaption>

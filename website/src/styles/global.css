@@ -19,17 +19,18 @@
     "JetBrains Mono", Menlo, "Courier New", "Liberation Mono",
     "DejaVu Sans Mono", var(--han), monospace;
 
-  --color-gray-50: oklch(0.984 0.002 240);
-  --color-gray-100: oklch(0.965 0.003 240);
-  --color-gray-200: oklch(0.923 0.004 240);
-  --color-gray-300: oklch(0.868 0.006 240);
-  --color-gray-400: oklch(0.71 0.01 240);
-  --color-gray-500: oklch(0.525 0.013 240);
-  --color-gray-600: oklch(0.44 0.013 240);
-  --color-gray-700: oklch(0.36 0.012 240);
-  --color-gray-800: oklch(0.262 0.01 240);
-  --color-gray-900: oklch(0.178 0.008 240);
-  --color-gray-950: oklch(0.14 0.007 240);
+  /* The grays of the dashboard, so the site, the logo and the screenshots are one family */
+  --color-gray-50: var(--color-slate-50);
+  --color-gray-100: var(--color-slate-100);
+  --color-gray-200: var(--color-slate-200);
+  --color-gray-300: var(--color-slate-300);
+  --color-gray-400: var(--color-slate-400);
+  --color-gray-500: var(--color-slate-500);
+  --color-gray-600: var(--color-slate-600);
+  --color-gray-700: var(--color-slate-700);
+  --color-gray-800: var(--color-slate-800);
+  --color-gray-900: var(--color-slate-900);
+  --color-gray-950: var(--color-slate-950);
 
   /* The accent: links and the current item. The logo has no blue. */
   --color-accent-50: oklch(0.972 0.014 235);

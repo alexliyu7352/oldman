@@ -7,17 +7,24 @@ html {
 }
 
 :root {
-  --subtle: oklch(0.212 0.009 240);
-  --hover: oklch(0.235 0.01 240);
+  --subtle: color-mix(in oklab, var(--color-gray-900) 70%, transparent);
+  --hover: color-mix(in oklab, var(--color-gray-800) 70%, transparent);
+
+  /* Code is dark in both themes; its edge shows only on a dark page */
+  --code: var(--color-gray-900);
+  --code-line: var(--color-gray-800);
+
+  /* The page, darker than the panels on it, as in the dashboard */
+  --sl-color-black: var(--color-gray-950);
 
   --sl-color-text-accent: var(--color-accent-400);
   --sl-color-text-invert: var(--color-gray-950);
   --sl-color-bg-nav: var(--sl-color-bg);
   --sl-color-bg-sidebar: var(--sl-color-bg);
-  --sl-color-bg-inline-code: oklch(0.255 0.011 240);
-  --sl-color-hairline-light: oklch(0.27 0.01 240);
-  --sl-color-hairline: oklch(0.27 0.01 240);
-  --sl-color-hairline-shade: oklch(0.27 0.01 240);
+  --sl-color-bg-inline-code: var(--color-gray-800);
+  --sl-color-hairline-light: var(--color-gray-800);
+  --sl-color-hairline: var(--color-gray-800);
+  --sl-color-hairline-shade: var(--color-gray-800);
   --sl-color-backdrop-overlay: rgb(0 0 0 / 0.6);
 
   --sl-text-h1: 1.625rem;
@@ -46,6 +53,7 @@ html {
   --subtle: var(--color-gray-50);
   --hover: var(--color-gray-100);
 
+  --sl-color-black: #fff;
   --sl-color-text-accent: var(--color-accent-600);
   --sl-color-text-invert: #fff;
   --sl-color-bg-inline-code: var(--color-gray-100);

@@ -2,7 +2,7 @@
 // scripts/build-docs-site.py 把它组装成 Starlight 要的形状，侧边栏也由它生成。
 //
 // 外观是 Tailwind：src/styles/global.css 是主题变量，docs.css 是文档页的版式。首页（src/components/Home.astro）
-// 有自己的版面，用同一套主题变量。项目的名字、地址和导航在 src/site.ts。
+// 有自己的版面，用同一套主题变量。代码块的设置在 ec.config.mjs。项目的名字、地址和导航在 src/site.ts。
 
 import { satteri } from "@astrojs/markdown-satteri";
 import starlight from "@astrojs/starlight";
@@ -67,25 +67,6 @@ export default defineConfig({
           },
         },
       ],
-
-      expressiveCode: {
-        themes: ["github-dark-default", "github-light-default"],
-        defaultProps: { frame: "none" },
-        frames: { extractFileNameFromCode: false },
-        // markdown 代码块只有两段示例文字；按 Markdown 高亮要带上它可能嵌的全部语言，缺一个就报警告。
-        shiki: { langAlias: { markdown: "txt" } },
-        styleOverrides: {
-          borderColor: "var(--sl-color-hairline)",
-          borderRadius: "0.75rem",
-          codeBackground: "var(--subtle)",
-          codeFontFamily: "var(--__sl-font-mono)",
-          codeFontSize: "var(--sl-text-code)",
-          codeLineHeight: "1.7",
-          codePaddingBlock: "0.9375rem",
-          codePaddingInline: "1.125rem",
-          frames: { shadowColor: "transparent" },
-        },
-      },
     }),
   ],
 });
