@@ -121,6 +121,9 @@ class UserAttributeSimilarityValidator:
     def __init__(self, user_attributes: Sequence[str] = ("username", "email", "display_name"), max_similarity: float = 0.7) -> None:
         if not 0.1 <= max_similarity <= 1.0:
             raise ValueError("UserAttributeSimilarityValidator needs 0.1 <= max_similarity <= 1.0")
+        if isinstance(user_attributes, str):
+            # YAML `user_attributes: email`: read as a sequence it would name the attributes "e", "m", "a"…, and check nothing.
+            raise ValueError("UserAttributeSimilarityValidator needs a list of user_attributes, not one string")
         self.user_attributes = tuple(user_attributes)
         self.max_similarity = max_similarity
 

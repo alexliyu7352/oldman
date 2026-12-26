@@ -170,6 +170,7 @@ class SettingTest(unittest.TestCase):
             ("no.such.module.Rule", {}, ValueError),
             (f"{RULES}.NoSuchRule", {}, ValueError),
             (f"{RULES}.LengthValidator", {"minimum": 8}, ValueError),
+            (f"{RULES}.UserAttributeSimilarityValidator", {"user_attributes": "email"}, ValueError),
             (f"{HERE}.DjangoStyle", {}, TypeError),
         ):
             with self.subTest(path, options=options), self.assertRaisesRegex(error, re.escape(repr(path))):
