@@ -106,6 +106,19 @@ class ProjectSubclassTest(unittest.TestCase):
         form = ReturnsNothing(data=twice("Str0ngPass2026"), user=User(username="mia"), auth_settings=AuthSettings())
         self.assertIn("password", errors_of(form))
 
+    def test_the_confirmation_can_be_left_out(self) -> None:
+        class OnlyOnce(UserPasswordForm):
+            confirm_password: Any = None
+
+        class CreateOnlyOnce(CreateForm):
+            confirm_password: Any = None
+
+        for form_class, account in ((OnlyOnce, {"user": User(username="mia")}), (CreateOnlyOnce, {})):
+            with self.subTest(form_class.__name__):
+                for password, expected in (("Str0ngPass2026", {}), ("abcdefgh", {"password": ["Password must include letters and numbers"]})):
+                    form = form_class(data={"username": "bob", "password": password}, auth_settings=AuthSettings(), **account)
+                    self.assertEqual(expected, errors_of(form))
+
 
 if __name__ == "__main__":
     unittest.main()

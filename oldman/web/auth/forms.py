@@ -70,8 +70,8 @@ async def _password_follows_rules(form: Any, user: Any, auth_settings: AuthSetti
 
 
 def _check_confirmation(form: Any) -> None:
-    """Require the second entry to match; the rules are not reported there again."""
-    if form.password.data != form.confirm_password.data:
+    """Require the second entry to match, unless a subclass left it out; the rules are not reported there again."""
+    if "confirm_password" in form._fields and form.password.data != form.confirm_password.data:
         form.add_error("confirm_password", gettext("Passwords do not match"))
 
 
