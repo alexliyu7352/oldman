@@ -7,8 +7,10 @@
   <div>
     {{ form.render_field("password") }}
   </div>
+  {% if form.confirm_password %}
   <div>
     {{ form.render_field("confirm_password") }}
   </div>
+  {% endif %}
   <button class="om-button om-button-primary om-button-lg mt-2 w-full" type="submit">{{ _("Update password") }}</button>
 </form>

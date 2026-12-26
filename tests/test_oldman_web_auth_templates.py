@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 from oldman.auth import AuthSettings
 from oldman.web.auth import UserPasswordForm, UserSessionProfile
@@ -94,6 +95,23 @@ class SharedUserSessionTemplateTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("alice@example.test", html)
         self.assertIn("data-om-password-toggle", html)
         self.assertNotIn("om-badge", html)
+
+    async def test_password_pages_render_a_form_without_the_confirmation(self) -> None:
+        """A project may ask for the new password once; the shipped pages then show one input."""
+
+        class OnlyOnce(UserPasswordForm):
+            confirm_password: Any = None
+
+        user = SimpleNamespace(username="alice", email="alice@example.test")
+        request = SimpleNamespace(ctx=SimpleNamespace(csrf_token="csrf-token"))
+        for template in ("oldman/auth/partials/password_form.html", "oldman/auth/password_reset/confirm.html"):
+            for form_class, inputs in ((UserPasswordForm, 2), (OnlyOnce, 1)):
+                with self.subTest(template, form=form_class.__name__):
+                    form = form_class(request=request, user=user, auth_settings=AuthSettings())
+                    context = {"action": "/password", "form": form, "user": user, "username": "alice", "csrf_token": "csrf-token"}
+                    html = str(await render_component_template(form, template, context))
+                    self.assertEqual(inputs, html.count('type="password"'))
+                    self.assertEqual(inputs == 2, "confirm_password" in html)
 
     def test_admin_does_not_keep_private_password_fragment_copy(self) -> None:
         """Admin 的用户密码 Modal 只能指向框架共享片段。"""
