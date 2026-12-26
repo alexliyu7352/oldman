@@ -57,9 +57,12 @@ async def _password_follows_rules(form: Any, user: Any, auth_settings: AuthSetti
     """
     if "password" not in form.cleaned_data:
         return True
+    password = form.cleaned_data["password"]
+    if password is None and form.password.data:
+        raise TypeError(f"{type(form).__name__} turned the entered password into None; clean_password() must return the password")
     try:
         # The same value, converted the same way, as the one that gets stored.
-        await validate_password(str(form.cleaned_data["password"]), user, auth_settings=auth_settings)
+        await validate_password(str(password), user, auth_settings=auth_settings)
     except PasswordValidationError as error:
         for message in error.messages:
             form.add_error("password", message)

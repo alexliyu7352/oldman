@@ -104,13 +104,23 @@ class ProjectSubclassTest(unittest.TestCase):
         self.assertEqual({}, errors_of(form))
         self.assertTrue(asyncio.run(form.save()).check_password("Str0ngPass2026"))
 
-    def test_a_cleaner_that_forgets_to_return_does_not_skip_the_rules(self) -> None:
-        class ReturnsNothing(UserPasswordForm):
+    def test_a_cleaner_that_forgets_to_return_is_a_programming_error(self) -> None:
+        """With no rule to refuse it, the text "None" would be stored as the password."""
+
+        class Forgets(UserPasswordForm):
             async def clean_password(self) -> None:
                 return None
 
-        form = ReturnsNothing(data=twice("Str0ngPass2026"), user=User(username="mia"), auth_settings=AuthSettings())
-        self.assertIn("password", errors_of(form))
+        class CreateForgets(CreateForm):
+            async def clean_password(self) -> None:
+                return None
+
+        for form_class, account in ((Forgets, {"user": User(username="mia")}), (CreateForgets, {})):
+            for settings in (AuthSettings(), AuthSettings(password_validators=[])):
+                with self.subTest(form_class.__name__, rules=len(settings.password_validators)):
+                    form = form_class(data={"username": "bob", **twice("Str0ngPass2026")}, auth_settings=settings, **account)
+                    with self.assertRaisesRegex(TypeError, "Forgets.*None"):
+                        asyncio.run(form.validate())
 
     def test_the_confirmation_can_be_left_out(self) -> None:
         class OnlyOnce(UserPasswordForm):
