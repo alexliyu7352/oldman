@@ -259,7 +259,7 @@ dashboard 的路径来自[账户页面地址](configuration.md#账户页面地�
 
 ## 请求认证：request.ctx.user
 
-每个请求进入视图之前都会经过一条认证流水线，结果放在两个固定位置，不论请求凭什么认证：
+服务开启了 Session，或在 `web.auth.authenticators` 里列了认证方式时，每个请求进入视图之前都会经过一条认证流水线，结果放在两个固定位置，不论请求凭什么认证：
 
 - `request.ctx.user`：已登录用户的快照（`id`、`username`、`display_name`、`is_staff`、`is_superuser`、`role_ids`，`is_authenticated` 为真），或匿名用户（`is_authenticated` 为假，所有权限标志都为假）。它是认证那一刻的快照，不是数据库行，读它不查库；需要完整的 User 时按 `id` 自己查。
 - `request.ctx.auth`：认出这个请求的方式（`method`，例如 `"session"`），匿名时为 `None`。
@@ -271,7 +271,7 @@ async def me(request: Request):
     return json({"id": request.ctx.user.id, "via": request.ctx.auth.method})
 ```
 
-流水线按 `web.auth.authenticators` 的顺序逐个尝试，第一个认出凭据的说了算，都认不出就是匿名。不设置时，开启了 Session 就只用 `session`，否则什么都不用；列出 `session` 却没有开启 Session 会在启动时报错。项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `async authenticate(request)`，认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。
+流水线按 `web.auth.authenticators` 的顺序逐个尝试，第一个认出凭据的说了算，都认不出就是匿名。不设置时，开启了 Session 就只用 `session`，否则什么都不用：没有流水线，也没有 `request.ctx.user` 和 `request.ctx.auth`，读它们会报 `AttributeError`；列出 `session` 却没有开启 Session 会在启动时报错。项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `async authenticate(request)`，认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。
 
 ```yaml
 web:

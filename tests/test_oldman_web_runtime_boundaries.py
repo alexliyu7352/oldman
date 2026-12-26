@@ -802,6 +802,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
     def test_the_request_language_is_bound_before_authentication_runs(self) -> None:
         """i18n was registered last, so a 503 raised while authenticating was always English."""
         self.settings.i18n.use_i18n = True
+        self.settings.web.auth.authenticators = ["tests.test_oldman_web_authentication.NeverAuthentication"]
         application = ConcreteWebApplication("i18n-order")
         web_app = Mock(spec=OldmanServer)
         web_app.ctx = SimpleNamespace()

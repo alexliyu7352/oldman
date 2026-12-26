@@ -4,7 +4,7 @@ Every request leaves the pipeline with ``request.ctx.user`` — a signed-in
 :class:`RequestUser` or :data:`ANONYMOUS_USER` — and ``request.ctx.auth``, the
 :class:`Authentication` that recognized it or None. Permission checks read only these,
 whichever method produced them. The methods a service tries are configured in
-``web.auth.authenticators``.
+``web.auth.authenticators``; one that tries none has no pipeline and neither attribute.
 
 This package imports nothing from ``oldman.web.auth`` or ``oldman.web.http``: both depend
 on it.

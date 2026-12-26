@@ -143,6 +143,23 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual({"id": 7, "method": "header"}, recognized.json)
         self.assertEqual({"id": None, "method": None}, anonymous.json)
 
+    def test_without_a_method_no_request_is_examined(self) -> None:
+        """A service with no session and no method listed has nobody to recognize, and pays nothing for it."""
+        app = OldmanServer("authentication_pipeline_none")
+        try:
+            install_authentication(app, ())
+            self.assertFalse(app.request_middleware)  # before the test client adds its own
+
+            @app.get("/who")
+            async def who(request):
+                return json({"recorded": sorted(vars(request.ctx)), "signed_in": request_user(request).is_authenticated})
+
+            _, response = app.test_client.get("/who")
+        finally:
+            OldmanServer.unregister_app(app)
+
+        self.assertEqual({"recorded": [], "signed_in": False}, response.json)
+
 
 class PermissionsReadTheRequestUserTest(unittest.TestCase):
     """Every check answers for whatever the pipeline recorded, not only for a session."""

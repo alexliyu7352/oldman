@@ -164,8 +164,8 @@ class WebApplication(BaseApplication):
                 self._app,
                 session_model=self.SESSION_MODEL,
             )
-        # Right behind the Session middleware, whose session the session method reads. Every
-        # request leaves here with request.ctx.user set — anonymous when nothing matched.
+        # Right behind the Session middleware, whose session the session method reads. Without
+        # a session and without another method listed there is nobody to recognize: nothing runs.
         install_authentication(
             self._app,
             resolve_authenticators(settings.web.auth.authenticators, session_enabled=settings.web.session.enabled),

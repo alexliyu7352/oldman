@@ -51,8 +51,12 @@ def install_authentication(app: Any, authenticators: Sequence[Authenticator]) ->
     The methods are tried in order and the first to recognize a credential decides; a
     request nothing recognizes leaves anonymous. Request middleware runs in registration
     order, so this has to be registered after the Session middleware.
+
+    没有任何识别方法时什么也不装：这样的服务没有登录者可言，``request.ctx`` 上也就没有 ``user`` 和 ``auth``。
     """
     methods = tuple(authenticators)
+    if not methods:
+        return
 
     async def authenticate_request(request: Any) -> None:
         for authenticator in methods:

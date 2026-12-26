@@ -116,10 +116,10 @@ def user_from_session(session: Any) -> RequestUser | AnonymousUser:
 def request_user(request: Any) -> RequestUser | AnonymousUser:
     """The user the authentication pipeline recorded for this request.
 
-    Applications use ``request.ctx.user`` directly; every WebApplication records one. The
-    framework's own permission checks go through here so that they still work where no
-    pipeline runs — a bare server application with only the Session extension, a test that
-    builds a request by hand. There the session answers, as it did before the pipeline.
+    Applications use ``request.ctx.user`` directly. The framework's own permission checks go
+    through here so that they still work where no pipeline runs — a service with no
+    authentication method, a bare server application with only the Session extension, a test
+    that builds a request by hand. There the session, if any, answers.
     """
     ctx = getattr(request, "ctx", None)
     user = getattr(ctx, "user", None)
