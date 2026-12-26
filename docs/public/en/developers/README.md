@@ -48,4 +48,4 @@ Before extending, decide whether code belongs to a service, App, or request. Ser
 
 Start from [Demo page and source index](../users/demo-examples.md) for complete usage scenarios, then consult topic-specific APIs. Examples should come from actual demo files and identify excerpts/dependencies. ExampleProjectForm and similar names are demo business classes, not public framework APIs. Inspect specific implementations only for highly customized behavior not covered here.
 
-<!-- source: zh/developers/README.md @ f4444964 -->
+<!-- source: zh/developers/README.md @ 648044a1 -->
