@@ -391,25 +391,35 @@ async def report_slow(request):
 
 ## 后台任务
 
-`app.add_task(task, name=None)` 把一个任务挂到应用上。`task` 可以是协程对象，也可以是协程函数等可调用对象：可调用对象接受一个参数时以应用调用它，否则不带参数调用。
+`app.tasks` 在请求之外运行协程：`spawn()` 运行一次，`add()` 随服务器一直运行。两个方法收的都是协程函数和它的参数，不是协程对象：写 `spawn(send_receipt, order_id)`，不写 `spawn(send_receipt(order_id))`。
 
 ```python
 import asyncio
+import logging
 
 from oldman_server import OldmanServer
 from oldman_server.response import json
 
 app = OldmanServer("shop")
+shop_log = logging.getLogger("shop")
 
-async def refresh_rates(app):
-    while True:
-        app.ctx.rates = {"USD": 1.0, "EUR": 0.92}
-        await asyncio.sleep(60)
-
-@app.after_server_start
-async def start_refresh(app):
+@app.before_server_start
+async def prepare(app):
     app.ctx.rates = {}
-    app.add_task(refresh_rates, name="refresh_rates")
+
+async def refresh_rates():
+    app.ctx.rates = {"USD": 1.0, "EUR": 0.92}
+
+app.tasks.add("refresh_rates", refresh_rates, restart_delay=60)
+
+async def send_receipt(order_id):
+    await asyncio.sleep(0.2)
+    shop_log.info("receipt for order %s sent", order_id)
+
+@app.post("/orders/<order_id:int>")
+async def order(request, order_id):
+    request.app.tasks.spawn(send_receipt, order_id)
+    return json({"accepted": order_id})
 
 @app.get("/rates")
 async def rates(request):
@@ -417,26 +427,36 @@ async def rates(request):
 
 @app.get("/tasks")
 async def tasks(request):
-    request.app.purge_tasks()
-    return json(sorted(task.get_name() for task in request.app.tasks))
+    return json(request.app.tasks.status())
 ```
 
-服务运行时调用 `add_task()`，任务立即在当前事件循环上创建，返回这个 `asyncio.Task`。给了 `name` 的任务登记在应用上：
+有多个 worker 时，每个服务进程各自运行一份 `add()` 的任务。任务抛出的异常（取消除外）连同堆栈写入 `oldman_server.error` 日志，并发出 `server.exception.report`，见[上报异常](errors-and-logging.md#上报异常)。
 
-- `app.get_task(name)` 取回它，找不到时抛出 `OldmanServerException`（传 `raise_exception=False` 则返回 None）；
-- `await app.cancel_task(name)` 取消它并等它结束；
-- `app.tasks` 列出登记的任务，`app.purge_tasks()` 清掉其中已结束或已取消的；
-- 服务停止、启动失败或启动被中断时，登记的任务取消一次，服务器等它们结束（包括 `finally` 里的清理），之后才执行 `after_server_stop`，所以清理时还能用监听器里建立的连接。最多等 `GRACEFUL_SHUTDOWN_TIMEOUT`，到时仍在运行的不再等，记一条警告。
+### 只运行一次：spawn()
 
-没有名字的任务不登记，要由创建它的代码保存返回的 Task 并负责取消。任务抛出的异常（取消除外）会发出 `server.exception.report`，见[上报异常](errors-and-logging.md#上报异常)。
+`app.tasks.spawn(func, *args, name=None, **kwargs)` 立即启动函数，返回它的 `asyncio.Task`；不必自己保存，结束之前由 `app.tasks` 引用。给了 `name` 时，同名的任务还在运行就抛出 `ValueError`。
 
-服务开始之前（事件循环还没运行）也可以调用 `add_task()`：
+它要在事件循环上调用，例如在 handler、监听器和其他任务里，否则抛出 `RuntimeError`；在别的线程里用 `loop.call_soon_threadsafe(app.tasks.spawn, func)`。
 
-```python
-async def warm_up(app):
-    app.ctx.warmed = True
+### 随服务器运行：add()
 
-app.add_task(warm_up)
-```
+`app.tasks.add(name, func, *args, restart_delay=30, max_restarts=-1, **kwargs)` 可以在应用运行之前调用，函数在 `before_server_start` 监听器之后启动；服务器已经在运行时立即启动。
 
-这时 `add_task()` 返回 None，任务在每个服务进程开始服务之后（`after_server_start` 时）启动；这样添加的任务不能带 `name`，带了会抛出 `RuntimeError`。传协程函数而不是协程对象，每个服务进程才各自得到一个新的协程。
+函数结束后会再次启动，正常返回和出错都一样，两次启动至少间隔 `restart_delay` 秒。所以函数可以自己带循环（出错后重新启动），也可以做完一次就返回，像上面的 `refresh_rates` 那样每 60 秒运行一次。`max_restarts` 限制再次启动的次数，0 表示不再启动。
+
+- `await app.tasks.stop(name)` 取消任务并等它结束，登记保留；在 `before_server_start` 监听器里调用时，任务不会启动。
+- `await app.tasks.start(name)` 启动没有在运行的任务，正在运行的则停下后重新开始。
+- `await app.tasks.remove(name)` 停止任务并移除登记。
+- `app.tasks.status()` 按名称给出每个任务的 `status`（`running`、`restarting`、`stopped`、`completed`、`failed`）、`restarts` 和 `started_at`。
+
+### 服务器停止时
+
+请求全部结束之前，任务继续运行，请求也可以启动新的任务。之后 `add()` 的任务被取消，服务器等它们的 `finally` 执行完；`spawn()` 的任务可以做完，从停止开始算起超过 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）仍在运行的也被取消，日志里有它们的名称。所有任务结束之后才执行 `after_server_stop`，所以任务收尾时还能用监听器里建立的连接。
+
+进程被强制结束时也不能丢的工作，要放进进程之外的队列，例如数据库表或消息队列。
+
+### Sanic 的 app.add_task()
+
+`app.add_task(task, name=None)` 与 `app.get_task(name)`、`await app.cancel_task(name)`、`app.purge_tasks()` 照旧可用，底层是同一个管理器。`task` 可以是协程对象，也可以是协程函数等可调用对象：可调用对象接受一个参数时以应用调用它，否则不带参数调用。它们只运行一次；服务器停止时被取消，不会等到做完：有名称的在停止一开始就取消，其余的在最后一个请求之后取消。
+
+应用运行之前调用 `add_task()` 返回 None，任务在每个服务进程开始服务之后（`after_server_start` 时）启动；这时不能带 `name`，带了会抛出 `RuntimeError`。传协程函数而不是协程对象，每个服务进程才各自得到一个新的协程。

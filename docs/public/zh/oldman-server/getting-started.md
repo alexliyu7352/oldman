@@ -56,7 +56,7 @@ curl http://127.0.0.1:8000/          # {"hello":"world"}
 开始服务时，主进程在 `oldman_server.root` 记一行 INFO：
 
 ```
-oldman-server 0.1.3: hello on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.1.4: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 在终端里运行、又没有打开 debug 时，还会警告正以生产模式运行。 按 Ctrl+C 或向主进程发 SIGTERM 停止服务：不再接受新连接、关闭空闲连接，等在途请求在 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）内结束，之后取消剩下的。
