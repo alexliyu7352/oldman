@@ -329,7 +329,8 @@ class UserModelForm(TailwindModelForm):
             return valid
         # The account does not exist yet; the rules that compare the password with it read what the form says.
         account = self.model()
-        self.populate_obj(account)
+        # super(): a subclass's own populate_obj() may count on a form that passed, and this one may have errors.
+        super().populate_obj(account)
         return await _password_follows_rules(self, account, self.auth_settings) and valid
 
     async def clean(self) -> None:

@@ -90,6 +90,21 @@ class ProjectSubclassTest(unittest.TestCase):
         self.assertGreater(list(form._fields).index("username"), list(form._fields).index("password"))
         self.assertEqual({"password": ["Password is too similar to the account's details: Username"]}, errors_of(form))
 
+    def test_other_errors_are_reported_whatever_the_subclass_fills_in(self) -> None:
+        """``populate_obj()`` is written for a form that passed; checking the rules must not call it on one that did not."""
+
+        class NamesThemselves(CreateForm):
+            def populate_obj(self, obj: Any) -> None:
+                super().populate_obj(obj)
+                obj.display_name = self.cleaned_data["username"].title()
+
+        form = NamesThemselves(data={"username": "", **twice("abc")}, auth_settings=AuthSettings())
+        self.assertEqual({"username", "password"}, set(errors_of(form)))
+
+        form = NamesThemselves(data={"username": "bob", **twice("Str0ngPass2026")}, auth_settings=AuthSettings())
+        self.assertEqual({}, errors_of(form))
+        self.assertEqual("Bob", asyncio.run(form.save()).display_name)
+
     def test_the_rules_check_the_value_that_is_stored(self) -> None:
         """What ``clean_password()`` returns is the password, also when that is not what was typed."""
 
