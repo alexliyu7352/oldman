@@ -213,7 +213,7 @@
     --om-color-danger-border: var(--color-rose-200);
     /* The square behind the brand mark; the bridge and its reflection keep their colours in both themes. */
     --om-brand-tile: var(--color-slate-900);
-    /* The signature gradient is the only decorative colour: page progress bar, main chart area. */
+    /* The signature gradient is the only decorative colour: the page progress bar. */
     --om-signature: linear-gradient(135deg, var(--color-blue-600), var(--color-green-600));
     /* Type scale (ratio 1.25 from a 14px base); CJK line heights stay at 1.5 or above for prose. */
     --om-font-size-display: 1.75rem;
