@@ -46,6 +46,7 @@ const current = NAVIGATION.filter(
   <div class:list={["tools items-center gap-0.5", hasSidebar ? "hidden md:flex" : "flex"]}>
     <LanguageSelect />
     <ThemeSelect />
-    <SocialIcons />
+    {/* No room on the narrowest phones; the pages shown this way link to it in their text */}
+    <div class="flex max-[22.5rem]:hidden"><SocialIcons /></div>
   </div>
 </div>
