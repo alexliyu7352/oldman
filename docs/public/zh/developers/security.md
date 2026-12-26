@@ -149,6 +149,8 @@ async def clean(self) -> None:
 
 `validate_password` 和 `PasswordValidationError` 来自 `oldman.auth`，`User` 是项目的用户模型，这里只用来比较，不存库。给已有账户改密码的页面可以直接用 `oldman.web.auth.UserPasswordForm`，它已经做了这些检查；构造时必须传 `user=`（要改密码的账户），省略会报错。
 
+新建和编辑账户的表单（`user_create_form_class`、`user_edit_form_class`）里，密码栏可以由子类改成选填（`validators=[Optional()]`），例如先建账户再寄邀请信。留空时不检查规则：编辑不改密码；新建存一个没有人知道的随机密码，等用户从找回密码或你自己的邀请流程里设置。`UserPasswordForm` 只用来设置密码，不接受留空。
+
 ## 请求限流
 
 下面是公开接口用法，不是 Demo 已经安装的全站限流。namespace、subject 和 path 由应用按自己的接口填写；仅有配置或创建 limiter 不会自动拦截请求。

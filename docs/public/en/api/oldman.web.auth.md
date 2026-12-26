@@ -627,7 +627,7 @@ Members:
 - `async def clean_explicit_primary_key() -> Any` — Validate a user-supplied primary key before database persistence.
 - `async def validate(extra_validators: dict[str, Any] | None=None) -> bool` — Hold the password, where the form takes one, to the configured rules once everything else has been validated.
 - `async def clean() -> None` — Keep other operators to ordinary accounts, protect the current user and validate password confirmation.
-- `async def save(*, commit: bool=False, session: Any=None) -> Any` — Persist profile fields and hash the create-form password.
+- `async def save(*, commit: bool=False, session: Any=None) -> Any` — Persist profile fields and hash the entered password.
 - `async def save_roles(session: Any, user: Any) -> bool` — Make the user hold the checked roles, and report whether that changed anything.
 - `def is_same_instance(other: Any) -> bool` — Compare rows without assuming the primary key is named ``id``.
 - `property mapper` — Return the mapped model metadata used by identity comparisons.

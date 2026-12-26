@@ -10,6 +10,7 @@ from oldman.auth import AuthSettings, PasswordValidationError
 from oldman.auth.models import User
 from oldman.web.auth import SessionPasswordForm, UserPasswordForm, user_create_form_class, user_edit_form_class
 from oldman.web.components.forms import PasswordField, StringField
+from oldman.web.components.forms.validators import Optional
 
 RULES = "oldman.auth.password_validation"
 HERE = "tests.test_oldman_web_auth_forms"
@@ -179,6 +180,46 @@ class ProjectSubclassTest(unittest.TestCase):
                     form = form_class(data={"username": "bob", **twice("Str0ngPass2026")}, auth_settings=settings, **account)
                     with self.assertRaisesRegex(TypeError, "Forgets.*None"):
                         asyncio.run(form.validate())
+
+    def test_an_optional_password_left_blank_keeps_or_locks_the_account(self) -> None:
+        """An invitation creates the account first; an edit form changes the password only when one is entered."""
+
+        class Invite(CreateForm):
+            password = PasswordField("Password", validators=[Optional()])
+            confirm_password = PasswordField("Again", validators=[Optional()])
+
+        class EditWithPassword(EditForm):
+            password = PasswordField("New password", validators=[Optional()])
+
+        for settings in (AuthSettings(), AuthSettings(password_validators=[])):
+            for blank in ({}, twice("")):
+                with self.subTest(rules=len(settings.password_validators), **blank):
+                    form = Invite(data={"username": "bob", **blank}, auth_settings=settings)
+                    self.assertEqual({}, errors_of(form))
+                    invited = asyncio.run(form.save())
+                    self.assertTrue(invited.password_hash, "the column takes no NULL")
+                    for guess in ("", "None"):
+                        self.assertFalse(invited.check_password(guess))
+
+                    user = User(id=7, username="mia", is_active=True, password_hash="kept")
+                    form = EditWithPassword(data={"username": "mia", "is_active": "y", **blank}, instance=user, auth_settings=settings)
+                    self.assertEqual({}, errors_of(form))
+                    self.assertEqual("kept", asyncio.run(form.save()).password_hash)
+
+        self.assertEqual({"password"}, set(errors_of(Invite(data={"username": "bob", **twice("abc")}, auth_settings=AuthSettings()))))
+
+    def test_a_form_that_only_sets_a_password_never_takes_a_blank_one(self) -> None:
+        """Its pages store what it returns, and a blank password would open the account."""
+
+        class OptionalPassword(UserPasswordForm):
+            password = PasswordField("New password", validators=[Optional()])
+            confirm_password = PasswordField("Again", validators=[Optional()])
+
+        for settings in (AuthSettings(), AuthSettings(password_validators=[])):
+            for blank in ({"x": "1"}, twice("")):
+                with self.subTest(rules=len(settings.password_validators), **blank):
+                    form = OptionalPassword(data=blank, user=User(username="mia"), auth_settings=settings)
+                    self.assertEqual({"password": ["This field is required."]}, errors_of(form))
 
     def test_the_confirmation_can_be_left_out(self) -> None:
         class OnlyOnce(UserPasswordForm):

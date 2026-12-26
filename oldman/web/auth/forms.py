@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import secrets
 from functools import cache
 from typing import Any, cast
 
@@ -54,6 +55,7 @@ async def _password_follows_rules(form: Any, user: Any, auth_settings: AuthSetti
 
     由表单的 ``validate()`` 在其他校验都跑完之后调用，不放在 ``clean()`` 或 ``clean_password()`` 里：项目的子类
     覆写那两个方法又不调用 ``super()`` 是正常写法，规则不能因此失效。字段本身已经有错（没填）时不再检查。
+    空密码不管有没有规则都不接受：允许留空的表单不调用这里。
     """
     if "password" not in form.cleaned_data:
         return True
@@ -61,6 +63,8 @@ async def _password_follows_rules(form: Any, user: Any, auth_settings: AuthSetti
     if password is None and form.password.data:
         raise TypeError(f"{type(form).__name__} turned the entered password into None; clean_password() must return the password")
     try:
+        if not password:
+            raise PasswordValidationError(form.password.gettext("This field is required."))
         # The same value, converted the same way, as the one that gets stored.
         await validate_password(str(password), user, auth_settings=auth_settings)
     except PasswordValidationError as error:
@@ -325,7 +329,8 @@ class UserModelForm(TailwindModelForm):
     async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
         """Hold the password, where the form takes one, to the configured rules once everything else has been validated."""
         valid = await super().validate(extra_validators=extra_validators)
-        if "password" not in self._fields:
+        if "password" not in self._fields or not (self.password.data or self.cleaned_data.get("password")):
+            # Nothing entered: an error by now, unless a subclass made the password optional. save() knows what that means.
             return valid
         # The rules get the account as saving would leave it, on an object of its own: a new account does not exist
         # yet, and an existing one belongs to a database session that would write what a refused form put on it.
@@ -359,12 +364,21 @@ class UserModelForm(TailwindModelForm):
             _check_confirmation(self)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:
-        """Persist profile fields and hash the create-form password."""
+        """Persist profile fields and hash the entered password.
+
+        子类把密码改成选填、又没有填时：已有账户的密码不变；新账户得到一个没有人知道的随机密码，
+        要靠找回密码或项目自己的邀请流程来设置。存空字符串的话，空密码就能登录。
+        """
+        creating = self.instance is None  # super().save() makes the new account the form's instance
         user = await super().save(commit=False)
         if bool(getattr(user, "is_superuser", False)):
             user.is_staff = True
         if "password" in self._fields:
-            await set_user_password(user, str(self.cleaned_data["password"]))
+            password = self.cleaned_data["password"]
+            if not password and creating:
+                password = secrets.token_urlsafe(32)
+            if password:
+                await set_user_password(user, str(password))
         if commit:
             active_session = session or self.session
             if active_session is None:
