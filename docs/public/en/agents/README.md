@@ -87,4 +87,4 @@ Actual choices for the user include the service's purpose, whether access is pub
 
 These rules do not authorize deleting user data, resetting the workspace, or starting sub-agents. Changes in the framework repository must also follow that repository's contribution rules.
 
-<!-- source: zh/agents/README.md @ 2a4eb6a4 -->
+<!-- source: zh/agents/README.md @ 74c282ee -->
