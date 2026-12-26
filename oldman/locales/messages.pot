@@ -1525,6 +1525,11 @@ msgstr ""
 msgid "Superuser permission required"
 msgstr ""
 
+#: oldman/web/auth/forms.py oldman/web/components/forms/_core/validators.py
+#: oldman/web/components/forms/models.py
+msgid "This field is required."
+msgstr ""
+
 #: oldman/web/auth/forms.py
 msgid "Passwords do not match"
 msgstr ""
@@ -1810,11 +1815,6 @@ msgstr ""
 #: oldman/web/components/forms/_core/fields/choices.py
 #: oldman/web/components/forms/fields.py
 msgid "Not a valid choice."
-msgstr ""
-
-#: oldman/web/components/forms/_core/validators.py
-#: oldman/web/components/forms/models.py
-msgid "This field is required."
 msgstr ""
 
 #: oldman/web/components/forms/renderers.py
