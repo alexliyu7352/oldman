@@ -1,37 +1,15 @@
 ---
-import StarlightFooter from "@astrojs/starlight/components/Footer.astro";
 import { readFileSync } from "node:fs";
-import { localized, translator, type Key } from "../i18n/index.ts";
-import { FOOTER } from "../site.ts";
+import KitFooter from "docs-kit/components/Footer.astro";
+import { translator } from "docs-kit/i18n.ts";
 
-const { entry, locale } = Astro.locals.starlightRoute;
+const { locale } = Astro.locals.starlightRoute;
 const t = translator(locale);
-const splash = entry.data.template === "splash";
 /** The latest release, or nothing while main carries a prerelease: an ordinary install does not get that one. */
 const version = readFileSync("../pyproject.toml", "utf8").match(/^version = "(\d+\.\d+\.\d+)"$/m)?.[1];
 const note = [t("footer.development"), version && t("footer.version").replace("{version}", version), t("footer.license")];
-/** Names of other sites are the same in every language and have no key. */
-const label = (text: string) => (text.includes(".") ? t(text as Key) : text);
 ---
 
-{splash ? (
-  <div class="grid grid-cols-2 gap-8 border-t border-line pt-12 md:grid-cols-3">
-    {FOOTER.map(({ title, links }) => (
-      <div class="text-sm">
-        <p class="font-semibold text-ink">{t(title)}</p>
-        <ul class="mt-2 list-none p-0">
-          {links.map((link) => (
-            <li>
-              <a class="inline-block py-1 text-body no-underline hover:text-link" href={"path" in link ? localized(locale, link.path) : link.href}>
-                {label(link.label)}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ))}
-  </div>
-) : (
-  <StarlightFooter />
-)}
-<p class="mt-12 text-xs text-muted">{note.filter(Boolean).join(locale ? "" : " ")}</p>
+<KitFooter>
+  <p class="mt-12 text-xs text-muted">{note.filter(Boolean).join(locale ? "" : " ")}</p>
+</KitFooter>

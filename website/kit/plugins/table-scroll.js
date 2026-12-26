@@ -3,7 +3,7 @@ export const tableScroll = () => ({
   name: "table-scroll",
   element: {
     filter: ["table"],
-    visit(node: any, ctx: any) {
+    visit(node, ctx) {
       ctx.wrapNode(node, {
         type: "element",
         tagName: "div",

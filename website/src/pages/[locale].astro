@@ -1,7 +1,7 @@
 ---
 // 写成 zh-Hans.html 而不是 zh-Hans/index.html：前者的地址是 /zh-Hans，后者会被转到 /zh-Hans/。
 import Home from "../components/Home.astro";
-import { PREFIXES } from "../i18n/index.ts";
+import { PREFIXES } from "docs-kit/i18n.ts";
 
 export const getStaticPaths = () => PREFIXES.map((locale) => ({ params: { locale } }));
 ---

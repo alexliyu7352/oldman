@@ -3,18 +3,17 @@ import LanguageSelect from "virtual:starlight/components/LanguageSelect";
 import Search from "virtual:starlight/components/Search";
 import SocialIcons from "virtual:starlight/components/SocialIcons";
 import ThemeSelect from "virtual:starlight/components/ThemeSelect";
-import { localized, translator } from "../i18n/index.ts";
-import { LOGO } from "../logo.ts";
-import { NAVIGATION } from "../site.ts";
+import { LOGO, SITE } from "virtual:docs-kit";
+import { localized, translator } from "../i18n.ts";
 
 const { id, locale, siteTitle, siteTitleHref, hasSidebar } =
   Astro.locals.starlightRoute;
 const t = translator(locale);
 const page = `/${locale ? id.slice(locale.length + 1) : id}`;
 /** The most specific link that contains the page: an API page is not also marked as Docs. */
-const current = NAVIGATION.filter(
-  ({ path }) => page === path || page.startsWith(`${path}/`),
-).at(-1);
+const current = SITE.navigation
+  .filter((link) => "path" in link && (page === link.path || page.startsWith(`${link.path}/`)))
+  .at(-1);
 ---
 
 <div class="flex h-full items-center gap-2 md:gap-4">
@@ -31,10 +30,14 @@ const current = NAVIGATION.filter(
   {/* A phone has no room for these beside the tools; the pages without a menu link to both in their text */}
   <nav class:list={["me-auto flex", { "max-md:hidden": !hasSidebar }]} aria-label={t("nav.main")}>
     {
-      NAVIGATION.map((link) => (
+      SITE.navigation.map((link) => (
         <a
-          class="rounded-lg px-2 py-1.5 text-sm whitespace-nowrap text-muted no-underline transition-colors hover:text-ink aria-[current]:font-medium aria-[current]:text-ink md:px-3"
-          href={localized(locale, link.path)}
+          class:list={[
+            "rounded-lg px-2 py-1.5 text-sm whitespace-nowrap text-muted no-underline transition-colors hover:text-ink aria-[current]:font-medium aria-[current]:text-ink md:px-3",
+            // A phone has room for the pages of this site only; the pages link to the others in their text.
+            { "max-md:hidden": "href" in link },
+          ]}
+          href={"path" in link ? localized(locale, link.path) : link.href}
           aria-current={link === current ? "true" : undefined}
         >
           {t(link.label)}

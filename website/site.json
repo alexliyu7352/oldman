@@ -1,0 +1,37 @@
+{
+  "name": "Oldman",
+  "url": "https://oldman.go5.si",
+  "repository": "https://github.com/alexliyu7352/oldman",
+  "logo": "../oldman/web/templates/oldman/brand_mark.html",
+  "root": "..",
+  "docs": "docs/public",
+  "source": "zh",
+  "languages": [
+    { "path": "", "tag": "en", "label": "English", "directory": "en", "width": 27 },
+    {
+      "path": "zh-Hans",
+      "tag": "zh-CN",
+      "label": "简体中文",
+      "directory": "zh",
+      "width": 27,
+      "font": "@fontsource-variable/noto-sans-sc/wght.css"
+    },
+    {
+      "path": "zh-Hant",
+      "tag": "zh-TW",
+      "label": "繁體中文",
+      "directory": "zh",
+      "width": 27,
+      "font": "@fontsource-variable/noto-sans-tc/wght.css",
+      "conversion": "s2twp"
+    }
+  ],
+  "sections": {
+    "users": "home.guides.users.title",
+    "developers": "home.guides.developers.title",
+    "agents": "home.guides.agents.title",
+    "api": "home.guides.api.title"
+  },
+  "ownMenu": "api",
+  "markBorrowed": false
+}

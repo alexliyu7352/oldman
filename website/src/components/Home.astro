@@ -6,8 +6,11 @@
 
 import { Code } from "@astrojs/starlight/components";
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
-import { localized, translator, type Key } from "../i18n/index.ts";
-import { NAME, REPOSITORY } from "../site.ts";
+import { localized, translator } from "docs-kit/i18n.ts";
+import type en from "../i18n/en.json";
+import site from "../../site.json";
+
+type Key = keyof typeof en;
 
 const { locale } = Astro.props as { locale?: string };
 const t = translator(locale);
@@ -106,9 +109,9 @@ const DEMOS = [
   { id: "ops", repository: "alexliyu7352/oldman-ops-demo" },
 ] as const;
 
-const title = `${NAME}: ${t("home.hero.title")}`;
+const title = `${site.name}: ${t("home.hero.title")}`;
 const frontmatter = {
-  title: NAME,
+  title: site.name,
   description: t("home.meta.description"),
   template: "splash" as const,
   tableOfContents: false as const,
@@ -146,7 +149,7 @@ const screenshot = "h-auto w-full rounded-xl";
         <p class="mt-5 max-w-xl text-lg leading-relaxed text-pretty">{t("home.hero.lead")}</p>
         <div class="mt-8 flex flex-wrap gap-3">
           <a class={`border-white bg-white text-gray-900 hover:border-gray-200 hover:bg-gray-200 ${button}`} href={to("/docs/users/getting-started")}>{t("home.hero.start")}</a>
-          <a class={`border-gray-600 text-white hover:bg-gray-800 ${button}`} href={REPOSITORY}>{t("home.hero.github")}</a>
+          <a class={`border-gray-600 text-white hover:bg-gray-800 ${button}`} href={site.repository}>{t("home.hero.github")}</a>
         </div>
         <p class={`mt-6 ${noteOnDark}`}>{t("home.hero.requirements")}</p>
       </div>
@@ -231,7 +234,7 @@ const screenshot = "h-auto w-full rounded-xl";
           <tr class="border-b border-line text-xs text-muted">
             <th scope="col" class="w-1/4 py-3 pe-4 text-start font-medium">{t("home.compare.need")}</th>
             <th scope="col" class="py-3 pe-4 text-start font-medium">{t("home.compare.usual")}</th>
-            <th scope="col" class="py-3 text-start font-medium">{NAME}</th>
+            <th scope="col" class="py-3 text-start font-medium">{site.name}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line max-md:block">
@@ -240,7 +243,7 @@ const screenshot = "h-auto w-full rounded-xl";
               <tr class="max-md:block max-md:py-3 [&>*]:text-start [&>*]:align-top [&>*]:leading-relaxed max-md:[&>*]:block max-md:[&>*]:py-0.5 md:[&>*]:py-3.5 md:[&>*]:pe-4 max-md:[&>td]:before:font-normal max-md:[&>td]:before:text-muted max-md:[&>td]:before:content-[attr(data-label)_':_']">
                 <th scope="row" class="font-semibold text-ink">{t(`home.compare.${id}.need`)}</th>
                 <td data-label={t("home.compare.usual")}>{t(`home.compare.${id}.usual`)}</td>
-                <td data-label={NAME} class="font-medium text-ink">{t(`home.compare.${id}.oldman`)}</td>
+                <td data-label={site.name} class="font-medium text-ink">{t(`home.compare.${id}.oldman`)}</td>
               </tr>
             ))
           }

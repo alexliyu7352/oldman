@@ -1,0 +1,27 @@
+{
+  "name": "docs-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The look and the build of the documentation sites of Oldman and its relatives, on Astro Starlight",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "dependencies": {
+    "@astrojs/markdown-satteri": "^0.5.1",
+    "@astrojs/starlight-tailwind": "^5.0.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  },
+  "peerDependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.3",
+    "beautiful-mermaid": "1.1.3"
+  },
+  "peerDependenciesMeta": {
+    "beautiful-mermaid": {
+      "optional": true
+    }
+  }
+}

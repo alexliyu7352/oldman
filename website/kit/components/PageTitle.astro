@@ -1,0 +1,47 @@
+---
+import type { StarlightRouteData } from "@astrojs/starlight/route-data";
+import { SITE } from "virtual:docs-kit";
+import { translator } from "../i18n.ts";
+
+const { entry, locale, sidebar } = Astro.locals.starlightRoute;
+const t = translator(locale);
+
+/** The names of the sidebar groups that lead to the current page. */
+const trail = (entries: StarlightRouteData["sidebar"]): string[] | undefined => {
+  for (const item of entries) {
+    if (item.type === "link") {
+      if (item.isCurrent) return [];
+    } else {
+      const rest = trail(item.entries);
+      if (rest) return [item.label, ...rest];
+    }
+  }
+};
+const { title, template, unverified, original } = entry.data;
+const note = "mt-5 rounded-xl border border-line bg-subtle px-4 py-3 text-sm leading-relaxed text-body";
+if (unverified && !SITE.unverified) throw new Error(`${entry.id} is not verified, but src/site.ts has no "unverified"`);
+const groups = (trail(sidebar) ?? []).filter((label) => label !== title);
+---
+
+{/* The homepage and the 404 page bring their own heading */}
+{
+  template !== "splash" && (
+    <>
+      {groups.length > 0 && <p class="mb-2 text-sm text-muted">{groups.join(" / ")}</p>}
+      <h1
+        id="_top"
+        class="mt-0 text-[clamp(1.875rem,1.5rem+1.25vw,2.375rem)] leading-tight font-semibold tracking-tight wrap-anywhere text-balance text-ink"
+      >
+        {title}
+      </h1>
+      {/* The notes are not part of the page's text: the search would find the same sentence on every page */}
+      {original && <p class={note} data-pagefind-ignore>{t("borrowed.text")}</p>}
+      {unverified && (
+        <p class={note} data-pagefind-ignore>
+          <strong class="font-semibold text-ink">{t("unverified.title")}</strong> {t("unverified.text")}{" "}
+          <a class="text-link underline-offset-4 hover:underline [&:not(:hover)]:no-underline" href={SITE.unverified!.href}>{t(SITE.unverified!.label)}</a>
+        </p>
+      )}
+    </>
+  )
+}

@@ -5,24 +5,20 @@
   "description": "Documentation site for Oldman, built from docs/public/<language>/",
   "type": "module",
   "scripts": {
-    "stage": "uv run --project .. python ../scripts/build-docs-site.py stage",
-    "check": "uv run --project .. python ../scripts/build-docs-site.py check",
-    "verify": "uv run --project .. python ../scripts/build-docs-site.py verify",
+    "stage": "uv run --project .. python kit/stage.py stage",
+    "check": "uv run --project .. python kit/stage.py check",
+    "test": "uv run --project .. python kit/test_stage.py",
+    "verify": "uv run --project .. python kit/stage.py verify",
     "dev": "pnpm stage && astro dev",
-    "build": "pnpm stage && astro build --force && pnpm verify",
+    "build": "pnpm test && pnpm stage && astro build --force && pnpm verify",
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "^0.5.1",
     "@astrojs/starlight": "^0.43.4",
-    "@astrojs/starlight-tailwind": "^5.0.0",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/noto-sans-sc": "^5.3.2",
     "@fontsource-variable/noto-sans-tc": "^5.3.2",
-    "@fontsource-variable/public-sans": "^5.3.1",
-    "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.3",
-    "tailwindcss": "^4.3.5"
+    "docs-kit": "workspace:*"
   },
   "engines": {
     "node": ">=22.23.4"

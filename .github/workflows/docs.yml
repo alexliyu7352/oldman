@@ -14,7 +14,6 @@ on:
     paths:
       - docs/public/**
       - website/**
-      - scripts/build-docs-site.py
       # The logo in the header, the favicon and the README is this file.
       - oldman/web/templates/oldman/brand_mark.html
       # The footer names the latest release.
@@ -44,7 +43,7 @@ jobs:
           node-version-file: website/.nvmrc
           cache: pnpm
           cache-dependency-path: website/pnpm-lock.yaml
-      # website's build step assembles the pages with scripts/build-docs-site.py through uv.
+      # website's build step assembles the pages with website/kit/stage.py through uv.
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"

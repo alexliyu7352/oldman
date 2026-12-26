@@ -1,8 +1,9 @@
 import { definePlugin } from "@astrojs/starlight/expressive-code";
 
-const LANGUAGES: Record<string, string> = {
+const LANGUAGES = {
   bash: "Shell",
   css: "CSS",
+  dockerfile: "Dockerfile",
   html: "HTML",
   ini: "INI",
   jinja: "Jinja",
@@ -10,6 +11,8 @@ const LANGUAGES: Record<string, string> = {
   nginx: "nginx",
   python: "Python",
   sh: "Shell",
+  shell: "Shell",
+  sql: "SQL",
   ts: "TypeScript",
   typescript: "TypeScript",
   yaml: "YAML",
@@ -26,7 +29,7 @@ export const codeTitle = () =>
     hooks: {
       preprocessCode: ({ codeBlock }) => {
         const { props, language } = codeBlock;
-        if (codeBlock.getLines().length > 2) props.title ??= LANGUAGES[language];
+        if (codeBlock.getLines().length > 2) props.title ??= LANGUAGES[language.toLowerCase()];
         if (props.title) props.frame = "code";
       },
     },

@@ -88,8 +88,8 @@ dev = [
 ]
 
 [tool.pyright]
-include = ["oldman", "tests", "scripts"]
-exclude = ["**/__pycache__", ".venv", "build", "dist", "node_modules"]
+include = ["oldman", "tests", "scripts", "website/kit"]
+exclude = ["**/__pycache__", ".venv", "build", "dist", "**/node_modules"]
 extraPaths = ["."]
 executionEnvironments = [
     { root = ".", extraPaths = ["."] },
@@ -101,9 +101,10 @@ venv = ".venv"
 
 [tool.pyrefly]
 # The same scope as [tool.pyright].
-project-includes = ["oldman", "tests", "scripts"]
-project-excludes = ["**/__pycache__", ".venv", "build", "dist", "node_modules"]
-search-path = ["."]
+project-includes = ["oldman", "tests", "scripts", "website/kit"]
+project-excludes = ["**/__pycache__", ".venv", "build", "dist", "**/node_modules"]
+# website/kit is a package of its own: its tests import stage.py by its bare name.
+search-path = [".", "website/kit"]
 python-version = "3.12"
 infer-with-first-use = false
 # Run directly (`python scripts/x.py`), the release scripts fall back to importing their siblings by

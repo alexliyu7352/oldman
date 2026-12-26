@@ -1,3 +1,5 @@
-# 故意为空:让 website 成为自己的 pnpm 根,不并进框架的 workspace。
+# website 是自己的 pnpm 根，不并进框架的 workspace。
 # Astro 只有文档站需要，框架贡献者的 pnpm install 不该背上它。
-packages: []
+# kit/ 是和 oldman-sanic 的文档站共用的包，这里直接用源码。
+packages:
+  - kit

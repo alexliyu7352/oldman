@@ -1,4 +1,5 @@
 import { defineRouteMiddleware, type StarlightRouteData } from "@astrojs/starlight/route-data";
+import { OWN_MENU } from "virtual:docs-kit";
 
 type Entry = StarlightRouteData["sidebar"][number];
 type Link = Extract<Entry, { type: "link" }>;
@@ -14,15 +15,19 @@ const readingOrder = (entries: Entry[]): Link[] =>
   });
 
 /**
- * The API reference has a sidebar to itself: it is as long as all the other sections together.
+ * A reference with a sidebar to itself (`ownMenu` in site.json): it can be as long as all the other sections together.
  *
- * 组装脚本把它放在侧边栏的最后一组。在 API 页只留这一组，在别的页去掉它；上一页、下一页也只在自己这一侧走。
+ * 组装脚本把它放在侧边栏的最后一组。在它的页面只留这一组，在别的页去掉它；上一页、下一页也只在自己这一侧走。
  */
 const splitSidebar = (route: StarlightRouteData) => {
-  const api = route.sidebar.at(-1);
-  if (api?.type !== "group") return;
-  const inside = links(api.entries).some((link) => link.isCurrent);
-  route.sidebar = inside ? [api] : route.sidebar.slice(0, -1);
+  const own = route.sidebar.at(-1);
+  if (own?.type !== "group") return;
+  const inside = links(own.entries).some((link) => link.isCurrent);
+  route.sidebar = inside ? [own] : route.sidebar.slice(0, -1);
+};
+
+/** The page before and the page after go by the names they have in reading order. */
+const nameNeighbours = (route: StarlightRouteData) => {
   const pages = readingOrder(route.sidebar);
   const current = pages.findIndex((link) => link.isCurrent);
   if (current >= 0) route.pagination = { prev: pages[current - 1], next: pages[current + 1] };
@@ -40,7 +45,15 @@ const cleanAddresses = (route: StarlightRouteData, origin: string) => {
     }
 };
 
+/** A page shown in another language is a copy; search engines are sent to the page in the language it is written in. */
+const nameOriginal = (route: StarlightRouteData, origin: string) => {
+  const { original } = route.entry.data;
+  if (original) for (const { attrs } of route.head) if (attrs?.rel === "canonical") attrs.href = `${origin}${original}`;
+};
+
 export const onRequest = defineRouteMiddleware(({ locals, site }) => {
-  splitSidebar(locals.starlightRoute);
+  if (OWN_MENU) splitSidebar(locals.starlightRoute);
+  nameNeighbours(locals.starlightRoute);
+  nameOriginal(locals.starlightRoute, site!.origin);
   cleanAddresses(locals.starlightRoute, site!.origin);
 });

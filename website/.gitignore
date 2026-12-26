@@ -2,7 +2,7 @@ node_modules/
 dist/
 .astro/
 
-# 由 scripts/build-docs-site.py 在构建期组装：页面的源在 docs/public/<语言>/，侧边栏的顺序和名称取自各目录的 README，
+# 由 kit/stage.py 在构建期组装：页面的源在 docs/public/<语言>/，侧边栏的顺序和名称取自各目录的 README，
 # 繁体的界面文字由 zh-Hans.json 转换得到。
 src/content/docs/
 src/sidebar.json

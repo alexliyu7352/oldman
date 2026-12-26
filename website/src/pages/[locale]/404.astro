@@ -1,7 +1,7 @@
 ---
 // Cloudflare Pages 用离地址最近的 404.html，所以每种语言各有一份。
-import { PREFIXES } from "../../i18n/index.ts";
-import NotFound from "../../components/NotFound.astro";
+import { PREFIXES } from "docs-kit/i18n.ts";
+import NotFound from "docs-kit/components/NotFound.astro";
 
 export const getStaticPaths = () => PREFIXES.map((locale) => ({ params: { locale } }));
 ---

@@ -400,6 +400,16 @@ mobile-starlight-toc:not(:has(li + li)) {
   scrollbar-color: var(--color-gray-600) transparent;
 }
 
+/* ---------- Diagrams ---------- */
+
+.diagram {
+  overflow-x: auto;
+}
+
+.diagram svg {
+  margin-inline: auto;
+}
+
 /* ---------- Tables ---------- */
 
 .table-scroll {

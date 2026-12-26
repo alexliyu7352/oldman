@@ -1,7 +1,7 @@
 ---
 import { Icon } from "@astrojs/starlight/components";
 
-import { translator } from "../i18n/index.ts";
+import { translator } from "../i18n.ts";
 
 const label = translator(Astro.locals.starlightRoute.locale)("theme.toggle");
 ---

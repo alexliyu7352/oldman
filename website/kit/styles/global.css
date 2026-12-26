@@ -6,6 +6,9 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./docs.css" layer(docs);
 
+/* Installed as a package, the kit is not among the files Tailwind looks at by itself */
+@source "../components";
+
 /* Starlight takes its fonts, grays and accent from here as well */
 @theme {
   /* The widths at which Starlight shows its sidebar and table of contents */
@@ -72,10 +75,12 @@
 
 /* Colours that follow the light or dark theme */
 @theme inline {
+  --color-canvas: var(--sl-color-bg);
   --color-ink: var(--sl-color-white);
   --color-body: var(--sl-color-text);
   --color-muted: var(--sl-color-gray-3);
   --color-line: var(--sl-color-hairline);
+  --color-subtle: var(--subtle);
   --color-hover: var(--hover);
   --color-link: var(--sl-color-text-accent);
 }
