@@ -1,3 +1,5 @@
+<img src="https://oldman.go5.si/img/logo.svg" alt="" width="72" height="72">
+
 # Oldman
 
 English | [简体中文](https://github.com/alexliyu7352/oldman/blob/main/README.zh-CN.md)
@@ -164,4 +166,4 @@ website/                      documentation site
 
 See [PRODUCT.md](https://github.com/alexliyu7352/oldman/blob/main/PRODUCT.md) for product trade-offs.
 
-<!-- source: README.zh-CN.md @ ff375719 -->
+<!-- source: README.zh-CN.md @ 086a88ac -->
