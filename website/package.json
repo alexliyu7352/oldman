@@ -9,8 +9,8 @@
     "check": "uv run --project .. python kit/stage.py check",
     "test": "uv run --project .. python kit/test_stage.py",
     "verify": "uv run --project .. python kit/stage.py verify",
-    "dev": "pnpm stage && astro dev",
-    "build": "pnpm test && pnpm stage && astro build --force && pnpm verify",
+    "dev": "pnpm run stage && astro dev",
+    "build": "pnpm test && pnpm run stage && astro build --force && pnpm run verify",
     "preview": "astro preview"
   },
   "dependencies": {

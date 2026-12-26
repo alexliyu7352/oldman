@@ -2,13 +2,17 @@
 
 The look and the build of the documentation sites of [Oldman](https://oldman.go5.si) and [oldman-sanic](https://oldman-sanic.go5.si), on [Astro Starlight](https://starlight.astro.build/). The pages are Markdown that reads well on GitHub, one directory per language, without frontmatter; the kit turns them into a site with a menu, search, light and dark theme, and a check for links that lead nowhere.
 
-It is not on npm. Oldman's own site uses this directory; another repository installs a commit of it (pnpm 9 or later):
+It is not on npm. Oldman's own site uses this directory; another repository installs a commit of it:
 
 ```json
 "docs-kit": "github:alexliyu7352/oldman#<full commit SHA>&path:/website/kit"
 ```
 
-Write all 40 characters of the SHA: it is what pins the content, because pnpm records no integrity hash for a package from GitHub. The kit runs no install scripts. To update, change the SHA, run `pnpm install`, build, and look at the site.
+- Write all 40 characters of the SHA: it is what pins the content. Not every version of pnpm records an integrity hash for a package from GitHub; pnpm 9 does not.
+- Pin the version of pnpm with `packageManager`. Both sites use 9.12.3. pnpm 10.34.5 and 10.34.10 leave the path out of `pnpm-lock.yaml`: `pnpm install --frozen-lockfile` then installs the root of the repository instead of the kit, without an error. After changing the version, delete `node_modules` and try that command.
+- Use the `github:` form. With another git address the name of the installed directory may contain a `#`, and Astro cannot load files from it.
+
+The kit runs no install scripts. To update, change the SHA, run `pnpm install`, build, and look at the site.
 
 ## What a site consists of
 
@@ -21,7 +25,9 @@ Write all 40 characters of the SHA: it is what pins the content, because pnpm re
 | `src/site.ts` | Links of the header, the footer and the 404 page: `export default { ... } satisfies Site`, with the type from `docs-kit/site.ts` |
 | `src/i18n/<language>.json` | All texts outside of the pages, by key. The file is named after the `path` of the language, or after its `tag` when the path is empty. A key that is used and missing stops the build. The kit uses `nav.main`, `nav.overview`, `theme.toggle`, `notFound.title` and `notFound.text`, and the texts named below with the settings that need them. Keys that begin with `pagefind.` or `page.` replace Starlight's own texts |
 | `src/components/Home.astro`, `src/pages/index.astro` | The homepage |
-| `src/pages/404.astro` | `NotFound` from `docs-kit/components/NotFound.astro`; with more languages also `src/pages/[locale]/404.astro` |
+| `src/pages/404.astro` | `NotFound` from `docs-kit/components/NotFound.astro` |
+| `src/pages/[locale].astro`, `src/pages/[locale]/404.astro` | With more than one language: the same two pages for the others. Their `getStaticPaths` returns one path for each of `PREFIXES` from `docs-kit/i18n.ts` |
+| `static/` | Files that are copied as they are, such as `_headers`, `robots.txt` and pictures of the homepage; Astro's usual `public/` is not used |
 | `src/pages/img/logo.svg.ts` | `export { GET } from "docs-kit/logo.ts";` |
 
 `package.json` has `astro`, `@astrojs/starlight`, `docs-kit` and the fonts named in `site.json`, and these scripts, with `python` being any Python 3.12 or later:
@@ -30,11 +36,13 @@ Write all 40 characters of the SHA: it is what pins the content, because pnpm re
 "stage": "python node_modules/docs-kit/stage.py stage",
 "check": "python node_modules/docs-kit/stage.py check",
 "verify": "python node_modules/docs-kit/stage.py verify",
-"dev": "pnpm stage && astro dev",
-"build": "pnpm stage && astro build --force && pnpm verify"
+"dev": "pnpm run stage && astro dev",
+"build": "pnpm run stage && astro build --force && pnpm run verify"
 ```
 
-`stage` writes `src/content/docs/`, `src/assets/docs/` and `src/sidebar.json`; keep them out of git. `check` lists missing and stale translations and pages nobody has checked, `verify` the links that lead nowhere.
+Write `pnpm run stage`, not `pnpm stage`, which is a command of its own since pnpm 11.
+
+`stage` writes `src/content/docs/`, `src/assets/docs/`, `src/sidebar.json` and the `src/i18n/<language>.json` of a converted language; keep them out of git. `check` lists missing and stale translations and pages nobody has checked, `verify` the links that lead nowhere.
 
 [Oldman's site](https://github.com/alexliyu7352/oldman/tree/main/website) is a complete example with three languages.
 
