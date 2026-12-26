@@ -323,12 +323,18 @@ class UserModelForm(TailwindModelForm):
         return value
 
     async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
-        """Hold a new account's password to the configured rules once everything else has been validated."""
+        """Hold the password, where the form takes one, to the configured rules once everything else has been validated."""
         valid = await super().validate(extra_validators=extra_validators)
         if "password" not in self._fields:
             return valid
-        # The account does not exist yet; the rules that compare the password with it read what the form says.
+        # The rules get the account as saving would leave it, on an object of its own: a new account does not exist
+        # yet, and an existing one belongs to a database session that would write what a refused form put on it.
         account = self.model()
+        if self.instance is not None:
+            stored = sqlalchemy_inspect(self.instance).dict
+            for attribute in self.mapper.column_attrs:
+                if attribute.key in stored:
+                    setattr(account, attribute.key, stored[attribute.key])
         # super(): a subclass's own populate_obj() may count on a form that passed, and this one may have errors.
         super().populate_obj(account)
         return await _password_follows_rules(self, account, self.auth_settings) and valid

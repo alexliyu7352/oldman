@@ -625,7 +625,7 @@ Members:
 - `async def clean_username() -> str` — Validate username uniqueness before a database constraint can fail.
 - `async def clean_email() -> str | None` — Validate optional email uniqueness before persistence; EmailField already settled the spelling.
 - `async def clean_explicit_primary_key() -> Any` — Validate a user-supplied primary key before database persistence.
-- `async def validate(extra_validators: dict[str, Any] | None=None) -> bool` — Hold a new account's password to the configured rules once everything else has been validated.
+- `async def validate(extra_validators: dict[str, Any] | None=None) -> bool` — Hold the password, where the form takes one, to the configured rules once everything else has been validated.
 - `async def clean() -> None` — Keep other operators to ordinary accounts, protect the current user and validate password confirmation.
 - `async def save(*, commit: bool=False, session: Any=None) -> Any` — Persist profile fields and hash the create-form password.
 - `async def save_roles(session: Any, user: Any) -> bool` — Make the user hold the checked roles, and report whether that changed anything.

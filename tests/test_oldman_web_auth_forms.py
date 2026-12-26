@@ -6,13 +6,23 @@ import asyncio
 import unittest
 from typing import Any
 
-from oldman.auth import AuthSettings
+from oldman.auth import AuthSettings, PasswordValidationError
 from oldman.auth.models import User
-from oldman.web.auth import SessionPasswordForm, UserPasswordForm, user_create_form_class
+from oldman.web.auth import SessionPasswordForm, UserPasswordForm, user_create_form_class, user_edit_form_class
 from oldman.web.components.forms import PasswordField, StringField
 
 RULES = "oldman.auth.password_validation"
+HERE = "tests.test_oldman_web_auth_forms"
 CreateForm: Any = user_create_form_class(User)
+EditForm: Any = user_edit_form_class(User)
+
+
+class NotTheCurrentOne:
+    """A project's rule that needs the account itself, not only what a form says about it."""
+
+    async def validate(self, password: str, user: Any | None) -> None:
+        if user is not None and user.check_password(password):
+            raise PasswordValidationError("That is the current password")
 
 
 def errors_of(form: Any) -> dict[str, list[str]]:
@@ -104,6 +114,39 @@ class ProjectSubclassTest(unittest.TestCase):
         form = NamesThemselves(data={"username": "bob", **twice("Str0ngPass2026")}, auth_settings=AuthSettings())
         self.assertEqual({}, errors_of(form))
         self.assertEqual("Bob", asyncio.run(form.save()).display_name)
+
+    def test_the_rules_see_the_account_an_edit_form_belongs_to(self) -> None:
+        """A project may put a password input on the edit form; what the form says about the account comes first."""
+
+        class EditWithPassword(EditForm):
+            password = PasswordField("New password")
+
+        settings = AuthSettings.model_validate(
+            {"password_validators": [{"validator": f"{RULES}.UserAttributeSimilarityValidator"}, {"validator": f"{HERE}.NotTheCurrentOne"}]}
+        )
+        user = User(id=7, username="mia.keller", email="contact@riverbank.test", is_active=True)
+        user.set_password("Str0ngPass2026")
+        for data, reason in (
+            ({"username": "mia.keller", "password": "Str0ngPass2026"}, "That is the current password"),
+            ({"username": "mia.keller", "password": "mia.keller1"}, "Password is too similar to the account's details: Username"),
+            ({"username": "rotterdam", "password": "rotterdam1"}, "Password is too similar to the account's details: Username"),
+        ):
+            with self.subTest(**data):
+                form = EditWithPassword(data={"is_active": "y", **data}, instance=user, auth_settings=settings)
+                self.assertEqual({"password": [reason]}, errors_of(form))
+                self.assertEqual("mia.keller", user.username, "a refused form leaves the account alone")
+
+        form = EditWithPassword(data={"is_active": "y", "username": "rotterdam", "password": "mia.keller1"}, instance=user, auth_settings=settings)
+        self.assertEqual({}, errors_of(form))
+        self.assertIs(user, asyncio.run(form.save()))
+        self.assertEqual(("rotterdam", True), (user.username, user.check_password("mia.keller1")))
+
+        class PasswordOnly(EditForm):
+            Meta = type("Meta", (), {"model": User, "fields": ["display_name"]})
+            password = PasswordField("New password")
+
+        form = PasswordOnly(data={"display_name": "", "password": "riverbank99"}, instance=user, auth_settings=settings)
+        self.assertEqual({"password": ["Password is too similar to the account's details: Email"]}, errors_of(form))
 
     def test_the_rules_check_the_value_that_is_stored(self) -> None:
         """What ``clean_password()`` returns is the password, also when that is not what was typed."""
