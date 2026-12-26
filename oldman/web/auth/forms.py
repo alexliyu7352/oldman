@@ -49,18 +49,28 @@ def _show_password_rules(form: Any, auth_settings: AuthSettings | None) -> None:
     form.password.render_kw = {**form.password.render_kw, **password_input_attributes(auth_settings=auth_settings)}
 
 
-async def _check_new_password(form: Any, user: Any, auth_settings: AuthSettings | None) -> None:
+async def _password_follows_rules(form: Any, user: Any, auth_settings: AuthSettings | None) -> bool:
     """Report every configured rule the entered password breaks on the ``password`` field.
 
-    字段本身已经有错（没填）时不再检查。确认栏只要求与新密码一致，规则不在那里重复报一遍。
+    由表单的 ``validate()`` 在其他校验都跑完之后调用，不放在 ``clean()`` 或 ``clean_password()`` 里：项目的子类
+    覆写那两个方法又不调用 ``super()`` 是正常写法，规则不能因此失效。字段本身已经有错（没填）时不再检查。
     """
-    password = form.cleaned_data.get("password")
-    if password is not None:
-        try:
-            await validate_password(str(password), user, auth_settings=auth_settings)
-        except PasswordValidationError as error:
-            for message in error.messages:
-                form.add_error("password", message)
+    if "password" not in form.cleaned_data:
+        return True
+    try:
+        # The same value, converted the same way, as the one that gets stored.
+        await validate_password(str(form.cleaned_data["password"]), user, auth_settings=auth_settings)
+    except PasswordValidationError as error:
+        for message in error.messages:
+            form.add_error("password", message)
+        form._cleaned_data.pop("password", None)
+        form._validation_succeeded = False
+        return False
+    return True
+
+
+def _check_confirmation(form: Any) -> None:
+    """Require the second entry to match; the rules are not reported there again."""
     if form.password.data != form.confirm_password.data:
         form.add_error("confirm_password", gettext("Passwords do not match"))
 
@@ -95,9 +105,14 @@ class UserPasswordForm(TailwindForm):
         self.auth_settings = auth_settings
         _show_password_rules(self, auth_settings)
 
+    async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
+        """Hold the password to the configured rules once everything else has been validated."""
+        valid = await super().validate(extra_validators=extra_validators)
+        return await _password_follows_rules(self, self.user, self.auth_settings) and valid
+
     async def clean(self) -> None:
-        """Apply the configured rules and require the confirmation to match."""
-        await _check_new_password(self, self.user, self.auth_settings)
+        """Require the confirmation to match."""
+        _check_confirmation(self)
 
 
 class SessionPasswordForm(UserPasswordForm):
@@ -308,6 +323,16 @@ class UserModelForm(TailwindModelForm):
             )
         return value
 
+    async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
+        """Hold a new account's password to the configured rules once everything else has been validated."""
+        valid = await super().validate(extra_validators=extra_validators)
+        if "password" not in self._fields:
+            return valid
+        # The account does not exist yet; the rules that compare the password with it read what the form says.
+        account = self.model()
+        self.populate_obj(account)
+        return await _password_follows_rules(self, account, self.auth_settings) and valid
+
     async def clean(self) -> None:
         """Keep other operators to ordinary accounts, protect the current user and validate password confirmation."""
         await super().clean()
@@ -325,10 +350,7 @@ class UserModelForm(TailwindModelForm):
             if self.cleaned_data.get("is_superuser") is False:
                 self.add_error("is_superuser", gettext("cannot remove current user superuser access"))
         if "password" in self._fields:
-            # The account does not exist yet; the rules that compare the password with it read what the form says so far.
-            account = self.model()
-            self.populate_obj(account)
-            await _check_new_password(self, account, self.auth_settings)
+            _check_confirmation(self)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:
         """Persist profile fields and hash the create-form password."""
@@ -336,7 +358,7 @@ class UserModelForm(TailwindModelForm):
         if bool(getattr(user, "is_superuser", False)):
             user.is_staff = True
         if "password" in self._fields:
-            await set_user_password(user, str(self.password.data or ""))
+            await set_user_password(user, str(self.cleaned_data["password"]))
         if commit:
             active_session = session or self.session
             if active_session is None:

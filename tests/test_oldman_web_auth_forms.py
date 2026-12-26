@@ -4,10 +4,26 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from typing import Any
 
 from oldman.auth import AuthSettings
 from oldman.auth.models import User
-from oldman.web.auth import UserPasswordForm
+from oldman.web.auth import UserPasswordForm, user_create_form_class
+from oldman.web.components.forms import StringField
+
+RULES = "oldman.auth.password_validation"
+CreateForm: Any = user_create_form_class(User)
+
+
+def errors_of(form: Any) -> dict[str, list[str]]:
+    """Validate one form and return its messages as text, checking that both agree on the outcome."""
+    valid = asyncio.run(form.validate())
+    assert valid == (not form.errors and form.error_message is None)
+    return {name: [str(message) for message in messages] for name, messages in form.errors.items()}
+
+
+def twice(password: str) -> dict[str, str]:
+    return {"password": password, "confirm_password": password}
 
 
 class UserPasswordFormTest(unittest.TestCase):
@@ -26,6 +42,69 @@ class UserPasswordFormTest(unittest.TestCase):
 
     def test_an_empty_password_is_reported_as_missing_not_as_weak(self) -> None:
         self.assertEqual(["This field is required."], self.errors("", "")["password"])
+
+
+class ProjectSubclassTest(unittest.TestCase):
+    """A project that changes a shared form keeps the configured rules."""
+
+    def test_the_rules_hold_whatever_the_subclass_cleans_itself(self) -> None:
+        class OwnClean(UserPasswordForm):
+            async def clean(self) -> None:
+                return None
+
+        class OwnPasswordCleaner(UserPasswordForm):
+            async def clean_password(self) -> str:
+                return str(self.password.data)
+
+        class OwnCreateClean(CreateForm):
+            async def clean(self) -> None:
+                return None
+
+        weak = ["Password must be 8-128 characters", "Password must include letters and numbers"]
+        for form_class, account in (
+            (OwnClean, {"user": User(username="mia")}),
+            (OwnPasswordCleaner, {"user": User(username="mia")}),
+            (OwnCreateClean, {}),
+        ):
+            with self.subTest(form_class.__name__):
+                form = form_class(data={"username": "bob", **twice("abc")}, auth_settings=AuthSettings(), **account)
+                self.assertEqual({"password": weak}, errors_of(form))
+                self.assertNotIn("password", form.cleaned_data)
+                accepted = form_class(data={"username": "bob", **twice("Str0ngPass2026")}, auth_settings=AuthSettings(), **account)
+                self.assertEqual({}, errors_of(accepted))
+
+    def test_the_rules_see_the_whole_new_account_in_any_field_order(self) -> None:
+        """A field declared again in a subclass comes last, after the password."""
+
+        class OwnUsername(CreateForm):
+            username = StringField("Login name")
+
+        settings = AuthSettings.model_validate({"password_validators": [{"validator": f"{RULES}.UserAttributeSimilarityValidator"}]})
+        form = OwnUsername(data={"username": "mia.keller", **twice("mia.keller1")}, auth_settings=settings)
+        self.assertGreater(list(form._fields).index("username"), list(form._fields).index("password"))
+        self.assertEqual({"password": ["Password is too similar to the account's details: Username"]}, errors_of(form))
+
+    def test_the_rules_check_the_value_that_is_stored(self) -> None:
+        """What ``clean_password()`` returns is the password, also when that is not what was typed."""
+
+        class Stripped(CreateForm):
+            async def clean_password(self) -> str:
+                return str(self.password.data).strip()
+
+        padded = Stripped(data={"username": "bob", **twice("  abc123  ")}, auth_settings=AuthSettings())
+        self.assertEqual({"password": ["Password must be 8-128 characters"]}, errors_of(padded))
+
+        form = Stripped(data={"username": "bob", **twice(" Str0ngPass2026 ")}, auth_settings=AuthSettings())
+        self.assertEqual({}, errors_of(form))
+        self.assertTrue(asyncio.run(form.save()).check_password("Str0ngPass2026"))
+
+    def test_a_cleaner_that_forgets_to_return_does_not_skip_the_rules(self) -> None:
+        class ReturnsNothing(UserPasswordForm):
+            async def clean_password(self) -> None:
+                return None
+
+        form = ReturnsNothing(data=twice("Str0ngPass2026"), user=User(username="mia"), auth_settings=AuthSettings())
+        self.assertIn("password", errors_of(form))
 
 
 if __name__ == "__main__":
