@@ -430,7 +430,7 @@ async def tasks(request):
     return json(request.app.tasks.status())
 ```
 
-With multiple workers, each server process runs its own copy of the `add()` tasks. An exception raised by a task (other than cancellation) is written with its traceback to the `oldman_server.error` log and sends `server.exception.report`; see [reporting exceptions](errors-and-logging.md#reporting-exceptions).
+With multiple workers, each server process runs its own copy of the `add()` tasks. An exception raised by a `spawn()` or `add()` task (other than cancellation) is written with its traceback to the `oldman_server.error` log and sends `server.exception.report`; see [reporting exceptions](errors-and-logging.md#reporting-exceptions).
 
 ### Run once: spawn()
 
@@ -451,14 +451,16 @@ After the function ends, it is started again, whether it returned normally or fa
 
 ### When the server stops
 
-Until all requests have finished, tasks keep running, and requests can still start new ones. After that, the `add()` tasks are cancelled, and the server waits for their `finally` blocks to complete. The `spawn()` tasks may run to completion; those still running more than `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) after the stop began are cancelled too, and the log contains their names. `after_server_stop` runs only after all tasks have ended, so tasks can still use the connections opened in listeners while they wrap up.
+Until all requests have finished (or were cancelled because the time was up), tasks keep running, and requests can still start new ones. After that, the `add()` tasks are cancelled. The `spawn()` tasks may run to completion; those still running more than `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) after the `before_server_stop` listeners have finished are cancelled too, and the log contains their names.
+
+A cancelled task can clean up in its `finally` block, and the server waits for at most one `GRACEFUL_SHUTDOWN_TIMEOUT`; a `spawn()` task that was cancelled because its time was up has at least 1 second. The server does not wait any longer for tasks that have not ended by then, and logs a warning. `after_server_stop` runs next, so tasks can still use the connections opened in listeners while they clean up, provided that they finish within that time.
 
 Work that must not be lost even when the process is forcibly killed belongs in a queue outside the process, such as a database table or a message queue.
 
 ### Sanic's app.add_task()
 
-`app.add_task(task, name=None)`, together with `app.get_task(name)`, `await app.cancel_task(name)`, and `app.purge_tasks()`, works as before, on top of the same manager. `task` can be a coroutine object, or a callable such as a coroutine function: a callable that accepts one argument is called with the application; otherwise it is called without arguments. These tasks run only once. When the server stops, they are cancelled and not waited for to finish their work: named ones are cancelled as soon as the stop begins, and the others after the last request.
+`app.add_task(task, name=None)`, together with `app.get_task(name)`, `await app.cancel_task(name)`, and `app.purge_tasks()`, works as before, on top of the same manager. `task` can be a coroutine object, or a callable such as a coroutine function: a callable that accepts one argument is called with the application; otherwise it is called without arguments. These tasks run only once. When the server stops, they are cancelled and not waited for to finish their work: named ones are cancelled as soon as the stop begins, and the others after the last request, with the same time limit for cleaning up. An exception they raise only sends `server.exception.report`; the server does not write it to the error log.
 
 When `add_task()` is called before the application runs, it returns None, and the task starts in each server process after it starts serving (at `after_server_start`). In this case it cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
 
-<!-- source: zh/oldman-server/middleware-and-listeners.md @ 92c72aaa -->
+<!-- source: zh/oldman-server/middleware-and-listeners.md @ 6fc33835 -->
