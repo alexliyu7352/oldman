@@ -31,7 +31,7 @@
   --color-gray-900: oklch(0.178 0.008 240);
   --color-gray-950: oklch(0.14 0.007 240);
 
-  /* The blues of the logo */
+  /* The accent: links and the current item. The logo has no blue. */
   --color-accent-50: oklch(0.972 0.014 235);
   --color-accent-100: oklch(0.94 0.032 235);
   --color-accent-200: oklch(0.885 0.063 232);

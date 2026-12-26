@@ -15,6 +15,8 @@ on:
       - docs/public/**
       - website/**
       - scripts/build-docs-site.py
+      # The logo in the header, the favicon and the README is this file.
+      - oldman/web/templates/oldman/brand_mark.html
       # The footer names the latest release.
       - pyproject.toml
       - .github/workflows/docs.yml

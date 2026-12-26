@@ -1,3 +1,5 @@
+<img src="https://oldman.go5.si/img/logo.svg" alt="" width="72" height="72">
+
 # Oldman
 
 [English](https://github.com/alexliyu7352/oldman/blob/main/README.md) | 简体中文
