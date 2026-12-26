@@ -10,7 +10,7 @@ It is not on npm. Oldman's own site uses this directory; another repository inst
 
 - Write all 40 characters of the SHA: it is what pins the content. Not every version of pnpm records an integrity hash for a package from GitHub; pnpm 9 does not.
 - Pin the version of pnpm with `packageManager`. Both sites use 9.12.3. pnpm 10.34.5 and 10.34.10 leave the path out of `pnpm-lock.yaml`: `pnpm install --frozen-lockfile` then installs the root of the repository instead of the kit, without an error. After changing the version, delete `node_modules` and try that command.
-- Use the `github:` form. With another git address the name of the installed directory may contain a `#`, and Astro cannot load files from it.
+- Use the `github:` form. With a `git+file:` address, pnpm 9 puts a `#` into the name of the installed directory, and Astro cannot load files from it.
 
 The kit runs no install scripts. To update, change the SHA, run `pnpm install`, build, and look at the site.
 
@@ -85,7 +85,7 @@ A language:
 - **Menu**: order and names come from the links in the `README.md` of each directory. A page it does not mention comes last, by its title, and `stage` says so.
 - **Notices** are GitHub's: `> [!NOTE]`, `[!IMPORTANT]`, `[!TIP]`, `[!WARNING]`, `[!CAUTION]`. A first line that is all bold becomes the title.
 - **Pictures** are in `<docs>/images/`: `![text](../../images/name.png)`.
-- **A translation** names what it was made from: `<!-- source: en/basics/routing.md @ <commit> -->`. `check` calls it stale when that file changed after the commit. Without the line, or in a clone that lacks the commit, the later of the two last changes decides.
+- **A translation** names what it was made from: `<!-- source: en/basics/routing.md @ <commit> -->`. `check` calls it stale when that file changed after the commit, or does not exist. Without the line, or in a clone that lacks the commit, the later of the two last changes decides.
 - **A page taken from another project** says so, and whether it has been checked: `<!-- from: <where from>; not verified -->` or `<!-- from: <where from>; verified with <what> -->`. The site shows a note on pages that are not verified; its texts are `unverified.title` and `unverified.text`, its link is `unverified` in `src/site.ts`. Both lines may stand in one page.
 
 ## Changing the kit

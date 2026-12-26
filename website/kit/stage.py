@@ -168,21 +168,23 @@ def git_log(site: Site, *arguments: str) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def stale(site: Site, source: Path, translation: Path) -> bool:
-    """Whether the source changed after the translation was made. Raises ValueError when it names a source that does not exist.
+def stale(site: Site, source: Path, translation: Path) -> str:
+    """Why the translation may no longer say what its source says; empty when it does.
 
     译文写了 `<!-- source: … @ 提交 -->` 就看那次提交之后原文有没有改过：之后只改译文错字，不会让它看起来是新的。
     没写，或者这份克隆里没有那次提交（CI 的浅克隆），就比较两个文件最后一次提交的时间。
     """
-    if match := TRANSLATED.search(translation.read_text(encoding="utf-8")):
+    later = f"{site.source} changed later"
+    # A page about translating may show such a line in a block of code.
+    if match := TRANSLATED.search(BLOCK.sub("", translation.read_text(encoding="utf-8"))):
         # `git log` prints nothing for a file that never existed, as for one that did not change.
         if not (named := site.docs / match.group(1)).is_file():
-            raise ValueError(f"{translation.relative_to(site.root)}: its source {match.group(1)} does not exist; the path begins with the language")
+            return f"its source {match.group(1)} does not exist"
         changes = git_log(site, "-1", "--format=%h", f"{match.group(2)}..HEAD", "--", str(named))
         if changes is not None:
-            return bool(changes)
+            return later if changes else ""
     source_time, translation_time = (int(git_log(site, "-1", "--format=%ct", "--", str(path)) or 0) for path in (source, translation))
-    return source_time > translation_time
+    return later if source_time > translation_time else ""
 
 
 def report(site: Site, languages: dict[str, dict[str, Path]]) -> list[str]:
@@ -200,8 +202,8 @@ def report(site: Site, languages: dict[str, dict[str, Path]]) -> list[str]:
         for name in sorted(set(source) - set(files)):
             problems.append(f"missing  {language}/{name}")
         for name in sorted(set(source) & set(files)):
-            if stale(site, source[name], files[name]):
-                problems.append(f"stale    {language}/{name}  ({site.source} changed later)")
+            if reason := stale(site, source[name], files[name]):
+                problems.append(f"stale    {language}/{name}  ({reason})")
 
     extra = sorted(set().union(*(set(files) for files in languages.values())) - set(source))
     for name in extra:
