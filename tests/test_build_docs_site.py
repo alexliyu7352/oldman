@@ -123,15 +123,21 @@ class DeadLinksTest(unittest.TestCase):
             dist = Path(directory)
             (dist / "docs").mkdir()
             (dist / "logo.svg").write_text("<svg/>")
+            (dist / "a b.png").write_bytes(b"")
             links = ["/docs/b#y", "/docs/b.html", "/docs/b/", "/", "#x", "/logo.svg", "https://e.com/q", "/docs/c", "/docs/b#z", "b#%E8%8A%82"]
             anchors = "".join(f'<a href="{link}">l</a>' for link in links)
-            files = '<link rel="stylesheet" href="/gone.css"><img src="/logo.svg"><script src="/gone.js"></script><img src="https://e.com/p.png">'
+            files = (
+                '<link rel="stylesheet" href="/gone.css"><link rel="shortcut icon" href="/gone.ico"><script src="/gone.js"></script>'
+                '<link rel="canonical" href="/elsewhere"><img src="/logo.svg#i"><img src="/a%20b.png?v=1">'
+                '<img src="https://e.com/p.png"><img src="//e.com/p.png">'
+            )
             (dist / "docs/a.html").write_text(f'{files}<h1 id="x">a</h1>{anchors}', encoding="utf-8")
             (dist / "docs/b.html").write_text('<h2 id="y">b</h2><h2 id="节">c</h2>', encoding="utf-8")
             (dist / "index.html").write_text("<p>home</p>")
             self.assertEqual(
                 [
                     "/docs/a: no file at /gone.css",
+                    "/docs/a: no file at /gone.ico",
                     "/docs/a: no file at /gone.js",
                     "/docs/a: no such heading on the page: /docs/b#z",
                     "/docs/a: no page at /docs/c",

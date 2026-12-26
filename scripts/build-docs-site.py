@@ -33,7 +33,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from posixpath import dirname, join, normpath
 from typing import Any
-from urllib.parse import unquote, urljoin
+from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_DOCS = ROOT / "docs" / "public"
@@ -365,8 +365,15 @@ def stage(languages: dict[str, dict[str, Path]]) -> None:
     SIDEBAR.write_text(json.dumps(sidebar(trees, strings), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+#: The kinds of `<link>` whose file the browser loads.
+LOADED = {"stylesheet", "preload", "modulepreload", "icon"}
+
+
 class Links(HTMLParser):
-    """The anchors of one built page, the addresses its links lead to, and the files it loads."""
+    """The anchors of one built page, the addresses its links lead to, and the files it loads.
+
+    不看 `srcset`（网站里没有）和脚本里的地址（Head.astro 的中文字型、搜索索引，都由构建工具填入）。
+    """
 
     def __init__(self, page: Path) -> None:
         super().__init__()
@@ -381,9 +388,11 @@ class Links(HTMLParser):
             self.anchors.add(identifier)
         if tag == "a" and (target := values.get("href")):
             self.targets.add(target)
-        source = values.get("href") if tag == "link" and values.get("rel") in ("stylesheet", "preload") else values.get("src")
-        if source and source.startswith("/"):
-            self.files.add(source)
+        loaded = tag == "link" and LOADED.intersection((values.get("rel") or "").split())
+        source = values.get("href") if loaded else values.get("src")
+        # Astro writes the site's own files from the root; `//` starts the address of another host.
+        if source and source.startswith("/") and not source.startswith("//"):
+            self.files.add(unquote(urlsplit(source).path))
 
 
 def dead_links(dist: Path) -> list[str]:
@@ -396,7 +405,7 @@ def dead_links(dist: Path) -> list[str]:
     pages = {address(path): Links(path) for path in sorted(dist.rglob("*.html"))}
     problems: list[str] = []
     for page, links in pages.items():
-        problems += [f"{page}: no file at {file}" for file in sorted(links.files) if not (dist / file[1:].partition("?")[0]).is_file()]
+        problems += [f"{page}: no file at {file}" for file in sorted(links.files) if not (dist / file[1:]).is_file()]
         for target in sorted(links.targets):
             if URL_SCHEME.match(target) or target.startswith("//"):
                 continue
