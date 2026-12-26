@@ -104,6 +104,16 @@ Lookup order is the explicitly passed project directories, the existing environm
 
 To override only part of a page, inherit its framework original. Prefix `framework:` searches only framework directories: shared templates and registered framework App directories such as installed Admin. Project `templates/oldman/dashboard/account/login.html` can use `{% extends "framework:oldman/dashboard/account/login.html" %}` and override `auth_description`. Ordinary parent names in originals, such as `base.html`, still prefer project directories. Jinja caches by name; restart after adding overrides. For all templates, use `./run.sh <service> templates copy` (see [CLI reference](cli.md)). Framework Apps register directories through `oldman.web.template.add_framework_template_dir(environment, directory)`; `framework_template_dirs(environment)` returns the list.
 
+#### Replace the brand mark
+
+The mark in the sidebar, on the sign-in and password-reset pages, on site error pages, and on dashboard error pages comes from one template, `oldman/brand_mark.html`; the built-in Admin uses it too. Put a file with the same path in your project, `templates/oldman/brand_mark.html`, and restart the service: all of these places show your mark, with no frontend build. The file holds only the mark itself, an inline SVG or an `<img>`:
+
+```html
+<img src="/static/brand/logo.svg" alt="">
+```
+
+The framework supplies the box around it, 1.5rem square, and scales the mark to fit. Leave `alt` empty, because the site name stands next to the mark. An inline SVG can follow the light and dark themes through shared variables such as `var(--om-brand-tile)`; an SVG inside an `<img>` cannot read the page's variables. Error pages load no frontend build and know only the variables written in the page itself, so give each variable a fallback, for example `var(--om-brand-tile, #0f172b)`. The name beside the mark is `core.site_name`, or `site_title` in the Admin.
+
 Do not confuse a full HTTP response with HTML content. `render_template(template_name, status=200, headers=None, content_type="text/html; charset=utf-8", app=None, environment=None, context=None, *, template_source="")` returns an HTTP response. Pass exactly one of `template_name` and `template_source`; passing both or neither raises `ValueError`. The current request is written as `request` into the `context` you pass in (`{% csrf_token %}` and the shell partials read it from there), and `environment` defaults to the app's environment. This home page entry point comes from the demo's [apps/dashboard/views.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/dashboard/views.py). The original module imports router, Request, `login_required`, and render_template, and `dashboard_page_context()` is in the same file:
 
 ```python
@@ -511,4 +521,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 6407bac9 -->
+<!-- source: zh/developers/web.md @ 9fc52fed -->

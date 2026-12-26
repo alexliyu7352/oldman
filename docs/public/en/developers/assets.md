@@ -178,7 +178,8 @@ Use current shared semantic variables rather than separate card/button colors pe
 | success / info / warning / danger | emerald-600 / sky-600 / amber-600 / rose-600, each with `-soft`, `-text`, `-border` |
 | background / surface / border | slate-50 / white / `--om-color-border` 8% black (`-soft` 5%, `-strong` 16%) |
 | body / secondary text | slate-600 / slate-500; headings slate-900 |
-| Signature gradient | `--om-signature`: blue-600 → green-600, only for branding, navigation progress, and primary chart-series areas |
+| Signature gradient | `--om-signature`: blue-600 → green-600, only for navigation progress and primary chart-series areas |
+| Brand mark tile | `--om-brand-tile`: slate-900, slate-800 in the dark theme; the bridge and its reflection keep the same colors in both. To use your own mark, see [Replace the brand mark](web.md#replace-the-brand-mark) |
 | Control heights | `--om-control-height-xs/-sm//-lg`: 1.5 / 2 / 2.25 / 2.5rem; padding `--om-control-padding-sm//-lg`: 0.75 / 1 / 1.5rem |
 | Control / menu-item / card and overlay radii | 0.5rem / 0.375rem / 0.75rem |
 | Font sizes | `--om-font-size-page-title` 1.375rem, `-group-title` 1.125rem, `-section-title` 1rem, `-body` / `-control` / `-label` 0.875rem, `-meta` 0.75rem |
@@ -360,4 +361,4 @@ Account templates live in the framework (`oldman/dashboard/account/*`). Replace 
 
 For new dashboard projects, follow the generated README. Existing API projects can add a minimal frontend entry following this chapter/tutorial without recreating the project, changing database identity, or copying the entire demo.
 
-<!-- source: zh/developers/assets.md @ b1efcfd7 -->
+<!-- source: zh/developers/assets.md @ 9fc52fed -->

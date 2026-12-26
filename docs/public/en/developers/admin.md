@@ -15,7 +15,7 @@ from oldman.apps.admin import AdminSite, AdminUserModelAdmin, ModelAdmin, instal
 | Method | Responsibility |
 | --- | --- |
 | `AdminSite(name="oldman_admin", *, app_registry=None)` | Holds model registrations for this management site |
-| `site_title` | Admin name, default `"Oldman Admin"`, used by page titles, sidebar branding, sign-in pages, and password-reset mail. Assign it on the instance or override it in a subclass; customize appearance through templates |
+| `site_title` | Admin name, default `"Oldman Admin"`, used by page titles, sidebar branding, sign-in pages, and password-reset mail. Assign it on the instance or override it in a subclass. For the mark, see [Replace the brand mark](web.md#replace-the-brand-mark); customize the rest of the appearance through templates |
 | `register(model, admin_class=None)` | Returns ModelAdmin, using the base class by default; duplicate model registration raises an error |
 | `unregister(model)` | Removes registration without database changes |
 | `is_registered(model)` | Whether this site has registered the model |
@@ -142,4 +142,4 @@ For CSS extensions, register an application `StaticBundle` with current `app.ctx
 
 Static directories, global Settings, App Settings, bundles, and templates are distinct objects. Do not add another Settings to app.ctx to resolve missing configuration/builds.
 
-<!-- source: zh/developers/admin.md @ f3ecc21a -->
+<!-- source: zh/developers/admin.md @ 9fc52fed -->
