@@ -585,7 +585,8 @@
     @apply size-6 shrink-0;
   }
 
-  .oldman-brand-mark > * {
+  .oldman-brand-mark > *,
+  .oldman-brand-mark img {
     @apply block size-full object-contain;
   }
 
