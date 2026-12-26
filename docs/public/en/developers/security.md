@@ -124,7 +124,7 @@ class BannedWordsValidator:
             raise PasswordValidationError(gettext("Password must not contain the name of this service"))
 ```
 
-`validate` must be `async def`. When the password does not meet the rule, it raises `PasswordValidationError` with at least one reason, which the form shows; otherwise it does not need to return anything. It may query the database. `user` is the account the password belongs to. When an account is being created, it is not stored in the database yet and has only the fields filled in on the form. Every rule runs, and the form receives all the reasons together. If the class also has a dictionary `input_attributes`, it is written into the HTML attributes of the password input (for example `{"minlength": 10}`), so the browser checks first, before submission. If two rules give the same attribute, the one listed first wins; an attribute that the password field sets in its own `render_kw` wins over both. The Web service constructs all rules when it starts, so a wrong path or argument raises an error at startup instead of waiting until someone changes a password.
+`validate` must be `async def`. When the password does not meet the rule, it raises `PasswordValidationError` with at least one reason, which the form shows; otherwise it does not need to return anything. It may query the database. `user` is the account the password belongs to. When an account is being created, it is not stored in the database yet and has only the fields filled in on the form; while the form has other errors, `user` is `None`. Every rule runs, and the form receives all the reasons together. The Web service constructs all rules when it starts, so a wrong path or argument raises an error at startup instead of waiting until someone changes a password.
 
 - **The command line only warns and does not block**: when a password does not meet the rules, `createsuperuser` and `changepassword` list the reasons and then ask whether to use it anyway. With `--noinput` or a password preset through an environment variable, nobody can answer, so the commands only list the reasons.
 - **Existing passwords are not affected**: the rules are checked only when a new password is set, not at sign-in.
@@ -148,8 +148,6 @@ async def clean(self) -> None:
 ```
 
 `validate_password` and `PasswordValidationError` come from `oldman.auth`. `User` is the project's user model; here it is only used for comparison and is not saved. A page that changes the password of an existing account can use `oldman.web.auth.UserPasswordForm` directly, which already performs these checks. You must pass `user=` (the account whose password is being changed) when constructing it; omitting it is an error.
-
-In the forms that create and edit accounts (`user_create_form_class`, `user_edit_form_class`), a subclass can make the password input optional (`validators=[Optional()]`), for example to create the account first and send an invitation afterwards. A password left blank is not checked against the rules: an edit form keeps the current password; a create form stores a random password that nobody knows, until the user sets one through password reset or your own invitation flow. `UserPasswordForm` exists only to set a password and does not accept a blank one.
 
 ## Request rate limiting
 
@@ -212,4 +210,4 @@ guards the margin between these defaults.
 
 Fingerprints browsers help generate are not user credentials. These tools do not cover all routes merely because settings exist. They need business wiring and replace neither passwords, Session, CSRF, nor server permission checks.
 
-<!-- source: zh/developers/security.md @ 765e7833 -->
+<!-- source: zh/developers/security.md @ 3086e14a -->
