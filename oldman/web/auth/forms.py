@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import secrets
 from functools import cache
 from typing import Any, cast
 
@@ -50,34 +49,15 @@ def _show_password_rules(form: Any, auth_settings: AuthSettings | None) -> None:
     form.password.render_kw = {**password_input_attributes(auth_settings=auth_settings), **(form.password.render_kw or {})}
 
 
-async def _password_follows_rules(form: Any, user: Any, auth_settings: AuthSettings | None) -> bool:
-    """Report every configured rule the entered password breaks on the ``password`` field.
-
-    由表单的 ``validate()`` 在其他校验都跑完之后调用，不放在 ``clean()`` 或 ``clean_password()`` 里：项目的子类
-    覆写那两个方法又不调用 ``super()`` 是正常写法，规则不能因此失效。字段本身已经有错（没填）时不再检查。
-    空密码不管有没有规则都不接受：允许留空的表单不调用这里。
-    """
-    if "password" not in form.cleaned_data:
-        return True
-    password = form.cleaned_data["password"]
-    if password is None and form.password.data:
-        raise TypeError(f"{type(form).__name__} turned the entered password into None; clean_password() must return the password")
-    try:
-        if not password:
-            raise PasswordValidationError(form.password.gettext("This field is required."))
-        # The same value, converted the same way, as the one that gets stored.
-        await validate_password(str(password), user, auth_settings=auth_settings)
-    except PasswordValidationError as error:
-        for message in error.messages:
-            form.add_error("password", message)
-        form._cleaned_data.pop("password", None)
-        form._validation_succeeded = False
-        return False
-    return True
-
-
-def _check_confirmation(form: Any) -> None:
-    """Require the second entry to match, unless a subclass left it out; the rules are not reported there again."""
+async def _check_new_password(form: Any, user: Any, auth_settings: AuthSettings | None) -> None:
+    """Report every configured rule the new password breaks, and require the confirmation to match."""
+    password = form.cleaned_data.get("password")
+    if password is not None:
+        try:
+            await validate_password(str(password), user, auth_settings=auth_settings)
+        except PasswordValidationError as error:
+            for message in error.messages:
+                form.add_error("password", message)
     if "confirm_password" in form._fields and form.password.data != form.confirm_password.data:
         form.add_error("confirm_password", gettext("Passwords do not match"))
 
@@ -112,14 +92,9 @@ class UserPasswordForm(TailwindForm):
         self.auth_settings = auth_settings
         _show_password_rules(self, auth_settings)
 
-    async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
-        """Hold the password to the configured rules once everything else has been validated."""
-        valid = await super().validate(extra_validators=extra_validators)
-        return await _password_follows_rules(self, self.user, self.auth_settings) and valid
-
     async def clean(self) -> None:
-        """Require the confirmation to match."""
-        _check_confirmation(self)
+        """Apply the configured rules and require the confirmation to match."""
+        await _check_new_password(self, self.user, self.auth_settings)
 
 
 class SessionPasswordForm(UserPasswordForm):
@@ -326,24 +301,6 @@ class UserModelForm(TailwindModelForm):
             )
         return value
 
-    async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
-        """Hold the password, where the form takes one, to the configured rules once everything else has been validated."""
-        valid = await super().validate(extra_validators=extra_validators)
-        if "password" not in self._fields or not (self.password.data or self.cleaned_data.get("password")):
-            # Nothing entered: an error by now, unless a subclass made the password optional. save() knows what that means.
-            return valid
-        # The rules get the account as saving would leave it, on an object of its own: a new account does not exist
-        # yet, and an existing one belongs to a database session that would write what a refused form put on it.
-        account = self.model()
-        if self.instance is not None:
-            stored = sqlalchemy_inspect(self.instance).dict
-            for attribute in self.mapper.column_attrs:
-                if attribute.key in stored:
-                    setattr(account, attribute.key, stored[attribute.key])
-        # super(): a subclass's own populate_obj() may count on a form that passed, and this one may have errors.
-        super().populate_obj(account)
-        return await _password_follows_rules(self, account, self.auth_settings) and valid
-
     async def clean(self) -> None:
         """Keep other operators to ordinary accounts, protect the current user and validate password confirmation."""
         await super().clean()
@@ -361,24 +318,20 @@ class UserModelForm(TailwindModelForm):
             if self.cleaned_data.get("is_superuser") is False:
                 self.add_error("is_superuser", gettext("cannot remove current user superuser access"))
         if "password" in self._fields:
-            _check_confirmation(self)
+            account = self.instance
+            if account is None and not self.errors:
+                # The account to create does not exist yet: the rules get one filled in the way saving fills it.
+                account = self.model()
+                self.populate_obj(account)
+            await _check_new_password(self, account, self.auth_settings)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:
-        """Persist profile fields and hash the entered password.
-
-        子类把密码改成选填、又没有填时：已有账户的密码不变；新账户得到一个没有人知道的随机密码，
-        要靠找回密码或项目自己的邀请流程来设置。存空字符串的话，空密码就能登录。
-        """
-        creating = self.instance is None  # super().save() makes the new account the form's instance
+        """Persist profile fields and hash the create-form password."""
         user = await super().save(commit=False)
         if bool(getattr(user, "is_superuser", False)):
             user.is_staff = True
         if "password" in self._fields:
-            password = self.cleaned_data["password"]
-            if not password and creating:
-                password = secrets.token_urlsafe(32)
-            if password:
-                await set_user_password(user, str(password))
+            await set_user_password(user, str(self.password.data or ""))
         if commit:
             active_session = session or self.session
             if active_session is None:

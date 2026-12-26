@@ -1554,11 +1554,6 @@ msgstr "需要工作人员权限"
 msgid "Superuser permission required"
 msgstr "需要超级用户权限"
 
-#: oldman/web/auth/forms.py oldman/web/components/forms/_core/validators.py
-#: oldman/web/components/forms/models.py
-msgid "This field is required."
-msgstr "此字段为必填项。"
-
 #: oldman/web/auth/forms.py
 msgid "Passwords do not match"
 msgstr "两次输入的密码不一致"
@@ -1845,6 +1840,11 @@ msgstr "不允许该文件扩展名。"
 #: oldman/web/components/forms/fields.py
 msgid "Not a valid choice."
 msgstr "不是有效的选项。"
+
+#: oldman/web/components/forms/_core/validators.py
+#: oldman/web/components/forms/models.py
+msgid "This field is required."
+msgstr "此字段为必填项。"
 
 #: oldman/web/components/forms/renderers.py
 msgid "More filters"
