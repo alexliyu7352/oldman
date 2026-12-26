@@ -4,7 +4,7 @@
 
 [English](https://github.com/alexliyu7352/oldman/blob/main/README.md) | 简体中文
 
-**用一个 Python 框架做完整的业务后台。** Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。0.8.0 在同一台机器上实测，每秒处理的请求约为 FastAPI 的 1.8 倍。
+**用一个 Python 框架做完整的业务后台。** Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。0.9.1 在同一台机器上实测，每秒处理的请求约为 FastAPI 的 5.4 倍。
 
 ![EPG Dashboard 示例的频道列表：带搜索、列与导出菜单、分页的表格，位于带侧栏的 Dashboard 外壳中](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
@@ -77,16 +77,16 @@ async def count_reports(request: Request, status: str) -> int:
 
 ### 快
 
-Oldman 的认证与中间层几乎不增加开销。下表是 0.8.0 的实测，那时的服务器是 Sanic；0.9.0 起换成了自己维护的 [oldman-server](https://github.com/alexliyu7352/oldman-server)，还没有重新测量：
+Oldman 运行在我们自己维护的 C++ 服务器 [oldman-server](https://github.com/alexliyu7352/oldman-server) 上。每个请求都经过完整的认证流水线，每秒处理的请求仍约为 FastAPI 默认写法的 5.4 倍、直接使用 Sanic 的 2.6 倍：
 
 | 单个 worker，返回同一份 JSON | 每秒请求 | p99 延迟 |
 | --- | ---: | ---: |
-| **Oldman 0.8.0**（每个请求都经过认证流水线） | **约 20,300** | **6.1 ms** |
-| Sanic 25.12（直接使用） | 约 17,900 | 6.8 ms |
-| FastAPI 0.159 + uvicorn（返回值用 orjson 编码） | 约 13,000 | 9.2 ms |
-| FastAPI 0.159 + uvicorn（默认写法） | 约 11,100 | 10.7 ms |
+| **Oldman 0.9.1**（每个请求都经过认证流水线） | **约 30,200** | **2.6 ms** |
+| Sanic 25.12（直接使用） | 约 11,800 | 5.9 ms |
+| FastAPI 0.168 + uvicorn（返回值用 orjson 编码） | 约 6,700 | 9.7 ms |
+| FastAPI 0.168 + uvicorn（默认写法） | 约 5,600 | 11.6 ms |
 
-测试条件：同一台 AMD Ryzen 7 3800X，Python 3.13.11；每个服务 1 个 worker，绑在同一颗 CPU 上；oha 用 64 个连接跑 3 轮、每轮 15 秒，取中位数；uvicorn 使用 uvloop 和 httptools。Oldman 用的是 `startproject` 生成的 API 项目原样。这是只测框架开销的微基准，真实应用的瓶颈通常在数据库和外部调用。
+测试条件：2026-12-25，同一台 Intel Xeon Gold 6138（2.0 GHz），Python 3.13.9；每个服务 1 个 worker，绑在同一颗 CPU 上；oha 用 64 个连接，各服务轮流跑 5 轮、每轮 15 秒，受其他程序干扰的不算，取中位数；uvicorn 0.58 使用 uvloop 和 httptools。Oldman 用的是 `startproject` 生成的 API 项目，只改了端口和 Redis、NATS 的地址。直接使用 oldman-server 0.1.4 约为 53,500，差额是框架本身对每个请求做的工作。这是只测框架开销的微基准，真实应用的瓶颈通常在数据库和外部调用。
 
 ### 生产环境需要的细节已经做好
 

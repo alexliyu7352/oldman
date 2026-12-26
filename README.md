@@ -4,7 +4,7 @@
 
 English | [简体中文](https://github.com/alexliyu7352/oldman/blob/main/README.zh-CN.md)
 
-**The whole back end of a business application, in one Python framework.** Dashboards, the admin site, APIs, background jobs, service-to-service messaging, terminal ops tools and an MCP endpoint for AI agents share one set of settings, permissions and UI. Version 0.8.0, measured on the same machine, serves about 1.8 times as many requests per second as FastAPI.
+**The whole back end of a business application, in one Python framework.** Dashboards, the admin site, APIs, background jobs, service-to-service messaging, terminal ops tools and an MCP endpoint for AI agents share one set of settings, permissions and UI. Version 0.9.1, measured on the same machine, serves about 5.4 times as many requests per second as FastAPI.
 
 ![The channel list in the EPG dashboard demo: a table with search, column and export menus and pagination, in the dashboard shell with its sidebar](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
@@ -77,16 +77,16 @@ async def count_reports(request: Request, status: str) -> int:
 
 ### Fast
 
-Oldman's authentication and middleware add next to no overhead. The table shows measurements of 0.8.0, whose server was Sanic. Since 0.9.0 the server is [oldman-server](https://github.com/alexliyu7352/oldman-server), which we maintain ourselves, and it has not been measured again yet:
+Oldman runs on [oldman-server](https://github.com/alexliyu7352/oldman-server), a C++ server we maintain ourselves. With every request going through the whole authentication pipeline, it still serves about 5.4 times as many requests per second as FastAPI's default style, and 2.6 times as many as Sanic used directly:
 
 | One worker, returning the same JSON | Requests per second | p99 latency |
 | --- | ---: | ---: |
-| **Oldman 0.8.0** (every request goes through the authentication pipeline) | **about 20,300** | **6.1 ms** |
-| Sanic 25.12 (used directly) | about 17,900 | 6.8 ms |
-| FastAPI 0.159 + uvicorn (responses encoded with orjson) | about 13,000 | 9.2 ms |
-| FastAPI 0.159 + uvicorn (default style) | about 11,100 | 10.7 ms |
+| **Oldman 0.9.1** (every request goes through the authentication pipeline) | **about 30,200** | **2.6 ms** |
+| Sanic 25.12 (used directly) | about 11,800 | 5.9 ms |
+| FastAPI 0.168 + uvicorn (responses encoded with orjson) | about 6,700 | 9.7 ms |
+| FastAPI 0.168 + uvicorn (default style) | about 5,600 | 11.6 ms |
 
-Setup: one AMD Ryzen 7 3800X, Python 3.13.11; each service ran one worker pinned to the same CPU; oha with 64 connections ran three 15-second rounds and the median is shown; uvicorn used uvloop and httptools. Oldman was the API project `startproject` generates, unchanged. This micro-benchmark measures framework overhead only; in real applications the database and outside calls usually dominate.
+Setup: 2026-12-25, one Intel Xeon Gold 6138 (2.0 GHz), Python 3.13.9; each service ran one worker pinned to the same CPU; oha with 64 connections ran five 15-second rounds with the services taking turns, runs disturbed by other programs do not count, and the median is shown; uvicorn 0.58 used uvloop and httptools. Oldman was the API project `startproject` generates, with only the port and the addresses of Redis and NATS changed. oldman-server 0.1.4 used directly reaches about 53,500; the difference is the work the framework itself does for each request. This micro-benchmark measures framework overhead only; in real applications the database and outside calls usually dominate.
 
 ### The details production needs are done
 
