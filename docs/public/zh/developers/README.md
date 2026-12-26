@@ -20,7 +20,7 @@ Agent 开发应用时先读 [Agent 应用开发指南](../agents/README.md)：�
 | [Table](tables.md) | HTML/JSON 数据、数据库查询、列路径、排序和稳定 DOM |
 | [Chart](charts.md) | data endpoint、外壳、请求白名单、时间窗口和结果对象 |
 | [响应协议](responses.md) | JSON/Form/HTML 边界、有序 actions、目标和错误处理 |
-| [浏览器生命周期](frontend.md) | Page、组件、Modal、动态挂载、HTTP 和导航清理 |
+| [Page、组件与动态内容](frontend.md) | Page、组件、Modal、动态挂载、HTTP 和导航清理 |
 | [资源与样式](assets.md) | Vite、bundle、字体、图标、视觉变量和统一翻译 |
 | [模型与数据库](database.md) | 映射、会话、事务、查询、User 外键和连接关闭 |
 | [数据库迁移](migrations.md) | 项目范围、App 分支、改名、外部表、降级和状态恢复 |

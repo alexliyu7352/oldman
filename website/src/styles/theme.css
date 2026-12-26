@@ -40,7 +40,7 @@ html {
   --sl-content-gap-y: 1.125rem;
   --sl-content-pad-x: clamp(1rem, 3.5vw, 3rem);
   --sl-content-width: 54rem;
-  --sl-sidebar-width: clamp(16rem, 18.5vw, 20rem);
+  --sl-sidebar-width: clamp(16rem, 20vw, 20rem);
   --toc-width: clamp(14rem, 19vw, 17rem);
 
   /* Sidebar, page and table of contents stay together in the middle of the

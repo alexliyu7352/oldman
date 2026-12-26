@@ -139,7 +139,9 @@ class SidebarTest(unittest.TestCase):
                 "users/README.md": readmes[locale.language],
                 "users/a.md": "# Long title of a\n",
                 "users/b.md": "# Long title of b\n",
-                "api/README.md": "# api\n",
+                # A module name cannot be shorter, so its length is never reported.
+                "api/README.md": f"# api\n\n[{'m' * 2 * stager.NAME_WIDTH}](m.md)\n",
+                "api/m.md": "# m\n",
             }
             trees[locale] = {name: stager.Page(stager.PUBLIC_DOCS / locale.language / name, text, False) for name, text in texts.items()}
         strings = {locale.strings: dict.fromkeys(["nav.overview", *stager.SECTION_LABELS.values()], "x") for locale in stager.LOCALES}
@@ -155,10 +157,15 @@ class SidebarTest(unittest.TestCase):
 
     def test_a_link_to_the_page_in_the_other_language_lists_it_too(self) -> None:
         github = f"{stager.REPOSITORY}/blob/main/docs/public"
-        readme = f"# u\n\n[B (in Chinese)]({github}/zh/users/b.md) [A](a.md) [no]({github}/zh/developers/c.md) [no](https://e.com/users/d.md) [no](../b.md)\n"
+        readme = f"# u\n\n[B (in Chinese)]({github}/zh/users/b.md) [A](a.md)\n"
         items, reported = self.sidebar(en=readme, zh=readme)
         self.assertEqual(["B (in Chinese)", "A"], [item["label"] for item in items])
         self.assertEqual("", reported)
+
+    def test_links_to_other_places_are_not_entries_of_the_directory(self) -> None:
+        elsewhere = ["../a.md", "../developers/a.md", "README.md", "https://e.com/users/a.md", f"{stager.ON_GITHUB}zh/developers/a.md"]
+        readme = "".join(f"[no]({target}) " for target in elsewhere)
+        self.assertEqual({"a": "A", "deep": "D"}, stager.readme_entries("users", f"{readme}[A](a.md) [D](deep/b.md)"))
 
     def test_a_name_that_needs_a_second_line_is_reported(self) -> None:
         fits, long = "x" * stager.NAME_WIDTH, "中" * (stager.NAME_WIDTH // 2 + 1)

@@ -22,7 +22,7 @@ A name is public when included in its exporting package/module's `__all__`; impo
 | [Browser responses](responses.md) | JSON/Form/HTML boundaries, ordered actions, targets, errors |
 | [Pages and components](frontend.md) | Page, components, Modal, dynamic mounting, HTTP, navigation cleanup |
 | [Assets and styles](assets.md) | Vite, bundles, fonts, icons, visual variables, shared translation |
-| [Models and sessions](database.md) | Mapping, sessions, transactions, queries, User foreign keys, connection cleanup |
+| [Models and database](database.md) | Mapping, sessions, transactions, queries, User foreign keys, connection cleanup |
 | [Database migrations](migrations.md) | Project scope, App branches, renaming, external tables, downgrade, state recovery |
 | [JSON import and export](fixtures.md) | Service imports/exports, field types, foreign-key ordering, failure boundaries |
 | [File storage](storage.md) | Aliases, async I/O, file fields, replacement/deletion, private downloads |
