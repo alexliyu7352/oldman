@@ -56,7 +56,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/alexliyu7352/oldman"
-Documentation = "https://github.com/alexliyu7352/oldman#readme"
+Documentation = "https://oldman.go5.si"
 Repository = "https://github.com/alexliyu7352/oldman.git"
 Issues = "https://github.com/alexliyu7352/oldman/issues"
 Changelog = "https://github.com/alexliyu7352/oldman/releases"

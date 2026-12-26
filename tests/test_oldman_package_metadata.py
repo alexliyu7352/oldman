@@ -90,7 +90,7 @@ class OldmanPackageMetadataTest(unittest.TestCase):
         self.assertEqual(
             {
                 "Changelog": "https://github.com/alexliyu7352/oldman/releases",
-                "Documentation": "https://github.com/alexliyu7352/oldman#readme",
+                "Documentation": "https://oldman.go5.si",
                 "Homepage": "https://github.com/alexliyu7352/oldman",
                 "Issues": "https://github.com/alexliyu7352/oldman/issues",
                 "Repository": "https://github.com/alexliyu7352/oldman.git",
