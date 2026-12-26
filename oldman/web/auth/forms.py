@@ -44,9 +44,9 @@ from oldman.web.components.forms.validators import DataRequired, InputRequired, 
 
 
 def _show_password_rules(form: Any, auth_settings: AuthSettings | None) -> None:
-    """Put the HTML attributes of the configured rules on the form's new-password input."""
+    """Put the HTML attributes of the configured rules on the form's new-password input; its own ``render_kw`` wins."""
     # A new dict: the declared render_kw belongs to the class, so every form of the process shares it.
-    form.password.render_kw = {**form.password.render_kw, **password_input_attributes(auth_settings=auth_settings)}
+    form.password.render_kw = {**password_input_attributes(auth_settings=auth_settings), **(form.password.render_kw or {})}
 
 
 async def _password_follows_rules(form: Any, user: Any, auth_settings: AuthSettings | None) -> bool:

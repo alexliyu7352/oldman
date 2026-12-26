@@ -124,7 +124,7 @@ class BannedWordsValidator:
             raise PasswordValidationError(gettext("Password must not contain the name of this service"))
 ```
 
-`validate` 必须是 `async def`，不合规则就抛 `PasswordValidationError`，合格什么也不用返回；里面可以查数据库。`user` 是这个密码所属的账户，新建账户时它还没有存进数据库，只有表单里填的字段。每条规则都会执行，原因一起交给表单。类上另有字典 `input_attributes` 时，它会写进密码输入框的 HTML 属性（例如 `{"minlength": 10}`），让浏览器在提交前先拦一次；两条规则给出同一个属性，以排在前面的为准。Web 服务启动时就构造全部规则，路径或参数写错会在启动时报错，不会等到有人改密码。
+`validate` 必须是 `async def`，不合规则就抛 `PasswordValidationError`，合格什么也不用返回；里面可以查数据库。`user` 是这个密码所属的账户，新建账户时它还没有存进数据库，只有表单里填的字段。每条规则都会执行，原因一起交给表单。类上另有字典 `input_attributes` 时，它会写进密码输入框的 HTML 属性（例如 `{"minlength": 10}`），让浏览器在提交前先拦一次；两条规则给出同一个属性，以排在前面的为准；密码字段自己的 `render_kw` 写了同一个属性，以字段的为准。Web 服务启动时就构造全部规则，路径或参数写错会在启动时报错，不会等到有人改密码。
 
 - **命令行只提醒，不阻挡**：密码不合规则时，`createsuperuser`、`changepassword` 列出原因，再问要不要照用。`--noinput` 和用环境变量预置的密码没有人可以回答，只列出原因。
 - **已有的密码不受影响**：规则只在设置新密码时检查，登录时不检查。
