@@ -294,6 +294,23 @@ async def channels(request: Request):
 
 Session 和其他方式同时启用时也一样：公开接口没问之前，`request.ctx.user` 只反映 session，带 Bearer 令牌来的用户在那里还是匿名。
 
+请求中间件要按“是谁”做事时同样先问，再读 `request.ctx.user`。它还可以改写答案：之后的权限检查、类视图和 `has_perm` 都照 `request.ctx.user` 上写着的人判断，不再问任何认证方式。
+
+```python
+from oldman.web.authentication import ANONYMOUS_USER, authenticate_request
+
+app = self.runtime_app  # 在服务的 init() 里，super().init() 之后
+
+
+@app.on_request
+async def turn_away_suspended(request: Request):
+    await authenticate_request(request)
+    if request.ctx.user.id in suspended_ids:  # 项目自己维护的集合
+        request.ctx.user = ANONYMOUS_USER
+```
+
+`authenticated_by` 看的是 `request.ctx.auth`（凭什么方式认证），不看用户；要让它也拒绝，改用 `record_authentication(request, None)`，两项一起改成匿名。这样的中间件让每个请求都先认一遍人，公开接口也不例外。
+
 项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `authenticate(request)`（普通函数或 `async def` 都可以，不需要等待就写普通函数），认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。
 
 ```yaml
@@ -457,6 +474,7 @@ async def internal_metrics(request: Request):
 - `callers` 限定调用方的名字（哪个 key），不限定用户：同时列出 `session` 或 `jwt` 时，已登录用户照常通过。
 - 什么方式都没认出 → 401；被别的方式认出、或是没列出的调用方 → 403。列了 `session` 时，回答按页面的响应模式，与 `login_required` 相同
   （浏览器页面跳登录页）；否则一律 JSON，因为调用方是程序，列了 `http_basic` 时 401 带 `WWW-Authenticate` 质询。
+- 权限入口的 JSON 401 是按语言备好的文本，类型是 `HTTPResponse` 而不是 `JSONResponse`：响应中间件要改写它时按 `response.status` 判断、整个换掉，不能用 `update()`。
 
 ## 权限入口
 
