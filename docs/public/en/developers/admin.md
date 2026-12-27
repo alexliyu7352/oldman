@@ -22,6 +22,8 @@ from oldman.apps.admin import AdminSite, AdminUserModelAdmin, ModelAdmin, instal
 | `get_model_admin(model)` | Returns the model's manager |
 | `register_user_model(model)` | Retains a unique dedicated User manager; normally called by the installer |
 | `await menu_items(request)` / `await menu_groups(request)` | Builds model menus/App groups from Registry display metadata (`menu_group`, defaulting to the model's App), including only models visible to this request. Links use the installed site prefix; calling before `install_admin()` raises an error |
+| `admin_view(handler)` | Decorator: only those who can enter this Admin can open the project's own page, see [Put your own pages in the Admin](#put-your-own-pages-in-the-admin) |
+| `await render(request, template_name, **context)` | Renders a template into the Admin shell; Admin's own pages use it too |
 
 Registry loads models, views, and commands from installed Apps without automatically importing `admin.py`. Services must explicitly import/register business ModelAdmins. Menus omit inaccessible models, but routes still enforce access independently.
 
@@ -126,6 +128,75 @@ Built-in permissions do not automatically filter tenant rows. For user-isolated 
 
 `createsuperuser` and `changepassword` are asynchronous Auth App (`oldman.auth`) commands, available without Admin. The service must install Auth, but no Web server starts. Scripts/gates use `createsuperuser --noinput`: username (explicit `--username` required) and email are arguments; passwords come from `OLDMAN_SUPERUSER_PASSWORD`, not command-line arguments exposed in process lists/history. Both modes fail if the username exists. `ensure_superuser` would overwrite passwords and promote to active+staff+superuser; repeated release scripts would silently undo administrator password changes, while ordinary usernames would be elevated. Explicitly add `--update` when update-if-present is intended. `change_user_password()` only updates the database password. After changing it, `changepassword` and `createsuperuser --update` call `end_user_logins(user_id)`, invalidating existing Sessions/access tokens. Admin deactivation/deletion and changed active/staff/superuser flags likewise end sign-ins. Profile-only changes (username, email, display name) do not.
 
+## Put your own pages in the Admin
+
+Besides model CRUD, a back office may need a few pages of its own (to-do items, reviews, reports). You can put them in Admin, where they share the sidebar, topbar, sign-in, and frontend, with nothing extra to build.
+When a page needs frontend components you write yourself, or is meant for ordinary users, use a [dashboard](../users/tutorial-dashboard.md): the Admin frontend ships with the framework, and project components cannot be added to it.
+
+Put the site in its own module, and import it from there in both views and the service:
+
+```python
+# apps/ops/site.py
+from oldman.apps.admin import AdminSite
+from oldman.i18n import gettext
+
+
+class OpsAdminSite(AdminSite):
+    async def menu_groups(self, request):
+        pages = [{"url": f"{self.prefix}/today", "label": gettext("Today", request=request)}]
+        own = {"app_label": "ops-pages", "label": gettext("Operations", request=request), "icon": "ri-inbox-2-line", "models": pages}
+        return [own, *await super().menu_groups(request)]
+
+
+site = OpsAdminSite("ops_admin")
+```
+
+```python
+# apps/ops/views.py
+from apps.ops.site import site
+from oldman.web import router
+
+
+@router.get("/admin/today", name="ops_today")
+@site.admin_view
+async def today(request):
+    return await site.render(request, "ops/today.html", rows=await waiting_rows())
+```
+
+```html+jinja
+{# templates/ops/today.html #}
+{% extends "admin/base.html" %}
+{% from "oldman/dashboard/components/page_head.html" import page_head with context %}
+
+{% block title %}{{ _("Today") }} · {{ admin_site_title }}{% endblock %}
+
+{% block content %}
+  <div class="om-page-section">
+    {{ page_head(_("Today")) }}
+    <div class="om-card"><div class="om-card-body">{% for row in rows %}<p>{{ row.title }}</p>{% endfor %}</div></div>
+  </div>
+{% endblock %}
+```
+
+`waiting_rows()` is the project's own query. In the service, pass this `site` with `install_admin(app, admin_site=site)`.
+
+- **Who can enter**: `admin_view` requires a signed-in staff account, or a superuser when `app_settings.admin.require_superuser` is on. A browser that is not signed in goes to the Admin sign-in page and returns to the original page after signing in.
+  Someone without enough permission gets 403. It works on functions and on methods of class-based views. When the site is not installed in the current service (`admin_site=site` was forgotten, or the service has no Admin), these pages always fail and nobody gets in. When a page needs finer permissions, also `await require_perm(request, ...)` in the handler (see [Permissions](permissions.md)).
+  `render` itself checks no permissions.
+- **Submitting forms**: Admin's protection does not extend to project routes. Add `@add_csrf_token()` to the handler that shows the form and `@csrf_protect()` to the one that receives it, both written below `@site.admin_view`. See [Security](security.md).
+- **Menu**: each group returned by `menu_groups` is `{"app_label", "label", "icon", "models": [{"url", "label"}, ...]}`, displayed in order. `app_label` must differ from that of every other group.
+  An entry is marked as the current page when the address equals its `url` or is under it, so do not use the prefix itself as a `url`, or every page will mark that entry.
+  `icon` can only be a Remix Icon that is already in the Admin CSS, such as `ri-inbox-2-line`, `ri-file-text-line`, or `ri-database-2-line`. Any other name shows up blank; to use one, put it in the CSS of the extension bundle.
+  The sign-in and password-reset pages also call this method (its result is not shown), when nobody is signed in yet. The menu only decides what is listed and does not replace permission checks.
+- **Home page**: put `admin/index.html` in the project template directory, inherit `admin/base.html`, and override the `content` block. The Admin home page checks sign-in and permissions. When it needs data, register a template global function
+  (`template_globals(app_template_environment(app))["today_rows"] = today_rows`, both names from `oldman.web.template`, in the service's `init()`)
+  and write `{% set rows = today_rows(request) %}` in the template. Async functions are called directly too. You cannot register another route at the prefix address: startup reports a duplicate.
+- **Addresses**: under the prefix, avoid Admin's own `login`, `sign-out`, `password-reset`, `user-session`, `user-events`, `user-notifications`, `preferences`, and `i18n`,
+  and each model's `model_path` (the table name by default, including models registered later). Route names must not start with the site's `name`.
+- **Styles**: Admin's CSS is already built and contains only the Tailwind classes the framework uses. All component classes starting with `om-` are there, but other utility classes may not be. A missing one has no effect and raises no error.
+  Put missing styles in the project's own CSS: either the extension bundle described below, or a plain file. For the latter, inherit `framework:admin/base.html` in the project's `admin/base.html`,
+  override the `dashboard_head_assets` block, and add a `<link>` after `{{ super() }}`.
+
 ## Assets and templates
 
 Project template loaders precede shared/Admin fallbacks. Supply matching `admin/login.html`, `admin/index.html`, or other actually used paths in project templates. Overrides must retain required layout, CSRF, Form messages, bundles, and page-entry contracts rather than copying appearance and losing the protocol.
@@ -142,4 +213,4 @@ For CSS extensions, register an application `StaticBundle` with current `app.ctx
 
 Static directories, global Settings, App Settings, bundles, and templates are distinct objects. Do not add another Settings to app.ctx to resolve missing configuration/builds.
 
-<!-- source: zh/developers/admin.md @ 9fc52fed -->
+<!-- source: zh/developers/admin.md @ 2b98893b -->

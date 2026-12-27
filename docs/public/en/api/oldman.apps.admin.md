@@ -24,7 +24,7 @@ AdminSite(name: str='oldman_admin', *, app_registry: AppRegistry | None=None) ->
 
 Members:
 
-- `def admin_view(handler: Callable[P, Awaitable[Any]]) -> Callable[P, Awaitable[Any]]` — Admit to a page of the project's own whoever may enter this Admin, and send the others where its own pages do.
+- `def admin_view(handler: Callable[P, Any]) -> Callable[P, Awaitable[Any]]` — Admit to a page of the project's own whoever may enter this Admin, and send the others where its own pages do.
 - `async def render(request: Request, template_name: str, /, **context: Any) -> HTTPResponse` — Render one page inside this Admin: a template of the project's own that extends ``admin/base.html``, or a built-in one.
 - `def bind_app_registry(registry: AppRegistry) -> None` — Bind the current service Registry without rebuilding registered Admins.
 - `def get_model_metadata(model: type[Any]) -> ModelMetadata | None` — Return current service metadata, or None for standalone AdminSite use.

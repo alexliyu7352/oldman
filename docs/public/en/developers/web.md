@@ -120,7 +120,7 @@ on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host)) 
 
 Each app has exactly one Jinja environment. `WebApplication.init()` builds it before it installs messages and Session and loads the views, so you do not need to enable anything. The project template directory (`settings.web.template.dir`) comes first and the framework's shared templates follow. Rendering is asynchronous, html, htm, and xml templates are autoescaped, and `url_for` is the app's `url_for` (replaced by the version with a language prefix when `i18n.use_i18n_path` is enabled). When `web.auto_reload` is enabled, changes in the template directory also reload the service.
 
-Templates may call async functions directly, and pay nothing for being able to: only a value that really has to be awaited is awaited, and everything else runs as fast as in synchronous Jinja. The one difference is that a `{% for %}` over an async iterator reads it to its end before entering the loop, so do not loop over a source that never ends.
+Templates may call async functions directly, and pay nothing for being able to: only a value that really has to be awaited is awaited, and everything else runs faster than in synchronous Jinja. There are two differences from Jinja. A `{% for %}` over an async iterator reads it to its end before entering the loop, so do not loop over a source that never ends. And a function called from a template must not leak `StopIteration` (usually a `next()` without a default): Jinja silently takes it for an empty value, here it is a `RuntimeError`.
 
 The service's `init()` calls `super().init()` first and then gets this environment with `app_template_environment(app)` (`from oldman.web.template import app_template_environment`) to register the project's own template globals. In `init()`, the demo's [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) installs CSRF, notifications, `install_dashboard_templates`, and the account pages, in that order. `install_dashboard_templates` gets the environment this way and then registers the globals used by translation, bundles, and menus. Do not instantiate a Jinja Environment yourself, and do not read `app.ctx.template_environment` directly.
 
@@ -590,4 +590,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 4e9ae3a7 -->
+<!-- source: zh/developers/web.md @ 2b98893b -->
