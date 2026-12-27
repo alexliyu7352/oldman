@@ -976,6 +976,7 @@ Template config.
 Members:
 
 - `dir: Path = Field(default=PROJECT_ROOT / 'templates', description='Server-rendered template directory')`
+- `auto_reload: bool | None = Field(default=None, description='Look at the template files again on every render, so a change show…`
 
 ### `WebConfig`
 

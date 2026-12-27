@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import functools
 import marshal
+import os
+import tempfile
 import traceback
 import unittest
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from types import CodeType, SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -17,6 +20,9 @@ from jinja2.runtime import Context
 from markupsafe import Markup
 from markupsafe._speedups import _escape_inner
 
+import oldman.conf as conf
+from oldman.conf.schemas import DefaultSettings
+from oldman.web.template import app_template_environment, default_template_environment
 from oldman.web.template._environment import TemplateEnvironment, escape_text
 
 TEMPLATES = {
@@ -311,6 +317,25 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(source=source):
                 self.assertEqual(lines[Environment], lines[TemplateEnvironment])
                 self.assertIn(line, lines[TemplateEnvironment])
+
+    async def test_a_changed_file_shows_without_a_restart_only_where_the_settings_say_so(self) -> None:
+        for configured, debug, shows in ((None, False, False), (None, True, True), (True, False, True), (False, True, False)):
+            directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            layout, page = directory / "layout.html", directory / "page.html"
+            layout.write_text("old {% block body %}{% endblock %}")
+            page.write_text("{% extends 'layout.html' %}{% block body %}page{% endblock %}")
+            settings = DefaultSettings.model_validate({"core": {"debug": debug}, "web": {"template": {"dir": directory, "auto_reload": configured}}})
+            app: Any = SimpleNamespace(ctx=SimpleNamespace(), url_for=str)
+            with mock.patch.dict(conf.__dict__, {"settings": settings}):
+                # With an app, and without one: mail that a worker sends.
+                environments = {"app": app_template_environment(app), "no app": default_template_environment.__wrapped__()}
+            for environment in environments.values():
+                self.assertEqual("old page", await environment.get_template("page.html").render_async())
+            layout.write_text("new {% block body %}{% endblock %}")
+            os.utime(layout, (1, 1))
+            for name, environment in environments.items():
+                with self.subTest(configured=configured, debug=debug, environment=name):
+                    self.assertEqual("new page" if shows else "old page", await environment.get_template("page.html").render_async())
 
     async def test_a_synchronous_environment_is_left_alone(self) -> None:
         environment = TemplateEnvironment(loader=DictLoader(TEMPLATES))

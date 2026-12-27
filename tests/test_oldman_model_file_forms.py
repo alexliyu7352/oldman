@@ -536,7 +536,11 @@ class SubmittedFilesTest(unittest.IsolatedAsyncioTestCase):
 def media_settings(storage: str) -> SimpleNamespace:
     """Settings publishing ``storage`` as media at /media/; the template directory is the framework's, as with no settings."""
     return SimpleNamespace(
-        web=SimpleNamespace(media=SimpleNamespace(url="/media/", storage=storage), template=SimpleNamespace(dir=str(package_template_dir())))
+        core=SimpleNamespace(debug=False),
+        web=SimpleNamespace(
+            media=SimpleNamespace(url="/media/", storage=storage),
+            template=SimpleNamespace(dir=str(package_template_dir()), auto_reload=None),
+        ),
     )
 
 

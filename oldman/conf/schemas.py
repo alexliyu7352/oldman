@@ -72,7 +72,7 @@ class CoreConfig(ConfigModel):
         default=False,
         description=(
             "Debug mode for every service: server debug and error details, DEBUG logging when logging.level is null, "
-            "SQL echo when database.echo is null, full proxy tracebacks"
+            "SQL echo when database.echo is null, changed templates without a restart when web.template.auto_reload is null, full proxy tracebacks"
         ),
     )
 
@@ -396,6 +396,10 @@ class TemplateConfig(ConfigModel):
     """Template config."""
 
     dir: Path = Field(default=PROJECT_ROOT / "templates", description="Server-rendered template directory")
+    auto_reload: bool | None = Field(
+        default=None,
+        description="Look at the template files again on every render, so a change shows without a restart; null follows core.debug",
+    )
 
 
 class StaticConfig(ConfigModel):

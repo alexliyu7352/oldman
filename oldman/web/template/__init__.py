@@ -40,6 +40,19 @@ def project_template_dir() -> Path:
         return package_template_dir()
 
 
+def _templates_auto_reload() -> bool:
+    """Whether a changed template file shows without a restart: `web.template.auto_reload`, or `core.debug` when unset.
+
+    打开时 Jinja 每次渲染都到磁盘上看一遍用到的每个模板（包括继承和引入的）有没有变。没有载入设置时和设置的默认值一样，不看。
+    """
+    try:
+        settings = conf.settings
+        configured, debug = settings.web.template.auto_reload, settings.core.debug
+    except RuntimeError:
+        return False
+    return debug if configured is None else configured
+
+
 def _framework_prefix_loader(framework_loader: ChoiceLoader) -> PrefixLoader:
     """Serve `framework:<name>` from the framework directories behind `framework_loader`."""
     return PrefixLoader({FRAMEWORK_TEMPLATE_PREFIX: framework_loader}, delimiter=":")
@@ -149,7 +162,7 @@ def app_template_environment(app: Any) -> Environment:
     """
     environment = getattr(app.ctx, "template_environment", None)
     if environment is None:
-        environment = TemplateEnvironment(autoescape=select_autoescape(), enable_async=True)
+        environment = TemplateEnvironment(autoescape=select_autoescape(), enable_async=True, auto_reload=_templates_auto_reload())
         install_template_loaders(environment, project_template_dir())
         template_globals(environment)["url_for"] = app.url_for
         app.ctx.template_environment = environment
@@ -180,6 +193,7 @@ def default_template_environment() -> Environment:
         loader=build_template_loader(),
         autoescape=select_autoescape(["html", "xml"]),
         enable_async=True,
+        auto_reload=_templates_auto_reload(),
     )
     register_component_filters(environment)
     return environment

@@ -243,7 +243,7 @@ Auth 的 `user_model`、新密码的规则 `password_validators`（默认 8 到 
 | `core.namespace` | 未设置时等于 `core.app_name`。本服务所有 Redis 键和频道的第一段（session、令牌撤销、缓存、限流、SSE 频道、锁……）。共用 session、令牌或缓存的相关服务（例如前台网站和后台 dashboard）设成相同的值；需要独立的服务设成自己的值，互不干扰。都没设这一项的几个服务，只有 `app_name` 相同才共用：`app_name` 不同时，在一个服务上改密码结束不了另一个服务的 session 和令牌，另一个服务的缓存也不会失效。不能含冒号或空白；未设置时这条规则同样适用于 `core.app_name`，不符合时启动报错，提示设置 `core.namespace`。`startproject` 生成的项目在 `config/schemas.py` 里把它的默认值设为项目名（`CoreSettings`），项目里的每个服务、包括之后加的服务都用这一个值，同一台 Redis 上的另一个项目则互不干扰 |
 | `core.data_dir` | 项目根下 `data` |
 | `core.time_zone` | `Asia/Singapore` |
-| `core.debug` | `False`。所有服务共用的调试开关：Web 服务把它交给服务器（调试模式、错误页显示详情）；`logging.level` 未设置时打开它就是 DEBUG 日志；`database.echo` 未设置时 SQL 日志跟随它；流代理出错时打完整堆栈 |
+| `core.debug` | `False`。所有服务共用的调试开关：Web 服务把它交给服务器（调试模式、错误页显示详情）；`logging.level` 未设置时打开它就是 DEBUG 日志；`database.echo` 未设置时 SQL 日志跟随它；`web.template.auto_reload` 未设置时，打开它后改了模板不用重启；流代理出错时打完整堆栈 |
 | `core.id_alphabet` | 未设置。公开 id（`oldman.utils.hash_ids` 的 `encode_id` / `decode_id`）用的字母表，每个部署一张：**只有 Web 服务**在 `init/sync/write` 时自动生成，同一项目里其他要编码或解码 id 的服务（如 Worker）复制同一个值——各自生成会让它们编出的 id 在 Web 里解错。未设置时 `encode_id` / `decode_id` 报错并说明如何补上。已有值不自动轮换，换字母表会让已经发出去的 id 全部失效 |
 | `logging.level` | 未设置：`core.debug` 打开时为 DEBUG，否则 INFO。写了就以写的为准，也接受等级名如 `INFO` |
 | `logging.dir` | 项目根下 `logs` |
@@ -301,6 +301,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.websocket_ping_interval` / `websocket_ping_timeout` | 5 / 20 秒 |
 | `web.domain` | `http://localhost:17998` |
 | `web.template.dir` | 项目根下 `templates` |
+| `web.template.auto_reload` | `None`，此时跟随 `core.debug`。打开时每次渲染都检查模板文件有没有变，改了不用重启；关闭时改了模板要重启服务 |
 | `web.static.dir` / `root` | 项目根下 `static` |
 | `web.static.url` | `/static/` |
 | `web.media.storage` / `url` | `default` / `/media/` |
