@@ -547,6 +547,7 @@ Members:
 - `secret: OptionalSecret = Field(default=None, description="HMAC key the tokens are signed with, apart from web.security.secre…`
 - `access_token_ttl: int = Field(default=900, gt=0, description='Access token lifetime in seconds')`
 - `refresh_token_ttl: int = Field(default=60 * 60 * 24 * 7, gt=0, description='Refresh token lifetime in seconds, counted again…`
+- `revocation_check_interval: float = Field(default=1.0, ge=0, description='Seconds a worker goes on trusting that a token it has just ch…`
 - `issuer: str | None = Field(default=None, description='Written to the iss claim and required in it when set')`
 - `audience: str | None = Field(default=None, description='Written to the aud claim and required in it when set')`
 - `classmethod def validate_secret(value: object) -> str | None` — A short HMAC key can be brute-forced offline from any one token.

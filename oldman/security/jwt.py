@@ -7,7 +7,6 @@ that issues tokens must require `exp` itself.
 """
 
 import base64
-import hashlib
 import hmac
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -29,9 +28,9 @@ class ExpiredTokenError(InvalidTokenError):
 
 
 _HMAC_ALGORITHMS = {
-    "HS256": hashlib.sha256,
-    "HS384": hashlib.sha384,
-    "HS512": hashlib.sha512,
+    "HS256": "sha256",
+    "HS384": "sha384",
+    "HS512": "sha512",
 }
 
 
@@ -148,7 +147,7 @@ def _sign(data: bytes, secret_key: str | bytes, algorithm: str) -> bytes:
     key = secret_key.encode("utf-8") if isinstance(secret_key, str) else secret_key
     if not key:
         raise ValueError("secret_key cannot be empty")
-    return hmac.new(key, data, _HMAC_ALGORITHMS[algorithm]).digest()
+    return hmac.digest(key, data, _HMAC_ALGORITHMS[algorithm])
 
 
 def _json_default(value: Any) -> int | NoReturn:

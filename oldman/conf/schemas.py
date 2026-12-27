@@ -1010,6 +1010,14 @@ class JWTConfig(ConfigModel):
         gt=0,
         description="Refresh token lifetime in seconds, counted again from every refresh: a client that refreshes within it stays signed in",
     )
+    revocation_check_interval: float = Field(
+        default=1.0,
+        ge=0,
+        description=(
+            "Seconds a worker goes on trusting that a token it has just checked is not revoked. A revocation takes effect "
+            "at once in the worker that makes it and within this time in the others; 0 asks Redis on every request"
+        ),
+    )
     issuer: str | None = Field(default=None, description="Written to the iss claim and required in it when set")
     audience: str | None = Field(default=None, description="Written to the aud claim and required in it when set")
 

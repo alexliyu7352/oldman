@@ -288,7 +288,7 @@ JWTAuthentication() -> None
 
 Members:
 
-- `async def authenticate(request: Any) -> Authentication | None`
+- `def authenticate(request: Any) -> Authentication | None | Awaitable[Authentication | None]`
 
 ## `read_access_token`
 

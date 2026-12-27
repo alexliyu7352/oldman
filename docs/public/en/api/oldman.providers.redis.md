@@ -123,3 +123,29 @@ Members:
 - `async def release_lock(lock_name: str, identifier: str) -> bool` — Use the DEFAULT alias for token-lock release.
 - `async def get_locker(lock_key: str, blocking_timeout: int=10, expire_timeout: int=60, sleep: float=0.01) -> Any` — Use the DEFAULT alias for redis-py's distributed lock.
 - `async def close() -> None` — Close every initialized client and clear the concrete-client cache.
+
+## Module `oldman.providers.redis.merged`
+
+Merge the reads many requests make at the same moment into one round trip.
+
+Import with `from oldman.providers.redis.merged import <name>`.
+
+### `MergedReads`
+
+class · defined in `oldman.providers.redis.merged`
+
+```python
+class MergedReads
+```
+
+MGET for callers that each need a few keys: those that arrive while a read is under way go out together in the next.
+
+Constructor:
+
+```python
+MergedReads(connect: Callable[[], Awaitable[Any]]) -> None
+```
+
+Members:
+
+- `def mget(*keys: str) -> asyncio.Future[list[Any]]` — The values of these keys, in this order, None where a key is missing.

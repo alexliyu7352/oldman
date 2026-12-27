@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from oldman_server.exceptions import ServiceUnavailable
@@ -19,10 +20,11 @@ from redis.exceptions import RedisError
 import oldman.conf as conf
 from oldman.i18n import gettext
 from oldman.providers.redis import redis_key
+from oldman.providers.redis.merged import MergedReads
 from oldman.security import require_user_id
 from oldman.security.jwt import JWTError, jwt_decode, jwt_encode
 from oldman.web.authentication.base import Authentication, RequestUser
-from oldman.web.request import bearer_credential
+from oldman.web.request import bearer_token
 
 JWT_METHOD = "jwt"
 _ALGORITHM = "HS256"
@@ -140,6 +142,7 @@ async def revoke_user_tokens(user_id: int) -> None:
     connection = await security_redis_connection()
     lifetime = max(settings.access_token_ttl, settings.refresh_token_ttl)
     await connection.set(_revoked_before_key(user_id), int(time.time()), ex=lifetime)
+    _forget_checks()
 
 
 async def revoke_access_token(claims: Mapping[str, Any]) -> None:
@@ -158,6 +161,21 @@ async def revoke_access_token(claims: Mapping[str, Any]) -> None:
         await connection.set(_revoked_access_token_key(claims["jti"]), 1, ex=remaining)
     except RedisError as exc:
         raise ServiceUnavailable(gettext("The access token revocation store is unavailable")) from exc
+    _forget_checks()
+
+
+#: When this process last revoked something; a check that began before it does not count any more.
+_last_revocation = float("-inf")
+
+
+def _forget_checks() -> None:
+    """Make every token of this worker ask Redis again, once a revocation has been written."""
+    global _last_revocation
+    _last_revocation = time.monotonic()
+
+
+def _revocation_keys(claims: Mapping[str, Any]) -> tuple[str, str]:
+    return _revoked_before_key(int(claims["sub"])), _revoked_access_token_key(claims["jti"])
 
 
 async def access_token_revoked(claims: Mapping[str, Any]) -> bool:
@@ -170,9 +188,15 @@ async def access_token_revoked(claims: Mapping[str, Any]) -> bool:
 
     try:
         connection = await security_redis_connection()
-        cutoff, revoked = await connection.mget(_revoked_before_key(int(claims["sub"])), _revoked_access_token_key(claims["jti"]))
+        found = await connection.mget(*_revocation_keys(claims))
     except RedisError as exc:
         raise ServiceUnavailable(gettext("The access token revocation store is unavailable")) from exc
+    return _says_revoked(claims, found)
+
+
+def _says_revoked(claims: Mapping[str, Any], found: Sequence[Any]) -> bool:
+    """What the values of ``_revocation_keys`` mean for this token."""
+    cutoff, revoked = found
     return revoked is not None or (cutoff is not None and claims["iat"] <= int(cutoff))
 
 
@@ -188,6 +212,32 @@ def user_from_access_token(claims: Mapping[str, Any]) -> RequestUser:
     )
 
 
+class _KnownToken:
+    """A token this worker has verified: its signature and claims cannot change, its expiry and revocation can."""
+
+    __slots__ = ("authentication", "checked_at", "expires_at", "revocation_keys")
+
+    def __init__(self, claims: Mapping[str, Any]) -> None:
+        self.authentication = Authentication(method=JWT_METHOD, user=user_from_access_token(claims), ambient=False, claims=claims)
+        self.expires_at = claims["exp"]
+        self.revocation_keys = _revocation_keys(claims)
+        #: When the last check that found it not revoked began.
+        self.checked_at = float("-inf")
+
+
+class _NotAccepted(Exception):
+    """The header holds no valid access token; raised because ``lru_cache`` keeps results and not exceptions."""
+
+
+def _verify(authorization: str) -> _KnownToken:
+    """Read one ``Authorization`` header in full; an authenticator remembers what this accepts."""
+    token = bearer_token(authorization)
+    claims = None if token is None else read_access_token(token)
+    if claims is None:
+        raise _NotAccepted
+    return _KnownToken(claims)
+
+
 class JWTAuthentication:
     """A bearer access token in the ``Authorization`` header.
 
@@ -196,27 +246,59 @@ class JWTAuthentication:
     permission layer's answer, and an API-key bearer secret meant for another check must
     not be turned away here. The client attaches the header on purpose, so the credential
     is not ambient and CSRF protection does not apply.
+
+    A token is verified once per worker, its expiry on every request. That it is not revoked is
+    asked of Redis at most once per ``web.auth.jwt.revocation_check_interval``; the questions of
+    requests that arrive together go out in one read.
     """
 
     name = JWT_METHOD
 
     def __init__(self) -> None:
-        if conf.settings.web.auth.jwt.secret is None:
+        settings = conf.settings.web.auth.jwt
+        if settings.secret is None:
             raise ValueError("web.auth.authenticators lists 'jwt' but web.auth.jwt.secret is not set")
         from oldman.providers.redis import redis_client
         from oldman.web.security.store import security_redis_alias
 
         # Checked now so a missing alias stops startup; no connection is opened here.
         redis_client.using(security_redis_alias())
+        self._known = lru_cache(maxsize=1024)(_verify)
+        self._check_interval = settings.revocation_check_interval
+        self._reads = MergedReads(_revocation_store)
 
-    async def authenticate(self, request: Any) -> Authentication | None:
-        token = bearer_credential(request)
-        if token is None:
+    def authenticate(self, request: Any) -> Authentication | None | Awaitable[Authentication | None]:
+        authorization = request.headers.get("authorization")
+        if authorization is None:
             return None
-        claims = read_access_token(token)
-        if claims is None or await access_token_revoked(claims):
+        try:
+            known = self._known(authorization)
+        except _NotAccepted:
             return None
-        return Authentication(method=self.name, user=user_from_access_token(claims), ambient=False, claims=claims)
+        if time.time() > known.expires_at:
+            return None
+        if known.checked_at > _last_revocation and time.monotonic() - known.checked_at < self._check_interval:
+            return known.authentication
+        return self._unless_revoked(known)
+
+    async def _unless_revoked(self, known: _KnownToken) -> Authentication | None:
+        """Ask Redis. As in ``access_token_revoked``, a store that cannot answer is 503 and never "not revoked"."""
+        began = time.monotonic()
+        try:
+            found = await self._reads.mget(*known.revocation_keys)
+        except RedisError as exc:
+            raise ServiceUnavailable(gettext("The access token revocation store is unavailable")) from exc
+        assert known.authentication.claims is not None
+        if _says_revoked(known.authentication.claims, found):
+            return None
+        known.checked_at = began
+        return known.authentication
+
+
+async def _revocation_store() -> Any:
+    from oldman.web.security.store import security_redis_connection
+
+    return await security_redis_connection()
 
 
 __all__ = [

@@ -20,6 +20,7 @@ from oldman.web.authentication import (
     resolve_authenticators,
 )
 from oldman.web.request import bearer_credential
+from tests.test_oldman_web_authentication import asked
 
 SECRET = "access-token-test-secret-0123456789abcdef"
 
@@ -51,11 +52,13 @@ class MemoryRedis:
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
         self.expiries: dict[str, int | None] = {}
+        self.reads: list[tuple[str, ...]] = []
 
     async def get(self, key: str) -> str | None:
         return self.values.get(key)
 
     async def mget(self, *keys: str) -> list[str | None]:
+        self.reads.append(keys)
         return [self.values.get(key) for key in keys]
 
     async def set(self, key: str, value: object, ex: int | None = None) -> bool:
@@ -180,11 +183,11 @@ class JWTAuthenticationTest(JWTSettingsTestCase):
 
         token = issue_access_token(a_user()).token
         method = JWTAuthentication()
-        result = asyncio.run(method.authenticate(SimpleNamespace(headers={"authorization": f"Bearer {token}"})))
+        result = asyncio.run(asked(method, SimpleNamespace(headers={"authorization": f"Bearer {token}"})))
         assert result is not None
         self.assertEqual(("jwt", 7, "ops", True, False), (result.method, result.user.id, result.user.username, result.user.is_staff, result.ambient))
-        self.assertIsNone(asyncio.run(method.authenticate(SimpleNamespace(headers={}))))
-        self.assertIsNone(asyncio.run(method.authenticate(SimpleNamespace(headers={"authorization": "Bearer not-a-token"}))))
+        self.assertIsNone(asyncio.run(asked(method, SimpleNamespace(headers={}))))
+        self.assertIsNone(asyncio.run(asked(method, SimpleNamespace(headers={"authorization": "Bearer not-a-token"}))))
 
 
 class AccessTokenRequestTest(JWTSettingsTestCase):
@@ -277,7 +280,7 @@ class RevocationTest(JWTSettingsTestCase):
 
         def accepted(token: str) -> bool:
             request = SimpleNamespace(headers={"authorization": f"Bearer {token}"})
-            return asyncio.run(method.authenticate(request)) is not None
+            return asyncio.run(asked(method, request)) is not None
 
         import time
 
@@ -297,7 +300,7 @@ class RevocationTest(JWTSettingsTestCase):
 
         token = issue_access_token(a_user()).token
         asyncio.run(revoke_user_tokens(8))
-        self.assertIsNotNone(asyncio.run(JWTAuthentication().authenticate(SimpleNamespace(headers={"authorization": f"Bearer {token}"}))))
+        self.assertIsNotNone(asyncio.run(asked(JWTAuthentication(), SimpleNamespace(headers={"authorization": f"Bearer {token}"}))))
 
     def test_an_unreachable_revocation_store_is_not_read_as_not_revoked(self) -> None:
         import asyncio
@@ -308,7 +311,7 @@ class RevocationTest(JWTSettingsTestCase):
         token = issue_access_token(a_user()).token
         broken = AsyncMock(side_effect=RedisConnectionError("down"))
         with patch("oldman.web.security.store.security_redis_connection", broken), self.assertRaises(ServiceUnavailable):
-            asyncio.run(JWTAuthentication().authenticate(SimpleNamespace(headers={"authorization": f"Bearer {token}"})))
+            asyncio.run(asked(JWTAuthentication(), SimpleNamespace(headers={"authorization": f"Bearer {token}"})))
 
     def test_a_service_that_signs_no_tokens_still_writes_the_cutoff(self) -> None:
         """An Admin without the jwt secret disabled a user, and the tokens the API service had issued stayed valid."""
@@ -323,7 +326,156 @@ class RevocationTest(JWTSettingsTestCase):
         self.settings.web.auth.jwt.secret = secret
 
         request = SimpleNamespace(headers={"authorization": f"Bearer {token}"})
-        self.assertIsNone(asyncio.run(JWTAuthentication().authenticate(request)))
+        self.assertIsNone(asyncio.run(asked(JWTAuthentication(), request)))
+
+
+class RememberedTokenTest(JWTSettingsTestCase, unittest.IsolatedAsyncioTestCase):
+    """A worker verifies a token once and asks Redis about it once per interval; what could change is still checked."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.method = JWTAuthentication()
+        self.clock = 1000.0
+        self.enterContext(patch("oldman.web.authentication.jwt.time.monotonic", lambda: self.clock))
+        self.enterContext(patch("oldman.web.authentication.jwt._last_revocation", float("-inf")))
+
+    async def accepted(self, token: str) -> bool:
+        return await asked(self.method, SimpleNamespace(headers={"authorization": f"Bearer {token}"})) is not None
+
+    async def test_not_revoked_is_asked_once_per_interval(self) -> None:
+        token = issue_access_token(a_user()).token
+        for elapsed, reads in ((0.0, 1), (0.5, 1), (0.99, 1), (1.0, 2), (1.5, 2)):
+            with self.subTest(elapsed=elapsed):
+                self.clock = 1000.0 + elapsed
+                self.assertTrue(await self.accepted(token))
+                self.assertEqual(reads, len(self.redis.reads))
+
+    async def test_an_interval_of_zero_asks_every_time(self) -> None:
+        self.settings.web.auth.jwt.revocation_check_interval = 0
+        self.method = JWTAuthentication()
+        token = issue_access_token(a_user()).token
+        for _ in range(3):
+            self.assertTrue(await self.accepted(token))
+        self.assertEqual(3, len(self.redis.reads))
+
+    async def test_a_revocation_made_here_counts_at_once_and_one_made_elsewhere_within_the_interval(self) -> None:
+        from oldman.web.authentication import revoke_access_token, revoke_user_tokens
+        from oldman.web.authentication.jwt import _revocation_keys
+
+        for revoke in (lambda issued: revoke_access_token(issued.claims), lambda issued: revoke_user_tokens(7)):
+            issued = issue_access_token(a_user())
+            self.assertTrue(await self.accepted(issued.token))
+            self.clock += 0.1
+            await revoke(issued)
+            self.assertFalse(await self.accepted(issued.token))
+            self.redis.values.clear()
+
+        elsewhere = issue_access_token(a_user())
+        self.clock += 0.1
+        self.assertTrue(await self.accepted(elsewhere.token))
+        self.redis.values[_revocation_keys(elsewhere.claims)[1]] = "1"
+        self.clock += 0.9
+        self.assertTrue(await self.accepted(elsewhere.token))
+        self.clock += 0.1
+        self.assertFalse(await self.accepted(elsewhere.token))
+
+    async def test_an_answer_read_before_a_revocation_is_not_kept(self) -> None:
+        """The read was under way when the token was revoked: this request got the old answer, the next must not."""
+        import asyncio
+
+        from oldman.web.authentication import revoke_access_token
+
+        issued = issue_access_token(a_user())
+        answered = asyncio.Event()
+        read = self.redis.mget
+
+        async def slow(*keys: str) -> list[str | None]:
+            values = await read(*keys)
+            await answered.wait()
+            return values
+
+        with patch.object(self.redis, "mget", slow):
+            first = asyncio.create_task(self.accepted(issued.token))
+            await asyncio.sleep(0.01)
+            self.clock += 0.1
+            await revoke_access_token(issued.claims)
+            answered.set()
+            await first
+        self.assertFalse(await self.accepted(issued.token))
+
+    async def test_a_remembered_token_still_expires(self) -> None:
+        issued = issue_access_token(a_user())
+        self.assertTrue(await self.accepted(issued.token))
+        with patch("oldman.web.authentication.jwt.time.time", return_value=issued.claims["exp"] + 1.0):
+            self.assertFalse(await self.accepted(issued.token))
+
+    async def test_requests_that_arrive_together_share_one_read(self) -> None:
+        import asyncio
+
+        tokens = [issue_access_token(a_user(id=number)).token for number in range(1, 41)]
+        from oldman.web.authentication import revoke_user_tokens
+
+        await revoke_user_tokens(5)
+        self.clock += 0.1
+        accepted = await asyncio.gather(*(self.accepted(token) for token in tokens))
+        self.assertEqual([number != 5 for number in range(1, 41)], accepted)
+        self.assertEqual(1, len(self.redis.reads))
+
+
+class MergedReadsTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        from oldman.providers.redis.merged import MergedReads
+
+        self.redis = MemoryRedis()
+        self.redis.values = {f"k{number}": str(number) for number in range(1000)}
+        self.reads = MergedReads(AsyncMock(return_value=self.redis))
+
+    async def test_each_caller_gets_its_own_keys_and_a_burst_is_split(self) -> None:
+        import asyncio
+
+        from oldman.providers.redis.merged import MAX_CALLERS
+
+        found = await asyncio.gather(*(self.reads.mget(f"k{number}", "missing", f"k{number + 1}") for number in range(MAX_CALLERS + 5)))
+        self.assertEqual([[str(number), None, str(number + 1)] for number in range(MAX_CALLERS + 5)], found)
+        self.assertEqual([MAX_CALLERS * 3, 15], [len(keys) for keys in self.redis.reads])
+
+    async def test_a_failed_read_fails_its_callers_and_not_the_next(self) -> None:
+        import asyncio
+
+        with patch.object(self.redis, "mget", AsyncMock(side_effect=ConnectionError("down"))):
+            failed = await asyncio.gather(self.reads.mget("k1"), self.reads.mget("k2"), return_exceptions=True)
+        self.assertEqual([ConnectionError, ConnectionError], [type(error) for error in failed])
+        self.assertEqual(["1"], await self.reads.mget("k1"))
+
+    async def test_a_caller_that_went_away_does_not_disturb_the_others(self) -> None:
+        import asyncio
+
+        async def ask(key: str) -> list[str | None]:
+            return await self.reads.mget(key)
+
+        gone, stays = asyncio.create_task(ask("k1")), asyncio.create_task(ask("k2"))
+        await asyncio.sleep(0)
+        gone.cancel()
+        self.assertEqual(["2"], await stays)
+        self.assertTrue(gone.cancelled())
+
+    def test_it_serves_the_next_event_loop_after_one_died_waiting(self) -> None:
+        import asyncio
+
+        async def hang(*_keys: str) -> list[str | None]:
+            await asyncio.Event().wait()
+            return []
+
+        async def abandoned() -> None:
+            with patch.object(self.redis, "mget", hang):
+                self.reads.mget("k1")
+                await asyncio.sleep(0)
+
+        async def read() -> list[str | None]:
+            return await self.reads.mget("k1")
+
+        asyncio.run(abandoned())
+        self.assertEqual(["1"], asyncio.run(asyncio.wait_for(read(), 2)))
 
 
 class JWTSettingsValidationTest(unittest.TestCase):

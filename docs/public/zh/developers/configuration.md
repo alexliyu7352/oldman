@@ -375,6 +375,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.auth.authenticators` | 未设置：开启 Session 时为 `[session]`，否则为空。请求认证方式，接口需要知道是谁时才按顺序尝试，第一个认出凭据的说了算；内置 `session`、`jwt`、`api_key`、`http_basic`、`ip_allowlist`（必须排最后），项目类写导入路径，见 [请求认证](web.md#请求认证requestctxuser) |
 | `web.auth.jwt.secret` | 未设置。访问令牌的签名密钥，与 `web.security.secret_key` 分开，至少 32 个字符；要互认令牌的几个服务共用它。`web.auth.authenticators` 列了 `jwt` 而没设它，启动时报错；设置同步不会自动生成它 |
 | `web.auth.jwt.access_token_ttl` | 900 秒。访问令牌寿命；校验时拒绝签得比它长的令牌 |
+| `web.auth.jwt.revocation_check_interval` | 1 秒。一个 worker 确认令牌没有被撤销后，多久之内不再问 Redis；0 表示每个请求都问。做出撤销的那个 worker 立即生效，其他 worker 最多晚这么久 |
 | `web.auth.jwt.refresh_token_ttl` | 604800 秒（7 天）。刷新令牌寿命，每刷新一次从头计算：客户端只要在这段时间内刷新过，就一直保持登录 |
 | `web.auth.jwt.issuer` / `audience` | 未设置。设置后写进令牌的 `iss` / `aud`，校验时要求一致；未设置受众时，带 `aud` 的令牌一律拒绝 |
 | `web.auth.api_keys` | 空。`api_key` 认证方式接受的 key，按名字配置，名字即 `request.ctx.auth.caller`。每个 key：`secret` 必填；`query_param` 未设置（设置后也从该查询参数读）；`authorization` 为 false（为 true 时也接受 `Authorization: Bearer <key>`）。两个名字不能共用一个 key；列了 `api_key` 却没有 key 时启动报错 |
