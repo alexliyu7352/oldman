@@ -286,7 +286,11 @@ def attached_session(request: Any) -> Any:
         return session
     fetched = written.get(f"{_FETCHED_PREFIX}session")
     if fetched is not None:
-        return fetched.look()
+        session = fetched.look()
+        if fetched.invalid:
+            # Only a request with a session on it is saved, and this one leaves something to delete.
+            getattr(request.app.ctx, f"{_FETCHED_PREFIX}session").session_of(request)
+        return session
     if isinstance(request, Request) and (reader := getattr(request.app.ctx, f"{_FETCHED_PREFIX}session", None)) is not None:
         reader._refuse_unread(request)
     return None
@@ -400,11 +404,8 @@ class DefaultSessionInterface:
         return written[self.state_name]
 
     def is_settled(self, request: Request) -> bool:
-        """Whether nothing is left to do for the session of an answered request: nobody read it, or it is as it was."""
-        ctx = existing_context(request)
-        if ctx is None:
-            return True
-        written = vars(ctx)
+        """Whether nothing is left to do for the session of an answered request: it is as it was read."""
+        written = vars(request.ctx)
         if (fetched := written.get(self.fetched_name)) is not None and fetched.invalid:
             return False
         data = written.get(self.session_name)

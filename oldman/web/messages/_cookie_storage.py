@@ -357,6 +357,7 @@ def init_app(app: OldmanServer) -> None:
     app.register_middleware(
         runtime.save_response,
         MiddlewareLocation.RESPONSE.name,
+        needs_ctx=_REQUEST_STORAGE_ATTRIBUTE,
     )
     template_globals(environment)["messages"] = messages_proxy
     setattr(app.ctx, _APP_RUNTIME_ATTRIBUTE, runtime)

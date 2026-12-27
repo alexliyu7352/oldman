@@ -38,7 +38,7 @@ class FakeApp:
         self.middlewares: list[tuple[Any, str, int | None]] = []
         self.listeners: list[tuple[Any, str]] = []
 
-    def register_middleware(self, middleware: Any, location: str, priority: int | None = None) -> None:
+    def register_middleware(self, middleware: Any, location: str, priority: int | None = None, **only_for: str) -> None:
         """Record one middleware registration."""
         self.middlewares.append((middleware, location, priority))
 

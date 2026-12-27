@@ -161,7 +161,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("guest", answer.text)
 
     async def test_what_is_stored_is_decoded_only_for_who_wants_it(self) -> None:
-        """An endpoint that never looks decodes nothing; one that only asks who is calling has nothing to save."""
+        """An endpoint that never looks decodes nothing; one that only asks who is calling has nothing to compare or save."""
         app = OldmanServer("session_of_a_member")
         self.addCleanup(OldmanServer.unregister_app, app)
         Session(app, self.interface)
@@ -182,14 +182,18 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
         sid = await self.interface.login(AdminSessionData(user_id=7, username="mia", is_active=True))
         headers = {"cookie": f"{self.interface.cookie_name}={sid}"}
-        for path, body, decoded, saved in (("/nothing", "ok", 0, 0), ("/who", "mia", 1, 0), ("/reads", "mia", 1, 0)):
+        for path, body, decoded, compared, saved in (("/nothing", "ok", 0, 0, 0), ("/who", "mia", 1, 0, 0), ("/reads", "mia", 1, 1, 0)):
             with (
                 self.subTest(path=path),
                 patch.object(self.interface, "_decode_snapshot", Mock(wraps=self.interface._decode_snapshot)) as decode,
+                patch.object(self.interface, "is_settled", Mock(wraps=self.interface.is_settled)) as settled,
                 patch.object(self.interface, "save", AsyncMock(wraps=self.interface.save)) as save,
             ):
                 _request, answer = await app.async_test_client.get(path, headers=headers)
-                self.assertEqual((body, decoded, saved), (answer.text, decode.call_count, save.call_count))
+                self.assertEqual((body, decoded, compared, saved), (answer.text, decode.call_count, settled.call_count, save.call_count))
+
+        visitor, answer = await app.async_test_client.get("/nothing", headers={"cookie": "theme=dark"})
+        self.assertEqual(("ok", None), (answer.text, visitor.parsed_cookies), "nobody looks for the session of a visitor")
 
         key = self.interface._get_session_key(sid)
         for path, status, left in (("/nothing", 200, 1), ("/who", 401, 0), ("/reads", 200, 0)):
