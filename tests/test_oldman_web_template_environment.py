@@ -138,6 +138,29 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         pieces = [piece async for piece in template.generate_async(context())]
         self.assertEqual([await template.render_async(context())], pieces)
 
+    async def test_globals_are_found_where_jinja_finds_them(self) -> None:
+        """One template's own come before the environment's, and one registered after the template was loaded is there."""
+        templates = {
+            "page": "{{ site }} {{ year }} {% include 'part' %} {% import 'macros' as m %}{{ m.show() }}",
+            "part": "[{{ site }} {{ year }}]",
+            "macros": "{% macro show() %}<{{ site }} {{ year }}>{% endmacro %}",
+        }
+        answers = []
+        for kind in (Environment, TemplateEnvironment):
+            environment = kind(loader=DictLoader(templates), enable_async=True)
+            environment.globals["site"] = "ours"
+            said = [await environment.get_template("page").render_async()]
+            environment.globals["year"] = 2026
+            said.append(await environment.get_template("page").render_async())
+            said.append(await environment.get_template("page").render_async(site="given"))
+            said.append(await environment.get_template("page", globals={"site": "its own"}).render_async())
+            said.append(await environment.get_template("part").render_async())
+            said.append(await environment.from_string("{{ site }}", globals={"site": "its own"}).render_async())
+            self.assertEqual("ours", environment.globals["site"])
+            answers.append(said)
+        self.assertEqual(answers[0], answers[1])
+        self.assertEqual("[ours 2026]", answers[1][4])
+
     async def test_an_error_names_the_line_of_the_template(self) -> None:
         environment = build(TemplateEnvironment, undefined=StrictUndefined)
         template = environment.from_string("first\n{% for n in rows %}\n{{ n }}\n{{ absent }}\n{% endfor %}")

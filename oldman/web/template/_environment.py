@@ -9,16 +9,19 @@
 - 能同步迭代的对象用普通循环，异步的先读完再循环；
 - 一个区块的输出收进列表，最后一次交出去。
 
-认不出的写法保持 Jinja 原来的样子：只是慢，不会错。
+认不出的写法保持 Jinja 原来的样子：只是慢，不会错。渲染时交给模板的全局变量也少复制两遍（``_Template``）。
 """
 
 from __future__ import annotations
 
 import ast
+from collections import ChainMap
+from collections.abc import Mapping
 from types import BuiltinFunctionType, CodeType, FunctionType, MethodType
+from typing import Any, cast
 
-from jinja2 import Environment
-from jinja2.runtime import Undefined
+from jinja2 import Environment, Template
+from jinja2.runtime import Context, Undefined, new_context
 from markupsafe import Markup
 
 #: Types whose values are never awaitable, the ones templates meet most; asking ``isawaitable`` costs more than looking here.
@@ -86,8 +89,21 @@ class _WaitOnlyWhenNeeded(ast.NodeTransformer):
         return ast.For(node.target, iterated, node.body, node.orelse)
 
 
+class _Template(Template):
+    """A template that hands its globals to a rendering as one dict.
+
+    Jinja 把模板自己的全局和环境的全局叠成 ``ChainMap``，每次渲染都用 Python 逐个取出来复制两遍；表单和表格的每个片段都是一次渲染。
+    """
+
+    def new_context(self, vars: dict[str, Any] | None = None, shared: bool = False, locals: Mapping[str, Any] | None = None) -> Context:
+        own, common = cast("ChainMap[str, Any]", self.globals).maps
+        return new_context(self.environment, self.name, self.blocks, vars, shared, {**common, **own} if own else common, locals)
+
+
 class TemplateEnvironment(Environment):
     """A Jinja ``Environment`` that waits, in asynchronous mode, only where something has to be waited for."""
+
+    template_class = _Template
 
     def _compile(self, source: str, filename: str) -> CodeType:
         if not self.is_async:
