@@ -294,6 +294,23 @@ async def channels(request: Request):
 
 The same applies when Session and other methods are enabled together: until a public endpoint asks, `request.ctx.user` reflects only the Session, and a user arriving with a Bearer token is still anonymous there.
 
+A request middleware that acts on who is calling also asks first and then reads `request.ctx.user`. It may replace the answer too: the permission checks, class-based views and `has_perm` that follow go by the user written on `request.ctx.user`, and no authentication method is asked again.
+
+```python
+from oldman.web.authentication import ANONYMOUS_USER, authenticate_request
+
+app = self.runtime_app  # in the service's init(), after super().init()
+
+
+@app.on_request
+async def turn_away_suspended(request: Request):
+    await authenticate_request(request)
+    if request.ctx.user.id in suspended_ids:  # a set the project maintains
+        request.ctx.user = ANONYMOUS_USER
+```
+
+`authenticated_by` looks at `request.ctx.auth` (the method that recognized the request), not at the user. To make it refuse as well, call `record_authentication(request, None)` instead, which makes both anonymous. Such a middleware has every request recognized first, including those to public endpoints.
+
 Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `authenticate(request)` (a plain function or `async def`; write a plain function when nothing needs awaiting), and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer.
 
 ```yaml
@@ -457,6 +474,7 @@ async def internal_metrics(request: Request):
 - `callers` restricts caller names (keys), not users: signed-in users still pass when `session` or `jwt` is included.
 - If no authenticator recognizes the request, the response is 401. If another authenticator recognizes it, or the caller is not listed, the response is 403. When `session` is listed, responses follow the page's response mode, using the same protocol as `login_required`.
   Browser pages therefore redirect to sign-in. Without session authentication, responses are always JSON because the callers are programs. When `http_basic` is listed, 401 responses include a `WWW-Authenticate` challenge.
+- The JSON 401 of these checks is text prepared once per language, an `HTTPResponse` and not a `JSONResponse`: a response middleware that rewrites it tests `response.status` and replaces the whole body; `update()` is not available.
 
 ## Permission entry points
 
@@ -544,4 +562,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ be1fc6bb -->
+<!-- source: zh/developers/web.md @ 03797cf0 -->
