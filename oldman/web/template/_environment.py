@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 from collections import ChainMap
 from collections.abc import Mapping
+from functools import lru_cache
 from types import BuiltinFunctionType, CodeType, FunctionType, MethodType
 from typing import Any, cast
 
@@ -110,16 +111,21 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         return _expression("_v if type(_v := VALUE) in _plain_types or not _isawaitable(_v) else await _v", call.args[0])
 
     def visit_Call(self, node: ast.Call) -> ast.expr:
-        self.generic_visit(node)
         if _call_of("escape", node) is not None:
-            return _expression(
-                "_escape_text(_v) if (_t := type(_v := VALUE)) is str else _v if _t is Markup else str(_v) if _t is int else escape(_v)", node.args[0]
-            )
+            return self._written(node.args[0])
+        self.generic_visit(node)
         if _is_method(node.func, "environment", "getattr"):
             return self._attribute(node)
         if _is_method(node.func, "context", "call"):
             return self._call(node)
         return node
+
+    def _written(self, value: ast.expr) -> ast.expr:
+        """A value on its way into the page: one look at its type tells how to escape it and whether it needs waiting for."""
+        waited = _call_of("auto_await", value.value) if isinstance(value, ast.Await) else None
+        rest = "_v" if waited is None else "_v if _t in _plain_types or not _isawaitable(_v) else await _v"
+        source = f"_escape_text(_v) if (_t := type(_v := VALUE)) is str else _v if _t is Markup else str(_v) if _t is int else escape({rest})"
+        return _expression(source, self.visit(value if waited is None else waited.args[0]))
 
     @staticmethod
     def _attribute(node: ast.Call) -> ast.expr:
@@ -168,17 +174,21 @@ class _Template(Template):
         return new_context(self.environment, self.name, self.blocks, vars, shared, {**common, **own} if own else common, locals)
 
 
+@lru_cache(maxsize=64)
+def _rewritten(source: str, filename: str) -> CodeType:
+    """The code of a template; Jinja compiles one given as text (``template_source``) anew for every rendering."""
+    module = _OnlyWhatIsNeeded().visit(ast.parse(source, filename))
+    module.body[:0] = ast.parse(_IMPORTS).body
+    return compile(ast.fix_missing_locations(module), filename, "exec")
+
+
 class TemplateEnvironment(Environment):
     """A Jinja ``Environment`` whose templates do, in asynchronous mode, only the work and the waiting a page needs."""
 
     template_class = _Template
 
     def _compile(self, source: str, filename: str) -> CodeType:
-        if not self.is_async:
-            return super()._compile(source, filename)
-        module = _OnlyWhatIsNeeded().visit(ast.parse(source, filename))
-        module.body[:0] = ast.parse(_IMPORTS).body
-        return compile(ast.fix_missing_locations(module), filename, "exec")
+        return _rewritten(source, filename) if self.is_async else super()._compile(source, filename)
 
 
 __all__ = ["TemplateEnvironment"]
