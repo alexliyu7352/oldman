@@ -395,8 +395,13 @@ class SessionUserTest(unittest.TestCase):
                 await authenticate_request(request)
                 return await reads(request)
 
+            async def asks_after_a_look(request):
+                await reads(request)
+                return await asks(request)
+
             app.add_route(reads, "/reads")
             app.add_route(asks, "/asks")
+            app.add_route(asks_after_a_look, "/looks-then-asks")
             _, response = app.test_client.get(path, headers=headers or {})
         finally:
             OldmanServer.unregister_app(app)
@@ -429,8 +434,9 @@ class SessionUserTest(unittest.TestCase):
         methods = (SessionAuthentication(), HeaderAuthentication())
         token = {"x-test-user": "1"}
         self.assertEqual((None, None), self.who(methods, session=SessionData(), path="/reads", headers=token))
-        self.assertEqual((7, "header"), self.who(methods, session=SessionData(), path="/asks", headers=token))
-        self.assertEqual((3, "session"), self.who(methods, session=signed_in_session(), path="/asks", headers=token))
+        for path in ("/asks", "/looks-then-asks"):  # a look at the visitor's session is not an answer
+            self.assertEqual((7, "header"), self.who(methods, session=SessionData(), path=path, headers=token))
+            self.assertEqual((3, "session"), self.who(methods, session=signed_in_session(), path=path, headers=token))
 
     def test_the_order_of_the_methods_decides_between_two_credentials(self) -> None:
         methods = (HeaderAuthentication(), SessionAuthentication())

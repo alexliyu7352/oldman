@@ -56,12 +56,12 @@ class ApplicationTest(unittest.IsolatedAsyncioTestCase):
         self.app = OldmanServer(f"context_{self.id().rpartition('.')[2]}")
         self.addCleanup(OldmanServer.unregister_app, self.app)
 
-    def speak_languages(self) -> None:
+    def speak_languages(self, *, use_i18n_path: bool = False) -> None:
         def locale(request: Any, auto_detect: bool = True) -> str:
             self.asked += 1
-            return request.headers.get("accept-language", "en")
+            return request.headers.get("accept-language", "en") if auto_detect else "en"
 
-        service = SimpleNamespace(use_i18n_path=False, get_locale=locale, get_translations=Catalog)
+        service = SimpleNamespace(use_i18n_path=use_i18n_path, get_locale=locale, get_translations=Catalog)
         self.enterContext(patch("oldman.web.i18n.translation.translation", service))
         install_request_language(self.app)
 
@@ -159,6 +159,18 @@ class NothingReadTest(ApplicationTest):
         refused = await self.get("/mine")
         self.assertEqual((401, "zh:Authentication required"), (refused.status, refused.json["message"]))
         self.assertNotIn("set-cookie", refused.headers)
+
+
+class LanguageInTheAddressTest(ApplicationTest):
+    async def test_an_address_without_a_language_is_in_the_default_one(self) -> None:
+        """Whatever the browser prefers: the same address must not be another page for another visitor."""
+        self.speak_languages(use_i18n_path=True)
+
+        @self.app.get("/page")
+        async def page(request):
+            return json([request.ctx.locale, gettext("Save")])
+
+        self.assertEqual(["en", "en:Save"], (await self.get("/page", "zh")).json)
 
 
 class CurrentLanguageTest(ApplicationTest):

@@ -249,8 +249,8 @@ class SessionData(MsgspecModel, kw_only=True):
         return not self.is_authenticated()
 
 
-#: Where the Session middleware leaves what it read for this request.
-_FETCHED = "_oldman_fetched_session"
+#: Where the Session middleware leaves what it read for this request, followed by the name of the session.
+_FETCHED_PREFIX = "_oldman_fetched_"
 
 
 @dataclass(slots=True)
@@ -280,13 +280,14 @@ def attached_session(request: Any) -> Any:
     看一眼不算读过：不会为访客新建空会话，回应时也不必比较它有没有改动。要读写会话内容，用 ``request.ctx.session``。
     """
     ctx = existing_context(request)
-    if ctx is None:
-        return None
-    written = vars(ctx)
+    written = {} if ctx is None else vars(ctx)
     session = written.get("session")
-    if session is None and (fetched := written.get(_FETCHED)) is not None:
+    if session is not None:
+        return session
+    fetched = written.get(f"{_FETCHED_PREFIX}session")
+    if fetched is not None:
         return fetched.look()
-    return session
+    return None
 
 
 @dataclass(slots=True)
@@ -341,6 +342,7 @@ class DefaultSessionInterface:
         self.session_name = session_name
         #: The private request-context attribute for this session name.
         self.state_name = f"{self._state_prefix}{session_name}"
+        self._fetched_name = f"{_FETCHED_PREFIX}{session_name}"
         self.redis_alias = redis_alias
         self.session_model = session_model
         self._data_decoder = msgspec.msgpack.Decoder(type=self.session_model)
@@ -357,7 +359,7 @@ class DefaultSessionInterface:
     async def fetch(self, request: Request, sid: str) -> None:
         """Read what is stored for the session ID in this request's cookie; it is decoded when somebody reads the session."""
         (payload,) = await self._reads.mget(self._get_session_key(sid))
-        setattr(request.ctx, _FETCHED, _FetchedSession(self._decode_snapshot, sid, payload))
+        setattr(request.ctx, self._fetched_name, _FetchedSession(self._decode_snapshot, sid, payload))
 
     async def open(self, request: Request) -> SessionData:
         """Load a typed session and attach it to the current request context."""
@@ -370,7 +372,7 @@ class DefaultSessionInterface:
     def session_of(self, request: Request) -> SessionData:
         """Attach the stored session of this request, or a new anonymous one that is stored once something is written to it."""
         written = vars(request.ctx)
-        fetched: _FetchedSession | None = written.get(_FETCHED)
+        fetched: _FetchedSession | None = written.get(self._fetched_name)
         if fetched is None and request.cookies.get(self.cookie_name):
             raise AttributeError("The session of this request has not been read yet: the Session middleware does that")
         data = None if fetched is None else fetched.look()
@@ -401,7 +403,7 @@ class DefaultSessionInterface:
         if ctx is None:
             return True
         written = vars(ctx)
-        if (fetched := written.get(_FETCHED)) is not None and fetched.invalid:
+        if (fetched := written.get(self._fetched_name)) is not None and fetched.invalid:
             return False
         data = written.get(self.session_name)
         if data is None:
@@ -417,7 +419,7 @@ class DefaultSessionInterface:
         Corrupt session data is invalidated instead of recovered. A user whose value raced with
         this deletion can authenticate again.
         """
-        fetched: _FetchedSession | None = vars(request.ctx).get(_FETCHED)
+        fetched: _FetchedSession | None = vars(request.ctx).get(self._fetched_name)
         if fetched is not None and fetched.invalid:
             fetched.invalid = False
             await (await self._get_redis()).delete(self._get_session_key(fetched.sid))

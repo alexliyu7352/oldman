@@ -221,6 +221,49 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         assert state is not None
         return state.sid
 
+    async def test_two_sessions_on_one_application_keep_their_own_data(self) -> None:
+        """A shop's basket beside the sign-in: each has its cookie, its model, and its place on the request."""
+        basket = DefaultSessionInterface(
+            prefix="basket:", user_prefix="basket-user:", cookie_name="basket-id", session_name="basket", session_model=OtherSessionData
+        )
+        for interfaces in ((basket, self.interface), (self.interface, basket)):
+            app = OldmanServer(f"two_sessions_{interfaces[0].session_name}_first")
+            self.addCleanup(OldmanServer.unregister_app, app)
+            for interface in interfaces:
+                Session(app, interface)
+            install_authentication(app, (SessionAuthentication(),), session_enabled=True)
+
+            @app.get("/fill")
+            async def fill(request):
+                request.ctx.basket.label = "tea"
+                return text("ok")
+
+            @app.get("/show")
+            async def show(request):
+                return text(f"{request.ctx.user.username} {request.ctx.session.username} {request.ctx.basket.label}")
+
+            member = f"{self.interface.cookie_name}={await self.interface.login(AdminSessionData(user_id=5, is_active=True, username='mia'))}"
+            _request, answer = await app.async_test_client.get("/fill", headers={"cookie": member})
+            cookies = f"{member}; {basket.cookie_name}={answer.cookies.get(basket.cookie_name)}"
+            _request, answer = await app.async_test_client.get("/show", headers={"cookie": cookies})
+            self.assertEqual("mia mia tea", answer.text)
+
+    async def test_after_signing_out_the_same_request_belongs_to_nobody(self) -> None:
+        app = OldmanServer("signed_out_in_the_request")
+        self.addCleanup(OldmanServer.unregister_app, app)
+        Session(app, self.interface)
+        install_authentication(app, (SessionAuthentication(),), session_enabled=True)
+
+        @app.get("/leave")
+        async def leave(request):
+            before = request.ctx.user.username
+            await Session.logout_session(request)
+            return text(f"{before}, then {request.ctx.user.username or 'nobody'}")
+
+        member = f"{self.interface.cookie_name}={await self.interface.login(AdminSessionData(user_id=5, is_active=True, username='mia'))}"
+        _request, answer = await app.async_test_client.get("/leave", headers={"cookie": member})
+        self.assertEqual("mia, then nobody", answer.text)
+
     async def test_unknown_sid_is_rotated_without_writing_an_unchanged_session(self) -> None:
         """An attacker-provided missing SID is neither reused nor eagerly persisted."""
         request = self.request({self.interface.cookie_name: "attacker-controlled"})
