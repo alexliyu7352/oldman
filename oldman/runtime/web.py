@@ -31,7 +31,6 @@ from oldman.runtime.discovery import get_service_definition, load_service_class
 from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
-from oldman.web.context import Request
 from oldman.web.errors import ErrorPageHandler
 from oldman.web.routing import _register_pending_routes
 from oldman.web.session import SessionData, session
@@ -99,7 +98,6 @@ class WebApplication(BaseApplication):
         settings = self.bootstrap_context.settings
         self._app = OldmanServer(
             self.app_name,
-            request_class=Request,
             error_handler=ErrorPageHandler(),
             strict_slashes=True,
             configure_logging=False,

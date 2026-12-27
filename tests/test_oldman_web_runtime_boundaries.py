@@ -338,18 +338,15 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                 [cast(Any, getattr(middleware, "func", middleware)).__name__ for middleware in web_app.request_middleware],
             )
             self.assertEqual(1, len(web_app.response_middleware))
+            # A session is read on demand, so the request class is ours. It adds a context and nothing else: overriding
+            # any other member of the server's Request would take the native host off its fast path.
+            self.assertEqual({"make_context"}, {name for name in vars(web_app.request_class) if not name.startswith("__")})
+            self.assertEqual((Request,), web_app.request_class.__bases__)
         finally:
             OldmanServer.unregister_app(web_app)
 
-    def _assert_request_class_adds_only_a_context(self, web_app: OldmanServer) -> None:
-        self.assertEqual({"make_context"}, {name for name in vars(web_app.request_class) if not name.startswith("__")})
-        self.assertEqual((Request,), web_app.request_class.__bases__)
-
     def test_language_paths_need_no_request_class_of_their_own(self) -> None:
-        """With i18n paths on, a path rewriter removes the language prefix.
-
-        请求类只多一个 ``make_context``：再覆写服务器 Request 的别的成员，原生主机就用不上快速路径。
-        """
+        """With i18n paths on, a path rewriter removes the language prefix."""
         self.settings.i18n.use_i18n_path = True
         self.settings.web.static.url = ""
         self.settings.web.media.url = ""
@@ -359,7 +356,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             web_app = application.create_app()
 
         try:
-            self._assert_request_class_adds_only_a_context(web_app)
+            self.assertIs(Request, web_app.request_class)
             self.assertEqual([rewrite_language_prefix], web_app.path_rewriters)
         finally:
             OldmanServer.unregister_app(web_app)
@@ -730,7 +727,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                             application.run()
 
     def test_the_default_app_meets_the_native_fast_path_conditions(self) -> None:
-        """The native host keeps its fast path only for a request class that adds nothing but its context, the server's router and app class, TouchUp, no parameterized http signals.
+        """The native host keeps its fast path only for the server's request class, or one that adds nothing but its context, the server's router and app class, TouchUp, no parameterized http signals.
 
         每一条不满足都让每个请求多花几微秒；原生主机启动时会记一条 INFO 说明原因。这里按服务器的条件逐条断言框架的默认应用。
         """
@@ -742,7 +739,8 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             web_app = application.create_app()
 
         try:
-            self._assert_request_class_adds_only_a_context(web_app)
+            # Nothing of this app is worked out on demand, and a context of ours would cost every request that writes on it.
+            self.assertIs(Request, web_app.request_class)
             self.assertIs(Router, type(web_app.router))
             self.assertIs(OldmanServer, type(web_app))
             # Unset until startup, when it becomes True unless debug mode turns it off.

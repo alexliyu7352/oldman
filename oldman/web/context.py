@@ -52,6 +52,8 @@ def on_first_read(app: OldmanServer, name: str, work_out: Callable[[Any], Any], 
     """``request.ctx.<name>`` is ``work_out(request)``, asked for when it is first read and then kept on the context.
 
     ``keep=False``：每次读都重新问，也不算有人写过。
+
+    要在服务开始接请求之前登记（``init()``，或 ``before_server_start`` 监听器）：原生主机启动时读一次请求类，之后才第一次登记的值读不到。
     """
 
     def work_out_and_keep(request: Any) -> Any:
