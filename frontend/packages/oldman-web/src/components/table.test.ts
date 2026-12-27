@@ -1029,6 +1029,45 @@ describe("Table", () => {
     expect(atMount).toEqual([true, false]);
   });
 
+  it("gives a new page the columns chosen while the old rows were still unmounting", async () => {
+    window.localStorage.clear();
+    let choose = (): void => undefined;
+    class SlowCell extends Component {
+      static readonly componentName = "json-probe";
+
+      override async unmount(): Promise<void> {
+        await Promise.resolve();
+        choose();
+      }
+    }
+    const html = `<div data-om-table-partial><table><tbody data-om-table-body><tr data-om-table-row>
+      <td data-om-column="id">1</td><td data-om-column="name"><b data-om-component="json-probe">Alpha</b></td></tr></tbody></table></div>`;
+
+    for (const format of ["json", "html"]) {
+      document.body.innerHTML = remoteJsonTableMarkup().replace('data-om-table-format="json"', format === "json" ? 'data-om-table-format="json"' : "");
+      const registry = new ComponentRegistry();
+      registry.register(Table);
+      registry.register(SlowCell);
+      const manager = new ComponentManager({ registry });
+      await manager.mount(document);
+      try {
+        const table = manager.get<Table>("[data-om-component='table']")!;
+        const payload = jsonTablePayload({ component: "json-probe" });
+        Object.assign(table.http, { getJson: vi.fn().mockResolvedValue(payload), html: vi.fn().mockResolvedValue(html) });
+        await table.refresh("/streams?page=1");
+        choose = () => table.setColumnVisible("name", false);
+        await table.refresh("/streams?page=2");
+        const cells = Array.from(document.querySelectorAll<HTMLElement>("[data-om-column='name']"), (cell) => cell.hidden);
+        expect([format, new Set(cells)]).toEqual([format, new Set([true])]);
+      } finally {
+        choose = () => undefined;
+        await manager.unmount(document);
+        document.body.replaceChildren();
+        window.localStorage.clear();
+      }
+    }
+  });
+
   it("keeps the latest JSON response when requests resolve out of order", async () => {
     document.body.innerHTML = remoteJsonTableMarkup();
     const root = document.querySelector<HTMLElement>("[data-om-component='table']")!;

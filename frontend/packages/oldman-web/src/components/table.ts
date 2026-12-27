@@ -684,10 +684,9 @@ export class Table extends Component {
       selectable
     );
 
-    const content = this.renderJsonRows(payload, rows, selectable);
-    this.applyColumnVisibility(content);
     if (this.manager) await this.unmountDynamicComponents(body);
-    body.replaceChildren(content);
+    body.replaceChildren(this.renderJsonRows(payload, rows, selectable));
+    this.applyColumnVisibility(body);
     this.clearInitialPartialState(partial);
     this.currentPage = payload.pagination.page;
     pageSizeControl.value = String(payload.pagination.page_size);
@@ -811,9 +810,9 @@ export class Table extends Component {
     if (!targetRegion || !remoteRegion) return false;
 
     const nextRegion = remoteRegion.cloneNode(true) as HTMLElement;
-    this.applyColumnVisibility(nextRegion);
     if (this.manager) await this.unmountDynamicComponents(targetRegion);
     targetRegion.replaceWith(nextRegion);
+    this.applyColumnVisibility(nextRegion);
     if (this.manager) await this.mountDynamicComponents(nextRegion);
     return true;
   }
