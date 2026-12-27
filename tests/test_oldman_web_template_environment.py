@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import marshal
 import traceback
 import unittest
 from collections.abc import AsyncIterator, Iterator
@@ -34,6 +35,7 @@ CASES = {
     "what is written as it is": "{% for v in written %}{{ v }}|{% endfor %}{{ yes }}{{ 1.5 }}{{ -3 }}{{ none }}{{ words() }}{{ [unsafe] }}",
     "functions": "{{ kinds.plain(1, b=2) }}{{ kinds.plain(unsafe, b=row.name) }}{{ kinds.plain(*rows[:1], **{'b': 3}) }}{{ kinds.context(1) }}{{ kinds.evaluation() }}{{ kinds.environment() }}{{ kinds.built_in(rows) }}{{ kinds.partial(4) }}{{ kinds.callable(5) }}{{ kinds.marked.method() }}{{ kinds.marked.of_class(6) }}",
     "context of a function inside a loop": "{% for n in rows %}{% set mine = n %}{{ kinds.context(n) }}{% endfor %}{% block inner %}{% set mine = 'b' %}{{ kinds.context(0) }}{% endblock %}",
+    "keywords of Python as arguments": "{% for n in rows %}{{ kinds.keywords(class='x', n=n) }}{% endfor %}{% block kept %}{{ kinds.keywords(for='y') }}{% endblock %}",
     "calls within calls": "{{ kinds.plain(kinds.plain(kinds.plain(1)), b=kinds.context(slow(2))) }}{{ user.method(user.method(name)).upper() }}{{ user.method('x').join(['a', 'b']) }}",
     "async calls": "{{ slow(name) }} {{ slow(slow(name)) }} {{ slow(name) | upper }} {{ (slow(name) ~ '!') }} {{ user.later }} {{ data.later }}",
     "async results in conditions": "{% if slow('') %}yes{% elif slow('x') %}elif{% else %}no{% endif %} {{ 'a' if slow('') else 'b' }}",
@@ -42,6 +44,7 @@ CASES = {
     "loop": "{% for n in rows %}{{ loop.index }}/{{ loop.length }}:{{ n }}{{ loop.cycle('a', 'b') }}{{ loop.changed(n) }}{{ loop.previtem }}{{ loop.nextitem }}{{ ',' if not loop.last }}{% else %}none{% endfor %}",
     "simple loop": "{% for n in rows %}{{ n }}{% endfor %}{% for a, b in pairs %}{{ a }}{{ b }}{% endfor %}{% for n in [] %}{% else %}none{% endfor %}",
     "filtered loop": "{% for n in rows if n > 1 %}{{ n }};{% endfor %}{% for n in rows if n is odd %}{{ loop.index }}{{ n }};{% else %}none{% endfor %}",
+    "condition the loop itself changes": "{% set seen = namespace(n=0) %}{% for n in rows if seen.n < 2 %}{% set seen.n = seen.n + 1 %}{{ loop.index }}{{ n }};{% endfor %}",
     "loop over a generator": "{% for t in things() %}{{ t }}{% endfor %}{% for t in things() %}{{ loop.index }}{{ t }}{{ loop.length }}{% endfor %}",
     "loop over an async iterable": "{% for t in stream() %}{{ t }}{% endfor %}{% for t in stream() if t != 'a' %}{{ loop.index }}{{ t }}{{ loop.last }}{% endfor %}",
     "loop over an awaited list": "{% for t in later_list() %}{{ t }}{% endfor %}{% for t in later_list() %}{{ loop.revindex }}{{ t }}{% endfor %}",
@@ -103,6 +106,11 @@ class Word(str):
         return f"<b>{self}</b>"
 
 
+class Framed(Markup):
+    def __html__(self) -> str:
+        return f"[{self}]"
+
+
 class Number(int):
     def __str__(self) -> str:
         return "<number>"
@@ -147,6 +155,7 @@ KINDS = SimpleNamespace(
     partial=functools.partial("{}{}".format, "<p>"),
     callable=Callable(),
     marked=Marked(),
+    keywords=lambda **keywords: sorted(keywords.items()),
 )
 
 
@@ -162,7 +171,7 @@ def context() -> dict[str, Any]:
         "unsafe": "<i>",
         "row": {"name": "<key>", "items": "never reached", "inner": {"name": "'\"&"}, "nothing": None},
         "odd": Odd(name="<odd>", own="key"),
-        "written": ["<&>'\"", Markup("<br>"), Word("word"), Number(7), 7, True, None, 2.5, "", b"<b>", ["<"]],
+        "written": ["<&>'\"", Markup("<br>"), Framed("<hr>"), Word("word"), Number(7), 7, True, None, 2.5, "", b"<b>", ["<"]],
         "words": lambda: Word("said"),
         "yes": True,
         "kinds": KINDS,
@@ -225,6 +234,12 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 values = {"row": {"name": "<key>"}, "n": 7, "html": Markup("<br>"), "user": User(), "_": lambda text: text}
                 await build(TemplateEnvironment).from_string(source).render_async(values)
 
+    async def test_calls_within_calls_do_not_double_the_code(self) -> None:
+        def size(depth: int) -> int:
+            return len(marshal.dumps(build(TemplateEnvironment).compile("{{ " + "_(" * depth + "1" + ")" * depth + " }}")))
+
+        self.assertLess(size(10), 2 * size(5))
+
     async def test_a_page_arrives_in_one_piece(self) -> None:
         template = build(TemplateEnvironment).get_template("grandchild.html")
         pieces = [piece async for piece in template.generate_async(context())]
@@ -265,10 +280,14 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             yield 1
             raise ValueError
 
-        values = {**context(), "fails": fails, "breaks_off": breaks_off, "breaks_off_at_once": breaks_off_at_once}
+        def refuses() -> None:
+            raise ValueError
+
+        values = {**context(), "fails": fails, "refuses": refuses, "breaks_off": breaks_off, "breaks_off_at_once": breaks_off_at_once}
         for source, line in {
             "first\n{% for n in rows %}\n{{ n }}\n{{ absent }}\n{% endfor %}": 4,
             "\n\n{{ fails() }}": 3,
+            "\n\n{{ refuses() }}": 3,
             "\n\n{{ 1 | fails }}": 3,
             "\n\n{{ fails().name }}": 3,
             "\n\n{% if fails() %}{% endif %}": 3,

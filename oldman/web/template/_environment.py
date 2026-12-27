@@ -149,7 +149,8 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         self.generic_visit(node)
         plain, extended = _call_of("auto_aiter", node.iter), _call_of("AsyncLoopContext", node.iter)
         call = plain or extended
-        if call is None:
+        if call is None or (extended and isinstance(call.args[0], ast.Call)):
+            # ``for x in xs if …`` 又用到 ``loop``：Jinja 把条件放进一个生成器，走到一个元素才问一次，循环体可以改变后面的答案。
             return node
         values = _expression("await _auto_to_list(_v) if hasattr(_v := VALUE, '__aiter__') else _v", call.args[0])
         iterated = values if plain else ast.Call(ast.Name("LoopContext", ast.Load()), [values, *call.args[1:]], [])
