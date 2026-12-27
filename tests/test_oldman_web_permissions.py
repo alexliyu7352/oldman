@@ -64,6 +64,13 @@ class HasPermTest(unittest.TestCase):
             request.ctx.user = RequestUser(id=42, username="customer")
             self.assertFalse(self.check(request, Reports.view))
 
+    def test_a_projects_own_value_called_permissions_is_left_alone(self) -> None:
+        request = request_for(staff(3))
+        request.ctx.permissions = ["reports", "exports", "invoices"]
+        with patch(STORE, AsyncMock(return_value=frozenset({"web_perm_reports.view"}))):
+            self.assertTrue(self.check(request, Reports.view))
+        self.assertEqual(["reports", "exports", "invoices"], request.ctx.permissions)
+
     def test_a_superuser_holds_every_permission_without_a_lookup(self) -> None:
         with patch(STORE, AsyncMock()) as store:
             self.assertTrue(self.check(request_for(RequestUser(id=1, username="root", is_staff=True, is_superuser=True)), Reports.export))

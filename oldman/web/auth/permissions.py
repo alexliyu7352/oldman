@@ -26,6 +26,8 @@ from oldman.i18n import gettext
 from oldman.web.authentication import authenticate_request, request_user
 
 ROLES_APP_LABEL = "roles"
+#: request.ctx attribute: what has been read, and for whom; ``ctx.permissions`` stays free for a project's own.
+_HELD_PERMISSIONS = "_oldman_held_permissions"
 
 
 async def _held_permissions(request: Any, db_manager: DatabaseManager | None = None) -> frozenset[str]:
@@ -37,7 +39,7 @@ async def _held_permissions(request: Any, db_manager: DatabaseManager | None = N
     """
     user = request_user(request)
     # Kept with the user it belongs to: a middleware may check a permission and then put somebody else on the request.
-    known_user, held = vars(request.ctx).get("permissions", (None, frozenset()))
+    known_user, held = vars(request.ctx).get(_HELD_PERMISSIONS, (None, frozenset()))
     if known_user is user:
         return held
     role_ids = user.role_ids
@@ -53,7 +55,7 @@ async def _held_permissions(request: Any, db_manager: DatabaseManager | None = N
             raise ServiceUnavailable(gettext("The permission store is unavailable", request=request)) from exc
     else:
         held = frozenset()
-    request.ctx.permissions = (user, held)
+    setattr(request.ctx, _HELD_PERMISSIONS, (user, held))
     return held
 
 
