@@ -9,6 +9,7 @@ from oldman_server import Request
 
 from oldman.i18n.utils import split_language_from_path
 from oldman.logging import logger
+from oldman.web.request import existing_context
 
 
 def rewrite_language_prefix(request: Request) -> str | None:
@@ -43,6 +44,8 @@ def path_in_language(path: str, language: str | None) -> str:
 
     只处理站内路径：完整网址、``//`` 开头的地址，以及已经带语言前缀的路径都原样返回。
     """
+    if not language:
+        return path
     # Imported here: tests and the service replace the module's translation object.
     from oldman.web.i18n.translation import translation
 
@@ -60,7 +63,7 @@ def localized_path(request: Any, path: str) -> str:
 
     路径模式下语言只来自地址的前缀，不看 cookie：发给浏览器的站内地址不带前缀，下一页就变回默认语言。请求没有前缀时原样返回。
     """
-    return path_in_language(path, getattr(getattr(request, "ctx", None), "detected_lang", None))
+    return path_in_language(path, getattr(existing_context(request), "detected_lang", None))
 
 
 __all__ = ["localized_path", "path_in_language", "rewrite_language_prefix"]

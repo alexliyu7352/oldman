@@ -137,14 +137,12 @@ def request_user(request: Any) -> RequestUser | AnonymousUser:
 def record_authentication(request: Any, authentication: Authentication | None) -> None:
     """Set ``request.ctx.user`` and ``request.ctx.auth`` from one authentication, or anonymous.
 
-    To recognize callers in a way of its own, a project writes a method and lists it in
-    ``web.auth.authenticators``; without sessions the permission checks ask the methods and
-    do not look for what a middleware recorded here.
+    What is on the request already counts as the answer: every permission check goes by it, whoever
+    wrote it, and asks no method. So a middleware can turn away or replace the caller for the whole request.
     """
     ctx = request.ctx
     ctx.user = ANONYMOUS_USER if authentication is None else authentication.user
     ctx.auth = authentication
-    ctx.authentication_asked = True  # the answer of every configured method, not only of the session
 
 
 def exempt_from_csrf(request: Any) -> bool:

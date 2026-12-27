@@ -8,27 +8,36 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Collection
-from functools import lru_cache, wraps
+from functools import wraps
 from types import CoroutineType
 from typing import Any
 
-from oldman_server import json, text
+from oldman_server import text
 
 from oldman.i18n import gettext
-from oldman.i18n.translations import TranslationCatalog, current_translations
+from oldman.i18n.translations import current_translations
 from oldman.utils.decorators import is_method, optional_arguments
-from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import ANONYMOUS_USER, HTTP_BASIC_METHOD, Authentication, http_basic_challenge, recognize
 from oldman.web.http import (
     ResponseMode,
     authentication_required_response,
+    authentication_required_text,
     permission_denied_response,
     resolve_response_mode,
 )
+from oldman.web.request import existing_context
 
 #: Given the request and how it authenticated (None: no way at all), the answer that turns it away - a
 #: response or a coroutine of one - or None to let it through.
 type Refusal = Callable[[Any, Authentication | None], Any]
+
+
+def _current_user(request: Any, auth: Authentication | None) -> Any:
+    """The user on the request, as everything else reads it, whoever wrote it there; else the one just recognized."""
+    user = getattr(existing_context(request), "user", None)
+    if user is not None:
+        return user
+    return ANONYMOUS_USER if auth is None else auth.user
 
 
 def _guard(handler: Callable[..., Any], refuse: Refusal, *, user_keyword: str | None = None) -> Callable[..., Any]:
@@ -40,23 +49,26 @@ def _guard(handler: Callable[..., Any], refuse: Refusal, *, user_keyword: str | 
     position = 1 if is_method(handler) else 0
 
     def guarded(*args: Any, **kwargs: Any) -> Any:
-        request = args[position]
+        try:
+            request = args[position]
+        except IndexError:
+            request = kwargs["request"]
         auth = recognize(request)
         if auth is not None and not isinstance(auth, Authentication):
-            return recognized_later(auth, args, kwargs)
+            return recognized_later(request, auth, args, kwargs)
         answer = refuse(request, auth)
         if answer is not None:
             return answer if type(answer) is CoroutineType else _answered(answer)
-        if user_keyword is not None and auth is not None:
-            kwargs[user_keyword] = auth.user.id
+        if user_keyword is not None:
+            kwargs[user_keyword] = _current_user(request, auth).id
         return handler(*args, **kwargs)
 
-    async def recognized_later(pending: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+    async def recognized_later(request: Any, pending: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
         auth = await pending
-        answer = refuse(args[position], auth)
+        answer = refuse(request, auth)
         if answer is None:
             if user_keyword is not None:
-                kwargs[user_keyword] = auth.user.id
+                kwargs[user_keyword] = _current_user(request, auth).id
             answer = handler(*args, **kwargs)
         return await answer if inspect.isawaitable(answer) else answer
 
@@ -85,7 +97,7 @@ def _user_required(
     """Require a signed-in user; ``lacks(request, user)`` then names what the user is missing, or None."""
 
     def refuse(request: Any, auth: Authentication | None) -> Any:
-        user = ANONYMOUS_USER if auth is None else auth.user
+        user = _current_user(request, auth)
         if not user.is_authenticated:
             return authentication_required_response(request, resolve_response_mode(request, response_mode), login_url=login_url)
         message = None if lacks is None else lacks(request, user)
@@ -139,16 +151,6 @@ def _superuser_required(
     return _user_required(login_url, response_mode, user_keyword, lacks=lacks)
 
 
-@lru_cache(maxsize=64)
-def _credential_required_payload(catalog: TranslationCatalog | None) -> str:
-    """The JSON of a 401 for a program, in the language of the catalog this request has bound; written once per language."""
-    del catalog
-    payload = DefaultApiResponse(error_code=ApiErrorCode.AUTHENTICATION_REQUIRED, message=gettext("Authentication required"))
-    body = json(payload.to_dict()).body
-    assert body is not None
-    return body.decode()
-
-
 def _authenticated_by(
     *methods: str,
     callers: Collection[str] | None = None,
@@ -182,7 +184,7 @@ def _authenticated_by(
                 return authentication_required_response(request, resolve_response_mode(request, mode), login_url=login_url)
             # Asking for Basic credentials is what makes a browser show its sign-in prompt.
             headers = {"WWW-Authenticate": http_basic_challenge()} if challenges_basic else None
-            return text(_credential_required_payload(current_translations.get()), 401, headers, "application/json")
+            return text(authentication_required_text(current_translations.get(), None), 401, headers, "application/json")
         if auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers):
             return None
         return permission_denied_response(request, resolve_response_mode(request, mode))

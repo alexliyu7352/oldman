@@ -13,6 +13,7 @@ from oldman_server import OldmanServer
 from oldman_server.response import json, text
 
 import oldman.conf as conf
+from oldman.auth import Permission, PermissionSet
 from oldman.conf.schemas import DefaultSettings
 from oldman.web.authentication import (
     ANONYMOUS_USER,
@@ -27,6 +28,7 @@ from oldman.web.authentication import (
     resolve_authenticators,
     user_from_session,
 )
+from oldman.web.request import existing_context
 from oldman.web.session import SessionData
 from tests.test_backend_http_view import make_request as view_request
 from tests.test_oldman_web_auth_decorators import make_request as decorator_request
@@ -56,6 +58,15 @@ class NeverAuthentication:
     async def authenticate(self, request: Any) -> Authentication | None:
         del request
         return None
+
+
+class UnaskedAuthentication:
+    """A method that must not be asked."""
+
+    name = "unasked"
+
+    def authenticate(self, request: Any) -> None:
+        raise AssertionError(f"asked about {request}")
 
 
 class CountingAuthentication(HeaderAuthentication):
@@ -239,7 +250,7 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual((403, 2), (refused.status, method.asked))
 
     def test_a_refused_request_is_left_untouched(self) -> None:
-        from oldman.web.auth import authenticated_by
+        from oldman.web.auth import api_login_required, authenticated_by
 
         class PlainHeaderAuthentication:
             name = "header"
@@ -251,21 +262,30 @@ class PipelineTest(unittest.TestCase):
             with self.subTest(method=type(method).__name__):
                 app = OldmanServer(f"authentication_refused_{number}")
                 install_authentication(app, (method,), session_enabled=False)
-                recorded: list[list[str]] = []
+                recorded: list[list[str] | None] = []
 
                 @app.get("/callers")
                 @authenticated_by("header")
                 async def callers(request):
                     return json({"user": request.ctx.user.id})
 
+                @app.get("/mine")
+                @api_login_required
+                async def mine(request):
+                    return json({"user": request.ctx.user.id})
+
                 @app.on_response
                 async def note(request, response, recorded=recorded):
                     del response
-                    recorded.append(sorted(vars(request.ctx)))
+                    context = existing_context(request)
+                    recorded.append(None if context is None else sorted(vars(context)))
 
-                admitted, refused = self.serve(app, {"url": "/callers", "headers": {"x-test-user": "1"}}, {"url": "/callers"})
-                self.assertEqual((200, 401, "application/json"), (admitted.status, refused.status, refused.content_type))
-                self.assertEqual([["auth", "authentication_asked", "user"], []], recorded)
+                for url in ("/callers", "/mine"):
+                    recorded.clear()
+                    with patch.dict(conf.__dict__, {"settings": DefaultSettings()}):
+                        admitted, refused = self.serve(app, {"url": url, "headers": {"x-test-user": "1"}}, {"url": url})
+                    self.assertEqual((200, 401, "application/json"), (admitted.status, refused.status, refused.content_type))
+                    self.assertEqual([["auth", "user"], None], recorded)
 
     def test_a_program_is_refused_in_the_language_of_its_request(self) -> None:
         from pathlib import Path
@@ -402,6 +422,65 @@ class DecoratedViewTest(unittest.TestCase):
                 self.assertEqual(401, run_async(decorated(anonymous)).status)
                 self.assertEqual(b"in", run_async(decorated(authenticated_by_header(decorator_request()))).body)
 
+    def test_a_request_built_by_hand_is_who_its_context_says(self) -> None:
+        """A project's unit test puts the user on ``ctx`` and calls the view; no method is asked, and headers are not needed."""
+        from oldman.web import HTTPMethodView
+        from oldman.web.auth import authenticated_by, login_required, staff_required
+
+        @staff_required(response_mode="json")
+        async def staff_page(request):
+            return request.ctx.user.id
+
+        @login_required(response_mode="json", user_keyword="user_id")
+        async def own_page(request, user_id: int):
+            return user_id
+
+        @authenticated_by("header")
+        async def callers(request):
+            return request.ctx.auth.method
+
+        class View(HTTPMethodView):
+            require_authenticated = True
+            response_mode = "json"
+
+            async def get(self, request):
+                return self.is_authenticated(request)
+
+        configured = OldmanServer("authentication_by_hand")
+        install_authentication(configured, (UnaskedAuthentication(),), session_enabled=False)
+        applications = {"no application": {}, "configured": {"app": configured}, "bare": {"app": OldmanServer("authentication_by_hand_bare")}}
+        for name, more in applications.items():
+
+            def built(more=more, **ctx: Any) -> Any:
+                return SimpleNamespace(method="GET", path="/", args={}, query_string="", ctx=SimpleNamespace(**ctx), **more)
+
+            async def status(answer: Any) -> Any:
+                found = await answer
+                return getattr(found, "status", found)
+
+            with self.subTest(application=name):
+                self.assertEqual(7, asyncio.run(status(staff_page(built(user=STAFF)))))
+                self.assertEqual(7, asyncio.run(status(own_page(built(user=STAFF)))))
+                self.assertIs(True, asyncio.run(status(View.as_view()(built(user=STAFF)))))
+                self.assertEqual("header", asyncio.run(status(callers(built(user=STAFF, auth=Authentication("header", STAFF))))))
+                self.assertEqual(401, asyncio.run(status(staff_page(built(user=ANONYMOUS_USER)))))
+                self.assertEqual(401, asyncio.run(status(View.as_view()(built()))))
+
+    def test_the_request_may_be_passed_by_name(self) -> None:
+        from oldman.web.auth import login_required
+
+        @login_required(response_mode="json")
+        async def page(request):
+            return request.ctx.user.id
+
+        class View:
+            @login_required(response_mode="json")
+            async def get(self, request):
+                return request.ctx.user.id
+
+        request = SimpleNamespace(ctx=SimpleNamespace(user=STAFF), headers={}, args={})
+        self.assertEqual((7, 7), (asyncio.run(page(request=request)), asyncio.run(View().get(request=request))))
+
     def test_the_headers_are_looked_up_and_never_copied(self) -> None:
         from oldman.web.auth import api_login_required, login_required
         from oldman.web.http import resolve_response_mode
@@ -419,6 +498,111 @@ class DecoratedViewTest(unittest.TestCase):
             ("json", "a b", True, False),
             (resolve_response_mode(request), bearer_credential(request), request_accepts_json(request), request_sends_json(request)),
         )
+
+
+class UserWrittenByTheProjectTest(unittest.TestCase):
+    """A project may put a user on the request itself; every check goes by what is written there."""
+
+    OTHER = RequestUser(id=42, username="customer")
+    ROOT = RequestUser(id=7, username="root", is_staff=True, is_superuser=True)
+
+    class Orders(PermissionSet, namespace="written_orders"):
+        view = Permission("View orders")
+
+    def setUp(self) -> None:
+        self.enterContext(patch.dict(conf.__dict__, {"settings": DefaultSettings()}))
+
+    def answers(self, methods: tuple[Any, ...], middleware: Any, *, session_enabled: bool = True) -> dict[str, Any]:
+        """Each kind of check, asked by somebody whose session and whose header both name a superuser."""
+        from oldman.web.auth import has_perm, login_required, staff_required
+        from oldman.web.http import HTTPMethodView
+
+        self.number = getattr(self, "number", 0) + 1
+        app = OldmanServer(f"authentication_written_{self.number}")
+        if session_enabled:
+
+            @app.on_request
+            async def open_session(request):
+                request.ctx.session = SessionData(user_id=3, username="alice", is_active=True, is_staff=True, is_superuser=True)
+
+        install_authentication(app, methods, session_enabled=session_enabled)
+        app.register_middleware(middleware, "request")
+
+        @app.get("/login")
+        @login_required(response_mode="json", user_keyword="user_id")
+        async def login(request, user_id: int):
+            return json([user_id, request.ctx.user.id])
+
+        @app.get("/staff")
+        @staff_required(response_mode="json")
+        async def staff(request):
+            return json("in")
+
+        @app.get("/perm")
+        async def perm(request):
+            return json(await has_perm(request, self.Orders.view))
+
+        class View(HTTPMethodView):
+            require_authenticated = True
+            response_mode = "json"
+
+            async def get(self, request):
+                return json(request.ctx.user.id)
+
+        app.add_route(View.as_view(), "/view")
+        answers = PipelineTest.serve(
+            self, app, *({"url": f"/{name}", "headers": {"x-test-user": "1"}} for name in ("login", "staff", "perm", "view"))
+        )
+        return {
+            name: answer.json if answer.status == 200 else answer.status
+            for name, answer in zip(("login", "staff", "perm", "view"), answers, strict=True)
+        }
+
+    COMBINATIONS = {
+        "session": ((SessionAuthentication(),), True),
+        "session, header": ((SessionAuthentication(), HeaderAuthentication(ROOT)), True),
+        "header, session": ((HeaderAuthentication(ROOT), SessionAuthentication()), True),
+        "header beside a session it does not list": ((HeaderAuthentication(ROOT),), True),
+        "header": ((HeaderAuthentication(ROOT),), False),
+    }
+
+    def test_without_such_a_middleware_everybody_is_let_in(self) -> None:
+        for name, (methods, session_enabled) in self.COMBINATIONS.items():
+            with self.subTest(methods=name):
+                found = self.answers(methods, lambda request: None, session_enabled=session_enabled)
+                self.assertEqual(("in", True), (found["staff"], found["perm"]))
+                self.assertEqual([found["view"]] * 2, found["login"])
+
+    def test_a_middleware_that_makes_the_caller_anonymous_is_obeyed(self) -> None:
+        def suspend(request):
+            request.ctx.user = ANONYMOUS_USER
+
+        for name, (methods, session_enabled) in self.COMBINATIONS.items():
+            with self.subTest(methods=name):
+                self.assertEqual(
+                    {"login": 401, "staff": 401, "perm": False, "view": 401}, self.answers(methods, suspend, session_enabled=session_enabled)
+                )
+
+    def test_a_middleware_that_answers_for_another_user_is_obeyed(self) -> None:
+        def impersonate(request):
+            request.ctx.user = self.OTHER
+
+        for name, (methods, session_enabled) in self.COMBINATIONS.items():
+            with self.subTest(methods=name):
+                self.assertEqual(
+                    {"login": [42, 42], "staff": 403, "perm": False, "view": 42}, self.answers(methods, impersonate, session_enabled=session_enabled)
+                )
+
+    def test_a_middleware_may_refuse_what_the_methods_recognized(self) -> None:
+        async def refuse(request):
+            self.assertIsNotNone(await authenticate_request(request))
+            record_authentication(request, None)
+
+        for name, (methods, session_enabled) in self.COMBINATIONS.items():
+            with self.subTest(methods=name):
+                self.assertEqual(
+                    {"login": 401, "staff": 401, "perm": False, "view": 401}, self.answers(methods, refuse, session_enabled=session_enabled)
+                )
 
 
 class PermissionsReadTheRequestUserTest(unittest.TestCase):

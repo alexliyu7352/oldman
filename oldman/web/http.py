@@ -10,18 +10,19 @@ from functools import lru_cache
 from typing import Any, Literal
 from urllib.parse import quote
 
-from oldman_server import json, redirect, text
+from oldman_server import Request, json, redirect, text
 from oldman_server.exceptions import Forbidden
 from oldman_server.views import HTTPMethodView as ServerHTTPMethodView
 
 import oldman.conf as conf
 from oldman.i18n import gettext
+from oldman.i18n.translations import TranslationCatalog, current_translations
 from oldman.i18n.utils import original_request_path
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import authenticate_request, request_user
 from oldman.web.errors import render_html_error_response
-from oldman.web.i18n.paths import localized_path
-from oldman.web.request import bearer_credential, get_arg, request_accepts_json, request_header
+from oldman.web.i18n.paths import localized_path, path_in_language
+from oldman.web.request import bearer_credential, existing_context, get_arg, request_accepts_json, request_header
 
 ResponseMode = Literal["auto", "html", "json"]
 
@@ -34,9 +35,10 @@ def resolve_response_mode(request: Any, default: ResponseMode = "auto") -> Liter
     出示了 Bearer 令牌的请求来自 API 客户端:令牌过期时它要的是 JSON 401,不是跳转到登录页的 302。
     只认 Bearer,不认任意 Authorization——代理在测试站前面加的 HTTP Basic 不该把整站变成 JSON。
     """
-    value = str(get_arg(getattr(request, "args", None), "response_mode", "") or "").lower()
-    if value in {"html", "json"}:
-        return value  # type: ignore[return-value]
+    if not isinstance(request, Request) or request.query_string:  # reading ``args`` parses them, also when there are none
+        value = str(get_arg(getattr(request, "args", None), "response_mode", "") or "").lower()
+        if value in {"html", "json"}:
+            return value  # type: ignore[return-value]
     if default in {"html", "json"}:
         return default  # type: ignore[return-value]
     if bearer_credential(request) is not None:
@@ -61,10 +63,11 @@ def build_login_url(request: Any, login_url: str | None = None) -> str:
 
 
 @lru_cache(maxsize=256)  # one entry per language and login page
-def _sign_in_payload(message: str, login_url: str) -> str:
-    """The JSON of a 401 that names the login page."""
-    payload = DefaultApiResponse(error_code=ApiErrorCode.AUTHENTICATION_REQUIRED, message=message, data={"login_url": login_url})
-    body = json(payload.to_dict()).body
+def authentication_required_text(catalog: TranslationCatalog | None, login_url: str | None) -> str:
+    """The JSON of a 401 in the language of ``catalog``, written once; without ``login_url`` it answers a program."""
+    message = "Authentication required" if catalog is None else catalog.gettext("Authentication required")
+    data = {} if login_url is None else {"login_url": login_url}
+    body = json(DefaultApiResponse(error_code=ApiErrorCode.AUTHENTICATION_REQUIRED, message=message, data=data).to_dict()).body
     assert body is not None
     return body.decode()
 
@@ -82,7 +85,12 @@ def authentication_required_response(
     if login_url is None:
         login_url = conf.settings.web.account.login_url
     if response_mode == "json" or str(request_header(request, "x-requested-with") or "").lower() == "xmlhttprequest":
-        body = _sign_in_payload(gettext("Authentication required", request=request), localized_path(request, login_url))
+        # The request's own catalog and language, as gettext(request=...) and localized_path() find them.
+        ctx = existing_context(request)
+        catalog = getattr(ctx, "translations", None)
+        if catalog is None:
+            catalog = current_translations.get()
+        body = authentication_required_text(catalog, path_in_language(login_url, getattr(ctx, "detected_lang", None)))
         return text(body, status=401, content_type="application/json")
     return redirect(build_login_url(request, login_url), status=302)
 

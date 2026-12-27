@@ -36,6 +36,15 @@ def iter_args(args: object) -> list[tuple[str, object]]:
     return [(key, first_arg_value(value)) for key, value in items()]
 
 
+def existing_context(request: Any) -> Any:
+    """``request.ctx`` if somebody has already put something there, else None; looking does not make one.
+
+    没有 ``ctx`` 就没有人写过什么。只为了看一眼就读 ``request.ctx`` 会当场建立一个，比查请求头还贵，
+    而没带凭据的请求多半只为得到 401。oldman-server 有了公开的查法之后，``_ctx`` 换成那个。
+    """
+    return request._ctx if isinstance(request, Request) else getattr(request, "ctx", None)
+
+
 def request_header(request: Any, name: str) -> str | None:
     """One header of a request, or None; also for a request built by hand that has no headers.
 
