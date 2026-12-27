@@ -21,7 +21,7 @@ from oldman.logging import logger
 from oldman.utils.singleton import singleton
 from oldman.web.context import on_first_read
 from oldman.web.i18n.assets import direct_flag_url
-from oldman.web.request import query_args
+from oldman.web.request import existing_context, query_args
 from oldman.web.template_globals import template_globals
 
 
@@ -266,8 +266,10 @@ def language_registry(request: Any = None) -> LanguageRegistry:
         registry = LanguageRegistry(config.languages)
         if registry:
             return registry
-    fallback = str(getattr(getattr(request, "ctx", None), "locale", "") or config.default_language or "en")
-    return _only_language(fallback)
+    # Nothing works a locale out here, so there is one only if the project wrote it; asking for it otherwise raises inside.
+    context = existing_context(request)
+    written = None if context is None else vars(context).get("locale")
+    return _only_language(str(written or config.default_language or "en"))
 
 
 @lru_cache(maxsize=16)
