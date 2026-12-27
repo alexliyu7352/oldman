@@ -18,6 +18,7 @@ import oldman.conf as conf
 from oldman.i18n import gettext
 from oldman.web.html import html_attrs
 from oldman.web.package_data import package_template_dir
+from oldman.web.template._environment import TemplateEnvironment
 from oldman.web.template.i18n_extension import I18nExtension
 from oldman.web.template_globals import template_globals
 
@@ -147,7 +148,7 @@ def app_template_environment(app: Any) -> Environment:
     """
     environment = getattr(app.ctx, "template_environment", None)
     if environment is None:
-        environment = Environment(autoescape=select_autoescape(), enable_async=True)
+        environment = TemplateEnvironment(autoescape=select_autoescape(), enable_async=True)
         install_template_loaders(environment, project_template_dir())
         template_globals(environment)["url_for"] = app.url_for
         app.ctx.template_environment = environment
@@ -174,7 +175,7 @@ def get_template_environment(owner: Any = None) -> Environment:
 @lru_cache(maxsize=1)
 def default_template_environment() -> Environment:
     """Create async component template environment for tests and no-app rendering."""
-    environment = Environment(
+    environment = TemplateEnvironment(
         loader=build_template_loader(),
         autoescape=select_autoescape(["html", "xml"]),
         enable_async=True,

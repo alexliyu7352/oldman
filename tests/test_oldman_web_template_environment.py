@@ -1,0 +1,157 @@
+"""Templates render the same as with Jinja's own asynchronous environment, and wait only for what has to be waited for."""
+
+from __future__ import annotations
+
+import traceback
+import unittest
+from collections.abc import AsyncIterator, Iterator
+from types import CodeType, SimpleNamespace
+from typing import Any
+
+from jinja2 import DictLoader, Environment, StrictUndefined, UndefinedError, select_autoescape
+
+from oldman.web.template._environment import TemplateEnvironment
+
+TEMPLATES = {
+    "layout.html": "<title>{% block title %}Site{% endblock %}</title>{% for n in rows %}{% block row scoped %}[{{ n }}]{% endblock %}{% endfor %}{% block body %}{% endblock %}!",
+    "child.html": "{% extends 'layout.html' %}{% block title %}<{{ super() }}> {{ name }}{% endblock %}{% block body %}{{ self.title() }}{{ slow(name) }}{% endblock %}",
+    "grandchild.html": "{% extends 'child.html' %}{% block body %}{{ super() }}+{{ super.super() }}{% endblock %}",
+    "maybe_child.html": "{% if parent %}{% extends parent %}{% endif %}{% block title %}own{% endblock %} tail",
+    "macros.html": "{% macro cell(value, kind='td') %}<{{ kind }}>{{ value }}{{ caller() if caller else '' }}</{{ kind }}>{% endmacro %}{% set shared = 'x' %}",
+    "part.html": "({{ name }}{{ loop_value }}{{ slow('part') }})",
+}
+CASES = {
+    "text": "plain <b>text</b>",
+    "nothing": "",
+    "values": "{{ name }} {{ user.name }} {{ data.key }} {{ data['key'] }} {{ rows[1:] }} {{ missing }} {{ user.missing }} {{ 1 + 2 }} {{ markup() }}",
+    "async calls": "{{ slow(name) }} {{ slow(slow(name)) }} {{ slow(name) | upper }} {{ (slow(name) ~ '!') }} {{ user.later }} {{ data.later }}",
+    "async results in conditions": "{% if slow('') %}yes{% elif slow('x') %}elif{% else %}no{% endif %} {{ 'a' if slow('') else 'b' }}",
+    "async filter and test": "{{ name | shout }} {{ 'yes' if name is loud else 'no' }} {{ rows | map('string') | join('-') }} {{ rows | sum }}",
+    "generator filters": "{{ rows | select('odd') | list }} {{ things() | map('upper') | join(',') }} {{ rows | groupby(attribute='real') | list | length }}",
+    "loop": "{% for n in rows %}{{ loop.index }}/{{ loop.length }}:{{ n }}{{ loop.cycle('a', 'b') }}{{ loop.changed(n) }}{{ loop.previtem }}{{ loop.nextitem }}{{ ',' if not loop.last }}{% else %}none{% endfor %}",
+    "simple loop": "{% for n in rows %}{{ n }}{% endfor %}{% for a, b in pairs %}{{ a }}{{ b }}{% endfor %}{% for n in [] %}{% else %}none{% endfor %}",
+    "filtered loop": "{% for n in rows if n > 1 %}{{ n }};{% endfor %}{% for n in rows if n is odd %}{{ loop.index }}{{ n }};{% else %}none{% endfor %}",
+    "loop over a generator": "{% for t in things() %}{{ t }}{% endfor %}{% for t in things() %}{{ loop.index }}{{ t }}{{ loop.length }}{% endfor %}",
+    "loop over an async iterable": "{% for t in stream() %}{{ t }}{% endfor %}{% for t in stream() if t != 'a' %}{{ loop.index }}{{ t }}{{ loop.last }}{% endfor %}",
+    "loop over an awaited list": "{% for t in later_list() %}{{ t }}{% endfor %}{% for t in later_list() %}{{ loop.revindex }}{{ t }}{% endfor %}",
+    "nested loops": "{% for a, b in pairs %}{% set outer = loop %}{% for n in rows %}{{ outer.index }}{{ loop.index }}{{ a }}{{ n }}{{ slow(n) }}{% endfor %}{% endfor %}",
+    "recursive loop": "{% for node in tree recursive %}<{{ node.name }}{{ loop.depth }}{% if node.children %}{{ loop(node.children) }}{% endif %}>{% endfor %}",
+    "macro": "{% from 'macros.html' import cell, shared %}{{ cell(name) }}{{ cell(slow(name), kind='th') }}{% call cell('x') %}{{ slow(name) }}{% endcall %}{{ shared }}",
+    "module": "{% import 'macros.html' as m with context %}{{ m.cell(1) }}{{ m.shared }}",
+    "include": "{% for n in rows %}{% set loop_value = n %}{% include 'part.html' %}{% endfor %}{% include 'part.html' without context %}{% include 'absent.html' ignore missing %}",
+    "set, with and filter blocks": "{% set text %}{{ slow(name) }}{% for n in rows %}{{ n }}{% endfor %}{% endset %}{{ text }}{% with n = slow(1) %}{{ n }}{% endwith %}{% filter upper %}{{ slow(name) }}{% endfilter %}",
+    "namespace": "{% set ns = namespace(total=0) %}{% for n in rows %}{% set ns.total = ns.total + n %}{% endfor %}{{ ns.total }}",
+    "autoescape": "{% autoescape false %}{{ unsafe }}{{ slow(unsafe) }}{% endautoescape %}{{ unsafe }}{{ slow(unsafe) }}{{ unsafe | safe }}",
+    "inheritance": "{% extends 'grandchild.html' %}",
+    "chosen parent": "{% set parent = 'layout.html' %}{% include 'maybe_child.html' %}{% set parent = none %}{% include 'maybe_child.html' %}",
+}
+
+
+async def slow(value: Any) -> Any:
+    return value
+
+
+async def stream() -> AsyncIterator[str]:
+    for letter in "abc":
+        yield letter
+
+
+async def later_list() -> list[str]:
+    return ["x", "y"]
+
+
+def things() -> Iterator[str]:
+    yield from ("p", "q")
+
+
+class User:
+    name = "Mia & co"
+
+    @property
+    def later(self) -> Any:
+        return slow("later")
+
+
+class Data(dict[str, Any]):
+    def __getitem__(self, key: str) -> Any:
+        return slow("item") if key == "later" else super().__getitem__(key)
+
+
+def context() -> dict[str, Any]:
+    leaf = SimpleNamespace(name="leaf", children=[])
+    return {
+        "name": "<Mia>",
+        "user": User(),
+        "data": Data(key="<value>"),
+        "rows": [1, 2, 3],
+        "pairs": [("a", 1), ("b", 2)],
+        "tree": [SimpleNamespace(name="root", children=[leaf, leaf]), leaf],
+        "unsafe": "<i>",
+        "stream": stream,
+        "later_list": later_list,
+        "things": things,
+        "markup": lambda: SimpleNamespace(__html__=lambda: "<hr>"),
+    }
+
+
+async def shout(value: str) -> str:
+    return value.upper() + "!"
+
+
+async def loud(value: str) -> bool:
+    return value.isupper()
+
+
+def build(kind: type[Environment], **options: Any) -> Environment:
+    environment = kind(loader=DictLoader(TEMPLATES), autoescape=select_autoescape(default_for_string=True), enable_async=True, **options)
+    environment.filters["shout"] = shout
+    environment.tests["loud"] = loud
+    environment.globals["slow"] = slow
+    return environment
+
+
+def names_used_inside(code: CodeType) -> set[str]:
+    """The names the functions of a module use, without the module's own, which import whatever Jinja might need."""
+    functions = [inner for inner in code.co_consts if isinstance(inner, CodeType)]
+    return set().union(*({*function.co_names, *names_used_inside(function)} for function in functions))
+
+
+class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
+    async def test_every_construct_renders_as_jinja_renders_it(self) -> None:
+        jinja, ours = build(Environment), build(TemplateEnvironment)
+        for name, source in CASES.items():
+            with self.subTest(name):
+                expected = await jinja.from_string(source).render_async(context())
+                self.assertEqual(expected, await ours.from_string(source).render_async(context()))
+                self.assertNotIn("<coroutine", expected)
+
+    async def test_a_value_that_needs_no_waiting_is_not_waited_for(self) -> None:
+        """An upgrade of Jinja that writes these differently would make every page slow again without breaking one."""
+        environment = build(TemplateEnvironment)
+        for name in ("values", "loop", "simple loop", "async calls"):
+            with self.subTest(name):
+                names = names_used_inside(environment.compile(CASES[name]))
+                self.assertFalse({"auto_await", "auto_aiter", "AsyncLoopContext"} & names)
+
+    async def test_a_page_arrives_in_one_piece(self) -> None:
+        template = build(TemplateEnvironment).get_template("grandchild.html")
+        pieces = [piece async for piece in template.generate_async(context())]
+        self.assertEqual([await template.render_async(context())], pieces)
+
+    async def test_an_error_names_the_line_of_the_template(self) -> None:
+        environment = build(TemplateEnvironment, undefined=StrictUndefined)
+        template = environment.from_string("first\n{% for n in rows %}\n{{ n }}\n{{ absent }}\n{% endfor %}")
+        lines: list[int | None] = []
+        try:
+            await template.render_async(context())
+        except UndefinedError as error:
+            lines = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == "<template>"]
+        self.assertEqual([4], lines)
+
+    async def test_a_synchronous_environment_is_left_alone(self) -> None:
+        environment = TemplateEnvironment(loader=DictLoader(TEMPLATES))
+        self.assertEqual("[1][2]", environment.from_string("{% for n in rows %}[{{ n }}]{% endfor %}").render(rows=[1, 2]))
+
+
+if __name__ == "__main__":
+    unittest.main()
