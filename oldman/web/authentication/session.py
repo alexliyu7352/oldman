@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
 
-from oldman.web.authentication.base import ANONYMOUS_USER, Authentication, user_from_session
+from oldman.web.authentication.base import ANONYMOUS_USER, AnonymousUser, Authentication, RequestUser, user_from_session
 
 SESSION_METHOD = "session"
 
@@ -16,8 +17,11 @@ def session_authentication(session: Any) -> Authentication | None:
     result is ambient and CSRF protection stays on.
     """
     user = user_from_session(session)
-    if user.is_anonymous:
-        return None
+    return None if isinstance(user, AnonymousUser) else _signed_in(user)
+
+
+@lru_cache(maxsize=1024)  # by the values of the user, as the user itself
+def _signed_in(user: RequestUser) -> Authentication:
     return Authentication(method=SESSION_METHOD, user=user, ambient=True)
 
 

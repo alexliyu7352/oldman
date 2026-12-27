@@ -26,6 +26,7 @@ from oldman.web.authentication import (
     record_authentication,
     request_user,
     resolve_authenticators,
+    session_authentication,
     user_from_session,
 )
 from oldman.web.request import existing_context
@@ -118,6 +119,15 @@ class RequestUserTest(unittest.TestCase):
                 ANONYMOUS_USER.is_superuser,
             ),
         )
+
+    def test_a_session_whose_values_changed_is_another_user(self) -> None:
+        """Users are remembered by their values, so a right that was taken away is gone with the next request."""
+        before, again, after = (user_from_session(signed_in_session(is_staff=staff)) for staff in (True, True, False))
+        self.assertEqual((True, True, False), (before.is_staff, again.is_staff, after.is_staff))
+        self.assertIs(before, again)
+        first, second = session_authentication(signed_in_session(is_staff=True)), session_authentication(signed_in_session())
+        assert first is not None and second is not None
+        self.assertEqual((True, False), (first.user.is_staff, second.user.is_staff))
 
     def test_a_signed_in_user_needs_an_integer_id(self) -> None:
         with self.assertRaises(TypeError):

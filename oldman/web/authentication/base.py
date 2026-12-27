@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Protocol
 
 from oldman.web.session.base import SessionData
@@ -107,14 +108,18 @@ def user_from_session(session: Any) -> RequestUser | AnonymousUser:
     """The user a browser session signs in, or anonymous."""
     if not isinstance(session, SessionData) or not session.is_authenticated() or session.user_id is None:
         return ANONYMOUS_USER
-    return RequestUser(
-        id=session.user_id,
-        username=session.username,
-        display_name=session.display_name or session.username,
-        is_staff=session.is_staff,
-        is_superuser=session.is_superuser,
-        role_ids=tuple(session.role_ids),
+    return _request_user(
+        session.user_id,
+        session.username,
+        session.display_name or session.username,
+        session.is_staff,
+        session.is_superuser,
+        tuple(session.role_ids),
     )
+
+
+#: The user with exactly these values, made once: a frozen dataclass costs a tenth of a request, and it cannot be changed.
+_request_user = lru_cache(maxsize=1024)(RequestUser)
 
 
 _REQUEST_USERS = (RequestUser, AnonymousUser)
