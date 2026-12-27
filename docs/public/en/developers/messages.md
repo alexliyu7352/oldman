@@ -75,7 +75,7 @@ The default fragment is `oldman/messages/flash_message.html`, already included b
 - `if messages` and `len(messages)` do not consume. Beginning iteration marks the current snapshot consumed; response middleware deletes/rewrites the Cookie. Messages added after iteration remain for a later response.
 - **There is no browser acknowledgment that HTML was displayed successfully.** A render error after template iteration does not roll back consumption; middleware does not restore messages based on response status. Do not use this for information requiring guaranteed delivery.
 - Cookie values are limited to 2048 bytes, decompressed content to 64 KiB. Overflow discards oldest whole messages with a warning. One oversized message may also be discarded; HTML is not truncated.
-- HMAC prevents tampering without encryption, so store no secrets. Invalid/tampered Cookies are ignored and cleared.
+- HMAC prevents tampering without encryption, so store no secrets. An invalid or tampered Cookie is ignored and cleared when somebody reads the messages.
 - Workers sharing a key can read/write, but concurrent responses in one browser may still overwrite Cookies. This is neither a cross-request transaction nor an exactly-once queue.
 - Calling message functions while disabled explicitly raises an initialization error rather than silently dropping messages.
 
@@ -159,4 +159,4 @@ The topbar uses shared `dashboard_topbar` with `user_notification_urls={"topbar"
 
 Wire user SSE routes and `<meta name="oldman-user-events-url">` according to [the SSE reference](sse.md). Reuse DashboardPage notification/Feedback/connection handling rather than listening to Redis, parsing binary messages, copying notification DOM, or adding an independent subscriber.
 
-<!-- source: zh/developers/messages.md @ f3ecc21a -->
+<!-- source: zh/developers/messages.md @ 5fe741b1 -->

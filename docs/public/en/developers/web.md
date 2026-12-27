@@ -86,11 +86,35 @@ class WebService(WebApplication):
         app.register_middleware(add_no_store, "response")
 ```
 
-When `super().init()` returns, the base class has installed the messages, Session, Storage, SSE, and i18n middleware according to their switches and has loaded the views. Request middleware that you register afterwards runs after these and can read `request.ctx.locale`, `request.ctx.translations`, and the open Session. Do not register middleware while importing `apps.py`, models, or views: the server application may not exist yet at that point, and views should not depend on import order to produce side effects.
+When `super().init()` returns, the base class has installed messages, Session, Storage, SSE, and i18n according to their switches and has loaded the views. Request middleware that you register afterwards runs after Session and can read the open Session, as well as `request.ctx.locale`, `request.ctx.translations`, and `request.ctx.user`. Do not register middleware while importing `apps.py`, models, or views: the server application may not exist yet at that point, and views should not depend on import order to produce side effects.
 
-When several middleware functions are registered at the same location, they follow the server's [execution order](../oldman-server/middleware-and-listeners.md#execution-order): a higher `priority` is on the outer layer, and at equal priority request middleware runs in registration order and response middleware in reverse registration order. The Session, messages, and i18n middleware installed by the base class all use the default `priority=0`, so request middleware that you register in `init()` runs after them by default. Pass a higher `priority` explicitly when your middleware needs to run before the Session is opened.
+When several middleware functions are registered at the same location, they follow the server's [execution order](../oldman-server/middleware-and-listeners.md#execution-order): a higher `priority` is on the outer layer, and at equal priority request middleware runs in registration order and response middleware in reverse registration order. The Session middleware installed by the base class uses the default `priority=0`, so request middleware that you register in `init()` runs after it by default. Pass a higher `priority` explicitly when your middleware needs to run before the Session is opened.
 
-The framework's own middleware demonstrates this mechanism. Session registers middleware to open and save sessions in `oldman/web/session/__init__.py`; its request middleware returns 503 directly if Redis fails. In `WebApplication.init()`, i18n registers `install_i18n` and `cleanup_i18n` first, before Session, messages, and authentication. Rejections from those middleware functions, such as a 503 for unavailable storage, therefore use the request's language. Language comes only from paths, query parameters, Cookies, and Accept-Language, independently of sign-in; see [which language a request uses](assets.md#which-language-a-request-uses). Under the reverse response ordering described above, `cleanup_i18n` runs last, so translations remain bound while other response middleware runs. Settings control their installation. Do not register them again in service classes.
+The framework's own middleware demonstrates this mechanism. Session registers middleware to open and save sessions in `oldman/web/session/__init__.py`. Only a request with a session cookie makes it read Redis, and it returns 503 directly if that fails. Settings control its installation. Do not register it again in service classes.
+
+### Worked out on the first reading: the values on request.ctx
+
+The language of a request (`locale`, `translations`), its session, its user (`user`, `auth`), and its one-time messages are worked out when somebody first reads them, and then stay on that request. A request that nobody asks for them pays nothing. Code that reads them sees no difference: they are there in request middleware, views, templates, error pages, and response middleware. The language comes only from the path, query parameters, cookies, and Accept-Language, independently of sign-in; see [which language a request uses](assets.md#which-language-a-request-uses).
+
+`gettext()`, and `_()` in templates, need no request: they speak the language of the request being answered, also in streaming responses and in background tasks that the request started. Outside a request they return the source text. For another language, such as the recipient's, bind it with `bind_translations()`, which takes precedence.
+
+A background task may run after the response has been sent, when the request may already be gone. If the task needs a value from `request.ctx`, take it in the view and pass the value, not the `request`:
+
+```python
+user_id = request.ctx.user.id
+asyncio.create_task(rebuild_report(user_id))
+```
+
+A project can register its own once-per-request values in the same way, instead of writing middleware that every request pays for. The function that works the value out is an ordinary function and cannot wait. For something that has to wait, such as a database query, write request middleware or fetch it in the view:
+
+```python
+from oldman.web.context import on_first_read
+
+app = self.runtime_app  # in the service's init(), after super().init()
+on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host))  # a dictionary the project maintains
+```
+
+`request.ctx.tenant` is then worked out once, when it is first read. Middleware or a view may also write `request.ctx.tenant = ...` itself; what is written takes precedence.
 
 ## Template environment
 
@@ -313,7 +337,7 @@ async def turn_away_suspended(request: Request):
 
 `record_authentication` replaces the user (`request.ctx.user`) and how the request was authenticated (`request.ctx.auth`) together. Changing only one is not enough: `authenticated_by` and MCP endpoints look at `request.ctx.auth`, every other check at `request.ctx.user`. Always ask before replacing the answer; otherwise the result depends on which methods are enabled. Such a middleware has every request recognized first, including those to public endpoints.
 
-A project may put an object of its own, such as the user's database row, on `request.ctx.user` for its views; permissions still go by whoever the methods recognized. To tell whether somebody is signed in, read `is_authenticated` and do not write `request.ctx.user is ANONYMOUS_USER`: until a public endpoint asks, the anonymous user there is another object.
+A project may put an object of its own, such as the user's database row, on `request.ctx.user` for its views; permissions still go by whoever the methods recognized. To tell whether somebody is signed in, read `is_authenticated`.
 
 Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `authenticate(request)` (a plain function or `async def`; write a plain function when nothing needs awaiting), and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer. `authenticated_by` admits by `name`, so when a subclass of a built-in method changes its `name`, use the new name there too.
 
@@ -566,4 +590,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 4e3f2db1 -->
+<!-- source: zh/developers/web.md @ 5fe741b1 -->

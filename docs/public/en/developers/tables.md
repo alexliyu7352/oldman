@@ -239,4 +239,4 @@ Ordinary Forms and Modals handle creation/editing. Demo success emits feedback, 
 
 Actually verify search, ascending/descending sorting, pagination, refresh after editing, empty data, and request failure in both HTML/JSON modes. Checking only initial shells or rows arrays is insufficient. Complete runnable wiring is in [Demo HTML/JSON tables and Modal forms](../users/tutorial-dashboard.md). These are developer verification steps, not a claim that this documentation change reran browser acceptance tests.
 
-<!-- source: zh/developers/tables.md @ 84e6ddf1 -->
+<!-- source: zh/developers/tables.md @ 3a24e4e8 -->
