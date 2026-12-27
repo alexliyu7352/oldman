@@ -204,7 +204,7 @@ Members:
 - `auth_settings: AuthSettings | None = None`
 - `db_manager: DatabaseManager | None = None`
 - `def limiter() -> LoginRateLimit` — The failed sign-in limits the submit applies.
-- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=session_is_authenticated, name_prefix: str='') -> None` — Install the login page and its submit at `login_path`, and sign-out at `logout_path`.
+- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=user_is_signed_in, name_prefix: str='') -> None` — Install the login page and its submit at `login_path`, and sign-out at `logout_path`.
 
 ## `LoginForm`
 
@@ -278,7 +278,7 @@ Members:
 - `async def send_reset_mail(user: AbstractUser, *, language: str | None=None) -> int` — Send the templated reset mail to the user's address; raises when the backend fails.
 - `async def verify(uidb64: str, token: str) -> AbstractUser | None` — The active user a link belongs to, or None when the id or token does not hold.
 - `async def complete(request: Any, user: AbstractUser, raw_password: str) -> None` — Store the new password and end the user's sessions; the used link dies with the hash.
-- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=session_is_authenticated, name_prefix: str='') -> None` — Install the six views: request page and submit, sent, confirm page and submit, done.
+- `def register_routes(app: OldmanServer | Router | None=None, *, render: PageRenderer | None=None, template_prefix: str | None=None, is_authenticated: Callable[[Any], bool]=user_is_signed_in, name_prefix: str='') -> None` — Install the six views: request page and submit, sent, confirm page and submit, done.
 
 ## `PasswordResetForm`
 
@@ -699,22 +699,6 @@ Members:
 - `def get_column_last_login_at_data(row: Any, **_: object)`
 - `def get_column_action_data(row: Any, **_: object)`
 
-## Module `oldman.web.auth.account`
-
-The signed-in user's own pages: profile, own password, language choice, notifications and user events.
-
-Import with `from oldman.web.auth.account import <name>`.
-
-### `user_is_signed_in`
-
-function · defined in `oldman.web.auth.account`
-
-```python
-def user_is_signed_in(request: Any) -> bool
-```
-
-Whether the request comes from a signed-in user, however it authenticated; AccountFlow's default `allow`.
-
 ## Module `oldman.web.auth.flows`
 
 What the auth flows share: how a page is rendered and who counts as signed in by default.
@@ -741,15 +725,15 @@ def resolve_page_renderer(render: PageRenderer | None, template_prefix: str | No
 
 The host's `render`, or one that renders `<template_prefix>/<page>.html`; exactly one of the two is given.
 
-### `session_is_authenticated`
+### `user_is_signed_in`
 
 function · defined in `oldman.web.auth.flows`
 
 ```python
-def session_is_authenticated(request: Any) -> bool
+def user_is_signed_in(request: Any) -> bool
 ```
 
-Whether the request carries a signed-in Session; the default for "already signed in, skip this page".
+Whether the request comes from a signed-in user, however it authenticated; what every flow goes by unless told otherwise.
 
 ## Module `oldman.web.auth.forms`
 

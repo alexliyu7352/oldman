@@ -11,7 +11,7 @@ from oldman_server import OldmanServer
 import oldman.conf as conf
 from oldman.auth.settings import AuthSettings
 from oldman.db import DatabaseManager
-from oldman.web.auth.flows import PageRenderer, resolve_page_renderer
+from oldman.web.auth.flows import PageRenderer, resolve_page_renderer, user_is_signed_in
 from oldman.web.auth.user_session import (
     authenticated_session,
     render_session_password_modal,
@@ -28,11 +28,6 @@ from oldman.web.security.csrf import add_csrf_token, csrf_protect
 if TYPE_CHECKING:
     from oldman.web.messages.notifications import NotificationRoutes
     from oldman.web.sse import SSEStream
-
-
-def user_is_signed_in(request: Any) -> bool:
-    """Whether the request comes from a signed-in user, however it authenticated; AccountFlow's default `allow`."""
-    return request_user(request).is_authenticated
 
 
 @dataclass
@@ -208,4 +203,4 @@ def account_urls(request: Any = None) -> dict[str, Any]:
     }
 
 
-__all__ = ["AccountFlow", "account_urls", "user_is_signed_in"]
+__all__ = ["AccountFlow", "account_urls"]

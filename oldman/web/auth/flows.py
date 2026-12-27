@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 from oldman_server.response import HTTPResponse
 
-from oldman.web.session import SessionData
+from oldman.web.authentication import request_user
 from oldman.web.template import render_template
 
 
@@ -36,10 +36,13 @@ def resolve_page_renderer(render: PageRenderer | None, template_prefix: str | No
     return render_page
 
 
-def session_is_authenticated(request: Any) -> bool:
-    """Whether the request carries a signed-in Session; the default for "already signed in, skip this page"."""
-    session = getattr(getattr(request, "ctx", None), "session", None)
-    return isinstance(session, SessionData) and session.is_authenticated()
+def user_is_signed_in(request: Any) -> bool:
+    """Whether the request comes from a signed-in user, however it authenticated; what every flow goes by unless told otherwise.
+
+    登录页和要求登录的页面必须用同一个判断：会话有效而中间件把这个人改成了匿名时，只看会话的登录页会把他送回原来的页面，
+    那一页又送他来登录，没完没了。
+    """
+    return request_user(request).is_authenticated
 
 
-__all__ = ["PageRenderer", "resolve_page_renderer", "session_is_authenticated"]
+__all__ = ["PageRenderer", "resolve_page_renderer", "user_is_signed_in"]

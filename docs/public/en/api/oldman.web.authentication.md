@@ -40,7 +40,7 @@ value · defined in `oldman.web.authentication.base`
 ANONYMOUS_USER = AnonymousUser()
 ```
 
-The one anonymous user; compare with ``is`` or read ``is_authenticated``.
+The anonymous user of an answer. Ask ``is_authenticated`` or ``is_anonymous``, do not compare with ``is``: before the other methods have been asked, the anonymous user of the session is another object.
 
 ## `AnonymousUser`
 

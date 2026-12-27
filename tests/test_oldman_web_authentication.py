@@ -710,10 +710,8 @@ class EveryPageAsksWhoIsCallingTest(unittest.TestCase):
 
         StatelessCSRFManager(self.app)
         settings: dict[str, Any] = {"auth_settings": AuthSettings(), "login_path": "/signin"}
-        # As the Admin does: whoever is signed in, by any method, needs no login page.
-        anybody: dict[str, Any] = {"render": render, "is_authenticated": lambda request: request_user(request).is_authenticated}
-        LoginFlow(logout_path="/signout", home_path="/home", **settings).register_routes(self.app, **anybody)
-        PasswordResetFlow(base_path="/reset", home_path="/home", **settings).register_routes(self.app, **anybody)
+        LoginFlow(logout_path="/signout", home_path="/home", **settings).register_routes(self.app, render=render)
+        PasswordResetFlow(base_path="/reset", home_path="/home", **settings).register_routes(self.app, render=render)
         AccountFlow(profile_path="/me", logout_path="/signout", language_path="/language", **settings).register_routes(self.app, render=render)
 
         self.assertEqual((200, 302), self.statuses("get", "/signin"))
@@ -721,6 +719,34 @@ class EveryPageAsksWhoIsCallingTest(unittest.TestCase):
         self.assertEqual((200, 302), self.statuses("get", "/reset"))
         # The page is about the browser's session: a caller without one is known, not sent to the login page, and refused.
         self.assertEqual((302, 401), self.statuses("get", "/me"))
+
+    def test_a_caller_a_middleware_turned_away_gets_the_login_page_and_not_a_circle(self) -> None:
+        """The page sends them to the login page, which must not send them back because their session is still valid."""
+        from oldman.auth import AuthSettings
+        from oldman.web.auth import LoginFlow, PasswordResetFlow, login_required
+        from oldman.web.security.csrf import StatelessCSRFManager
+
+        @self.app.on_request
+        async def suspend(request):
+            request.ctx.session = signed_in_session()
+            await authenticate_request(request)
+            record_authentication(request, None)
+
+        @self.app.get("/home")
+        @login_required(login_url="/signin", response_mode="html")
+        async def home(request):
+            return text("home")
+
+        async def render(request, page, /, **context):
+            return text(page)
+
+        StatelessCSRFManager(self.app)
+        settings: dict[str, Any] = {"auth_settings": AuthSettings(), "login_path": "/signin", "home_path": "/home"}
+        LoginFlow(logout_path="/signout", **settings).register_routes(self.app, render=render)
+        PasswordResetFlow(base_path="/reset", **settings).register_routes(self.app, render=render)
+        self.assertEqual((302, 302), self.statuses("get", "/home"))
+        self.assertEqual((200, 200), self.statuses("get", "/signin"))
+        self.assertEqual((200, 200), self.statuses("get", "/reset"))
 
     def test_the_admin_and_its_models(self) -> None:
         from oldman.apps.admin.site import AdminSite

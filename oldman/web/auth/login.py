@@ -17,7 +17,7 @@ from oldman.auth.settings import AuthSettings, LoginSettings
 from oldman.db import DatabaseManager
 from oldman.i18n import gettext
 from oldman.providers.redis import redis_key
-from oldman.web.auth.flows import PageRenderer, resolve_page_renderer, session_is_authenticated
+from oldman.web.auth.flows import PageRenderer, resolve_page_renderer, user_is_signed_in
 from oldman.web.auth.forms import LoginForm
 from oldman.web.auth.permissions import role_ids_for_login
 from oldman.web.auth.redirects import safe_next_url
@@ -232,7 +232,7 @@ class LoginFlow:
         *,
         render: PageRenderer | None = None,
         template_prefix: str | None = None,
-        is_authenticated: Callable[[Any], bool] = session_is_authenticated,
+        is_authenticated: Callable[[Any], bool] = user_is_signed_in,
         name_prefix: str = "",
     ) -> None:
         """Install the login page and its submit at `login_path`, and sign-out at `logout_path`.
@@ -240,7 +240,7 @@ class LoginFlow:
         The page renders through `render(request, "login", **context)` or, without one, through
         `render_template("<template_prefix>/login.html")`. The context carries `login_form`,
         `login_url`, `next_url`, `login_error` and `password_reset_url`. A browser that
-        `is_authenticated` (by default: its session is signed in) skips the page for its `next`,
+        `is_authenticated` (by default: it comes from a signed-in user) skips the page for its `next`,
         and so does submitting a form that was left open in another tab.
         Route names are `<name_prefix>login`, `..._login_submit` and `..._logout`; `app` omitted,
         the routes register through `oldman.web.router`.

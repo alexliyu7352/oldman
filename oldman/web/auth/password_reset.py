@@ -33,7 +33,7 @@ from oldman.i18n.utils import original_request_path
 from oldman.logging import get_logger
 from oldman.mail import send_templated_mail
 from oldman.providers.redis import redis_key
-from oldman.web.auth.flows import PageRenderer, resolve_page_renderer, session_is_authenticated
+from oldman.web.auth.flows import PageRenderer, resolve_page_renderer, user_is_signed_in
 from oldman.web.auth.forms import UserPasswordForm
 from oldman.web.auth.session import revoke_user_logins
 from oldman.web.authentication import authenticate_request
@@ -210,7 +210,7 @@ class PasswordResetFlow:
         *,
         render: PageRenderer | None = None,
         template_prefix: str | None = None,
-        is_authenticated: Callable[[Any], bool] = session_is_authenticated,
+        is_authenticated: Callable[[Any], bool] = user_is_signed_in,
         name_prefix: str = "",
     ) -> None:
         """Install the six views: request page and submit, sent, confirm page and submit, done.
