@@ -576,6 +576,8 @@ WebApplication 已安装 `ErrorPageHandler`，默认 `settings.web.fallback_erro
 3. `errors/default.html`。
 4. `oldman/errors/default.html`。
 
+状态码只取自服务器自己的异常：要回别的状态，就抛 `oldman_server.exceptions` 里的 `NotFound`、`Forbidden` 等，或继承 `OldmanServerException` 写自己的。其他异常一律是 500，即使它带着 `status_code`，例如连不上的 Redis，或 HTTP 客户端报出的上游 404：那不是本站的状态。
+
 框架自带的错误页只有一段内联 CSS，不加载任何前端产物，纯 API 服务和网站项目同样可用；品牌与标题用站点名 `site_name()`，“返回”链接：站点级错误页（`oldman/errors/*`）指站点根 `/`，dashboard 错误页（`oldman/dashboard/errors/*`）指 `account_urls(request).home`，即登录后的落地页；取色和字体回退与共享设计 token 一致，并跟随系统明暗。要让错误页带 Dashboard 外壳，按上面的顺序放项目自己的模板。模板上下文只有必要的 `request`、`status_code` 和 `description`，不把异常堆栈或敏感详情交给生产页面：`description` 只在异常自己带了 `page_description`（目前只有 `CSRFFailure`，内容是已翻译的处理建议）时有值，其他异常的消息不会出现在页面上。框架的 403 模板有 `description` 时显示它，否则显示"没有权限"；项目自己的 403 模板要用同样的写法才会显示这句建议。项目可自行加 `templates/errors/401.html`。Dashboard 脚手架提供 `errors/403.html`、`404.html`、`500.html`、`default.html`，它们独立继承框架 Dashboard 错误模板，修改一个不会要求复制整套处理器。
 
 项目 `errors/default.html` 不会覆盖已经匹配到的框架专用 403/404/500；要定制它们需各放一个专用模板。若要统一覆盖所有框架默认样式，也可覆盖对应的 `oldman/errors/...` 路径。

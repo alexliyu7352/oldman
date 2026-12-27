@@ -196,6 +196,34 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.content_type, "text/html; charset=utf-8")
                 self.assertNotIn("broken template", response.text)
 
+    async def test_only_the_servers_own_exceptions_name_the_status(self) -> None:
+        """Redis errors carry ``status_code = None`` when nothing answers, an HTTP client's the status of the upstream."""
+
+        class Foreign(Exception):
+            headers = {"set-cookie": "upstream=1"}
+
+            def __init__(self, status_code: object) -> None:
+                super().__init__("private-detail")
+                self.status_code = status_code
+
+        app = OldmanServer(f"foreign-errors-{uuid4().hex}", error_handler=ErrorPageHandler())
+        app.config.FALLBACK_ERROR_FORMAT = "auto"
+        failures = {"none": Foreign(None), "word": Foreign("LOADING"), "upstream": Foreign(404), "redirect": Foreign(302)}
+
+        @app.get("/<kind>")
+        async def fail(_request, kind: str):
+            raise failures[kind] if kind in failures else OldmanServerException("Come back later", status_code=503, headers={"Retry-After": "9"})
+
+        for kind in (*failures, "own"):
+            status, retry = (503, "9") if kind == "own" else (500, None)
+            for accept in ("text/html", "application/json"):
+                with self.subTest(kind=kind, accept=accept):
+                    _request, response = await app.async_test_client.get(f"/{kind}", headers={"accept": accept})
+                    self.assertEqual((status, retry), (response.status, response.headers.get("retry-after")))
+                    self.assertTrue(response.content_type.startswith(accept), response.text)
+                    self.assertNotIn("set-cookie", response.headers)
+                    self.assertNotIn("private-detail", response.text)
+
     async def test_html_errors_use_template_chain_but_json_stays_json(self) -> None:
         """The fallback must remain safe for both browser and API consumers."""
         app = OldmanServer(
