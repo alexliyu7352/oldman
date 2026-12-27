@@ -95,7 +95,7 @@ class TranslationService:
 
             environment.add_extension(I18nExtension)
 
-        # Request middleware binds the catalog ContextVar used by these helpers.
+        # Without a request they speak the language of the one being answered, see install_request_language().
         template_globals(environment)["_"] = gettext
         template_globals(environment)["gettext"] = gettext
         template_globals(environment)["ngettext"] = template_ngettext
