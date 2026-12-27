@@ -240,6 +240,10 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertLess(size(10), 2 * size(5))
 
+    async def test_a_template_given_as_text_is_rewritten_once(self) -> None:
+        environment = build(TemplateEnvironment)
+        self.assertIs(environment.compile("{{ name }}, again"), environment.compile("{{ name }}, again"))
+
     async def test_a_page_arrives_in_one_piece(self) -> None:
         template = build(TemplateEnvironment).get_template("grandchild.html")
         pieces = [piece async for piece in template.generate_async(context())]
