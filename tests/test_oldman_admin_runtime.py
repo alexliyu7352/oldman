@@ -554,7 +554,7 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         with (
             patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=None)) as authenticate,
             # The refusal renders the login page again; this unit test is about the decision, not the template.
-            patch("oldman.apps.admin.site.render_admin_template", AsyncMock(side_effect=lambda *_a, **_k: html_response("login"))),
+            patch.object(AdminSite, "render", AsyncMock(side_effect=lambda *_a, **_k: html_response("login"))),
         ):
             first = attempt()
             second = attempt()

@@ -797,7 +797,7 @@ class EveryPageAsksWhoIsCallingTest(unittest.TestCase):
             return text("", 200 if await admin.has_view_permission(request) else 403)
 
         self.assertEqual((403, 200), self.statuses("get", "/may-view"))
-        with patch("oldman.apps.admin.site.render_admin_template", AsyncMock(return_value=text("index"))):
+        with patch.object(AdminSite, "render", AsyncMock(return_value=text("index"))):
             self.assertEqual((302, 200), self.statuses("get", "/control"))
 
 

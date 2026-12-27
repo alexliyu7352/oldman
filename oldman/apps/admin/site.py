@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import wraps
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote
 
@@ -12,7 +14,7 @@ from babel.support import Translations
 from markupsafe import escape
 from oldman_server import NotFound, OldmanServer, Request, html, json
 from oldman_server.exceptions import ServiceUnavailable
-from oldman_server.response import redirect
+from oldman_server.response import HTTPResponse, redirect
 
 import oldman.conf as conf
 from oldman.apps import AppNotInstalledError
@@ -36,6 +38,7 @@ from oldman.db import DatabaseManager
 from oldman.db import db_manager as default_db_manager
 from oldman.i18n.frontend import frontend_catalog_payload
 from oldman.i18n.translations import gettext
+from oldman.utils.decorators import method_adaptor
 from oldman.web.api import (
     ApiErrorCode,
     DefaultApiResponse,
@@ -110,6 +113,59 @@ class AdminSite:
         # The database the routes are installed on: roles missing from the permission cache are read there.
         self.db_manager: DatabaseManager | None = None
 
+    def _installed_prefix(self) -> str:
+        if self.prefix is None:
+            raise RuntimeError("The Admin site has no URLs until install_admin() installs its routes")
+        return self.prefix
+
+    def _admits(self, request: Request) -> bool:
+        """Whether the request may use the Admin at all; model pages add their own permission on top."""
+        return has_admin_permission(request, require_superuser=self.require_superuser)
+
+    def admin_view[**P](self, handler: Callable[P, Awaitable[Any]]) -> Callable[P, Awaitable[Any]]:
+        """Admit to a page of the project's own whoever may enter this Admin, and send the others where its own pages do.
+
+        要求登录的员工账号；整个后台设为只限超级用户时要求超级用户。没登录的浏览器去这个 Admin 的登录页，登录后回到原页，
+        权限不够的得到 403。只管能不能进后台：更细的权限在 handler 里另外检查，提交表单的路由照样要 ``csrf_protect``。
+        装饰时站点不必已经安装，函数和类视图的方法都可以用。
+        """
+        return method_adaptor(lambda: self._admitted_only)(handler)
+
+    def _admitted_only(self, handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
+        @wraps(handler)
+        async def wrapper(view: Any, request: Request, *args: Any, **kwargs: Any) -> Any:
+            await authenticate_request(request)
+            if not self._admits(request):
+                return await access_denied_response(request, login_url=admin_login_path(self._installed_prefix()))
+            return await (handler(request, *args, **kwargs) if view is None else handler(view, request, *args, **kwargs))
+
+        return wrapper
+
+    async def render(self, request: Request, template_name: str, /, **context: Any) -> HTTPResponse:
+        """Render one page inside this Admin: a template of the project's own that extends ``admin/base.html``, or a built-in one.
+
+        侧栏、顶栏、语言、资源和站点名都由这里给出，``context`` 是页面自己的数据；同名时以 ``context`` 为准。
+        不检查权限，见 ``admin_view``。需要别的状态码时改返回值的 ``status``。
+        """
+        ctx = request.app.ctx
+        routes = getattr(ctx, "admin_notification_routes", None)
+        i18n_bootstrap = admin_i18n_bootstrap(request, self._installed_prefix())
+        shell = {
+            "request": request,
+            "site": self,
+            "admin_bundle_name": "oldman:admin",
+            "admin_extension_bundle_name": getattr(ctx, "admin_extension_bundle_name", None),
+            "admin_site_title": self.site_title,
+            "admin_prefix": self.prefix,
+            "menu_groups": await self.menu_groups(request),
+            "admin_i18n": i18n_bootstrap,
+            "locale": i18n_bootstrap["currentLanguage"],
+            "page_entry": "admin",
+            "admin_user_notification_urls": None if routes is None else {"center": routes.center_url, "topbar": routes.topbar_url},
+            "admin_user_events_url": getattr(ctx, "admin_user_events_url", None),
+        }
+        return await render_template(template_name, context=shell | context)
+
     def bind_app_registry(self, registry: AppRegistry) -> None:
         """Bind the current service Registry without rebuilding registered Admins."""
         if self._app_registry is not None and self._app_registry is not registry:
@@ -170,9 +226,7 @@ class AdminSite:
         `app_label`, `app_display_name` and `icon` describe the App whose group lists the model: the
         ModelAdmin's `menu_group`, by default the App that owns the model.
         """
-        if self.prefix is None:
-            raise RuntimeError("The Admin site has no URLs until install_admin() installs its routes")
-        resolved_prefix = self.prefix
+        resolved_prefix = self._installed_prefix()
         items: list[dict[str, Any]] = []
         for registered in self.each_model_admin():
             if not await registered.admin.has_view_permission(request):
@@ -287,10 +341,6 @@ class AdminSite:
                 return answer
             return None
 
-        def admitted(request: Request) -> bool:
-            """Whether the request may use the Admin at all; model pages add their own permission on top."""
-            return has_admin_permission(request, require_superuser=self.require_superuser)
-
         reset_flow = PasswordResetFlow(
             base_path=f"{prefix}/password-reset",
             login_path=login_path,
@@ -314,10 +364,10 @@ class AdminSite:
         )
 
         async def render_login(request: Request, page: str, /, **context: Any):
-            return await render_admin_template(f"admin/{page}.html", request, admin_prefix=prefix, site=self, **context)
+            return await self.render(request, f"admin/{page}.html", **context)
 
         async def render_password_reset(request: Request, page: str, /, **context: Any):
-            return await render_admin_template(f"admin/password_reset/{page}.html", request, admin_prefix=prefix, site=self, **context)
+            return await self.render(request, f"admin/password_reset/{page}.html", **context)
 
         async def language_catalog(request: Request, language: str, ext: str):
             del ext
@@ -360,17 +410,13 @@ class AdminSite:
         )
 
         async def render_account_page(request: Request, page: str, /, **context: Any):
-            return await render_admin_template(f"admin/{page}.html", request, admin_prefix=prefix, site=self, **context)
+            return await self.render(request, f"admin/{page}.html", **context)
 
+        @self.admin_view
         async def index(request: Request):
-            await authenticate_request(request)
-            if not admitted(request):
-                return await access_denied_response(request, login_url=login_path)
-            return await render_admin_template(
-                "admin/index.html",
+            return await self.render(
                 request,
-                admin_prefix=prefix,
-                site=self,
+                "admin/index.html",
                 menu_items=await self.menu_items(request),
             )
 
@@ -409,11 +455,9 @@ class AdminSite:
                         submit_label=gettext("Filter", request=request),
                         table_target=f"#{table_id}",
                     )
-                return await render_admin_template(
-                    "admin/model/list.html",
+                return await self.render(
                     request,
-                    admin_prefix=prefix,
-                    site=self,
+                    "admin/model/list.html",
                     menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     can_add=await current_admin.has_add_permission(request),
@@ -452,11 +496,9 @@ class AdminSite:
                         validate=user_admin is not None,
                         feedback_target=feedback_target if user_admin is not None else None,
                     )
-                return await render_admin_template(
-                    "admin/model/form.html",
+                return await self.render(
                     request,
-                    admin_prefix=prefix,
-                    site=self,
+                    "admin/model/form.html",
                     menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     admin_user_management=user_admin is not None,
@@ -487,11 +529,9 @@ class AdminSite:
                         )
                         if user_admin is None and accepts_html_form_response(request):
                             return html(str(form_html), status=422)
-                        response = await render_admin_template(
-                            "admin/model/form.html",
+                        response = await self.render(
                             request,
-                            admin_prefix=prefix,
-                            site=self,
+                            "admin/model/form.html",
                             menu_items=await self.menu_items(request),
                             model_admin=current_admin,
                             admin_user_management=user_admin is not None,
@@ -541,11 +581,9 @@ class AdminSite:
                         validate=user_admin is not None,
                         feedback_target=f"#admin-{current_admin.model_path}-form-feedback" if user_admin is not None else None,
                     )
-                return await render_admin_template(
-                    "admin/model/form.html",
+                return await self.render(
                     request,
-                    admin_prefix=prefix,
-                    site=self,
+                    "admin/model/form.html",
                     menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     admin_user_management=user_admin is not None,
@@ -589,11 +627,9 @@ class AdminSite:
                         )
                         if user_admin is None and accepts_html_form_response(request):
                             return html(str(form_html), status=422)
-                        response = await render_admin_template(
-                            "admin/model/form.html",
+                        response = await self.render(
                             request,
-                            admin_prefix=prefix,
-                            site=self,
+                            "admin/model/form.html",
                             menu_items=await self.menu_items(request),
                             model_admin=current_admin,
                             admin_user_management=user_admin is not None,
@@ -656,11 +692,9 @@ class AdminSite:
                         raise NotFound(gettext("%(name)s %(id)s was not found", request=request, name=current_admin.verbose_name, id=object_id))
                     if not await current_admin.has_delete_permission(request, instance):
                         return await access_denied_response(request, login_url=login_path)
-                return await render_admin_template(
-                    "admin/model/confirm_delete.html",
+                return await self.render(
                     request,
-                    admin_prefix=prefix,
-                    site=self,
+                    "admin/model/confirm_delete.html",
                     menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     object=instance,
@@ -920,8 +954,8 @@ class AdminSite:
                     name=f"{self.name}_{admin.model_path}_status_modal",
                 )
 
-        login_flow.register_routes(app, render=render_login, is_authenticated=admitted, name_prefix=f"{self.name}_")
-        reset_flow.register_routes(app, render=render_password_reset, is_authenticated=admitted, name_prefix=f"{self.name}_")
+        login_flow.register_routes(app, render=render_login, is_authenticated=self._admits, name_prefix=f"{self.name}_")
+        reset_flow.register_routes(app, render=render_password_reset, is_authenticated=self._admits, name_prefix=f"{self.name}_")
         app.add_route(
             cast(Any, language_catalog),
             f"{prefix}/i18n/<language:ext=json>",
@@ -929,48 +963,8 @@ class AdminSite:
             name=f"{self.name}_language_catalog",
         )
 
-        # The Admin's own pages for the signed-in user; admitted is its floor (staff) for them too.
-        return account_flow.register_routes(app, render=render_account_page, allow=admitted, name_prefix=f"{self.name}_")
-
-
-async def render_admin_template(template_name: str, request: Request, **context: Any):
-    """Render Admin template with common neutral context."""
-    site = context.get("site")
-    context.setdefault("admin_bundle_name", "oldman:admin")
-    if isinstance(site, AdminSite):
-        context.setdefault("admin_site_title", site.site_title)
-        context.setdefault("admin_prefix", site.prefix)
-        context.setdefault("menu_groups", await site.menu_groups(request))
-    context.setdefault(
-        "admin_extension_bundle_name",
-        getattr(request.app.ctx, "admin_extension_bundle_name", None),
-    )
-    i18n_bootstrap = admin_i18n_bootstrap(request, str(context["admin_prefix"]))
-    context.setdefault("admin_i18n", i18n_bootstrap)
-    context.setdefault("locale", i18n_bootstrap["currentLanguage"])
-    context.setdefault("page_entry", "admin")
-    context.setdefault("request", request)
-    notification_routes = getattr(
-        request.app.ctx,
-        "admin_notification_routes",
-        None,
-    )
-    context.setdefault(
-        "admin_user_notification_urls",
-        (
-            {
-                "center": notification_routes.center_url,
-                "topbar": notification_routes.topbar_url,
-            }
-            if notification_routes is not None
-            else None
-        ),
-    )
-    context.setdefault(
-        "admin_user_events_url",
-        getattr(request.app.ctx, "admin_user_events_url", None),
-    )
-    return await render_template(template_name, context=context)
+        # The Admin's own pages for the signed-in user; the floor (staff) is the same for them.
+        return account_flow.register_routes(app, render=render_account_page, allow=self._admits, name_prefix=f"{self.name}_")
 
 
 async def load_admin_object(model_admin: ModelAdmin, session: Any, object_id: Any) -> Any | None:

@@ -22,6 +22,8 @@ from oldman.apps.admin import AdminSite, AdminUserModelAdmin, ModelAdmin, instal
 | `get_model_admin(model)` | 返回该模型的管理器 |
 | `register_user_model(model)` | 保留唯一专用 User 管理器，由安装器正常调用 |
 | `await menu_items(request)` / `await menu_groups(request)` | 从 Registry 展示元数据生成模型菜单及 App 分组（按 ModelAdmin 的 `menu_group`，默认是模型所属的 App），只列出这个请求能查看的模型；链接位于站点安装时的前缀下，站点未经 `install_admin()` 安装时调用会报错 |
+| `admin_view(handler)` | 装饰器：能进这个 Admin 的人才能打开项目自己的页面，见[在 Admin 里放自己的页面](#在-admin-里放自己的页面) |
+| `await render(request, template_name, **context)` | 把一个模板渲染进 Admin 的外壳，Admin 自己的页面也用它 |
 
 Registry 根据已安装 App 加载 models、views 和命令，不自动导入 `admin.py`。服务必须显式导入并注册业务 ModelAdmin。菜单只是不列出看不了的模型，访问仍由各路由自己检查。
 
@@ -125,6 +127,77 @@ Admin Demo 同样不在启动钩子写数据：其25条项目在 `apps/demo/fixt
 `AdminUserModelAdmin` 提供 User 专用表单、密码和状态操作。希望扩展选定 User 的管理界面时，先用该类的子类注册，而不是普通 ModelAdmin；安装器会保留已经注册的专用管理器。自定义 User 的字段、真实外键和迁移归属见[数据库参考](database.md)。
 
 `createsuperuser`、`changepassword` 是 Auth App（`oldman.auth`）的异步命令，不装 Admin 的服务也有；执行命令需要该服务安装 Auth App，但不启动 Web 服务器。脚本和门禁用 `createsuperuser --noinput`：用户名（必须显式给 `--username`）和邮箱走参数，密码读环境变量 `OLDMAN_SUPERUSER_PASSWORD`（不放进命令行参数，避免进入进程列表和 shell 历史）。同名用户存在时两种模式都直接报错：`ensure_superuser` 会覆盖密码并把账号提成 active+staff+superuser，发布脚本重复执行会静默回滚管理员自己改过的密码，拿一个普通用户名执行则等于提权。确实要「有就更新」时显式加 `--update`。`change_user_password()` 本身只更新数据库密码；`changepassword` 与 `createsuperuser --update` 改完后调用 `end_user_logins(user_id)`，该用户已有的 Session 与访问令牌全部作废。Admin 里停用、删除用户，或保存时改变了启用/staff/超级用户标志，同样结束该用户的登录；只改资料（用户名、邮箱、显示名）不影响登录。
+
+## 在 Admin 里放自己的页面
+
+后台除了模型的增删改查，还要几个自己的页面（待办、审核、报表）时，可以放在 Admin 里，共用侧栏、顶栏、登录和前端，不用另外构建。
+页面需要自己写的前端组件，或者给普通用户用时，用 [dashboard](../users/tutorial-dashboard.md)：Admin 的前端随框架发布，项目的组件加不进去。
+
+站点放在单独的模块里，视图和服务都从那里导入：
+
+```python
+# apps/ops/site.py
+from oldman.apps.admin import AdminSite
+from oldman.i18n import gettext
+from oldman.web.authentication import request_user
+
+
+class OpsAdminSite(AdminSite):
+    async def menu_groups(self, request):
+        groups = await super().menu_groups(request)
+        if not request_user(request).is_staff:
+            return groups
+        pages = [{"url": f"{self.prefix}/today", "label": gettext("Today", request=request)}]
+        return [{"app_label": "ops-pages", "label": gettext("Operations", request=request), "icon": "ri-todo-line", "models": pages}, *groups]
+
+
+site = OpsAdminSite("ops_admin")
+```
+
+```python
+# apps/ops/views.py
+from apps.ops.site import site
+from oldman.web import router
+
+
+@router.get("/admin/today", name="ops_today")
+@site.admin_view
+async def today(request):
+    return await site.render(request, "ops/today.html", rows=await waiting_rows())
+```
+
+```html+jinja
+{# templates/ops/today.html #}
+{% extends "admin/base.html" %}
+{% from "oldman/dashboard/components/page_head.html" import page_head with context %}
+
+{% block title %}{{ _("Today") }} · {{ admin_site_title }}{% endblock %}
+
+{% block content %}
+  <div class="om-page-section">
+    {{ page_head(_("Today")) }}
+    <div class="om-card"><div class="om-card-body">{% for row in rows %}<p>{{ row.title }}</p>{% endfor %}</div></div>
+  </div>
+{% endblock %}
+```
+
+`waiting_rows()` 是项目自己的查询。服务里把这个 `site` 传给 `install_admin(app, admin_site=site)`。
+
+- **谁能进**：`admin_view` 要求登录的员工账号，`app_settings.admin.require_superuser` 打开时要求超级用户；没登录的浏览器去 Admin 的登录页，登录后回到原页，
+  权限不够的得到 403。函数和类视图的方法都能用。某一页还要更细的权限时，在处理函数里再 `await require_perm(request, ...)`（见[权限](permissions.md)）。
+  `render` 自己不检查权限。
+- **提交表单**：Admin 的保护不会延伸到项目的路由。显示表单的处理函数加 `@add_csrf_token()`，接收的加 `@csrf_protect()`，写在 `@site.admin_view` 下面，见[安全](security.md)。
+- **菜单**：`menu_groups` 返回的每一组是 `{"app_label", "label", "icon", "models": [{"url", "label"}, ...]}`，按顺序显示。`app_label` 不能和别的组相同。
+  地址等于某一项的 `url`、或在它下面时，这一项标为当前页，所以不要把 `url` 写成前缀本身，那样每一页都会标上它。
+  登录页和找回密码页也会调用这个方法，那时还没有人登录。菜单只决定列不列出，不代替权限检查。
+- **首页**：在项目模板目录放 `admin/index.html`，继承 `admin/base.html`，重写 `content` 块；登录和权限由 Admin 的首页检查。需要数据时登记一个模板全局函数
+  （`template_globals(app_template_environment(app))["today_rows"] = today_rows`，两个名字都来自 `oldman.web.template`，在服务的 `init()` 里），
+  模板里写 `{% set rows = today_rows(request) %}`，异步函数也直接调用。不能再注册一条前缀地址的路由，启动时会报重复。
+- **地址**：放在前缀下面时，避开 Admin 自己的 `login`、`sign-out`、`password-reset`、`user-session`、`user-events`、`user-notifications`、`preferences`、`i18n`，
+  以及每个模型的 `model_path`（默认是表名，以后注册的模型也算）。路由名不要以站点的 `name` 开头。
+- **样式**：Admin 的 CSS 已经构建好，只含框架用到的 Tailwind 类；`om-` 开头的组件类都在，别的工具类不一定有，写了不会生效也不会报错。
+  缺的样式写进项目自己的 CSS：可以是下文的扩展 bundle，也可以是一个普通文件，在项目的 `admin/base.html` 里继承 `framework:admin/base.html`，
+  重写 `dashboard_head_assets` 块，`{{ super() }}` 之后加 `<link>`。
 
 ## 资源与模板
 

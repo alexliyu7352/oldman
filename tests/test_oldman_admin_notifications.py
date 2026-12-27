@@ -218,17 +218,15 @@ class AdminNotificationRoutesTest(TestCase):
             patch(
                 "oldman.web.messages.notifications.render_center_content", new=AsyncMock(return_value=Markup("<section>center</section>"))
             ) as renderer,
-            patch("oldman.apps.admin.site.render_admin_template", new=AsyncMock(return_value="rendered")) as render_page,
+            patch.object(site, "render", new=AsyncMock(return_value="rendered")) as render_page,
         ):
             response = asyncio.run(handler(staff_request))  # type: ignore[operator]
 
         self.assertEqual(response, "rendered")
         renderer.assert_awaited_once_with(staff_request, user_id=17)
         render_page.assert_awaited_once_with(
-            "admin/user_notifications.html",
             staff_request,
-            admin_prefix="/control",
-            site=site,
+            "admin/user_notifications.html",
             notification_center_content=Markup("<section>center</section>"),
         )
 
@@ -308,15 +306,9 @@ class AdminNotificationRoutesTest(TestCase):
             patch.dict(conf.__dict__, {"settings": runtime_settings()}),
             patch("oldman.apps.admin.site.render_template", side_effect=capture),
         ):
-            from oldman.apps.admin.site import render_admin_template
-
-            asyncio.run(
-                render_admin_template(
-                    "admin/index.html",
-                    cast(Request, request),
-                    admin_prefix="/control",
-                )
-            )
+            site = AdminSite("notification_context")
+            site.prefix = "/control"
+            asyncio.run(site.render(cast(Request, request), "admin/index.html"))
 
         self.assertEqual(captured["admin_user_events_url"], "/control/user-events")
         self.assertEqual(
