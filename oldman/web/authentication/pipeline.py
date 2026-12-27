@@ -126,15 +126,16 @@ def recognize(request: Any) -> Authentication | None | Awaitable[Authentication 
         configured = request.app.ctx.authentication
     except AttributeError:  # a bare server application
         return session_authentication(attached_session(request))
-    methods = iter(configured)
-    for authenticate in methods:
+    for authenticate in configured:
         found = authenticate(request)
         if found is None:
             continue
         if isinstance(found, Authentication):
-            record_authentication(request, found)
+            ctx = request.ctx  # record_authentication() without its call: every accepted request comes through here
+            ctx.user = found.user
+            ctx.auth = found
             return found
-        return _recognize_waiting(request, found, methods)
+        return _recognize_waiting(request, found, iter(configured[configured.index(authenticate) + 1 :]))
     return None
 
 

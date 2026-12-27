@@ -173,7 +173,7 @@ def record_authentication(request: Any, authentication: Authentication | None) -
     What is on the request already counts as the answer: every permission check goes by it, whoever
     wrote it, and asks no method. So a middleware can turn away or replace the caller for the whole request.
     """
-    ctx = request.ctx
+    ctx = request.ctx  # recognize() writes the same two attributes by itself
     ctx.user = ANONYMOUS_USER if authentication is None else authentication.user
     ctx.auth = authentication
 
