@@ -217,8 +217,8 @@ class _KnownToken:
 
     __slots__ = ("authentication", "checked_at", "expires_at", "revocation_keys")
 
-    def __init__(self, claims: Mapping[str, Any]) -> None:
-        self.authentication = Authentication(method=JWT_METHOD, user=user_from_access_token(claims), ambient=False, claims=claims)
+    def __init__(self, method: str, claims: Mapping[str, Any]) -> None:
+        self.authentication = Authentication(method=method, user=user_from_access_token(claims), ambient=False, claims=claims)
         self.expires_at = claims["exp"]
         self.revocation_keys = _revocation_keys(claims)
         #: When the last check that found it not revoked began.
@@ -227,15 +227,6 @@ class _KnownToken:
 
 class _NotAccepted(Exception):
     """The header holds no valid access token; raised because ``lru_cache`` keeps results and not exceptions."""
-
-
-def _verify(authorization: str) -> _KnownToken:
-    """Read one ``Authorization`` header in full; an authenticator remembers what this accepts."""
-    token = bearer_token(authorization)
-    claims = None if token is None else read_access_token(token)
-    if claims is None:
-        raise _NotAccepted
-    return _KnownToken(claims)
 
 
 class JWTAuthentication:
@@ -263,9 +254,17 @@ class JWTAuthentication:
 
         # Checked now so a missing alias stops startup; no connection is opened here.
         redis_client.using(security_redis_alias())
-        self._known = lru_cache(maxsize=1024)(_verify)
+        self._known = lru_cache(maxsize=1024)(self._verify)
         self._check_interval = settings.revocation_check_interval
         self._reads = MergedReads(_revocation_store)
+
+    def _verify(self, authorization: str) -> _KnownToken:
+        """Read one ``Authorization`` header in full; what this accepts is remembered."""
+        token = bearer_token(authorization)
+        claims = None if token is None else read_access_token(token)
+        if claims is None:
+            raise _NotAccepted
+        return _KnownToken(self.name, claims)
 
     def authenticate(self, request: Any) -> Authentication | None | Awaitable[Authentication | None]:
         authorization = request.headers.get("authorization")

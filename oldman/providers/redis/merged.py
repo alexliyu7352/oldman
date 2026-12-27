@@ -14,7 +14,7 @@ class MergedReads:
     """MGET for callers that each need a few keys: those that arrive while a read is under way go out together in the next.
 
     一个请求单独来时与直接 MGET 一样，立刻就读；同一时刻有很多请求时，一次往返替它们全部读完。答案不保留，每次都问 Redis。
-    读取失败时，这一批里每个等待的请求都得到同一个异常。``connect`` 返回要用的连接，每次读取前调用一次。
+    读取失败时，此刻在等的请求全部得到同一个异常，不让后面的再各等一次失败。``connect`` 返回要用的连接，每次读取前调用一次。
     """
 
     def __init__(self, connect: Callable[[], Awaitable[Any]]) -> None:
@@ -38,10 +38,11 @@ class MergedReads:
                 connection = await self._connect()
                 values = iter(await connection.mget(*(key for keys, _ in callers for key in keys)))
             except Exception as exc:
-                for _, answer in callers:
+                for _, answer in (*callers, *self._waiting):
                     if not answer.done():  # done already: its request was cancelled
                         answer.set_exception(exc)
-                continue
+                self._waiting = []
+                return
             except asyncio.CancelledError:
                 for _, answer in (*callers, *self._waiting):
                     answer.cancel()

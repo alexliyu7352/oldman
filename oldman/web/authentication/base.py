@@ -77,6 +77,8 @@ class Authentication:
     ``ambient`` says whether a browser attaches the credential by itself (a cookie, cached
     HTTP Basic, the client's address): such a credential can be carried by a forged
     cross-site request, so CSRF protection still applies. The default is the safe answer.
+    ``claims`` are those of an access token, the same object for every request with that token:
+    to be read, not changed.
     """
 
     method: str

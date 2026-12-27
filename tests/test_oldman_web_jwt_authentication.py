@@ -342,6 +342,15 @@ class RememberedTokenTest(JWTSettingsTestCase, unittest.IsolatedAsyncioTestCase)
     async def accepted(self, token: str) -> bool:
         return await asked(self.method, SimpleNamespace(headers={"authorization": f"Bearer {token}"})) is not None
 
+    async def test_a_projects_own_token_method_keeps_its_name(self) -> None:
+        class PartnerToken(JWTAuthentication):
+            name = "partner"
+
+        token = issue_access_token(a_user()).token
+        found = await asked(PartnerToken(), SimpleNamespace(headers={"authorization": f"Bearer {token}"}))
+        assert found is not None
+        self.assertEqual("partner", found.method)
+
     async def test_not_revoked_is_asked_once_per_interval(self) -> None:
         token = issue_access_token(a_user()).token
         for elapsed, reads in ((0.0, 1), (0.5, 1), (0.99, 1), (1.0, 2), (1.5, 2)):
@@ -448,6 +457,25 @@ class MergedReadsTest(unittest.IsolatedAsyncioTestCase):
             failed = await asyncio.gather(self.reads.mget("k1"), self.reads.mget("k2"), return_exceptions=True)
         self.assertEqual([ConnectionError, ConnectionError], [type(error) for error in failed])
         self.assertEqual(["1"], await self.reads.mget("k1"))
+
+    async def test_nobody_waits_for_a_failure_of_their_own(self) -> None:
+        """With Redis down each read takes its time to fail; a burst of several reads fails with the first."""
+        import asyncio
+
+        from oldman.providers.redis.merged import MAX_CALLERS
+
+        tried = 0
+
+        async def down(*_keys: str) -> list[str | None]:
+            nonlocal tried
+            tried += 1
+            await asyncio.sleep(0)
+            raise ConnectionError("down")
+
+        with patch.object(self.redis, "mget", down):
+            failed = await asyncio.gather(*(self.reads.mget("k1") for _ in range(MAX_CALLERS * 3)), return_exceptions=True)
+        self.assertEqual({ConnectionError}, {type(error) for error in failed})
+        self.assertEqual(1, tried)
 
     async def test_a_caller_that_went_away_does_not_disturb_the_others(self) -> None:
         import asyncio
