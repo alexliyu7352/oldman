@@ -290,7 +290,6 @@ export class Table extends Component {
       if (this.isServerMode()) {
         if (this.sortState) this.syncSortControls();
         this.syncSelectionState();
-        this.applyColumnVisibility();
         this.observeScrollFit();
       } else {
         this.applyLocalView();
@@ -685,8 +684,10 @@ export class Table extends Component {
       selectable
     );
 
+    const content = this.renderJsonRows(payload, rows, selectable);
+    this.applyColumnVisibility(content);
     if (this.manager) await this.unmountDynamicComponents(body);
-    body.replaceChildren(this.renderJsonRows(payload, rows, selectable));
+    body.replaceChildren(content);
     this.clearInitialPartialState(partial);
     this.currentPage = payload.pagination.page;
     pageSizeControl.value = String(payload.pagination.page_size);
@@ -810,6 +811,7 @@ export class Table extends Component {
     if (!targetRegion || !remoteRegion) return false;
 
     const nextRegion = remoteRegion.cloneNode(true) as HTMLElement;
+    this.applyColumnVisibility(nextRegion);
     if (this.manager) await this.unmountDynamicComponents(targetRegion);
     targetRegion.replaceWith(nextRegion);
     if (this.manager) await this.mountDynamicComponents(nextRegion);
@@ -822,6 +824,7 @@ export class Table extends Component {
   private async replaceContainerHtml(target: HTMLElement, html: string): Promise<void> {
     if (this.manager) await this.unmountDynamicComponents(target);
     target.innerHTML = html;
+    this.applyColumnVisibility(target);
     if (this.manager) await this.mountDynamicComponents(target);
   }
 
@@ -1277,7 +1280,7 @@ export class Table extends Component {
 
   /** Whether the visitor sees the column: their choice, or else what the server declares (`Column(visible=...)`). */
   isColumnVisible(name: string): boolean {
-    return this.columnChoices.get(name) ?? !this.columnsHiddenByServer().has(name);
+    return !this.hiddenColumns().has(name);
   }
 
   /**
@@ -1349,15 +1352,23 @@ export class Table extends Component {
     if (table) this.fitObserver.observe(table);
   }
 
-  /** Hide the cells of columns that are not shown; runs again after every server refresh replaces cells. */
-  private applyColumnVisibility(): void {
+  private hiddenColumns(): Set<string> {
     const hidden = this.columnsHiddenByServer();
     for (const [name, visible] of this.columnChoices) {
       if (visible) hidden.delete(name);
       else hidden.add(name);
     }
-    if (hidden.size === 0 && !this.root.querySelector(`${TABLE_COLUMN_CELL_SELECTOR.replaceAll("]", "][hidden]")}`)) return;
-    for (const cell of this.root.querySelectorAll<HTMLElement>(TABLE_COLUMN_CELL_SELECTOR)) {
+    return hidden;
+  }
+
+  /**
+   * Hide the cells of columns that are not shown. New cells get it as they arrive, not after the components
+   * inside them have mounted: until then they would stand under the wrong headers.
+   */
+  private applyColumnVisibility(content: ParentNode = this.root): void {
+    const hidden = this.hiddenColumns();
+    if (hidden.size === 0 && !content.querySelector(`${TABLE_COLUMN_CELL_SELECTOR.replaceAll("]", "][hidden]")}`)) return;
+    for (const cell of content.querySelectorAll<HTMLElement>(TABLE_COLUMN_CELL_SELECTOR)) {
       cell.hidden = hidden.has(cell.getAttribute("data-om-column") || "");
     }
   }

@@ -990,6 +990,45 @@ describe("Table", () => {
     }
   });
 
+  it("shows or hides the cells of a new page before the components inside them mount", async () => {
+    window.localStorage.clear();
+    const atMount: boolean[] = [];
+    class CellProbe extends Component {
+      static readonly componentName = "json-probe";
+
+      override async mount(): Promise<void> {
+        atMount.push(this.root.closest<HTMLElement>("td")!.hidden);
+      }
+    }
+    const json = jsonTablePayload({ component: "json-probe" });
+    // The HTML of a column declared hidden, for a visitor who has turned it on.
+    const html = `<div data-om-table-partial><table><tbody data-om-table-body><tr data-om-table-row>
+      <td data-om-column="id">1</td><td data-om-column="name" hidden><b data-om-component="json-probe">Alpha</b></td></tr></tbody></table></div>`;
+
+    for (const format of ["json", "html"]) {
+      document.body.innerHTML = remoteJsonTableMarkup()
+        .replace('data-om-table-format="json"', format === "json" ? 'data-om-table-format="json"' : "")
+        .replace('<th data-om-column="name"', '<th hidden data-om-column-visible="false" data-om-column="name"');
+      const registry = new ComponentRegistry();
+      registry.register(Table);
+      registry.register(CellProbe);
+      const manager = new ComponentManager({ registry });
+      await manager.mount(document);
+      try {
+        const table = manager.get<Table>("[data-om-component='table']")!;
+        Object.assign(table.http, { getJson: vi.fn().mockResolvedValue(json), html: vi.fn().mockResolvedValue(html) });
+        if (format === "html") table.setColumnVisible("name", true);
+        await table.refresh("/streams?page=2");
+      } finally {
+        await manager.unmount(document);
+        document.body.replaceChildren();
+        window.localStorage.clear();
+      }
+    }
+
+    expect(atMount).toEqual([true, false]);
+  });
+
   it("keeps the latest JSON response when requests resolve out of order", async () => {
     document.body.innerHTML = remoteJsonTableMarkup();
     const root = document.querySelector<HTMLElement>("[data-om-component='table']")!;

@@ -205,26 +205,6 @@ Demo `/examples/tables/realtime` 是手写 HTML table 配合页面私有 Realtim
 
 密度和使用者对列显隐的改动按表格的 `html_id` 记在浏览器本地（`oldman:table:<id>`），同一张表下次打开保持。`toolbar = ()` 且没有搜索、选择和批量动作时不输出工具条。ModelAdmin 通过同名的 `table_toolbar` 和 `export_formats` 透传。
 
-### 列的显示与隐藏
-
-`Column(visible=False)` 声明一列默认不显示：后端照常算出并返回它的数据（HTML 片段里那一列带 `hidden`，JSON 里照样有值），菜单里它没有勾上，勾上就立刻显示，不必再请求。所以它不能用来藏不该给这个人看的数据，那种列不要放进 `columns`。导出不看 `visible`，只看 `exportable`。
-
-浏览器只记住使用者改过、和声明不同的列。没有动过的列一直跟随声明，以后改了 `visible`，这些使用者也会看到新的默认。
-
-页面自己的脚本用 Table 实例的两个方法读取和切换（`page` 是[页面入口](frontend.md)收到的那个对象，`cost-table` 是 `render_shell(html_id=...)` 给的 id）：
-
-```ts
-import { Table } from "oldman-web/components/table";
-
-const element = document.querySelector<HTMLElement>("#cost-table");
-const table = element && page.components.get(element);
-if (table instanceof Table) {
-  table.setColumnVisible("cost", !table.isColumnVisible("cost"));
-}
-```
-
-菜单里有的列，这样切换等于使用者自己勾选，会被记住。菜单里没有的列（`hideable=False`、`action`，或表格没有 `columns` 工具）只在这一次打开有效，由页面每次决定。
-
 导出走同一个数据接口：`export_formats = ("csv",)` 后，前端把当前请求参数去掉分页、加上 `export=csv` 发起下载，后端 `query_export()` 跑同一套筛选、搜索、排序但不分页，行数上限 `max_export_rows`（默认 10000），只写 `Column(exportable=True)` 的列：数字和布尔写 raw value（布尔为 `true`/`false`），其余列写用户看到的文本（去掉标签，块级标签之间补空格；回调以 `(markup, raw)` 形式给出 raw 文本的列直接写 raw），显示为空时才回退到 raw value；以 `=`、`+`、`-`、`@`、Tab 或回车开头的文本前面会加一个单引号，防止 Excel 把用户输入当公式执行（负数等纯数字不受影响）。文件名由 `export_filename(format)` 决定（默认路由名加日期），UTF-8 带 BOM，Excel 直接打开不乱码。权限与数据范围沿用 `check_permission()`、`check_auth()` 和 `get_queryset()`/`apply_base_filters()`；ModelAdmin 默认开启 CSV，不需要的模型设 `export_formats = ()`。
 
 表内空状态有两种：没有任何记录时显示 `empty_message`（可加 `empty_description`），有记录但被搜索或筛选全部挡掉时显示 `empty_filtered_message` 和 `empty_filtered_description`，并带一个“重置筛选”按钮，它清掉表格自己的搜索和初始筛选，再触发同一页面里 `data-om-table-target` 指向本表的筛选表单的重置（没有筛选表单时直接重新加载）。JSON 模式的两种空状态随外壳以 `<template>` 输出，浏览器端按 `filtered_total < total` 选用。
@@ -237,6 +217,34 @@ if (table instanceof Table) {
 {% endset %}
 {{ table.render_shell(html_id="projects-table", show_search=False, bulk_actions_html=bulk_actions) }}
 ```
+
+### 列的显示与隐藏
+
+`Column(visible=False)` 声明一列默认不显示：后端照常算出并返回它的数据（HTML 片段里那一列带 `hidden`，JSON 里照样有值），菜单里它没有勾上，勾上就立刻显示，不必再请求。所以它不能用来藏不该给这个人看的数据，那种列不要放进 `columns`。导出不看 `visible`，只看 `exportable`。
+
+浏览器只记住使用者改过、和声明不同的列。没有动过的列一直跟随声明，以后改了 `visible`，这些使用者也会看到新的默认。
+
+页面自己的脚本用 Table 实例的两个方法读取和切换。例如页面上一个 `#toggle-cost` 按钮，`cost-table` 是 `render_shell(html_id=...)` 给的 id，页面类的写法见[前端入口](frontend.md)：
+
+```ts
+import { Table } from "oldman-web/components/table";
+import { setupPage } from "oldman-web/core";
+import { BasePage } from "./base-page";
+
+class CostPage extends BasePage {
+  override async mount(): Promise<void> {
+    await super.mount(); // mounts the components of the page, the table among them
+    const table = this.components.get("#cost-table");
+    const button = this.root.querySelector<HTMLElement>("#toggle-cost");
+    if (!(table instanceof Table) || !button) return;
+    button.addEventListener("click", () => table.setColumnVisible("cost", !table.isColumnVisible("cost")), { signal: this.signal });
+  }
+}
+
+setupPage("costs", CostPage);
+```
+
+菜单里有的列，这样切换等于使用者自己勾选，会被记住。菜单里没有的列（`hideable=False`、`action`，或表格没有 `columns` 工具）只在这一次打开有效，由页面每次决定。
 
 ## JSON 数据格式
 
