@@ -398,7 +398,7 @@ class TemplateConfig(ConfigModel):
     dir: Path = Field(default=PROJECT_ROOT / "templates", description="Server-rendered template directory")
     auto_reload: bool | None = Field(
         default=None,
-        description="Look at the template files again on every render, so a change shows without a restart; null follows core.debug",
+        description="Look at the template files again on every render, so a change shows without a restart; null: when core.debug is on or in the Vite development mode",
     )
 
 

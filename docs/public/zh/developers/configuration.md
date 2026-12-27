@@ -301,7 +301,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.websocket_ping_interval` / `websocket_ping_timeout` | 5 / 20 秒 |
 | `web.domain` | `http://localhost:17998` |
 | `web.template.dir` | 项目根下 `templates` |
-| `web.template.auto_reload` | `None`，此时跟随 `core.debug`。打开时每次渲染都检查模板文件有没有变，改了不用重启；关闭时改了模板要重启服务 |
+| `web.template.auto_reload` | `None`，此时打开了 `core.debug` 或处于 Vite 开发模式（`OLDMAN_DEV=1`）就等于打开。打开时每次渲染都检查模板文件有没有变，改了不用重启；关闭时改了模板要重启服务 |
 | `web.static.dir` / `root` | 项目根下 `static` |
 | `web.static.url` | `/static/` |
 | `web.media.storage` / `url` | `default` / `/media/` |

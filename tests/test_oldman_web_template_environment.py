@@ -319,14 +319,20 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(line, lines[TemplateEnvironment])
 
     async def test_a_changed_file_shows_without_a_restart_only_where_the_settings_say_so(self) -> None:
-        for configured, debug, shows in ((None, False, False), (None, True, True), (True, False, True), (False, True, False)):
+        for configured, debug, development, shows in (
+            (None, False, "", False),
+            (None, True, "", True),
+            (None, False, "1", True),  # `web dev`: Vite reloads the page when a template changes
+            (True, False, "", True),
+            (False, True, "1", False),
+        ):
             directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
             layout, page = directory / "layout.html", directory / "page.html"
             layout.write_text("old {% block body %}{% endblock %}")
             page.write_text("{% extends 'layout.html' %}{% block body %}page{% endblock %}")
             settings = DefaultSettings.model_validate({"core": {"debug": debug}, "web": {"template": {"dir": directory, "auto_reload": configured}}})
             app: Any = SimpleNamespace(ctx=SimpleNamespace(), url_for=str)
-            with mock.patch.dict(conf.__dict__, {"settings": settings}):
+            with mock.patch.dict(conf.__dict__, {"settings": settings}), mock.patch.dict(os.environ, {"OLDMAN_DEV": development}):
                 # With an app, and without one: mail that a worker sends.
                 environments = {"app": app_template_environment(app), "no app": default_template_environment.__wrapped__()}
             for environment in environments.values():
@@ -334,7 +340,7 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             layout.write_text("new {% block body %}{% endblock %}")
             os.utime(layout, (1, 1))
             for name, environment in environments.items():
-                with self.subTest(configured=configured, debug=debug, environment=name):
+                with self.subTest(configured=configured, debug=debug, development=development, environment=name):
                     self.assertEqual("new page" if shows else "old page", await environment.get_template("page.html").render_async())
 
     async def test_a_synchronous_environment_is_left_alone(self) -> None:

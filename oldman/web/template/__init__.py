@@ -19,6 +19,7 @@ from oldman.i18n import bind_translations, gettext, reset_translations
 from oldman.i18n.translations import current_translations, translation_catalog
 from oldman.web.html import html_attrs
 from oldman.web.package_data import package_template_dir
+from oldman.web.staticfiles import dev_mode_requested
 from oldman.web.template._environment import TemplateEnvironment
 from oldman.web.template.i18n_extension import I18nExtension
 from oldman.web.template_globals import template_globals
@@ -41,16 +42,17 @@ def project_template_dir() -> Path:
 
 
 def _templates_auto_reload() -> bool:
-    """Whether a changed template file shows without a restart: `web.template.auto_reload`, or `core.debug` when unset.
+    """Whether a changed template file shows without a restart: `web.template.auto_reload`; unset, `core.debug` or the Vite development mode.
 
-    打开时 Jinja 每次渲染都到磁盘上看一遍用到的每个模板（包括继承和引入的）有没有变。没有载入设置时和设置的默认值一样，不看。
+    打开时 Jinja 每次渲染都到磁盘上看一遍用到的每个模板（包括继承和引入的）有没有变。开发模式（`OLDMAN_DEV`）下 Vite 发现模板改动就刷新页面，
+    那时要拿到新的内容，而它不打开 `core.debug`。没有载入设置时和设置的默认值一样，不看。
     """
     try:
         settings = conf.settings
         configured, debug = settings.web.template.auto_reload, settings.core.debug
     except RuntimeError:
         return False
-    return debug if configured is None else configured
+    return debug or dev_mode_requested() if configured is None else configured
 
 
 def _framework_prefix_loader(framework_loader: ChoiceLoader) -> PrefixLoader:
