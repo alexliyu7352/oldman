@@ -139,16 +139,13 @@ Admin Demo 同样不在启动钩子写数据：其25条项目在 `apps/demo/fixt
 # apps/ops/site.py
 from oldman.apps.admin import AdminSite
 from oldman.i18n import gettext
-from oldman.web.authentication import request_user
 
 
 class OpsAdminSite(AdminSite):
     async def menu_groups(self, request):
-        groups = await super().menu_groups(request)
-        if not request_user(request).is_staff:
-            return groups
         pages = [{"url": f"{self.prefix}/today", "label": gettext("Today", request=request)}]
-        return [{"app_label": "ops-pages", "label": gettext("Operations", request=request), "icon": "ri-todo-line", "models": pages}, *groups]
+        own = {"app_label": "ops-pages", "label": gettext("Operations", request=request), "icon": "ri-inbox-2-line", "models": pages}
+        return [own, *await super().menu_groups(request)]
 
 
 site = OpsAdminSite("ops_admin")
@@ -184,12 +181,13 @@ async def today(request):
 `waiting_rows()` 是项目自己的查询。服务里把这个 `site` 传给 `install_admin(app, admin_site=site)`。
 
 - **谁能进**：`admin_view` 要求登录的员工账号，`app_settings.admin.require_superuser` 打开时要求超级用户；没登录的浏览器去 Admin 的登录页，登录后回到原页，
-  权限不够的得到 403。函数和类视图的方法都能用。某一页还要更细的权限时，在处理函数里再 `await require_perm(request, ...)`（见[权限](permissions.md)）。
+  权限不够的得到 403。函数和类视图的方法都能用。站点没有装进当前服务（忘了传 `admin_site=site`，或这个服务没有 Admin）时，这些页面一律报错，谁也进不去。某一页还要更细的权限时，在处理函数里再 `await require_perm(request, ...)`（见[权限](permissions.md)）。
   `render` 自己不检查权限。
 - **提交表单**：Admin 的保护不会延伸到项目的路由。显示表单的处理函数加 `@add_csrf_token()`，接收的加 `@csrf_protect()`，写在 `@site.admin_view` 下面，见[安全](security.md)。
 - **菜单**：`menu_groups` 返回的每一组是 `{"app_label", "label", "icon", "models": [{"url", "label"}, ...]}`，按顺序显示。`app_label` 不能和别的组相同。
   地址等于某一项的 `url`、或在它下面时，这一项标为当前页，所以不要把 `url` 写成前缀本身，那样每一页都会标上它。
-  登录页和找回密码页也会调用这个方法，那时还没有人登录。菜单只决定列不列出，不代替权限检查。
+  `icon` 只能用 Admin 的 CSS 里已有的 Remix Icon，例如 `ri-inbox-2-line`、`ri-file-text-line`、`ri-database-2-line`；别的名字显示成空白，要用就把它写进扩展 bundle 的 CSS。
+  登录页和找回密码页也会调用这个方法（结果不显示），那时还没有人登录。菜单只决定列不列出，不代替权限检查。
 - **首页**：在项目模板目录放 `admin/index.html`，继承 `admin/base.html`，重写 `content` 块；登录和权限由 Admin 的首页检查。需要数据时登记一个模板全局函数
   （`template_globals(app_template_environment(app))["today_rows"] = today_rows`，两个名字都来自 `oldman.web.template`，在服务的 `init()` 里），
   模板里写 `{% set rows = today_rows(request) %}`，异步函数也直接调用。不能再注册一条前缀地址的路由，启动时会报重复。

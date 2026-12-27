@@ -120,7 +120,7 @@ on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host)) 
 
 每个 app 有且只有一个 Jinja 环境，由 `WebApplication.init()` 在安装 messages、Session 和加载视图之前建好，不需要另外启用：项目模板目录（`settings.web.template.dir`）在前、框架共享模板在后，异步渲染，html、htm、xml 自动转义，`url_for` 是 app 的 `url_for`（开启 `i18n.use_i18n_path` 时换成带语言前缀的版本）。开启 `web.auto_reload` 时，模板目录里的改动同样会让服务重载。
 
-模板里可以直接调用异步函数，不必为此付出代价：只有值真的需要等待时才等待，其余与同步的 Jinja 一样快。唯一的差别是 `{% for %}` 遍历异步迭代器时先读完再进入循环，所以不要用它遍历没有尽头的来源。
+模板里可以直接调用异步函数，不必为此付出代价：只有值真的需要等待时才等待，其余比同步的 Jinja 还快。与 Jinja 的差别有两处。`{% for %}` 遍历异步迭代器时先读完再进入循环，所以不要用它遍历没有尽头的来源。模板调用的函数不要漏出 `StopIteration`（多半是 `next()` 没给默认值）：Jinja 会悄悄当成空值，这里报 `RuntimeError`。
 
 服务的 `init()` 先 `super().init()`，再用 `app_template_environment(app)`（`from oldman.web.template import app_template_environment`）取到这个环境，登记项目自己的模板全局。Demo 的 [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) 在 `init()` 里依次安装 CSRF、通知、`install_dashboard_templates` 和账户页面；`install_dashboard_templates` 就是这样取到环境，再登记翻译、bundle 和菜单用的全局。不要自己实例化 Jinja Environment，也不要直接读 `app.ctx.template_environment`。
 
