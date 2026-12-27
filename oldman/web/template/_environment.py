@@ -1,4 +1,4 @@
-"""The Jinja environment of the framework: templates may call async functions and cost no more than synchronous ones.
+"""The Jinja environment of the framework: templates may call async functions and cost less than synchronous ones.
 
 模板里直接写 ``{{ form.render() }}``，不用写 await，所以环境必须是异步的。Jinja 的异步模式却让每一次取值、每一次调用都多建一个协程，
 每一小段输出还要逐层穿过区块、父模板、子模板的异步生成器，一个页面要花同步模式近两倍的时间。
@@ -9,7 +9,14 @@
 - 能同步迭代的对象用普通循环，异步的先读完再循环；
 - 一个区块的输出收进列表，最后一次交出去。
 
-认不出的写法保持 Jinja 原来的样子：只是慢，不会错。渲染时交给模板的全局变量也少复制两遍（``_Template``）。
+另有三处，Jinja 同步模式也一样多做的事，占一个普通页面渲染的六成：
+
+- ``row.name`` 的 ``row`` 是字典时，Jinja 先当属性取，抛出异常后才当键取；字典自己没有这个属性时直接取键；
+- 每一段输出都为了马上拼接而先包成 ``Markup``；字符串直接转义，整数和已经是 ``Markup`` 的原样写出；
+- 每次调用函数都重新检查要不要传入 context；普通的 Python 函数和方法没有这个标记就直接调用。
+
+认不出的写法保持 Jinja 原来的样子：只是慢，不会错。只有一处结果不同：函数漏出 ``StopIteration`` 时 Jinja 当成空值，这里是错误。
+渲染时交给模板的全局变量也少复制两遍（``_Template``）。
 """
 
 from __future__ import annotations
@@ -22,16 +29,32 @@ from typing import Any, cast
 
 from jinja2 import Environment, Template
 from jinja2.runtime import Context, Undefined, new_context
-from markupsafe import Markup
+from markupsafe import Markup, escape
+
+try:
+    from markupsafe._speedups import _escape_inner as escape_text
+except ImportError:  # not a public name of MarkupSafe: without it pages are slower, not broken
+
+    def escape_text(value: str, /) -> str:
+        return str(escape(value))
+
 
 #: Types whose values are never awaitable, the ones templates meet most; asking ``isawaitable`` costs more than looking here.
 PLAIN_TYPES = frozenset(
     {str, int, float, bool, type(None), list, dict, tuple, Markup, Undefined, FunctionType, MethodType, BuiltinFunctionType},
 )
+#: Whether ``_f`` is a Python function or method without the mark ``pass_context`` and its like leave on a function.
+#: A method is asked through its function: a name it lacks costs an exception on the method, and none there.
+_IS_PLAIN_FUNCTION = """(
+    not hasattr(_f, 'jinja_pass_arg') if (_t := type(_f := VALUE)) is _function else _t is _method and not hasattr(_f.__func__, 'jinja_pass_arg')
+)"""
+#: ``row.items`` is the method, whatever the keys are; any other name can only be a key.
+_NAMES_OF_DICT = frozenset(dir(dict))
 _IMPORTS = """
 from inspect import isawaitable as _isawaitable
+from types import FunctionType as _function, MethodType as _method
 from jinja2.async_utils import auto_to_list as _auto_to_list
-from oldman.web.template._environment import PLAIN_TYPES as _plain_types
+from oldman.web.template._environment import PLAIN_TYPES as _plain_types, escape_text as _escape_text
 """
 
 
@@ -53,7 +76,12 @@ def _call_of(name: str, node: ast.expr) -> ast.Call | None:
     return node if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == name else None
 
 
-class _WaitOnlyWhenNeeded(ast.NodeTransformer):
+def _is_method(node: ast.expr, owner: str, name: str) -> bool:
+    """Whether the expression is this method of the object with this name."""
+    return isinstance(node, ast.Attribute) and node.attr == name and isinstance(node.value, ast.Name) and node.value.id == owner
+
+
+class _OnlyWhatIsNeeded(ast.NodeTransformer):
     """Rewrite the module Jinja generated for one template."""
 
     _writes_output = False
@@ -81,6 +109,42 @@ class _WaitOnlyWhenNeeded(ast.NodeTransformer):
             return node
         return _expression("_v if type(_v := VALUE) in _plain_types or not _isawaitable(_v) else await _v", call.args[0])
 
+    def visit_Call(self, node: ast.Call) -> ast.expr:
+        self.generic_visit(node)
+        if _call_of("escape", node) is not None:
+            return _expression(
+                "_escape_text(_v) if (_t := type(_v := VALUE)) is str else _v if _t is Markup else str(_v) if _t is int else escape(_v)", node.args[0]
+            )
+        if _is_method(node.func, "environment", "getattr"):
+            return self._attribute(node)
+        if _is_method(node.func, "context", "call"):
+            return self._call(node)
+        return node
+
+    @staticmethod
+    def _attribute(node: ast.Call) -> ast.expr:
+        name = cast("ast.Constant", node.args[1]).value
+        if name in _NAMES_OF_DICT:
+            return node
+        return _expression(f"_v[{name!r}] if type(_v := VALUE) is dict and {name!r} in _v else environment.getattr(_v, {name!r})", node.args[0])
+
+    @staticmethod
+    def _call(node: ast.Call) -> ast.expr:
+        function, *arguments = node.args
+        if any(keyword.arg is None for keyword in node.keywords) or any(
+            _is_method(part, "context", "call")
+            for argument in (*arguments, *node.keywords)
+            for part in ast.walk(argument)
+            if isinstance(part, ast.expr)
+        ):
+            return node  # the arguments are written twice: calls within calls would double at every level
+        # Jinja 自己加的两个参数，只有要 context 的函数用得到。
+        own = [keyword for keyword in node.keywords if keyword.arg not in ("_block_vars", "_loop_vars")]
+        test = _expression(_IS_PLAIN_FUNCTION, function)
+        direct = ast.Call(ast.Name("_f", ast.Load()), arguments, own)
+        node.args[0] = ast.Name("_f", ast.Load())
+        return ast.copy_location(ast.IfExp(test, ast.copy_location(direct, node), node), node)
+
     def visit_AsyncFor(self, node: ast.AsyncFor) -> ast.AsyncFor | ast.For:
         self.generic_visit(node)
         plain, extended = _call_of("auto_aiter", node.iter), _call_of("AsyncLoopContext", node.iter)
@@ -104,14 +168,14 @@ class _Template(Template):
 
 
 class TemplateEnvironment(Environment):
-    """A Jinja ``Environment`` that waits, in asynchronous mode, only where something has to be waited for."""
+    """A Jinja ``Environment`` whose templates do, in asynchronous mode, only the work and the waiting a page needs."""
 
     template_class = _Template
 
     def _compile(self, source: str, filename: str) -> CodeType:
         if not self.is_async:
             return super()._compile(source, filename)
-        module = _WaitOnlyWhenNeeded().visit(ast.parse(source, filename))
+        module = _OnlyWhatIsNeeded().visit(ast.parse(source, filename))
         module.body[:0] = ast.parse(_IMPORTS).body
         return compile(ast.fix_missing_locations(module), filename, "exec")
 

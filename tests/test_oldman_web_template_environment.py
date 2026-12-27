@@ -1,16 +1,22 @@
-"""Templates render the same as with Jinja's own asynchronous environment, and wait only for what has to be waited for."""
+"""Templates render the same as with Jinja's own asynchronous environment, and do only the work and the waiting a page needs."""
 
 from __future__ import annotations
 
+import functools
 import traceback
 import unittest
 from collections.abc import AsyncIterator, Iterator
 from types import CodeType, SimpleNamespace
 from typing import Any
+from unittest import mock
 
-from jinja2 import DictLoader, Environment, StrictUndefined, UndefinedError, select_autoescape
+from jinja2 import DictLoader, Environment, StrictUndefined, UndefinedError, pass_context, pass_environment, pass_eval_context, select_autoescape
+from jinja2.nodes import EvalContext
+from jinja2.runtime import Context
+from markupsafe import Markup
+from markupsafe._speedups import _escape_inner
 
-from oldman.web.template._environment import TemplateEnvironment
+from oldman.web.template._environment import TemplateEnvironment, escape_text
 
 TEMPLATES = {
     "layout.html": "<title>{% block title %}Site{% endblock %}</title>{% for n in rows %}{% block row scoped %}[{{ n }}]{% endblock %}{% endfor %}{% block body %}{% endblock %}!",
@@ -24,6 +30,11 @@ CASES = {
     "text": "plain <b>text</b>",
     "nothing": "",
     "values": "{{ name }} {{ user.name }} {{ data.key }} {{ data['key'] }} {{ rows[1:] }} {{ missing }} {{ user.missing }} {{ 1 + 2 }} {{ markup() }}",
+    "dictionaries": "{{ row.name }}{{ row.items() | length }}{{ row.absent }}{{ row.keys() | list }}{{ row.inner.name }}{{ row['name'] }}{{ row.nothing }}{{ user.row.name }}{{ data.absent }}{{ odd.name }}{{ odd.own }}",
+    "what is written as it is": "{% for v in written %}{{ v }}|{% endfor %}{{ yes }}{{ 1.5 }}{{ -3 }}{{ none }}{{ words() }}{{ [unsafe] }}",
+    "functions": "{{ kinds.plain(1, b=2) }}{{ kinds.plain(unsafe, b=row.name) }}{{ kinds.plain(*rows[:1], **{'b': 3}) }}{{ kinds.context(1) }}{{ kinds.evaluation() }}{{ kinds.environment() }}{{ kinds.built_in(rows) }}{{ kinds.partial(4) }}{{ kinds.callable(5) }}{{ kinds.marked.method() }}{{ kinds.marked.of_class(6) }}",
+    "context of a function inside a loop": "{% for n in rows %}{% set mine = n %}{{ kinds.context(n) }}{% endfor %}{% block inner %}{% set mine = 'b' %}{{ kinds.context(0) }}{% endblock %}",
+    "calls within calls": "{{ kinds.plain(kinds.plain(kinds.plain(1)), b=kinds.context(slow(2))) }}{{ user.method(user.method(name)).upper() }}{{ user.method('x').join(['a', 'b']) }}",
     "async calls": "{{ slow(name) }} {{ slow(slow(name)) }} {{ slow(name) | upper }} {{ (slow(name) ~ '!') }} {{ user.later }} {{ data.later }}",
     "async results in conditions": "{% if slow('') %}yes{% elif slow('x') %}elif{% else %}no{% endif %} {{ 'a' if slow('') else 'b' }}",
     "async filter and test": "{{ name | shout }} {{ 'yes' if name is loud else 'no' }} {{ rows | map('string') | join('-') }} {{ rows | sum }}",
@@ -66,6 +77,10 @@ def things() -> Iterator[str]:
 
 class User:
     name = "Mia & co"
+    row = {"name": "her <row>"}
+
+    def method(self, value: Any) -> str:
+        return f"<{value}>"
 
     @property
     def later(self) -> Any:
@@ -75,6 +90,64 @@ class User:
 class Data(dict[str, Any]):
     def __getitem__(self, key: str) -> Any:
         return slow("item") if key == "later" else super().__getitem__(key)
+
+
+class Odd(dict[str, Any]):
+    """A dictionary with attributes of its own: they come before its keys."""
+
+    own = "attribute"
+
+
+class Word(str):
+    def __html__(self) -> str:
+        return f"<b>{self}</b>"
+
+
+class Number(int):
+    def __str__(self) -> str:
+        return "<number>"
+
+
+class Callable:
+    def __call__(self, value: int) -> str:
+        return f"called {value}"
+
+
+@pass_context
+def of_context(context: Context, value: Any) -> str:
+    return f"{value}/{context['name']}/{context.get('mine')};"
+
+
+class Marked:
+    @pass_context
+    def method(self, context: Context) -> str:
+        return str(context["name"])
+
+    @classmethod
+    def of_class(cls, value: int) -> str:
+        return f"{cls.__name__} {value}"
+
+
+@pass_eval_context
+def of_evaluation(evaluation: EvalContext) -> str:
+    return f"<{evaluation.autoescape}>"
+
+
+@pass_environment
+def of_environment(environment: Environment) -> str:
+    return environment.block_start_string
+
+
+KINDS = SimpleNamespace(
+    plain=lambda a, b=None: f"<{a}, {b}>",
+    context=of_context,
+    evaluation=of_evaluation,
+    environment=of_environment,
+    built_in=len,
+    partial=functools.partial("{}{}".format, "<p>"),
+    callable=Callable(),
+    marked=Marked(),
+)
 
 
 def context() -> dict[str, Any]:
@@ -87,6 +160,12 @@ def context() -> dict[str, Any]:
         "pairs": [("a", 1), ("b", 2)],
         "tree": [SimpleNamespace(name="root", children=[leaf, leaf]), leaf],
         "unsafe": "<i>",
+        "row": {"name": "<key>", "items": "never reached", "inner": {"name": "'\"&"}, "nothing": None},
+        "odd": Odd(name="<odd>", own="key"),
+        "written": ["<&>'\"", Markup("<br>"), Word("word"), Number(7), 7, True, None, 2.5, "", b"<b>", ["<"]],
+        "words": lambda: Word("said"),
+        "yes": True,
+        "kinds": KINDS,
         "stream": stream,
         "later_list": later_list,
         "things": things,
@@ -132,6 +211,19 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(name):
                 names = names_used_inside(environment.compile(CASES[name]))
                 self.assertFalse({"auto_await", "auto_aiter", "AsyncLoopContext"} & names)
+
+    async def test_nothing_is_tried_or_wrapped_in_vain(self) -> None:
+        """The same upgrade could bring back, on every value of a page, what the rewriting leaves out."""
+        self.assertIs(_escape_inner, escape_text)
+        in_vain = mock.Mock(side_effect=AssertionError)
+        for source, unused in {
+            "{{ row.name }}": mock.patch.object(Environment, "getattr", in_vain),
+            "{{ _('text') }}{{ _(n) }}{{ user.method(1) }}": mock.patch.object(Context, "call", in_vain),
+            "{{ row['name'] }}{{ n }}{{ html }}": mock.patch("jinja2.runtime.escape", in_vain),
+        }.items():
+            with self.subTest(source), unused:
+                values = {"row": {"name": "<key>"}, "n": 7, "html": Markup("<br>"), "user": User(), "_": lambda text: text}
+                await build(TemplateEnvironment).from_string(source).render_async(values)
 
     async def test_a_page_arrives_in_one_piece(self) -> None:
         template = build(TemplateEnvironment).get_template("grandchild.html")
