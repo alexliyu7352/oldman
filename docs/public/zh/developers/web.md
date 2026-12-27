@@ -92,6 +92,8 @@ class WebService(WebApplication):
 
 框架自己的中间件是这套机制的实际样例：Session 在 `oldman/web/session/__init__.py` 注册打开/保存两个中间件，请求带着 session cookie 才去读 Redis，读失败时直接返回 503。它由配置开关控制安装，不需要也不应该在服务类里再注册一次。
 
+这两个中间件登记时写了条件（`needs_cookie`、`needs_ctx`）：请求没带会话 cookie、又没人用到会话时，服务器根本不调用它们，所以这样的访客几乎不为 Session 付出开销。自己的中间件只与一部分请求有关时也可以这样登记，写法见[只在需要时执行](../oldman-server/middleware-and-listeners.md#只在需要时执行)。
+
 ### 读到才算：request.ctx 上的值
 
 请求的语言（`locale`、`translations`）、session、用户（`user`、`auth`）和一次性消息，都在有人第一次读它时才算出来，之后留在这个请求上；没人读的请求不为它们付出任何开销。对读的代码没有差别：请求中间件、视图、模板、错误页和响应中间件里随时可读。语言只从路径、查询参数、cookie 和 Accept-Language 取，不依赖登录，取法见[请求用哪种语言](assets.md#请求用哪种语言)。

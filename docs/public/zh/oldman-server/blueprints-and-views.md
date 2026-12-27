@@ -76,6 +76,8 @@ async def home(request):
 - `GET /admin/users/2` 由 handler 抛出 `NotFound`，交给蓝图的处理器，得到 `no such admin object`。`GET /admin/nothing` 没有匹配到任何路由，不属于这个蓝图，由应用的错误处理器回默认的 404。
 - 监听器只接收应用一个参数。中间件、异常处理与监听器的完整说明见[中间件、监听器、信号与后台任务](middleware-and-listeners.md)与[异常、错误处理与日志](errors-and-logging.md)。
 
+这些方法接受任何可以调用的东西：函数、对象的方法（`admin.on_request(limits.check)`）、`functools.partial`、有 `__call__` 的对象。装饰器都返回函数本身，可以叠加使用。同一个监听器注册两次就执行两次。
+
 ## 蓝图组
 
 `Blueprint.group()` 把几个蓝图（或别的组）放在一起，组的 `url_prefix` 加在组内各蓝图的前缀之前，组可以嵌套。组上的中间件与异常处理器作用于组内所有蓝图的路由。
@@ -191,6 +193,8 @@ app.blueprint(v2)
 
 - 原蓝图已经注册到应用时，复制出的蓝图也自动注册到这些应用（`with_registration=False` 不注册）；这时原蓝图如果有静态路由，复制会抛 `OldmanServerException`。
 - 新蓝图的 `ctx` 是空的，`with_ctx=True` 才复制原来的。
+
+处理函数、中间件或监听器是某个对象的方法时，这个对象会一起复制，副本用的是自己的那一份，之后修改原来的对象不影响副本。对象不能复制时（例如持有锁）抛出 `TypeError`。需要共用同一个对象时，写成引用它的普通函数。
 
 ## 静态文件
 

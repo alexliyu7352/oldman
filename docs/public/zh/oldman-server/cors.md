@@ -35,7 +35,9 @@ async def me(request):
 | `CORS_EXPOSE_HEADERS` | 不设 | `Access-Control-Expose-Headers`：页面能读到的响应头 |
 | `CORS_MAX_AGE` | `600` | 预检回答的 `Access-Control-Max-Age`（秒），浏览器在这段时间内不再预检；`0` 不发 |
 
-设置可以写成环境变量，如 `OLDMAN_SERVER_CORS_ORIGINS=https://app.example`（见[应用与配置](application.md)）。`"*"` 在每个响应上都发 `Access-Control-Allow-Origin: *`，不加 `Vary`。
+设置可以写成环境变量，如 `OLDMAN_SERVER_CORS_ORIGINS=https://app.example`（见[应用与配置](application.md)）。`"*"` 在每个响应上都发 `Access-Control-Allow-Origin: *`，不加 `Vary`。这些设置在启动时读一次，服务运行之后再改不起作用。
+
+开启之后每秒能处理的请求约少 2–5%（测的是很小的 JSON，每个请求都带 `Origin`）。前面有反向代理时，也可以由它附加这些头，这里就不必开启；两边都附加会让响应带上重复的头，浏览器会拒绝。
 
 ### 带凭据的请求
 

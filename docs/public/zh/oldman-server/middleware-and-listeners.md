@@ -143,6 +143,44 @@ async def index(request):
 
 没有路由匹配的请求（404、405）同样经过应用上的中间件：请求中间件照常执行，错误处理器生成的响应再经过响应中间件。上面的应用处理 `GET /missing` 时，`order` 是同样的顺序，只是少了 `handler`。
 
+### 只在需要时执行
+
+会话之类的中间件只与一部分请求有关。`needs_cookie` 与 `needs_ctx` 让框架在请求用不到它时不调用：
+
+```python
+from oldman_server import OldmanServer
+from oldman_server.response import text
+
+app = OldmanServer("shop")
+SESSIONS = {"abc": {"user": "alice"}}
+
+@app.on_request(needs_cookie="session_id")
+async def load_session(request):
+    session = SESSIONS.get(request.cookies.get("session_id"))
+    if session is not None:
+        request.ctx.session = session
+
+@app.on_response(needs_ctx="session")
+async def mark_private(request, response):
+    response.headers["cache-control"] = "private"
+
+@app.get("/")
+async def index(request):
+    session = getattr(request.ctx, "session", None)
+    return text(session["user"] if session else "visitor")
+```
+
+不带 cookie 请求 `/` 得到 `visitor`，两个中间件都没有执行；带 `Cookie: session_id=abc` 得到 `alice`，响应头里有 `cache-control: private`。
+
+- `needs_cookie` 用于请求中间件：请求没有这个名称的 cookie 时不调用。
+- `needs_ctx` 用于响应中间件：轮到它时还没有人设置过 `request.ctx` 的这个属性，就不调用。handler 里设置的也算。
+
+它们只用来省去调用，中间件自己仍要检查。`Cookie` 头在别处含有这个名称时（在某个值里，或是更长名称的一部分）也会调用；`request.cookies.get()` 找得到的 cookie 绝不会漏掉。
+
+`needs_cookie` 写客户端发送的名称。`request.cookies.session_id` 读的是名为 `session-id` 的 cookie，对应的写法是 `needs_cookie="session-id"`。
+
+`app.middleware()`、`app.register_middleware()`、蓝图与蓝图组的同名方法都接受这两个参数。请求类改写了 cookie 的来源或自己定义了 `ctx` 时，不能使用它们。没有调用的中间件也不发送 `http.middleware.before` 与 `http.middleware.after` 信号。
+
 ### 中间件里的异常
 
 请求中间件抛出的异常与 handler 抛出的一样，交给错误处理器。响应中间件抛出的异常也交给错误处理器，送出错误处理器生成的响应，这个响应不再经过响应中间件。见[异常、错误处理与日志](errors-and-logging.md#响应中间件里的异常)。
