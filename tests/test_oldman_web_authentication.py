@@ -157,6 +157,18 @@ class RequestUserTest(unittest.TestCase):
         user = user_from_session(SessionData(user_id=3, username="alice", display_name="", is_active=True, is_staff=True))
         self.assertEqual(RequestUser(id=3, username="alice", display_name="alice", is_staff=True), user)
 
+    def test_a_projects_session_model_may_ask_for_more_before_it_signs_anyone_in(self) -> None:
+        class TwoFactorSession(SessionData):
+            code_checked: bool = False
+
+            def is_authenticated(self) -> bool:
+                return super().is_authenticated() and self.code_checked
+
+        for checked in (False, True):
+            session = TwoFactorSession(user_id=3, username="alice", is_active=True, code_checked=checked)
+            self.assertEqual(checked, user_from_session(session).is_authenticated)
+            self.assertEqual(checked, session_authentication(session) is not None)
+
     def test_without_a_pipeline_the_session_answers(self) -> None:
         """Bare server applications and hand-built test requests keep their old behavior."""
         bare = SimpleNamespace(ctx=SimpleNamespace(session=signed_in_session()))

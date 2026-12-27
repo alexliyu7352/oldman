@@ -14,6 +14,7 @@ on it.
 from oldman.web.authentication.api_key import API_KEY_HEADER, API_KEY_METHOD, APIKeyAuthentication
 from oldman.web.authentication.base import (
     ANONYMOUS_USER,
+    SESSION_METHOD,
     AnonymousUser,
     Authentication,
     Authenticator,
@@ -21,6 +22,7 @@ from oldman.web.authentication.base import (
     exempt_from_csrf,
     record_authentication,
     request_user,
+    session_authentication,
     user_from_session,
 )
 from oldman.web.authentication.http_basic import HTTP_BASIC_METHOD, HTTPBasicAuthentication, http_basic_challenge
@@ -51,12 +53,7 @@ from oldman.web.authentication.refresh import (
     revoke_refresh_token,
     rotate_refresh_token,
 )
-from oldman.web.authentication.session import (
-    SESSION_METHOD,
-    SessionAuthentication,
-    forget_session_authentication,
-    session_authentication,
-)
+from oldman.web.authentication.session import SessionAuthentication, forget_session_authentication
 
 __all__ = [
     "ANONYMOUS_USER",

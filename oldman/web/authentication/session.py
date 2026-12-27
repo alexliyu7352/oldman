@@ -2,28 +2,10 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
 from typing import Any
 
-from oldman.web.authentication.base import ANONYMOUS_USER, Authentication, RequestUser, signed_in_as
+from oldman.web.authentication.base import ANONYMOUS_USER, SESSION_METHOD, Authentication, session_authentication
 from oldman.web.session.base import attached_session
-
-SESSION_METHOD = "session"
-
-
-def session_authentication(session: Any) -> Authentication | None:
-    """What a signed-in browser session proves, or None when it signs no one in.
-
-    The cookie travels with every request the browser makes, forged or not, so the
-    result is ambient and CSRF protection stays on.
-    """
-    fields = signed_in_as(session)
-    return None if fields is None else _signed_in(*fields)
-
-
-@lru_cache(maxsize=1024)  # by the values of the user, as the user itself
-def _signed_in(*fields: Any) -> Authentication:
-    return Authentication(method=SESSION_METHOD, user=RequestUser(*fields), ambient=True)
 
 
 def forget_session_authentication(request: Any) -> None:
@@ -51,4 +33,4 @@ class SessionAuthentication:
         return session_authentication(attached_session(request))
 
 
-__all__ = ["SESSION_METHOD", "SessionAuthentication", "forget_session_authentication", "session_authentication"]
+__all__ = ["SessionAuthentication", "forget_session_authentication"]

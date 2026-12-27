@@ -444,7 +444,7 @@ Members:
 
 ## `session_authentication`
 
-function · defined in `oldman.web.authentication.session`
+function · defined in `oldman.web.authentication.base`
 
 ```python
 def session_authentication(session: Any) -> Authentication | None
@@ -454,7 +454,7 @@ What a signed-in browser session proves, or None when it signs no one in.
 
 ## `SESSION_METHOD`
 
-value · defined in `oldman.web.authentication.session`
+value · defined in `oldman.web.authentication.base`
 
 ```python
 SESSION_METHOD = 'session'

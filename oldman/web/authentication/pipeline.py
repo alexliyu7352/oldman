@@ -23,11 +23,12 @@ from oldman.web.authentication.base import (
     Authenticator,
     RequestUser,
     record_authentication,
+    session_authentication,
 )
 from oldman.web.authentication.http_basic import HTTPBasicAuthentication
 from oldman.web.authentication.ip_allowlist import IP_ALLOWLIST_METHOD, IPAllowlistAuthentication
 from oldman.web.authentication.jwt import JWTAuthentication
-from oldman.web.authentication.session import SessionAuthentication, session_authentication
+from oldman.web.authentication.session import SessionAuthentication
 from oldman.web.context import on_first_read
 from oldman.web.session.base import attached_session
 

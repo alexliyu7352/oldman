@@ -9,6 +9,8 @@ from typing import Any, Protocol
 
 from oldman.web.session.base import SessionData, attached_session
 
+SESSION_METHOD = "session"
+
 
 class AnonymousUser:
     """No one. Every permission answers no, whatever else the request carries."""
@@ -103,11 +105,17 @@ class Authenticator(Protocol):
     def authenticate(self, request: Any) -> Authentication | None | Awaitable[Authentication | None]: ...
 
 
-def signed_in_as(session: Any) -> tuple[Any, ...] | None:
-    """The fields of the :class:`RequestUser` a browser session signs in, or None when it signs no one in."""
-    if not isinstance(session, SessionData) or not session.is_active or session.user_id is None:
+def session_authentication(session: Any) -> Authentication | None:
+    """What a signed-in browser session proves, or None when it signs no one in.
+
+    The cookie travels with every request the browser makes, forged or not, so the
+    result is ambient and CSRF protection stays on.
+
+    算不算登录只由会话自己的 ``is_authenticated()`` 决定：项目的会话模型可以要求更多（例如第二因素）。
+    """
+    if not isinstance(session, SessionData) or not session.is_authenticated():
         return None
-    return (
+    return _signed_in(
         session.user_id,
         session.username,
         session.display_name or session.username,
@@ -117,14 +125,15 @@ def signed_in_as(session: Any) -> tuple[Any, ...] | None:
     )
 
 
+@lru_cache(maxsize=1024)  # by the values of the user: making a frozen dataclass costs a tenth of a request, and it cannot be changed
+def _signed_in(*fields: Any) -> Authentication:
+    return Authentication(method=SESSION_METHOD, user=RequestUser(*fields), ambient=True)
+
+
 def user_from_session(session: Any) -> RequestUser | AnonymousUser:
     """The user a browser session signs in, or anonymous."""
-    fields = signed_in_as(session)
-    return ANONYMOUS_USER if fields is None else _request_user(*fields)
-
-
-#: The user with exactly these values, made once: a frozen dataclass costs a tenth of a request, and it cannot be changed.
-_request_user = lru_cache(maxsize=1024)(RequestUser)
+    auth = session_authentication(session)
+    return ANONYMOUS_USER if auth is None else auth.user
 
 
 _REQUEST_USERS = (RequestUser, AnonymousUser)
@@ -189,8 +198,10 @@ __all__ = [
     "Authentication",
     "Authenticator",
     "RequestUser",
+    "SESSION_METHOD",
     "exempt_from_csrf",
     "record_authentication",
     "request_user",
+    "session_authentication",
     "user_from_session",
 ]
