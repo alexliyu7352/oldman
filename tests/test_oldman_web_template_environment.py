@@ -31,6 +31,7 @@ TEMPLATES = {
     "grandchild.html": "{% extends 'child.html' %}{% block body %}{{ super() }}+{{ super.super() }}{% endblock %}",
     "maybe_child.html": "{% if parent %}{% extends parent %}{% endif %}{% block title %}own{% endblock %} tail",
     "macros.html": "{% macro cell(value, kind='td') %}<{{ kind }}>{{ value }}{{ caller() if caller else '' }}</{{ kind }}>{% endmacro %}{% set shared = 'x' %}",
+    "counter.html": "<{{ loop.index }} of {{ loop.length }}>",
     "part.html": "({{ name }}{{ loop_value }}{{ slow('part') }})",
 }
 CASES = {
@@ -48,6 +49,11 @@ CASES = {
     "async filter and test": "{{ name | shout }} {{ 'yes' if name is loud else 'no' }} {{ rows | map('string') | join('-') }} {{ rows | sum }}",
     "generator filters": "{{ rows | select('odd') | list }} {{ things() | map('upper') | join(',') }} {{ rows | groupby(attribute='real') | list | length }}",
     "loop": "{% for n in rows %}{{ loop.index }}/{{ loop.length }}:{{ n }}{{ loop.cycle('a', 'b') }}{{ loop.changed(n) }}{{ loop.previtem }}{{ loop.nextitem }}{{ ',' if not loop.last }}{% else %}none{% endfor %}",
+    "counted loop": "{% for n in rows %}{{ loop.index }}{{ loop.index0 * 2 }}{{ loop.first }}{{ n }}{{ loop.cycle('<a>', row.name, slow(n)) }}{{ ',' if not loop.first }}{% else %}none{% endfor %}{% for a, b in pairs %}{{ loop.index }}{{ a }}{{ b }}{% endfor %}{% for n in [] %}{{ loop.index }}{% else %}none{% endfor %}{% for n in absent %}{{ loop.index }}{% endfor %}",
+    "counted loops within each other": "{% for a, b in pairs %}{{ loop.index }}{% for n in rows %}{{ loop.index0 }}{{ loop.cycle(a, n) }}{% if loop.first %}{{ b }}{% endif %}{% endfor %}{{ loop.cycle('x', loop.cycle(loop.index, 'y')) }}{% endfor %}",
+    "counted loop read by what is defined in it": "{% from 'macros.html' import cell %}{% for n in rows %}{% macro at() %}{{ loop.index }}{% endmacro %}{{ at() }}{% call cell(n) %}{{ loop.cycle('a', 'b') }}{% endcall %}{% for t in rows if t > loop.index0 %}{{ t }}{% endfor %}{% endfor %}",
+    "counted loop in a block, over what a filter or a function gives": "{% block part %}{% for n in rows | sort(reverse=true) %}{{ loop.index }}{{ n }}{{ loop.cycle('a', 'b') }}{% endfor %}{% for t in things() %}{{ loop.index }}{{ t }}{% endfor %}{% for t in stream() %}{{ loop.index }}{{ t }}{% endfor %}{% for t in later_list() %}{{ loop.first }}{{ t }}{% endfor %}{% endblock %}",
+    "loop handed on, or asked for more than a number": "{% for n in rows %}{{ loop.index }}{% include 'counter.html' %}{% endfor %}{% for n in rows %}{{ loop.cycle(*rows) }}{{ loop.index }}{% endfor %}{% for n in rows %}{{ loop['index'] }}{{ loop.absent }}{{ loop.index }}{% endfor %}{% for n in rows %}{% set mine = loop %}{{ mine.index }}{{ loop.first }}{% endfor %}{% for n in rows %}{% set turn = loop.cycle %}{{ turn('a', 'b') }}{% endfor %}{% for node in tree recursive %}{{ loop.index }}{{ node.name }}{% endfor %}",
     "simple loop": "{% for n in rows %}{{ n }}{% endfor %}{% for a, b in pairs %}{{ a }}{{ b }}{% endfor %}{% for n in [] %}{% else %}none{% endfor %}",
     "filtered loop": "{% for n in rows if n > 1 %}{{ n }};{% endfor %}{% for n in rows if n is odd %}{{ loop.index }}{{ n }};{% else %}none{% endfor %}",
     "condition the loop itself changes": "{% set seen = namespace(n=0) %}{% for n in rows if seen.n < 2 %}{% set seen.n = seen.n + 1 %}{{ loop.index }}{{ n }};{% endfor %}",
@@ -222,10 +228,24 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_value_that_needs_no_waiting_is_not_waited_for(self) -> None:
         """An upgrade of Jinja that writes these differently would make every page slow again without breaking one."""
         environment = build(TemplateEnvironment)
-        for name in ("values", "loop", "simple loop", "async calls"):
+        for name in ("values", "loop", "counted loop", "simple loop", "async calls"):
             with self.subTest(name):
                 names = names_used_inside(environment.compile(CASES[name]))
                 self.assertFalse({"auto_await", "auto_aiter", "AsyncLoopContext"} & names)
+
+    async def test_a_loop_that_only_counts_has_no_loop_object(self) -> None:
+        """Jinja's is written to in every round, which costs more than a short row of a table."""
+        environment = build(TemplateEnvironment)
+        for body, counts in {
+            "{{ loop.index }}{{ loop.index0 }}{{ loop.first }}{{ loop.cycle('a', 'b') }}": True,
+            "{{ loop.cycle(loop.index, 'b') }}": True,
+            "{{ loop.index }}{{ loop.last }}": False,
+            "{{ loop.index }}{% include 'counter.html' %}": False,
+            "{{ loop.cycle() }}": False,
+        }.items():
+            with self.subTest(body):
+                names = names_used_inside(environment.compile(f"{{% for n in rows %}}{body}{{% endfor %}}"))
+                self.assertEqual(("enumerate" in names, "LoopContext" in names), (counts, not counts))
 
     async def test_nothing_is_tried_or_wrapped_in_vain(self) -> None:
         """The same upgrade could bring back, on every value of a page, what the rewriting leaves out."""
@@ -304,6 +324,9 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             "\n\n{% for n in breaks_off() %}{{ n }}{% endfor %}": 3,
             "\n\n{% for n in breaks_off_at_once() %}{{ n }}{% endfor %}": 3,
             "\n\n{% for n in breaks_off_at_once() %}{{ loop.index }}{% endfor %}": 3,
+            "\n\n{% for n in 1 %}{{ loop.index }}{% endfor %}": 3,
+            "{% for n in rows %}\n{{ loop.index }}\n{{ loop.cycle(1, absent.name) }}{% endfor %}": 3,
+            "{% for n in rows %}\n{{ loop.cycle() }}{% endfor %}": 2,
             "\n{% block part %}\n\n{{ fails() }}{% endblock %}": 4,
         }.items():
             lines: dict[type[Environment], list[int | None]] = {}
@@ -312,7 +335,7 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 environment.filters["fails"] = fails
                 try:
                     await environment.from_string(source).render_async(values)
-                except (UndefinedError, ValueError) as error:
+                except (UndefinedError, ValueError, TypeError) as error:
                     lines[kind] = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == "<template>"]
             with self.subTest(source=source):
                 self.assertEqual(lines[Environment], lines[TemplateEnvironment])

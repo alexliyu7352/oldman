@@ -9,11 +9,12 @@
 - 能同步迭代的对象用普通循环，异步的先读完再循环；
 - 一个区块的输出收进列表，最后一次交出去。
 
-另有三处，Jinja 同步模式也一样多做的事，占一个普通页面渲染的六成：
+另有几处，Jinja 同步模式也一样多做的事，占一个普通页面渲染的大半：
 
 - ``row.name`` 的 ``row`` 是字典时，Jinja 先当属性取，抛出异常后才当键取；字典自己没有这个属性时直接取键；
 - 每一段输出都为了马上拼接而先包成 ``Markup``；字符串直接转义，整数和已经是 ``Markup`` 的原样写出；
-- 每次调用函数都重新检查要不要传入 context；普通的 Python 函数和方法没有这个标记就直接调用。
+- 每次调用函数都重新检查要不要传入 context；普通的 Python 函数和方法没有这个标记就直接调用；
+- 循环里提到 ``loop`` 就有一个对象，每一轮都要更新；只问第几轮的（``index``、``index0``、``first``、``cycle``）用一个数字代替。
 
 认不出的写法保持 Jinja 原来的样子：只是慢，不会错。只有一处结果不同：函数漏出 ``StopIteration`` 时 Jinja 当成空值，这里是错误。
 渲染时交给模板的全局变量也少复制两遍（``_Template``）。
@@ -22,6 +23,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 from collections import ChainMap
 from collections.abc import Mapping
 from functools import lru_cache
@@ -51,6 +53,10 @@ _IS_PLAIN_FUNCTION = """(
 )"""
 #: ``row.items`` is the method, whatever the keys are; any other name can only be a key.
 _NAMES_OF_DICT = frozenset(dir(dict))
+#: Arguments Jinja adds to a call; only a function that wants the context has a use for them.
+_ADDED_BY_JINJA = frozenset({"_block_vars", "_loop_vars"})
+#: What a loop can be asked that the number of rounds before this one answers; ``cycle`` is the fourth.
+_FROM_THE_COUNT = {"index0": "VALUE", "index": "VALUE + 1", "first": "VALUE == 0"}
 _IMPORTS = """
 from inspect import isawaitable as _isawaitable
 from types import FunctionType as _function, MethodType as _method
@@ -77,9 +83,53 @@ def _call_of(name: str, node: ast.expr) -> ast.Call | None:
     return node if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == name else None
 
 
+def _without_waiting(value: ast.expr) -> ast.expr:
+    """The expression whose result Jinja waits for, if it must: ``await auto_await(…)``, and any other as it is."""
+    waited = _call_of("auto_await", value.value) if isinstance(value, ast.Await) else None
+    return value if waited is None else waited.args[0]
+
+
 def _is_method(node: ast.expr, owner: str, name: str) -> bool:
     """Whether the expression is this method of the object with this name."""
     return isinstance(node, ast.Attribute) and node.attr == name and isinstance(node.value, ast.Name) and node.value.id == owner
+
+
+class _Counted(ast.NodeTransformer):
+    """Rewrite the body of one loop for a ``loop`` that is only the number of rounds before this one.
+
+    ``enough`` 为假时改写的结果不能用：循环体还问了别的，或者把 ``loop`` 整个交了出去（``include``、``set``、递归……）。
+    """
+
+    def __init__(self, loop: str) -> None:
+        self._loop = loop
+        self.enough = True
+
+    def _asked(self, node: ast.expr) -> str:
+        """What the expression asks this loop for, or nothing: ``environment.getattr(l_1_loop, 'index')``."""
+        if isinstance(node, ast.Call) and _is_method(node.func, "environment", "getattr"):
+            owner, name = node.args
+            if isinstance(owner, ast.Name) and owner.id == self._loop:
+                return cast("str", cast("ast.Constant", name).value)
+        return ""
+
+    def visit_Name(self, node: ast.Name) -> ast.expr:
+        self.enough = self.enough and node.id != self._loop
+        return node
+
+    def visit_Call(self, node: ast.Call) -> ast.expr:
+        if (source := _FROM_THE_COUNT.get(self._asked(node))) is not None:
+            return _expression(source, node.args[0])
+        if _is_method(node.func, "context", "call") and self._asked(_without_waiting(node.args[0])) == "cycle":
+            choices = node.args[1:]
+            if choices and not any(isinstance(choice, ast.Starred) for choice in choices) and {key.arg for key in node.keywords} <= _ADDED_BY_JINJA:
+                chosen = ast.Subscript(
+                    ast.copy_location(ast.Tuple([self.visit(choice) for choice in choices], ast.Load()), node),
+                    _expression(f"VALUE % {len(choices)}", ast.copy_location(ast.Name(self._loop, ast.Load()), node)),
+                    ast.Load(),
+                )
+                return ast.copy_location(chosen, node)
+        self.generic_visit(node)
+        return node
 
 
 class _OnlyWhatIsNeeded(ast.NodeTransformer):
@@ -122,10 +172,10 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
 
     def _written(self, value: ast.expr) -> ast.expr:
         """A value on its way into the page: one look at its type tells how to escape it and whether it needs waiting for."""
-        waited = _call_of("auto_await", value.value) if isinstance(value, ast.Await) else None
-        rest = "_v" if waited is None else "_v if _t in _plain_types or not _isawaitable(_v) else await _v"
+        inner = _without_waiting(value)
+        rest = "_v" if inner is value else "_v if _t in _plain_types or not _isawaitable(_v) else await _v"
         source = f"_escape_text(_v) if (_t := type(_v := VALUE)) is str else _v if _t is Markup else str(_v) if _t is int else escape({rest})"
-        return _expression(source, self.visit(value if waited is None else waited.args[0]))
+        return _expression(source, self.visit(inner))
 
     @staticmethod
     def _attribute(node: ast.Call) -> ast.expr:
@@ -144,23 +194,37 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
             if isinstance(part, ast.expr)
         ):
             return node  # the arguments are written twice: calls within calls would double at every level
-        # Jinja 自己加的两个参数，只有要 context 的函数用得到。
-        own = [keyword for keyword in node.keywords if keyword.arg not in ("_block_vars", "_loop_vars")]
+        own = [keyword for keyword in node.keywords if keyword.arg not in _ADDED_BY_JINJA]
         test = _expression(_IS_PLAIN_FUNCTION, function)
         direct = ast.Call(ast.Name("_f", ast.Load()), arguments, own)
         node.args[0] = ast.Name("_f", ast.Load())
         return ast.copy_location(ast.IfExp(test, ast.copy_location(direct, node), node), node)
 
     def visit_AsyncFor(self, node: ast.AsyncFor) -> ast.AsyncFor | ast.For:
-        self.generic_visit(node)
         plain, extended = _call_of("auto_aiter", node.iter), _call_of("AsyncLoopContext", node.iter)
         call = plain or extended
         if call is None or (extended and isinstance(call.args[0], ast.Call)):
             # ``for x in xs if …`` 又用到 ``loop``：Jinja 把条件放进一个生成器，走到一个元素才问一次，循环体可以改变后面的答案。
+            self.generic_visit(node)
             return node
+        counted = extended is not None and self._count(node)
+        self.generic_visit(node)
         values = _expression("await _auto_to_list(_v) if hasattr(_v := VALUE, '__aiter__') else _v", call.args[0])
-        iterated = values if plain else ast.Call(ast.Name("LoopContext", ast.Load()), [values, *call.args[1:]], [])
-        return ast.copy_location(ast.For(node.target, iterated, node.body, node.orelse), node)
+        if counted:
+            values = _expression("enumerate(VALUE)", values)
+        elif extended:
+            values = ast.Call(ast.Name("LoopContext", ast.Load()), [values, *call.args[1:]], [])
+        return ast.copy_location(ast.For(node.target, values, node.body, node.orelse), node)
+
+    @staticmethod
+    def _count(node: ast.AsyncFor) -> bool:
+        """Have the loop count its rounds instead of keeping Jinja's ``loop``, if that is all its body asks for."""
+        item, loop = cast("ast.Tuple", node.target).elts
+        counter = _Counted(cast("ast.Name", loop).id)
+        body = [counter.visit(copy.deepcopy(statement)) for statement in node.body]
+        if counter.enough:
+            node.target, node.body = ast.copy_location(ast.Tuple([loop, item], ast.Store()), node.target), body
+        return counter.enough
 
 
 class _Template(Template):
