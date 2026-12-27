@@ -96,6 +96,8 @@ class WebService(WebApplication):
 
 每个 app 有且只有一个 Jinja 环境，由 `WebApplication.init()` 在安装 messages、Session 和加载视图之前建好，不需要另外启用：项目模板目录（`settings.web.template.dir`）在前、框架共享模板在后，异步渲染，html、htm、xml 自动转义，`url_for` 是 app 的 `url_for`（开启 `i18n.use_i18n_path` 时换成带语言前缀的版本）。开启 `web.auto_reload` 时，模板目录里的改动同样会让服务重载。
 
+模板里可以直接调用异步函数，不必为此付出代价：只有值真的需要等待时才等待，其余与同步的 Jinja 一样快。唯一的差别是 `{% for %}` 遍历异步迭代器时先读完再进入循环，所以不要用它遍历没有尽头的来源。
+
 服务的 `init()` 先 `super().init()`，再用 `app_template_environment(app)`（`from oldman.web.template import app_template_environment`）取到这个环境，登记项目自己的模板全局。Demo 的 [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) 在 `init()` 里依次安装 CSRF、通知、`install_dashboard_templates` 和账户页面；`install_dashboard_templates` 就是这样取到环境，再登记翻译、bundle 和菜单用的全局。不要自己实例化 Jinja Environment，也不要直接读 `app.ctx.template_environment`。
 
 模板路径由 `settings.web.template.dir` 配置。普通项目使用一个项目模板目录；不是自动搜索每个已安装 App 的 `templates/`。Demo 在 templates/pages 和 templates/partials 下按业务分类。
@@ -297,7 +299,7 @@ Session 和其他方式同时启用时也一样：公开接口没问之前，`re
 请求中间件要按“是谁”做事时同样先问，再读 `request.ctx.user`。它还可以改写答案：之后的权限检查、类视图和 `has_perm` 都照 `request.ctx.user` 上写着的人判断，不再问任何认证方式。
 
 ```python
-from oldman.web.authentication import ANONYMOUS_USER, authenticate_request
+from oldman.web.authentication import authenticate_request, record_authentication
 
 app = self.runtime_app  # 在服务的 init() 里，super().init() 之后
 
@@ -306,12 +308,14 @@ app = self.runtime_app  # 在服务的 init() 里，super().init() 之后
 async def turn_away_suspended(request: Request):
     await authenticate_request(request)
     if request.ctx.user.id in suspended_ids:  # 项目自己维护的集合
-        request.ctx.user = ANONYMOUS_USER
+        record_authentication(request, None)
 ```
 
-`authenticated_by` 看的是 `request.ctx.auth`（凭什么方式认证），不看用户；要让它也拒绝，改用 `record_authentication(request, None)`，两项一起改成匿名。这样的中间件让每个请求都先认一遍人，公开接口也不例外。
+`record_authentication` 把用户（`request.ctx.user`）和认证方式（`request.ctx.auth`）一起改掉。只改一项不够：`authenticated_by` 和 MCP 端点看的是 `request.ctx.auth`，其余检查看 `request.ctx.user`。改写之前一定先问，否则结果取决于启用了哪些认证方式。这样的中间件让每个请求都先认一遍人，公开接口也不例外。
 
-项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `authenticate(request)`（普通函数或 `async def` 都可以，不需要等待就写普通函数），认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。
+项目自己的对象（例如用户的数据行）可以放在 `request.ctx.user` 上给视图用，权限仍按认证方式认出的人判断。判断有没有登录看 `is_authenticated`，不要写 `request.ctx.user is ANONYMOUS_USER`：公开接口没问之前，那里的匿名用户是另一个对象。
+
+项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `authenticate(request)`（普通函数或 `async def` 都可以，不需要等待就写普通函数），认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。`authenticated_by` 按 `name` 放行，内置方式的子类换了 `name`，那里也要写新的名字。
 
 ```yaml
 web:
