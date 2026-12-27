@@ -458,7 +458,6 @@ class AdminSite:
                 return await self.render(
                     request,
                     "admin/model/list.html",
-                    menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     can_add=await current_admin.has_add_permission(request),
                     admin_user_management=user_admin is not None,
@@ -499,7 +498,6 @@ class AdminSite:
                 return await self.render(
                     request,
                     "admin/model/form.html",
-                    menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     admin_user_management=user_admin is not None,
                     form_html=form_html,
@@ -532,7 +530,6 @@ class AdminSite:
                         response = await self.render(
                             request,
                             "admin/model/form.html",
-                            menu_items=await self.menu_items(request),
                             model_admin=current_admin,
                             admin_user_management=user_admin is not None,
                             form_html=form_html,
@@ -584,7 +581,6 @@ class AdminSite:
                 return await self.render(
                     request,
                     "admin/model/form.html",
-                    menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     admin_user_management=user_admin is not None,
                     form_html=form_html,
@@ -630,7 +626,6 @@ class AdminSite:
                         response = await self.render(
                             request,
                             "admin/model/form.html",
-                            menu_items=await self.menu_items(request),
                             model_admin=current_admin,
                             admin_user_management=user_admin is not None,
                             form_html=form_html,
@@ -695,7 +690,6 @@ class AdminSite:
                 return await self.render(
                     request,
                     "admin/model/confirm_delete.html",
-                    menu_items=await self.menu_items(request),
                     model_admin=current_admin,
                     object=instance,
                 )
