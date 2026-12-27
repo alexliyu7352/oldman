@@ -88,7 +88,7 @@ class WebService(WebApplication):
 
 `super().init()` 返回时，基类已按开关安装 messages、Session、Storage、SSE 和 i18n 并加载完 views。之后注册的请求中间件排在 Session 的后面，可以读取已打开的 Session，以及 `request.ctx.locale`、`request.ctx.translations`、`request.ctx.user`。不要在 `apps.py`、models 或 views 的导入阶段注册：那时服务器应用可能还不存在，views 也不该依赖导入顺序产生副作用。
 
-同一位置有多个中间件时按服务器的[执行顺序](../oldman-server/middleware-and-listeners.md#执行顺序)：`priority` 大的在外层，priority 相同时请求中间件按注册顺序、响应中间件按注册的倒序。基类安装的 Session 中间件用默认 `priority=0`，所以你在 `init()` 里注册的请求中间件默认排在它之后；需要在 Session 打开之前运行时，显式传更高的 `priority`。
+同一位置有多个中间件时按服务器的[执行顺序](../oldman-server/middleware-and-listeners.md#执行顺序)：`priority` 大的在外层，priority 相同时请求中间件按注册顺序、响应中间件按注册的倒序。基类安装的 Session 中间件用默认 `priority=0`，所以你在 `init()` 里注册的请求中间件默认排在它之后；需要在 Session 打开之前运行时，显式传更高的 `priority`；这样的中间件还不知道来的是谁，请求带着 session cookie 时，在里面读 `request.ctx.session`、`request.ctx.user` 或调用 `authenticate_request()` 会报错，而不是把已登录的浏览器当成访客。
 
 框架自己的中间件是这套机制的实际样例：Session 在 `oldman/web/session/__init__.py` 注册打开/保存两个中间件，请求带着 session cookie 才去读 Redis，读失败时直接返回 503。它由配置开关控制安装，不需要也不应该在服务类里再注册一次。
 

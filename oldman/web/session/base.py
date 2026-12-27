@@ -287,6 +287,8 @@ def attached_session(request: Any) -> Any:
     fetched = written.get(f"{_FETCHED_PREFIX}session")
     if fetched is not None:
         return fetched.look()
+    if isinstance(request, Request) and (sessions := getattr(request.app.ctx, "session", None)) is not None:
+        sessions.interface._refuse_unread(request)
     return None
 
 
@@ -373,8 +375,8 @@ class DefaultSessionInterface:
         """Attach the stored session of this request, or a new anonymous one that is stored once something is written to it."""
         written = vars(request.ctx)
         fetched: _FetchedSession | None = written.get(self._fetched_name)
-        if fetched is None and request.cookies.get(self.cookie_name):
-            raise AttributeError("The session of this request has not been read yet: the Session middleware does that")
+        if fetched is None:
+            self._refuse_unread(request)
         data = None if fetched is None else fetched.look()
         if fetched is None or data is None:
             # Missing and invalid external SIDs are never reused.
@@ -387,6 +389,17 @@ class DefaultSessionInterface:
         written[self.session_name] = data
         written[self.state_name] = state
         return data
+
+    def _refuse_unread(self, request: Request) -> None:
+        """Raise when nothing was read for a request that brings a session cookie: middleware before the Session's is asking.
+
+        不报错的话，已登录的浏览器会被当成访客，而且整个请求都是。
+        """
+        if not request.cookies.get(self.cookie_name):
+            return
+        ctx = existing_context(request)
+        if ctx is None or self._fetched_name not in vars(ctx):
+            raise AttributeError("The session of this request has not been read yet: the Session middleware does that")
 
     def state_of(self, request: Request) -> object:
         """What this class keeps beside the session, for a request whose session nobody has read yet."""

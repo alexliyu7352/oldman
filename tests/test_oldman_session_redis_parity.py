@@ -21,7 +21,7 @@ from oldman.conf.schemas import DefaultSettings, RedisConfig
 from oldman.providers.redis import RedisClientRegistry
 from oldman.serializers import MsgspecModel
 from oldman.web.auth import login_required
-from oldman.web.authentication import SessionAuthentication, install_authentication
+from oldman.web.authentication import SessionAuthentication, authenticate_request, install_authentication
 from oldman.web.session import DefaultSessionInterface, Session, SessionData, get_session_data
 from tests.redis_support import RedisProcess, require_redis_server
 
@@ -247,6 +247,43 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             cookies = f"{member}; {basket.cookie_name}={answer.cookies.get(basket.cookie_name)}"
             _request, answer = await app.async_test_client.get("/show", headers={"cookie": cookies})
             self.assertEqual("mia mia tea", answer.text)
+
+    async def test_a_session_nobody_has_read_yet_is_not_an_answer(self) -> None:
+        """Middleware ahead of the Session's gets an error for a signed-in browser, not a visitor for the whole request."""
+
+        async def ask(request: Any) -> Any:
+            return await authenticate_request(request)
+
+        async def look(request: Any) -> Any:
+            return request.ctx.user.username
+
+        async def read(request: Any) -> Any:
+            return request.ctx.session.username
+
+        member = f"{self.interface.cookie_name}={await self.interface.login(AdminSessionData(user_id=5, is_active=True, username='mia'))}"
+        for number, early in enumerate((ask, look, read)):
+            app = OldmanServer(f"asked_too_early_{number}")
+            self.addCleanup(OldmanServer.unregister_app, app)
+            Session(app, self.interface)
+            install_authentication(app, (SessionAuthentication(),), session_enabled=True)
+            seen: list[Any] = []
+
+            async def ahead(request, early=early, seen=seen):
+                try:
+                    seen.append(await early(request))
+                except AttributeError as error:
+                    seen.append("has not been read yet" in str(error))
+
+            app.register_middleware(ahead, "request", priority=1)
+
+            @app.get("/mine")
+            async def mine(request):
+                return text(request.ctx.user.username or "visitor")
+
+            with self.subTest(early=early.__name__):
+                answers = [(await app.async_test_client.get("/mine", headers={"cookie": cookie}))[1].text for cookie in (member, "theme=dark")]
+                self.assertEqual((["mia", "visitor"], True), (answers, seen[0]))
+                self.assertIn(seen[1], (None, ""))
 
     async def test_after_signing_out_the_same_request_belongs_to_nobody(self) -> None:
         app = OldmanServer("signed_out_in_the_request")
