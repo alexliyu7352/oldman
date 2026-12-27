@@ -7,7 +7,7 @@ import inspect
 import unittest
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from oldman_server import OldmanServer
 from oldman_server.response import json, text
@@ -619,6 +619,110 @@ class UserWrittenByTheProjectTest(unittest.TestCase):
                 self.assertEqual(
                     {"login": 401, "staff": 401, "perm": False, "view": 401}, self.answers(methods, refuse, session_enabled=session_enabled)
                 )
+
+
+class EveryPageAsksWhoIsCallingTest(unittest.TestCase):
+    """The framework's own pages and checks know a caller who sends no session, only another credential."""
+
+    ROOT = RequestUser(id=7, username="root", is_staff=True, is_superuser=True)
+
+    class Pages(PermissionSet, namespace="asking_pages"):
+        view = Permission("View pages")
+
+    def setUp(self) -> None:
+        from tests.test_oldman_admin_runtime import runtime_settings
+
+        self.enterContext(patch.dict(conf.__dict__, {"settings": runtime_settings()}))
+        self.app = OldmanServer(f"asking_{self.id().rpartition('.')[2]}")
+        self.addCleanup(OldmanServer.unregister_app, self.app)
+
+        @self.app.on_request
+        async def open_session(request):
+            request.ctx.session = SessionData()
+
+        install_authentication(self.app, (SessionAuthentication(), HeaderAuthentication(self.ROOT)), session_enabled=True)
+
+    def statuses(self, method: str, path: str) -> tuple[int, int]:
+        """The answers to nobody, and to a caller recognized by a header."""
+        ask = getattr(self.app.test_client, method)
+        return tuple(ask(path, headers=headers, follow_redirects=False)[1].status for headers in ({}, {"x-test-user": "1"}))
+
+    def test_permission_checks(self) -> None:
+        from oldman.web.auth import has_perm, permissions_not_held
+        from oldman.web.http import access_denied_response
+
+        @self.app.get("/perm")
+        async def perm(request):
+            return text("", 200 if await has_perm(request, self.Pages.view) else 403)
+
+        @self.app.get("/not-held")
+        async def not_held(request):
+            return text("", 403 if await permissions_not_held(request, ["asking_pages.view"]) else 200)
+
+        @self.app.get("/denied")
+        async def denied(request):
+            return await access_denied_response(request, response_mode="json")
+
+        self.assertEqual((403, 200), self.statuses("get", "/perm"))
+        self.assertEqual((403, 200), self.statuses("get", "/not-held"))
+        self.assertEqual((401, 403), self.statuses("get", "/denied"))
+
+    def test_csrf_protection_leaves_a_header_credential_alone(self) -> None:
+        from oldman.web.security.csrf import StatelessCSRFManager, csrf_protect
+
+        manager = StatelessCSRFManager(self.app)
+
+        @self.app.post("/protected")
+        @csrf_protect()
+        async def protected(request):
+            return text("")
+
+        self.assertEqual((403, 200), self.statuses("post", "/protected"))
+        manager.register_enforcement(self.app)
+
+        @self.app.post("/everywhere")
+        async def everywhere(request):
+            return text("")
+
+        self.assertEqual((403, 200), self.statuses("post", "/everywhere"))
+
+    def test_login_reset_and_account_pages(self) -> None:
+        from oldman.auth import AuthSettings
+        from oldman.web.auth import AccountFlow, LoginFlow, PasswordResetFlow
+        from oldman.web.security.csrf import StatelessCSRFManager
+
+        async def render(request, page, /, **context):
+            return text(page)
+
+        StatelessCSRFManager(self.app)
+        settings: dict[str, Any] = {"auth_settings": AuthSettings(), "login_path": "/signin"}
+        # As the Admin does: whoever is signed in, by any method, needs no login page.
+        anybody: dict[str, Any] = {"render": render, "is_authenticated": lambda request: request_user(request).is_authenticated}
+        LoginFlow(logout_path="/signout", home_path="/home", **settings).register_routes(self.app, **anybody)
+        PasswordResetFlow(base_path="/reset", home_path="/home", **settings).register_routes(self.app, **anybody)
+        AccountFlow(profile_path="/me", logout_path="/signout", language_path="/language", **settings).register_routes(self.app, render=render)
+
+        self.assertEqual((200, 302), self.statuses("get", "/signin"))
+        self.assertEqual((403, 302), self.statuses("post", "/signin"))
+        self.assertEqual((200, 302), self.statuses("get", "/reset"))
+        # The page is about the browser's session: a caller without one is known, not sent to the login page, and refused.
+        self.assertEqual((302, 401), self.statuses("get", "/me"))
+
+    def test_the_admin_and_its_models(self) -> None:
+        from oldman.apps.admin.site import AdminSite
+        from tests.test_oldman_admin_runtime import RuntimeAdminRecord, install_admin
+
+        site = AdminSite("asking_admin")
+        admin = site.register(RuntimeAdminRecord)
+        install_admin(self.app, db_manager=Mock(), admin_site=site)
+
+        @self.app.get("/may-view")
+        async def may_view(request):
+            return text("", 200 if await admin.has_view_permission(request) else 403)
+
+        self.assertEqual((403, 200), self.statuses("get", "/may-view"))
+        with patch("oldman.apps.admin.site.render_admin_template", AsyncMock(return_value=text("index"))):
+            self.assertEqual((302, 200), self.statuses("get", "/control"))
 
 
 class PermissionsReadTheRequestUserTest(unittest.TestCase):

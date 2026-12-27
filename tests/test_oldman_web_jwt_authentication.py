@@ -363,6 +363,7 @@ class RememberedTokenTest(JWTSettingsTestCase, unittest.IsolatedAsyncioTestCase)
         from oldman.web.authentication.jwt import _revocation_keys
 
         for revoke in (lambda issued: revoke_access_token(issued.claims), lambda issued: revoke_user_tokens(7)):
+            self.clock += 0.1  # after the revocation before it, which would have the token asked about anyway
             issued = issue_access_token(a_user())
             self.assertTrue(await self.accepted(issued.token))
             self.clock += 0.1
@@ -399,6 +400,7 @@ class RememberedTokenTest(JWTSettingsTestCase, unittest.IsolatedAsyncioTestCase)
             await asyncio.sleep(0.01)
             self.clock += 0.1
             await revoke_access_token(issued.claims)
+            self.clock += 0.1
             answered.set()
             await first
         self.assertFalse(await self.accepted(issued.token))
