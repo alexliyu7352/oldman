@@ -22,7 +22,7 @@ from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import authenticate_request, request_user
 from oldman.web.errors import render_html_error_response
 from oldman.web.i18n.paths import localized_path
-from oldman.web.request import bearer_credential, existing_context, get_arg, query_args, request_accepts_json, request_header
+from oldman.web.request import bearer_credential, existing_context, get_arg, query_args, request_accepts_json, request_sent_by_script
 
 ResponseMode = Literal["auto", "html", "json"]
 
@@ -89,7 +89,7 @@ def authentication_required_response(
     """
     if login_url is None:
         login_url = conf.settings.web.account.login_url
-    if response_mode == "json" or str(request_header(request, "x-requested-with") or "").lower() == "xmlhttprequest":
+    if response_mode == "json" or request_sent_by_script(request):
         body = authentication_required_text(request, localized_path(request, login_url))
         return text(body, status=401, content_type="application/json")
     return redirect(build_login_url(request, login_url), status=302)

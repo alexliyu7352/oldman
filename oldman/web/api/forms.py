@@ -16,7 +16,7 @@ from oldman.i18n import LazyTranslation
 from oldman.web.api.actions import CloseModalAction, FeedbackAction, RedirectAction, ReloadTableAction, ResponseAction
 from oldman.web.api.enums import ApiErrorCode
 from oldman.web.api.responses import DefaultApiFormResponse
-from oldman.web.request import request_accepts_json, request_header
+from oldman.web.request import request_accepts_json, request_header, request_sent_by_script
 
 # oldman.web.response builds on the payload types of this package, so the response constructors are
 # imported where they are used to keep the package importable in either order.
@@ -31,9 +31,12 @@ def accepts_json_form_response(request: Any) -> bool:
 
 
 def accepts_html_form_response(request: Any) -> bool:
-    """A fragment consumer (Turbo, fetch) asks for HTML and not for JSON."""
+    """The mounted Form component asks for the form alone, to put it in the place of the old one.
+
+    浏览器自己提交表单时也接受 ``text/html``，但它会用回答换掉整个画面，要的是整页，所以还要看是不是脚本发的。
+    """
     accept = str(request_header(request, "accept") or "").lower()
-    return "text/html" in accept and not accepts_json_form_response(request)
+    return "text/html" in accept and request_sent_by_script(request) and not accepts_json_form_response(request)
 
 
 def form_response(
@@ -177,10 +180,10 @@ async def form_invalid_response(
 ):
     """A form that failed validation, in the shape the client asked for.
 
-    JSON clients get `form.to_api_response()` with HTTP 200 (validation is a business outcome). Fragment
-    clients, and everyone when no `page` is given, get the rendered form (`fragment`: ready markup, or an
-    async callable producing it; default `form.render()`) with `status`. A plain browser gets `page()`
-    with its status set to `status`.
+    JSON clients get `form.to_api_response()` with HTTP 200 (validation is a business outcome). The Form
+    component in HTML mode, and everyone when no `page` is given, gets the rendered form (`fragment`: ready
+    markup, or an async callable producing it; default `form.render()`) with `status`. A browser that
+    submitted the form itself gets `page()` with its status set to `status`.
     """
     from oldman_server import html as html_response
     from oldman_server import json

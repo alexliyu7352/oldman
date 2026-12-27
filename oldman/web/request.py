@@ -111,6 +111,14 @@ def request_accepts_json(request: Request) -> bool:
     return "application/json" in str(request_header(request, "accept") or "").lower()
 
 
+def request_sent_by_script(request: Any) -> bool:
+    """Whether a script on the page sent it, as the frontend package does, and not the browser itself (a link, a plain form).
+
+    框架前端的公共 HTTP Client 每个请求都带 ``X-Requested-With``。只看 Accept 分不出来：浏览器自己提交表单时也接受 ``text/html``。
+    """
+    return str(request_header(request, "x-requested-with") or "").lower() == "xmlhttprequest"
+
+
 __all__ = [
     "basic_credentials",
     "bearer_credential",
@@ -121,4 +129,5 @@ __all__ = [
     "request_accepts_json",
     "request_header",
     "request_sends_json",
+    "request_sent_by_script",
 ]

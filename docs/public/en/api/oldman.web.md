@@ -391,6 +391,16 @@ def request_sends_json(request: Any) -> bool
 
 Whether the request body is JSON, by its Content-Type: ``application/json`` or a ``+json`` type.
 
+### `request_sent_by_script`
+
+function · defined in `oldman.web.request`
+
+```python
+def request_sent_by_script(request: Any) -> bool
+```
+
+Whether a script on the page sent it, as the frontend package does, and not the browser itself (a link, a plain form).
+
 ## Module `oldman.web.shortcuts`
 
 Shortcut for fetching an object or returning 404.

@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
+from uuid import uuid4
 
 from markupsafe import Markup
+from oldman_server import OldmanServer, Request
 
+import oldman.conf as conf
+from oldman.conf.schemas import DefaultSettings
 from oldman.web.api import (
     ApiErrorCode,
     CloseModalAction,
@@ -26,10 +34,18 @@ from oldman.web.api import (
     modal_response,
     modal_success_response,
 )
+from oldman.web.components.forms import StringField, TailwindForm
+from oldman.web.components.forms.validators import Length
+from oldman.web.security.csrf import StatelessCSRFManager, add_csrf_token, csrf_protect
+from oldman.web.template import render_template
+
+#: What Chrome sends when it submits a form itself.
+BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
 
 
-def request_with(accept: str | None) -> Any:
-    return SimpleNamespace(headers={} if accept is None else {"accept": accept})
+def request_with(accept: str | None, *, script: bool = False) -> Any:
+    headers = {} if accept is None else {"accept": accept}
+    return SimpleNamespace(headers=headers | ({"x-requested-with": "XMLHttpRequest"} if script else {}))
 
 
 def body(response: Any) -> dict[str, Any]:
@@ -53,17 +69,20 @@ class FakeForm:
 
 
 class NegotiationTest(unittest.TestCase):
-    def test_the_accept_header_selects_json_or_html(self) -> None:
+    def test_the_headers_select_json_or_the_form_alone(self) -> None:
         cases = {
-            "application/json, text/plain": (True, False),
-            "text/html,application/xhtml+xml": (False, True),
-            "text/html, application/json": (True, False),
-            "*/*": (False, False),
-            None: (False, False),
+            ("application/json, text/plain", True): (True, False),
+            ("application/json", False): (True, False),
+            ("text/html", True): (False, True),
+            ("text/html", False): (False, False),
+            (BROWSER, False): (False, False),
+            ("text/html, application/json", True): (True, False),
+            ("*/*", True): (False, False),
+            (None, False): (False, False),
         }
-        for accept, expected in cases.items():
-            with self.subTest(accept=accept):
-                request = request_with(accept)
+        for (accept, script), expected in cases.items():
+            with self.subTest(accept=accept, script=script):
+                request = request_with(accept, script=script)
                 self.assertEqual((accepts_json_form_response(request), accepts_html_form_response(request)), expected)
 
     def test_form_success_response_redirects_json_clients_through_an_action(self) -> None:
@@ -88,14 +107,15 @@ class NegotiationTest(unittest.TestCase):
         self.assertEqual(200, json_client.status)
         self.assertEqual({"email": "Required"}, body(json_client)["errors"])
 
-        fragment = asyncio.run(form_invalid_response(request_with("text/html"), form, page=page))
+        fragment = asyncio.run(form_invalid_response(request_with("text/html", script=True), form, page=page))
         self.assertEqual(422, fragment.status)
         self.assertEqual("<form>rendered</form>", text(fragment))
         self.assertEqual({}, form.render_options)
 
-        plain = asyncio.run(form_invalid_response(request_with("*/*"), form, page=page))
-        self.assertEqual(422, plain.status)
-        self.assertEqual(["rendered"], pages)
+        for accept in (BROWSER, "*/*"):
+            pages.clear()
+            plain = asyncio.run(form_invalid_response(request_with(accept), form, page=page))
+            self.assertEqual((422, ["rendered"]), (plain.status, pages))
 
         # Without a page, everyone but the JSON client gets the fragment; it may be ready markup or a coroutine.
         ready = asyncio.run(form_invalid_response(request_with("*/*"), form, fragment=Markup("<p>ready</p>"), status=400))
@@ -107,6 +127,60 @@ class NegotiationTest(unittest.TestCase):
         lazy = asyncio.run(form_invalid_response(request_with("text/html"), form, fragment=custom))
         self.assertEqual(422, lazy.status)
         self.assertEqual({"cancel_url": "/back"}, form.render_options)
+
+
+class PlainFormTest(unittest.TestCase):
+    """A website's form without any script: the browser posts it and shows whatever comes back."""
+
+    def test_a_refused_form_comes_back_as_the_whole_page_and_can_be_sent_again(self) -> None:
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        Path(directory, "contact.html").write_text("<nav>site menu</nav>{{ form.render(action='/contact') }}<footer>foot</footer>")
+        settings = DefaultSettings.model_validate(
+            {"web": {"template": {"dir": directory}, "security": {"secret_key": "plain-form-secret-key-of-thirty-two-bytes"}}}
+        )
+        self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
+
+        class Contact(TailwindForm):
+            name = StringField("Name", validators=[Length(max=5)])
+
+        app = OldmanServer(f"plain-form-{uuid4().hex}")
+        StatelessCSRFManager(app)
+
+        def contact_page(form: Contact) -> Any:
+            return render_template("contact.html", context={"form": form})
+
+        @app.get("/contact")
+        @add_csrf_token()
+        async def show(request: Request) -> Any:
+            return await contact_page(Contact(request=request))
+
+        @app.post("/contact", name="contact_submit")
+        @csrf_protect()
+        @add_csrf_token()
+        async def submit(request: Request) -> Any:
+            form = Contact.from_request(request)
+            if not await form.validate():
+                return await form_invalid_response(request, form, page=lambda: contact_page(form))
+            return form_success_response(request, "/thanks")
+
+        def send(method: str, page: str = "", **headers: str) -> Any:
+            fields = dict(re.findall(r'type="hidden" name="(csrfmiddlewaretoken)" value="([^"]+)"', page))
+            data = {} if method == "get" else {"data": fields | {"name": headers.pop("name")}}
+            origin = {"host": "site.test", "origin": "http://site.test", "accept": BROWSER}
+            return asyncio.run(getattr(app.async_test_client, method)("/contact", headers=origin | headers, follow_redirects=False, **data))[1]
+
+        shown = send("get").text
+        refused = send("post", shown, name="far too long")
+        self.assertEqual(422, refused.status)
+        for part in ("<nav>site menu</nav>", "<footer>foot</footer>", 'value="far too long"', "Field cannot be longer than 5 characters."):
+            self.assertIn(part, refused.text)
+        accepted = send("post", refused.text, name="Mia")
+        self.assertEqual((303, "/thanks"), (accepted.status, accepted.headers.get("location")))
+
+        component = {"accept": "text/html", "x-requested-with": "XMLHttpRequest"}
+        alone = send("post", shown, name="far too long", **component)
+        self.assertEqual((422, True), (alone.status, alone.text.lstrip().startswith("<form")))
+        self.assertNotIn("site menu", alone.text)
 
 
 class PayloadTest(unittest.TestCase):

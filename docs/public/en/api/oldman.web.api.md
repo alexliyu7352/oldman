@@ -14,7 +14,7 @@ function · defined in `oldman.web.api.forms`
 def accepts_html_form_response(request: Any) -> bool
 ```
 
-A fragment consumer (Turbo, fetch) asks for HTML and not for JSON.
+The mounted Form component asks for the form alone, to put it in the place of the old one.
 
 ## `accepts_json_form_response`
 

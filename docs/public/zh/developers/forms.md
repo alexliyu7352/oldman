@@ -123,7 +123,50 @@ async def _form_error_response(request: Request, form: Any, *, action: str, mode
     )
 ```
 
-`form_invalid_response` 来自 `oldman.web.api`（同包还有 `accepts_json_form_response`、`form_success_response` 等，见[响应协议](responses.md#后端类型)）；Request、Any 和翻译函数在该文件导入。整页表单再传 `page=` 回调，浏览器直接提交时得到状态为 422 的完整页面。HTML 成功路径由 `_form_success_response()` 返回成功片段；JSON 成功路径返回 DefaultApiFormResponse 和 actions。普通字段示例不保存记录；`multi-step` 分支才在事务内调用 ModelForm.save。两条路径及前端事件顺序见[响应协议](responses.md)。
+`form_invalid_response` 来自 `oldman.web.api`（同包还有 `accepts_json_form_response`、`form_success_response` 等，见[响应协议](responses.md#后端类型)）；Request、Any 和翻译函数在该文件导入。整页表单再传 `page=` 回调，见下文[网站：浏览器直接提交的表单](#网站浏览器直接提交的表单)。HTML 成功路径由 `_form_success_response()` 返回成功片段；JSON 成功路径返回 DefaultApiFormResponse 和 actions。普通字段示例不保存记录；`multi-step` 分支才在事务内调用 ModelForm.save。两条路径及前端事件顺序见[响应协议](responses.md)。
+
+## 网站：浏览器直接提交的表单
+
+没有加载框架前端的网站页面，表单由浏览器自己提交，收到什么就用什么换掉整个画面。所以校验失败时要回整页，成功时要跳转：
+
+```python
+from oldman.web import render_template, router
+from oldman.web.api import form_invalid_response, form_success_response
+from oldman.web.components.forms import StringField, TailwindForm
+from oldman.web.components.forms.validators import DataRequired, Length
+from oldman.web.security.csrf import add_csrf_token, csrf_protect
+
+
+class ContactForm(TailwindForm):
+    name = StringField("Name", validators=[DataRequired(), Length(max=50)])
+
+
+async def contact_page(form):
+    return await render_template("contact.html", context={"form": form})
+
+
+@router.get("/contact", name="contact")
+@add_csrf_token()
+async def contact(request):
+    return await contact_page(ContactForm(request=request))
+
+
+@router.post("/contact", name="contact_submit")
+@csrf_protect()
+@add_csrf_token()
+async def contact_submit(request):
+    form = ContactForm.from_request(request)
+    if not await form.validate():
+        return await form_invalid_response(request, form, page=lambda: contact_page(form))
+    return form_success_response(request, "/thanks")
+```
+
+`contact.html` 是网站自己的整页模板，在要放表单的地方写 `{{ form.render(action="/contact") }}`。服务的 `init()` 里要创建 `StatelessCSRFManager`，见 [CSRF](web.md#csrf)。
+
+- 校验失败得到状态为 422 的整页，错误和填过的内容都在表单里。不给 `page` 时只有 `<form>` 那一块，浏览器会显示成没有导航和页脚的一页。
+- POST 也要加 `@add_csrf_token()`：重新渲染的表单要有令牌，改正后才能再提交。
+- 同一个视图也能给前端 Form 组件用：组件的请求带 `X-Requested-With`，按它的模式得到 JSON 或表单那一块。
+- `form_success_response` 给浏览器 303 跳转。`feedback_response`、`form_saved_response`、`modal_success_response` 只有 JSON，不要用在这种页面；要在下一页显示提示，用 [Cookie 页面消息](messages.md#cookie-页面消息)。
 
 ## ModelForm 的保存边界
 

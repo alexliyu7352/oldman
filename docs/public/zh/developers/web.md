@@ -537,7 +537,7 @@ from oldman.web.security.csrf import (
 ```
 
 - 显示表单的 GET 用 `@add_csrf_token()`，把令牌写入 `request.ctx.csrf_token`。
-- 改数据的 POST 用 `@csrf_protect()`；重新渲染时还可加 `@add_csrf_token()`。
+- 改数据的 POST 用 `@csrf_protect()`；它会重新渲染表单时（例如校验失败）再加 `@add_csrf_token()`，否则那张表单里没有令牌，由浏览器直接提交时再送一次就是 403。
 - Oldman Form 自动输出令牌隐藏字段。手写原生表单用 `{% csrf_token %}`。
 - 缺少令牌、过期、绑定不符、来源不是本站均为 403，不取消验证来修复久置登录页。抛出的是 `oldman.web.exceptions.CSRFFailure`（`Forbidden` 的子类，原有按 `Forbidden` 处理的代码不变）；HTML 错误页显示"页面已过期，或无法确认请求来自本站，请刷新后重试"，而不是"没有权限"，JSON 响应不变。
 - CSRF 默认有效期为 `settings.web.security.csrf.ttl`，当前为 3600 秒；密钥来自统一 Web security 配置。
