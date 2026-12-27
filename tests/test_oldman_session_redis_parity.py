@@ -7,6 +7,7 @@ import enum
 import tempfile
 import time
 import unittest
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -255,6 +256,8 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             cookies = f"{member}; {basket.cookie_name}={answer.cookies.get(basket.cookie_name)}"
             _request, answer = await app.async_test_client.get("/show", headers={"cookie": cookies})
             self.assertEqual("mia mia tea", answer.text)
+            _request, answer = await app.async_test_client.get("/show", headers={"cookie": cookies.partition("; ")[2]})
+            self.assertEqual("  tea", answer.text)  # a visitor with a basket
 
     async def test_a_session_nobody_has_read_yet_is_not_an_answer(self) -> None:
         """Middleware ahead of the Session's gets an error for a signed-in browser, not a visitor for the whole request."""
@@ -269,10 +272,13 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             return request.ctx.session.username
 
         member = f"{self.interface.cookie_name}={await self.interface.login(AdminSessionData(user_id=5, is_active=True, username='mia'))}"
-        for number, early in enumerate((ask, look, read)):
+        basket = DefaultSessionInterface(cookie_name="basket-id", session_name="basket", session_model=OtherSessionData)
+        installed = ((self.interface,), (basket, self.interface), (self.interface, basket))
+        for number, (early, interfaces) in enumerate(product((ask, look, read), installed)):
             app = OldmanServer(f"asked_too_early_{number}")
             self.addCleanup(OldmanServer.unregister_app, app)
-            Session(app, self.interface)
+            for interface in interfaces:
+                Session(app, interface)
             install_authentication(app, (SessionAuthentication(),), session_enabled=True)
             seen: list[Any] = []
 
@@ -288,8 +294,9 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             async def mine(request):
                 return text(request.ctx.user.username or "visitor")
 
-            with self.subTest(early=early.__name__):
-                answers = [(await app.async_test_client.get("/mine", headers={"cookie": cookie}))[1].text for cookie in (member, "theme=dark")]
+            with self.subTest(early=early.__name__, sessions=[interface.session_name for interface in interfaces]):
+                visitor = "theme=dark; basket-id=1"
+                answers = [(await app.async_test_client.get("/mine", headers={"cookie": cookie}))[1].text for cookie in (member, visitor)]
                 self.assertEqual((["mia", "visitor"], True), (answers, seen[0]))
                 self.assertIn(seen[1], (None, ""))
 

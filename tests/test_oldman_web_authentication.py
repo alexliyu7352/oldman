@@ -822,6 +822,20 @@ class PermissionsReadTheRequestUserTest(unittest.TestCase):
         record_authentication(anonymous, None)
         self.assertEqual(401, run_async(mine(anonymous)).status)
 
+    def test_a_projects_own_object_called_session_is_not_the_browser_session(self) -> None:
+        """Projects keep their HTTP client on ``app.ctx``, and that is a session too."""
+        from oldman.web.auth import login_required
+
+        app = OldmanServer("http_client_called_session")
+        app.ctx.session = SimpleNamespace(closed=False)
+
+        @app.get("/mine")
+        @login_required(response_mode="json")
+        async def mine(request):
+            return text("never")
+
+        self.assertEqual(401, serve(self, app, {"url": "/mine"})[0].status)
+
     def test_http_method_view_gates_read_the_request_user(self) -> None:
         from oldman.web.http import HTTPMethodView
 

@@ -56,6 +56,7 @@ class Session:
         app.ctx.session = self
 
         chosen = self.interface
+        setattr(app.ctx, chosen.fetched_name, chosen)
         # Both put what they return on the context themselves.
         on_first_read(app, chosen.session_name, chosen.session_of, keep=False)
         on_first_read(app, chosen.state_name, chosen.state_of, keep=False)
