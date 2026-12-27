@@ -169,6 +169,16 @@ class RequestUserTest(unittest.TestCase):
             self.assertEqual(checked, user_from_session(session).is_authenticated)
             self.assertEqual(checked, session_authentication(session) is not None)
 
+    def test_a_session_model_that_counts_guests_in_still_names_no_user(self) -> None:
+        class GuestSession(SessionData):
+            guest: bool = False
+
+            def is_authenticated(self) -> bool:
+                return self.guest or super().is_authenticated()
+
+        self.assertIs(ANONYMOUS_USER, user_from_session(GuestSession(guest=True)))
+        self.assertEqual(3, user_from_session(GuestSession(guest=True, user_id=3, is_active=True)).id)
+
     def test_without_a_pipeline_the_session_answers(self) -> None:
         """Bare server applications and hand-built test requests keep their old behavior."""
         bare = SimpleNamespace(ctx=SimpleNamespace(session=signed_in_session()))

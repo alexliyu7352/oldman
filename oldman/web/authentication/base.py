@@ -111,9 +111,10 @@ def session_authentication(session: Any) -> Authentication | None:
     The cookie travels with every request the browser makes, forged or not, so the
     result is ambient and CSRF protection stays on.
 
-    算不算登录只由会话自己的 ``is_authenticated()`` 决定：项目的会话模型可以要求更多（例如第二因素）。
+    算不算登录由会话自己的 ``is_authenticated()`` 决定：项目的会话模型可以要求更多（例如第二因素）；它把没有用户的访客也算进去时，
+    仍然没有用户可言。
     """
-    if not isinstance(session, SessionData) or not session.is_authenticated():
+    if not isinstance(session, SessionData) or not session.is_authenticated() or session.user_id is None:
         return None
     return _signed_in(
         session.user_id,
