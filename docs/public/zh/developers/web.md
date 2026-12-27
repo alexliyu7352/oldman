@@ -116,7 +116,7 @@ app = self.runtime_app  # 在服务的 init() 里，super().init() 之后
 on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host))  # 项目自己维护的字典
 ```
 
-之后 `request.ctx.tenant` 第一次被读时算一次。中间件或视图直接写 `request.ctx.tenant = ...` 也可以，写上去的优先。
+之后 `request.ctx.tenant` 第一次被读时算一次。中间件或视图直接写 `request.ctx.tenant = ...` 也可以，写上去的优先。最晚在 `before_server_start` 监听器里登记：服务启动之后才第一次登记的值，请求可能读不到。
 
 ## 模板环境
 
