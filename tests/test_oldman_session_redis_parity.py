@@ -153,6 +153,18 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(0, await self.connection.dbsize())
         self.assertNotIn("set-cookie", response.headers)
 
+    async def test_requests_that_arrive_together_get_their_own_session_in_two_round_trips(self) -> None:
+        """The first reads at once, the others wait for it and are read together; a broken one spoils no other."""
+        sids = [await self.interface.login(AdminSessionData(user_id=number, username=f"user{number}", is_active=True)) for number in range(1, 9)]
+        await self.connection.set("session-test:broken", b"not a session")
+        requests = [self.request({self.interface.cookie_name: sid}) for sid in (*sids, "broken", "unknown")]
+        with patch.object(self.connection, "mget", wraps=self.connection.mget) as mget:
+            opened = await asyncio.gather(*(self.interface.open(request) for request in requests))
+
+        self.assertEqual([*range(1, 9), None, None], [data.user_id for data in opened])
+        self.assertIn(mget.call_count, (1, 2))
+        self.assertIsNone(await self.connection.get("session-test:broken"))
+
     async def test_get_session_id_uses_middleware_state_instead_of_the_cookie(self) -> None:
         """The public SID is the validated transport state captured by open()."""
         request = self.request({self.interface.cookie_name: "attacker-controlled"})

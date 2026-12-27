@@ -1,8 +1,8 @@
 """Redis-backed, strongly typed Web session storage."""
 
 import datetime
+import secrets
 import time
-import uuid
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -13,6 +13,7 @@ from oldman_server.response import BaseHTTPResponse
 
 from oldman.logging import logger
 from oldman.providers.redis import redis_client, redis_key
+from oldman.providers.redis.merged import MergedReads
 from oldman.security import require_user_id
 from oldman.serializers import MsgspecModel
 
@@ -298,6 +299,8 @@ class DefaultSessionInterface:
         self.redis_alias = redis_alias
         self.session_model = session_model
         self._data_decoder = msgspec.msgpack.Decoder(type=self.session_model)
+        # Every request of a signed-in browser reads its session; those that arrive together share one round trip.
+        self._reads = MergedReads(self._get_redis)
 
         # Application defaults are a local model contract and fail before the
         # extension is installed; no Redis server is contacted here.
@@ -309,13 +312,13 @@ class DefaultSessionInterface:
     async def open(self, request: Request) -> SessionData:
         """Load a typed session and attach it to the current request context."""
         cookie_sid = request.cookies.get(self.cookie_name)
-        sid = str(cookie_sid) if cookie_sid else uuid.uuid4().hex
+        sid = str(cookie_sid) if cookie_sid else secrets.token_hex(16)
         loaded = await self._read_session(sid) if cookie_sid else None
 
         if loaded is None:
             # Missing and invalid external SIDs are never reused.
             if cookie_sid:
-                sid = uuid.uuid4().hex
+                sid = secrets.token_hex(16)
             data = self._new_anonymous()
             snapshot = data.to_msgpack()
             persisted = False
@@ -393,7 +396,7 @@ class DefaultSessionInterface:
     async def login(self, session_data: SessionData) -> str:
         """Create an ordinary login without revoking the user's other sessions."""
         user_id, resolved_expiry, payload = self._prepare_login(session_data)
-        new_sid = uuid.uuid4().hex
+        new_sid = secrets.token_hex(16)
         await self._execute_script(
             _LOGIN_LUA,
             keys=[self._get_user_key(user_id), self._get_session_key(new_sid)],
@@ -404,7 +407,7 @@ class DefaultSessionInterface:
     async def exclusive_login(self, session_data: SessionData) -> str:
         """Create a login while atomically revoking all other user sessions."""
         user_id, resolved_expiry, payload = self._prepare_login(session_data)
-        new_sid = uuid.uuid4().hex
+        new_sid = secrets.token_hex(16)
         await self._execute_script(
             _EXCLUSIVE_LOGIN_LUA,
             keys=[self._get_user_key(user_id), self._get_session_key(new_sid)],
@@ -519,9 +522,8 @@ class DefaultSessionInterface:
 
     async def _read_session(self, sid: str) -> tuple[SessionData, bytes] | None:
         """Read and decode one Redis value, deleting invalid data fail-closed."""
-        connection = await self._get_redis()
         key = self._get_session_key(sid)
-        payload = await connection.get(key)
+        (payload,) = await self._reads.mget(key)
         if payload is None:
             return None
         try:
@@ -532,7 +534,7 @@ class DefaultSessionInterface:
         except (msgspec.DecodeError, TypeError, ValueError) as exc:
             # Corrupt session data is invalidated instead of recovered. A user
             # whose value raced with this deletion can authenticate again.
-            await connection.delete(key)
+            await (await self._get_redis()).delete(key)
             logger.warning("Rejected invalid Redis session payload (%s)", type(exc).__name__)
             return None
 
