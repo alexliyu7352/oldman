@@ -314,6 +314,7 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             raise ValueError
 
         values = {**context(), "fails": fails, "refuses": refuses, "breaks_off": breaks_off, "breaks_off_at_once": breaks_off_at_once}
+        values["unwritable"] = SimpleNamespace(__html__=refuses)
         for source, line in {
             "first\n{% for n in rows %}\n{{ n }}\n{{ absent }}\n{% endfor %}": 4,
             "\n\n{{ fails() }}": 3,
@@ -327,6 +328,8 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             "\n\n{% for n in 1 %}{{ loop.index }}{% endfor %}": 3,
             "{% for n in rows %}\n{{ loop.index }}\n{{ loop.cycle(1, absent.name) }}{% endfor %}": 3,
             "{% for n in rows %}\n{{ loop.cycle() }}{% endfor %}": 2,
+            "{% for n in rows %}\n{{ loop.cycle(1, k=2) }}{% endfor %}": 2,
+            "{% for n in rows %}\n{{ loop.cycle(unwritable, 1) }}{% endfor %}": 2,
             "\n{% block part %}\n\n{{ fails() }}{% endblock %}": 4,
         }.items():
             lines: dict[type[Environment], list[int | None]] = {}
