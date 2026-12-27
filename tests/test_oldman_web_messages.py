@@ -477,8 +477,11 @@ class FlashServerLifecycleTest(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_cookie_is_deleted_or_replaced_by_new_messages(self) -> None:
         invalid_headers = self._request_headers("v1.invalid.invalid")
 
+        _request, untouched = await self.app.async_test_client.get("/noop", headers=invalid_headers)
+        self.assertIsNone(self._set_cookie_header(untouched))
+
         _request, deleted = await self.app.async_test_client.get(
-            "/noop",
+            "/render",
             headers=invalid_headers,
         )
         self.assertIn(

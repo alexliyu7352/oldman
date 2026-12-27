@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextvars import ContextVar, Token
 from typing import Any, Protocol
 
@@ -29,19 +30,34 @@ def reset_translations(token: Token[TranslationCatalog | None]) -> None:
     current_translations.reset(token)
 
 
-def _catalog(request: Any | None) -> TranslationCatalog | None:
-    """Resolve an explicit request catalog before the current task binding."""
+#: The catalog of the request being answered, set by the Web runtime; it is asked where nothing is bound.
+_catalog_of_current_request: Callable[[], TranslationCatalog | None] | None = None
+
+
+def follow_current_request(find: Callable[[], TranslationCatalog | None]) -> None:
+    """Have messages translated without a request speak the language of the one being answered."""
+    global _catalog_of_current_request
+    _catalog_of_current_request = find
+
+
+def translation_catalog(request: Any | None = None) -> TranslationCatalog | None:
+    """The catalog a message is translated with: the given request's, the one bound to this task, the current request's.
+
+    None 表示没有译文，用原文。
+    """
     if request is not None:
-        context = getattr(request, "ctx", None)
-        catalog = getattr(context, "translations", None)
+        catalog = getattr(getattr(request, "ctx", None), "translations", None)
         if catalog is not None:
             return catalog
-    return current_translations.get()
+    catalog = current_translations.get()
+    if catalog is None and _catalog_of_current_request is not None:
+        return _catalog_of_current_request()
+    return catalog
 
 
 def gettext(message: str, request: Any | None = None, **variables: Any) -> str:
     """Translate a singular message, falling back to the source string outside Web requests."""
-    catalog = _catalog(request)
+    catalog = translation_catalog(request)
     result = catalog.gettext(message) if catalog is not None else message
     return result % variables if variables else result
 
@@ -53,7 +69,7 @@ def gettext_noop(message: str) -> str:
 
 def ngettext(singular: str, plural: str, n: int, request: Any | None = None, **variables: Any) -> str:
     """Translate a plural message, falling back to the matching source string."""
-    catalog = _catalog(request)
+    catalog = translation_catalog(request)
     result = catalog.ngettext(singular, plural, n) if catalog is not None else (singular if n == 1 else plural)
     variables = dict(variables)
     variables.setdefault("num", n)
@@ -68,13 +84,13 @@ def template_ngettext(singular: str, plural: str, n: int, request: Any | None = 
     """
     if variables:
         return ngettext(singular, plural, n, request, **variables)
-    catalog = _catalog(request)
+    catalog = translation_catalog(request)
     return catalog.ngettext(singular, plural, n) if catalog is not None else (singular if n == 1 else plural)
 
 
 def pgettext(context: str, message: str, request: Any | None = None, **variables: Any) -> str:
     """Translate a contextual message, falling back to the source string."""
-    catalog = _catalog(request)
+    catalog = translation_catalog(request)
     result = str(catalog.pgettext(context, message)) if catalog is not None else message
     return result % variables if variables else result
 
@@ -111,6 +127,7 @@ __all__ = [
     "TranslationCatalog",
     "bind_translations",
     "current_translations",
+    "follow_current_request",
     "gettext",
     "gettext_noop",
     "gettext_lazy",
@@ -118,4 +135,5 @@ __all__ = [
     "ngettext_lazy",
     "pgettext",
     "reset_translations",
+    "translation_catalog",
 ]

@@ -31,6 +31,7 @@ from oldman.runtime.discovery import get_service_definition, load_service_class
 from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
+from oldman.web.context import Request
 from oldman.web.errors import ErrorPageHandler
 from oldman.web.routing import _register_pending_routes
 from oldman.web.session import SessionData, session
@@ -98,6 +99,7 @@ class WebApplication(BaseApplication):
         settings = self.bootstrap_context.settings
         self._app = OldmanServer(
             self.app_name,
+            request_class=Request,
             error_handler=ErrorPageHandler(),
             strict_slashes=True,
             configure_logging=False,
@@ -105,8 +107,7 @@ class WebApplication(BaseApplication):
         if settings.i18n.use_i18n_path:
             from oldman.web.i18n.paths import rewrite_language_prefix
 
-            # The language prefix comes off before routing; the request class stays the server's.
-            # 换成 Request 子类会让原生主机用不上快速路径，所以用路径改写而不是子类。
+            # The language prefix comes off before routing.
             self._app.rewrite_path(rewrite_language_prefix)
         self._app.ctx.app_registry = self.bootstrap_context.apps
         # Handlers spawn fire-and-forget work here; the worker cancels it in before_server_stop.
@@ -148,15 +149,9 @@ class WebApplication(BaseApplication):
         self._app.update_config({"NO_COLOR": True})
 
         if settings.i18n.use_i18n:
-            # First among the request middleware: what the session, messages and authentication
-            # refuse with (a store that is down answers 503) is then in the request's language.
-            # The language comes from the path, the query, cookies and Accept-Language, never
-            # from the login, so it does not need to run after them. Response middleware runs
-            # in reverse, so the catalog also stays bound until the others have finished.
-            from oldman.web.middlewares.i18n import cleanup_i18n, install_i18n
+            from oldman.web.i18n.translation import install_request_language
 
-            self._app.register_middleware(install_i18n, "request")
-            self._app.register_middleware(cast(Any, cleanup_i18n), "response")
+            install_request_language(self._app)
         if settings.web.messages.enabled:
             messages.init_app(self._app)
         if settings.web.session.enabled:
@@ -164,8 +159,8 @@ class WebApplication(BaseApplication):
                 self._app,
                 session_model=self.SESSION_MODEL,
             )
-        # Right behind the Session middleware, whose user it puts on every request. The other
-        # methods wait until somebody asks them; without a method listed nothing is installed.
+        # Behind the Session middleware, whose user is the request's until somebody asks the other
+        # methods; without a method listed nothing is installed.
         install_authentication(
             self._app,
             resolve_authenticators(settings.web.auth.authenticators, session_enabled=settings.web.session.enabled),

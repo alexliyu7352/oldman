@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import msgspec
 from oldman_server import OldmanServer, Request
@@ -20,6 +20,8 @@ import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, RedisConfig
 from oldman.providers.redis import RedisClientRegistry
 from oldman.serializers import MsgspecModel
+from oldman.web.auth import login_required
+from oldman.web.authentication import SessionAuthentication, install_authentication
 from oldman.web.session import DefaultSessionInterface, Session, SessionData, get_session_data
 from tests.redis_support import RedisProcess, require_redis_server
 
@@ -115,6 +117,85 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await self.registry.close()
         finally:
             self.redis_patch.stop()
+
+    async def test_a_visitor_gets_a_session_once_something_is_written_to_it(self) -> None:
+        """Nothing is stored and no cookie is set until then, however the handler writes it."""
+        app = OldmanServer("session_of_a_visitor")
+        self.addCleanup(OldmanServer.unregister_app, app)
+        Session(app, self.interface)
+
+        @app.get("/nothing")
+        async def nothing(request):
+            return text("ok")
+
+        @app.get("/reads")
+        async def reads(request):
+            return text(str(request.ctx.session.user_id))
+
+        @app.get("/changes")
+        async def changes(request):
+            request.ctx.session.profile.roles.append("guest")
+            return text("ok")
+
+        @app.get("/replaces")
+        async def replaces(request):
+            request.ctx.session = AdminSessionData(profile=SessionProfile(roles=["guest"]))
+            return text("ok")
+
+        @app.get("/roles")
+        async def roles(request):
+            return text(",".join(request.ctx.session.profile.roles))
+
+        name = self.interface.cookie_name
+        for path in ("/nothing", "/reads"):
+            with self.subTest(path=path):
+                _request, answer = await app.async_test_client.get(path)
+                self.assertEqual((200, None, 0), (answer.status, answer.cookies.get(name), await self.connection.dbsize()))
+        for path in ("/changes", "/replaces"):
+            with self.subTest(path=path):
+                _request, answer = await app.async_test_client.get(path)
+                sid = answer.cookies.get(name)
+                self.assertIsNotNone(sid)
+                _request, answer = await app.async_test_client.get("/roles", headers={"cookie": f"{name}={sid}"})
+                self.assertEqual("guest", answer.text)
+
+    async def test_what_is_stored_is_decoded_only_for_who_wants_it(self) -> None:
+        """An endpoint that never looks decodes nothing; one that only asks who is calling has nothing to save."""
+        app = OldmanServer("session_of_a_member")
+        self.addCleanup(OldmanServer.unregister_app, app)
+        Session(app, self.interface)
+        install_authentication(app, (SessionAuthentication(),), session_enabled=True)
+
+        @app.get("/nothing")
+        async def nothing(request):
+            return text("ok")
+
+        @app.get("/who")
+        @login_required(response_mode="json")
+        async def who(request):
+            return text(request.ctx.user.username)
+
+        @app.get("/reads")
+        async def reads(request):
+            return text(request.ctx.session.username)
+
+        sid = await self.interface.login(AdminSessionData(user_id=7, username="mia", is_active=True))
+        headers = {"cookie": f"{self.interface.cookie_name}={sid}"}
+        for path, body, decoded, saved in (("/nothing", "ok", 0, 0), ("/who", "mia", 1, 0), ("/reads", "mia", 1, 0)):
+            with (
+                self.subTest(path=path),
+                patch.object(self.interface, "_decode_snapshot", Mock(wraps=self.interface._decode_snapshot)) as decode,
+                patch.object(self.interface, "save", AsyncMock(wraps=self.interface.save)) as save,
+            ):
+                _request, answer = await app.async_test_client.get(path, headers=headers)
+                self.assertEqual((body, decoded, saved), (answer.text, decode.call_count, save.call_count))
+
+        key = self.interface._get_session_key(sid)
+        for path, status, left in (("/nothing", 200, 1), ("/who", 401, 0), ("/reads", 200, 0)):
+            with self.subTest(path=path, stored="not a session"):
+                await self.connection.set(key, b"not a session")
+                _request, answer = await app.async_test_client.get(path, headers=headers)
+                self.assertEqual((status, left), (answer.status, await self.connection.exists(key)))
 
     def request(self, cookies: dict[str, str] | None = None) -> Request:
         """Build the minimum request shape consumed by Session middleware."""

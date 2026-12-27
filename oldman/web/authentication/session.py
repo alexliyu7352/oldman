@@ -5,7 +5,8 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any
 
-from oldman.web.authentication.base import ANONYMOUS_USER, AnonymousUser, Authentication, RequestUser, user_from_session
+from oldman.web.authentication.base import ANONYMOUS_USER, Authentication, RequestUser, signed_in_as
+from oldman.web.session.base import attached_session
 
 SESSION_METHOD = "session"
 
@@ -16,13 +17,13 @@ def session_authentication(session: Any) -> Authentication | None:
     The cookie travels with every request the browser makes, forged or not, so the
     result is ambient and CSRF protection stays on.
     """
-    user = user_from_session(session)
-    return None if isinstance(user, AnonymousUser) else _signed_in(user)
+    fields = signed_in_as(session)
+    return None if fields is None else _signed_in(*fields)
 
 
 @lru_cache(maxsize=1024)  # by the values of the user, as the user itself
-def _signed_in(user: RequestUser) -> Authentication:
-    return Authentication(method=SESSION_METHOD, user=user, ambient=True)
+def _signed_in(*fields: Any) -> Authentication:
+    return Authentication(method=SESSION_METHOD, user=RequestUser(*fields), ambient=True)
 
 
 def forget_session_authentication(request: Any) -> None:
@@ -47,7 +48,7 @@ class SessionAuthentication:
     name = SESSION_METHOD
 
     def authenticate(self, request: Any) -> Authentication | None:
-        return session_authentication(getattr(getattr(request, "ctx", None), "session", None))
+        return session_authentication(attached_session(request))
 
 
 __all__ = ["SESSION_METHOD", "SessionAuthentication", "forget_session_authentication", "session_authentication"]

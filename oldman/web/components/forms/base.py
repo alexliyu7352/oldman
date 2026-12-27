@@ -11,7 +11,7 @@ from typing import Any, Self, cast
 from markupsafe import Markup
 
 from oldman.i18n import LazyTranslation, gettext_lazy
-from oldman.i18n.translations import current_translations
+from oldman.i18n.translations import translation_catalog
 from oldman.web.api import ApiErrorCode, DefaultApiFormResponse
 
 from ._core import Field, HiddenField
@@ -45,9 +45,7 @@ class Form(CoreForm):
             Without either, the messages stay as written (``DummyTranslations``), which is also what
             fields do with the None that ``DefaultMeta.get_translations`` returns.
             """
-            request_context = getattr(getattr(form, "request", None), "ctx", None)
-            request_catalog = getattr(request_context, "translations", None)
-            catalog = request_catalog if request_catalog is not None else current_translations.get()
+            catalog = translation_catalog(getattr(form, "request", None))
             return catalog if catalog is not None else DummyTranslations()
 
         def bind_field(self, form, unbound_field, options):

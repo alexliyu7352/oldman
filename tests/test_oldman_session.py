@@ -34,6 +34,7 @@ class FakeApp:
 
     def __init__(self) -> None:
         self.ctx = SimpleNamespace()
+        self.request_class = Request
         self.middlewares: list[tuple[Any, str, int | None]] = []
         self.listeners: list[tuple[Any, str]] = []
 
@@ -189,10 +190,10 @@ class SessionPublicBehaviorTest(unittest.IsolatedAsyncioTestCase):
         Session(cast(OldmanServer, app), interface)
         request_middleware = app.middlewares[0][0]
         response_middleware = app.middlewares[1][0]
-        request = cast(Request, SimpleNamespace())
+        request = cast(Request, SimpleNamespace(cookies={interface.cookie_name: "sid"}, ctx=SimpleNamespace(session=AdminSessionData())))
         response = cast(BaseHTTPResponse, empty())
 
-        with patch.object(interface, "open", AsyncMock(side_effect=asyncio.CancelledError)):
+        with patch.object(interface, "fetch", AsyncMock(side_effect=asyncio.CancelledError)):
             with self.assertRaises(asyncio.CancelledError):
                 await request_middleware(request)
         with patch.object(interface, "save", AsyncMock(side_effect=asyncio.CancelledError)):

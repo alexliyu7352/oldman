@@ -129,6 +129,58 @@ router = Router()
 
 Process-wide route registration through ``from oldman.web import router``.
 
+## Module `oldman.web.context`
+
+``request.ctx`` whose framework values - language, session, user, messages - are worked out when somebody first reads them.
+
+Import with `from oldman.web.context import <name>`.
+
+### `on_first_read`
+
+function · defined in `oldman.web.context`
+
+```python
+def on_first_read(app: OldmanServer, name: str, work_out: Callable[[Any], Any], *, keep: bool=True) -> None
+```
+
+``request.ctx.<name>`` is ``work_out(request)``, asked for when it is first read and then kept on the context.
+
+### `Request`
+
+class · defined in `oldman.web.context`
+
+```python
+class Request(ServerRequest)
+```
+
+The server's request with a context of ours; nothing else may be added, or the server leaves its fast path.
+
+Members:
+
+- `def make_context() -> RequestContext`
+
+### `RequestContext`
+
+class · defined in `oldman.web.context`
+
+```python
+class RequestContext(SimpleNamespace)
+```
+
+What handlers and middleware put on a request, and behind it what the application works out on the first reading.
+
+Constructor:
+
+```python
+RequestContext(request: ServerRequest) -> None
+```
+
+Members:
+
+- `detected_lang: str | None = None`
+- `clean_path: str | None = None`
+- `original_path: str | None = None`
+
 ## Module `oldman.web.errors`
 
 HTML fallback pages for Oldman Web applications.

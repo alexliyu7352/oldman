@@ -15,7 +15,6 @@ from typing import Any
 from oldman_server import text
 
 from oldman.i18n import gettext
-from oldman.i18n.translations import current_translations
 from oldman.utils.decorators import is_method, optional_arguments
 from oldman.web.authentication import (
     ANONYMOUS_USER,
@@ -43,9 +42,11 @@ type Refusal = Callable[[Any, Authentication | None], Any]
 
 def _current_user(request: Any, auth: Authentication | None) -> RequestUser | AnonymousUser:
     """``request_user``, and before anybody has written a user on the request the one just recognized."""
-    if getattr(existing_context(request), "user", None) is None:
-        return ANONYMOUS_USER if auth is None else auth.user
-    return request_user(request)
+    ctx = existing_context(request)
+    written = None if ctx is None else vars(ctx).get("user")
+    if auth is not None and (written is None or written is auth.user):
+        return auth.user
+    return ANONYMOUS_USER if written is None else request_user(request)
 
 
 def _guard(handler: Callable[..., Any], refuse: Refusal, *, user_keyword: str | None = None) -> Callable[..., Any]:
@@ -66,7 +67,7 @@ def _guard(handler: Callable[..., Any], refuse: Refusal, *, user_keyword: str | 
             return recognized_later(request, auth, args, kwargs)
         answer = refuse(request, auth)
         if answer is not None:
-            return answer if type(answer) is CoroutineType else _answered(answer)
+            return answer if type(answer) is CoroutineType else _to_await(answer)
         if user_keyword is not None:
             kwargs[user_keyword] = _current_user(request, auth).id
         return handler(*args, **kwargs)
@@ -91,7 +92,7 @@ def _guard(handler: Callable[..., Any], refuse: Refusal, *, user_keyword: str | 
     return guarded_plain_handler
 
 
-async def _answered(response: Any) -> Any:
+async def _to_await(response: Any) -> Any:
     return response
 
 
@@ -192,7 +193,7 @@ def _authenticated_by(
                 return authentication_required_response(request, resolve_response_mode(request, mode), login_url=login_url)
             # Asking for Basic credentials is what makes a browser show its sign-in prompt.
             headers = {"WWW-Authenticate": http_basic_challenge()} if challenges_basic else None
-            return text(authentication_required_text(current_translations.get(), None), 401, headers, "application/json")
+            return text(authentication_required_text(request, None), 401, headers, "application/json")
         if auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers):
             return None
         return permission_denied_response(request, resolve_response_mode(request, mode))

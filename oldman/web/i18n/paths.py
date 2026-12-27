@@ -22,16 +22,12 @@ def rewrite_language_prefix(request: Request) -> str | None:
     # Imported here: tests and the service replace the module's translation object.
     from oldman.web.i18n.translation import translation
 
-    ctx = request.ctx
-    ctx.detected_lang = None
-    ctx.clean_path = None
-    ctx.original_path = None
-
     prefix, clean_path = split_language_from_path(request.path)
     detected_language = translation.resolve_language(prefix)
     if not detected_language:
         return None
 
+    ctx = request.ctx
     ctx.original_path = request.path
     ctx.detected_lang = detected_language
     ctx.clean_path = clean_path

@@ -15,7 +15,8 @@ from oldman_server import Request
 from oldman_server.response import HTTPResponse
 
 import oldman.conf as conf
-from oldman.i18n import gettext
+from oldman.i18n import bind_translations, gettext, reset_translations
+from oldman.i18n.translations import current_translations, translation_catalog
 from oldman.web.html import html_attrs
 from oldman.web.package_data import package_template_dir
 from oldman.web.template._environment import TemplateEnvironment
@@ -222,9 +223,16 @@ async def render_to_string(template: Template, context: Mapping[str, Any]) -> st
     异步环境用 `render_async`，同步环境用 `render`。框架里渲染模板的地方都经过这里：app 的环境总是异步的，
     项目或测试自己传进来的环境可能是同步的，两种都要能渲染。
     """
-    if template.environment.is_async:
-        return await template.render_async(**context)
-    return template.render(**context)
+    # The language of a page is looked up once, not again for every message in it.
+    catalog = translation_catalog() if current_translations.get() is None else None
+    binding = None if catalog is None else bind_translations(catalog)
+    try:
+        if template.environment.is_async:
+            return await template.render_async(**context)
+        return template.render(**context)
+    finally:
+        if binding is not None:
+            reset_translations(binding)
 
 
 async def render_component_template(owner: Any, template_name: str, context: dict[str, Any]) -> Markup:

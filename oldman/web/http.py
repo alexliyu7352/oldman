@@ -16,12 +16,12 @@ from oldman_server.views import HTTPMethodView as ServerHTTPMethodView
 
 import oldman.conf as conf
 from oldman.i18n import gettext
-from oldman.i18n.translations import TranslationCatalog, current_translations
+from oldman.i18n.translations import TranslationCatalog, translation_catalog
 from oldman.i18n.utils import original_request_path
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import authenticate_request, request_user
 from oldman.web.errors import render_html_error_response
-from oldman.web.i18n.paths import localized_path, path_in_language
+from oldman.web.i18n.paths import localized_path
 from oldman.web.request import bearer_credential, existing_context, get_arg, query_args, request_accepts_json, request_header
 
 ResponseMode = Literal["auto", "html", "json"]
@@ -61,9 +61,14 @@ def build_login_url(request: Any, login_url: str | None = None) -> str:
     return f"{login_url}{separator}next={quote(next_url, safe='')}"
 
 
+def authentication_required_text(request: Any, login_url: str | None) -> str:
+    """The JSON of a 401 in the language of the request; without ``login_url`` it answers a program."""
+    # Nobody has written a catalog on a request without a context, and asking for one would make the context.
+    return _authentication_required_text(translation_catalog(None if existing_context(request) is None else request), login_url)
+
+
 @lru_cache(maxsize=256)  # one entry per language and login page
-def authentication_required_text(catalog: TranslationCatalog | None, login_url: str | None) -> str:
-    """The JSON of a 401 in the language of ``catalog``, written once; without ``login_url`` it answers a program."""
+def _authentication_required_text(catalog: TranslationCatalog | None, login_url: str | None) -> str:
     message = "Authentication required" if catalog is None else catalog.gettext("Authentication required")
     data = {} if login_url is None else {"login_url": login_url}
     body = json(DefaultApiResponse(error_code=ApiErrorCode.AUTHENTICATION_REQUIRED, message=message, data=data).to_dict()).body
@@ -84,12 +89,7 @@ def authentication_required_response(
     if login_url is None:
         login_url = conf.settings.web.account.login_url
     if response_mode == "json" or str(request_header(request, "x-requested-with") or "").lower() == "xmlhttprequest":
-        # The request's own catalog and language, as gettext(request=...) and localized_path() find them.
-        ctx = existing_context(request)
-        catalog = getattr(ctx, "translations", None)
-        if catalog is None:
-            catalog = current_translations.get()
-        body = authentication_required_text(catalog, path_in_language(login_url, getattr(ctx, "detected_lang", None)))
+        body = authentication_required_text(request, localized_path(request, login_url))
         return text(body, status=401, content_type="application/json")
     return redirect(build_login_url(request, login_url), status=302)
 

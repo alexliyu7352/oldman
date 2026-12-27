@@ -86,11 +86,35 @@ class WebService(WebApplication):
         app.register_middleware(add_no_store, "response")
 ```
 
-`super().init()` 返回时，基类已按开关安装 messages、Session、Storage、SSE 和 i18n 中间件并加载完 views。之后注册的请求中间件排在它们后面，可以读取 `request.ctx.locale`、`request.ctx.translations` 和已打开的 Session。不要在 `apps.py`、models 或 views 的导入阶段注册：那时服务器应用可能还不存在，views 也不该依赖导入顺序产生副作用。
+`super().init()` 返回时，基类已按开关安装 messages、Session、Storage、SSE 和 i18n 并加载完 views。之后注册的请求中间件排在 Session 的后面，可以读取已打开的 Session，以及 `request.ctx.locale`、`request.ctx.translations`、`request.ctx.user`。不要在 `apps.py`、models 或 views 的导入阶段注册：那时服务器应用可能还不存在，views 也不该依赖导入顺序产生副作用。
 
-同一位置有多个中间件时按服务器的[执行顺序](../oldman-server/middleware-and-listeners.md#执行顺序)：`priority` 大的在外层，priority 相同时请求中间件按注册顺序、响应中间件按注册的倒序。基类安装的 Session、messages 和 i18n 中间件都用默认 `priority=0`，所以你在 `init()` 里注册的请求中间件默认排在它们之后；需要在 Session 打开之前运行时，显式传更高的 `priority`。
+同一位置有多个中间件时按服务器的[执行顺序](../oldman-server/middleware-and-listeners.md#执行顺序)：`priority` 大的在外层，priority 相同时请求中间件按注册顺序、响应中间件按注册的倒序。基类安装的 Session 中间件用默认 `priority=0`，所以你在 `init()` 里注册的请求中间件默认排在它之后；需要在 Session 打开之前运行时，显式传更高的 `priority`。
 
-框架自己的中间件是这套机制的实际样例：Session 在 `oldman/web/session/__init__.py` 注册打开/保存两个中间件，Redis 失败时请求中间件直接返回 503；i18n 在 `WebApplication.init()` 里最先注册 `install_i18n` 和 `cleanup_i18n`，排在 Session、messages 和认证之前：这些中间件拒绝请求时（例如存储不可用的 503）用的就是请求的语言；语言只从路径、查询参数、cookie 和 Accept-Language 取，不依赖登录，取法见[请求用哪种语言](assets.md#请求用哪种语言)。按上面的倒序规则，`cleanup_i18n` 在响应中间件里最后执行，其他响应中间件运行时翻译仍然绑定着。它们由配置开关控制安装，不需要也不应该在服务类里再注册一次。
+框架自己的中间件是这套机制的实际样例：Session 在 `oldman/web/session/__init__.py` 注册打开/保存两个中间件，请求带着 session cookie 才去读 Redis，读失败时直接返回 503。它由配置开关控制安装，不需要也不应该在服务类里再注册一次。
+
+### 读到才算：request.ctx 上的值
+
+请求的语言（`locale`、`translations`）、session、用户（`user`、`auth`）和一次性消息，都在有人第一次读它时才算出来，之后留在这个请求上；没人读的请求不为它们付出任何开销。对读的代码没有差别：请求中间件、视图、模板、错误页和响应中间件里随时可读。语言只从路径、查询参数、cookie 和 Accept-Language 取，不依赖登录，取法见[请求用哪种语言](assets.md#请求用哪种语言)。
+
+`gettext()` 和模板里的 `_()` 不必传请求，用的是正在回应的那个请求的语言，流式响应和请求里启动的后台任务也一样；请求之外用原文。要用另一种语言（例如收件人的）就用 `bind_translations()` 绑定，它优先。
+
+后台任务在响应送出之后才运行，那时请求可能已经不在了。任务要用到 `request.ctx` 上的值，先在视图里取出来再传给它，不要把 `request` 传进去：
+
+```python
+user_id = request.ctx.user.id
+asyncio.create_task(rebuild_report(user_id))
+```
+
+项目自己的、每个请求算一次的值也可以这样登记，不必写一个让所有请求都付代价的中间件。计算函数是普通函数，不能等待；要等待的（例如查库）仍写请求中间件，或在视图里取：
+
+```python
+from oldman.web.context import on_first_read
+
+app = self.runtime_app  # 在服务的 init() 里，super().init() 之后
+on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host))  # 项目自己维护的字典
+```
+
+之后 `request.ctx.tenant` 第一次被读时算一次。中间件或视图直接写 `request.ctx.tenant = ...` 也可以，写上去的优先。
 
 ## 模板环境
 
@@ -313,7 +337,7 @@ async def turn_away_suspended(request: Request):
 
 `record_authentication` 把用户（`request.ctx.user`）和认证方式（`request.ctx.auth`）一起改掉。只改一项不够：`authenticated_by` 和 MCP 端点看的是 `request.ctx.auth`，其余检查看 `request.ctx.user`。改写之前一定先问，否则结果取决于启用了哪些认证方式。这样的中间件让每个请求都先认一遍人，公开接口也不例外。
 
-项目自己的对象（例如用户的数据行）可以放在 `request.ctx.user` 上给视图用，权限仍按认证方式认出的人判断。判断有没有登录看 `is_authenticated`，不要写 `request.ctx.user is ANONYMOUS_USER`：公开接口没问之前，那里的匿名用户是另一个对象。
+项目自己的对象（例如用户的数据行）可以放在 `request.ctx.user` 上给视图用，权限仍按认证方式认出的人判断。判断有没有登录看 `is_authenticated`。
 
 项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `authenticate(request)`（普通函数或 `async def` 都可以，不需要等待就写普通函数），认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。`authenticated_by` 按 `name` 放行，内置方式的子类换了 `name`，那里也要写新的名字。
 

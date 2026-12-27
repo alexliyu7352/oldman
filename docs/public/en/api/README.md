@@ -23,7 +23,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.contrib.proxy`](oldman.contrib.proxy.md) | 7 | @author:alex |
 | [`oldman.db`](oldman.db.md) | 23 | Public database models and lazy sessions; deployments use migrations. |
 | [`oldman.db.sqlalchemy`](oldman.db.sqlalchemy.md) | 6 | @author:alex |
-| [`oldman.i18n`](oldman.i18n.md) | 34 | Runtime-independent internationalization API. |
+| [`oldman.i18n`](oldman.i18n.md) | 36 | Runtime-independent internationalization API. |
 | [`oldman.logging`](oldman.logging.md) | 19 | Stable public logging API for Oldman applications. |
 | [`oldman.mail`](oldman.mail.md) | 18 | Outgoing mail: django.core.mail's shape, async, on the stdlib email package and aiosmtplib. |
 | [`oldman.mail.backends`](oldman.mail.backends.md) | 6 | Built-in outgoing mail backends. |
@@ -42,7 +42,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.tasks.distributed`](oldman.tasks.distributed.md) | 2 | Native task declaration and scheduling objects for the configured process. |
 | [`oldman.testing`](oldman.testing.md) | 55 | Local verification tools for real browsers, process trees, and PNG evidence. |
 | [`oldman.utils`](oldman.utils.md) | 14 | @author:alex |
-| [`oldman.web`](oldman.web.md) | 28 | What oldman adds to the server for applications: class views, route registration, the action protocol, templates. |
+| [`oldman.web`](oldman.web.md) | 31 | What oldman adds to the server for applications: class views, route registration, the action protocol, templates. |
 | [`oldman.web.api`](oldman.web.api.md) | 24 | Public browser response protocol. |
 | [`oldman.web.auth`](oldman.web.auth.md) | 68 | Public Web authentication adapters. |
 | [`oldman.web.authentication`](oldman.web.authentication.md) | 41 | Request authentication: who is calling, and how they proved it. |
@@ -54,7 +54,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.web.i18n`](oldman.web.i18n.md) | 24 | Web internationalization service. |
 | [`oldman.web.messages`](oldman.web.messages.md) | 17 | Public browser user-message APIs. |
 | [`oldman.web.messages.notifications`](oldman.web.messages.notifications.md) | 20 | Public strong types for persistent and realtime user notifications. |
-| [`oldman.web.middlewares`](oldman.web.middlewares.md) | 6 | Web middleware entry points. |
+| [`oldman.web.middlewares`](oldman.web.middlewares.md) | 4 | Web middleware entry points. |
 | [`oldman.web.security`](oldman.web.security.md) | 13 | Web-facing fingerprint security helpers. |
 | [`oldman.web.security.csrf`](oldman.web.security.csrf.md) | 7 | @author:alex |
 | [`oldman.web.security.rate_limiter`](oldman.web.security.rate_limiter.md) | 7 | HTTP path and browser-fingerprint rate-limiting policies. |

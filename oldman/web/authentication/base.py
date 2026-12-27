@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Protocol
 
-from oldman.web.session.base import SessionData
+from oldman.web.session.base import SessionData, attached_session
 
 
 class AnonymousUser:
@@ -29,8 +29,7 @@ class AnonymousUser:
         return "<AnonymousUser>"
 
 
-#: The anonymous user of an answer. Ask ``is_authenticated`` or ``is_anonymous``, do not compare with ``is``:
-#: before the other methods have been asked, the anonymous user of the session is another object.
+#: The one anonymous user; compare with ``is`` or read ``is_authenticated``.
 ANONYMOUS_USER = AnonymousUser()
 
 
@@ -104,11 +103,11 @@ class Authenticator(Protocol):
     def authenticate(self, request: Any) -> Authentication | None | Awaitable[Authentication | None]: ...
 
 
-def user_from_session(session: Any) -> RequestUser | AnonymousUser:
-    """The user a browser session signs in, or anonymous."""
-    if not isinstance(session, SessionData) or not session.is_authenticated() or session.user_id is None:
-        return ANONYMOUS_USER
-    return _request_user(
+def signed_in_as(session: Any) -> tuple[Any, ...] | None:
+    """The fields of the :class:`RequestUser` a browser session signs in, or None when it signs no one in."""
+    if not isinstance(session, SessionData) or not session.is_active or session.user_id is None:
+        return None
+    return (
         session.user_id,
         session.username,
         session.display_name or session.username,
@@ -116,6 +115,12 @@ def user_from_session(session: Any) -> RequestUser | AnonymousUser:
         session.is_superuser,
         tuple(session.role_ids),
     )
+
+
+def user_from_session(session: Any) -> RequestUser | AnonymousUser:
+    """The user a browser session signs in, or anonymous."""
+    fields = signed_in_as(session)
+    return ANONYMOUS_USER if fields is None else _request_user(*fields)
 
 
 #: The user with exactly these values, made once: a frozen dataclass costs a tenth of a request, and it cannot be changed.
@@ -149,7 +154,7 @@ def request_user(request: Any) -> RequestUser | AnonymousUser:
             "Nobody has asked who is calling: use a decorator of oldman.web.auth, or await "
             "oldman.web.authentication.authenticate_request(request) before reading the user"
         )
-    return user_from_session(getattr(ctx, "session", None))
+    return user_from_session(attached_session(request))
 
 
 def record_authentication(request: Any, authentication: Authentication | None) -> None:
@@ -175,7 +180,7 @@ def exempt_from_csrf(request: Any) -> bool:
     auth = getattr(ctx, "auth", None)
     if not isinstance(auth, Authentication) or auth.ambient:
         return False
-    return user_from_session(getattr(ctx, "session", None)).is_anonymous
+    return user_from_session(attached_session(request)).is_anonymous
 
 
 __all__ = [

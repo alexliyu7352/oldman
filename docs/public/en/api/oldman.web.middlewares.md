@@ -16,26 +16,6 @@ async def add_timezone_info(request: Request) -> None
 
 Resolve the caller's timezone onto `request.ctx.timezone`.
 
-## `cleanup_i18n`
-
-function · defined in `oldman.web.middlewares.i18n`
-
-```python
-async def cleanup_i18n(request: Request, response: BaseHTTPResponse) -> None
-```
-
-Restore the handler context and preserve it only while a stream executes.
-
-## `install_i18n`
-
-function · defined in `oldman.web.middlewares.i18n`
-
-```python
-def install_i18n(request: Request) -> None
-```
-
-Resolve and bind one request catalog without mutating the Jinja environment.
-
 ## `install_timezone`
 
 function · defined in `oldman.web.middlewares.timezone`

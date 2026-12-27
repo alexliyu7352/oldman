@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import unittest
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
@@ -36,6 +37,7 @@ from tests.test_oldman_web_auth_decorators import make_request as decorator_requ
 from tests.test_oldman_web_auth_decorators import run_async
 
 STAFF = RequestUser(id=7, username="ops", is_staff=True)
+ROOT = RequestUser(id=7, username="root", is_staff=True, is_superuser=True)
 
 
 class HeaderAuthentication:
@@ -95,8 +97,22 @@ async def asked(method: Any, request: Any) -> Authentication | None:
     return await found if inspect.isawaitable(found) else found
 
 
-def signed_in_session(*, is_staff: bool = False) -> SessionData:
-    return SessionData(user_id=3, username="alice", is_active=True, is_staff=is_staff)
+def signed_in_session(*, is_staff: bool = False, is_superuser: bool = False) -> SessionData:
+    return SessionData(user_id=3, username="alice", is_active=True, is_staff=is_staff, is_superuser=is_superuser)
+
+
+def with_session(app: OldmanServer, make: Callable[[], SessionData]) -> None:
+    """Put a session on every request, as the Session middleware would."""
+
+    @app.on_request
+    async def open_session(request):
+        request.ctx.session = make()
+
+
+def serve(test: unittest.TestCase, app: OldmanServer, *requests: dict[str, Any]) -> list[Any]:
+    """The answers of ``app`` to these requests, one after the other."""
+    test.addCleanup(OldmanServer.unregister_app, app)
+    return [getattr(app.test_client, request.pop("method", "get"))(request.pop("url"), **request)[1] for request in requests]
 
 
 def authenticated_by_header(request: Any, user: RequestUser = STAFF) -> Any:
@@ -209,10 +225,6 @@ class PipelineTest(unittest.TestCase):
 
         self.assertEqual({"recorded": [], "signed_in": False}, response.json)
 
-    def serve(self, app: OldmanServer, *requests: dict[str, Any]) -> list[Any]:
-        self.addCleanup(OldmanServer.unregister_app, app)
-        return [getattr(app.test_client, request.pop("method", "get"))(request.pop("url"), **request)[1] for request in requests]
-
     def test_an_endpoint_that_does_not_ask_costs_the_request_nothing(self) -> None:
         """Without sessions a public endpoint runs no method, and there is no user to read, not an anonymous one."""
         app = OldmanServer("authentication_public_endpoint")
@@ -228,7 +240,7 @@ class PipelineTest(unittest.TestCase):
                 request_user(request)
             return json(sorted(vars(request.ctx)))
 
-        (response,) = self.serve(app, {"url": "/public", "headers": {"x-test-user": "1"}})
+        (response,) = serve(self, app, {"url": "/public", "headers": {"x-test-user": "1"}})
         self.assertEqual((200, [], 0), (response.status, response.json, method.asked))
 
     def test_everybody_asking_about_one_request_gets_one_answer(self) -> None:
@@ -255,7 +267,7 @@ class PipelineTest(unittest.TestCase):
                 return json({"id": user_id})
 
         app.add_route(View.as_view(), "/view")
-        response, refused = self.serve(app, {"method": "post", "url": "/view", "headers": {"x-test-user": "1"}}, {"method": "post", "url": "/view"})
+        response, refused = serve(self, app, {"method": "post", "url": "/view", "headers": {"x-test-user": "1"}}, {"method": "post", "url": "/view"})
         self.assertEqual((200, {"id": 7}), (response.status, response.json))
         self.assertEqual((403, 2), (refused.status, method.asked))
 
@@ -293,7 +305,7 @@ class PipelineTest(unittest.TestCase):
                 for url in ("/callers", "/mine"):
                     recorded.clear()
                     with patch.dict(conf.__dict__, {"settings": DefaultSettings()}):
-                        admitted, refused = self.serve(app, {"url": url, "headers": {"x-test-user": "1"}}, {"url": url})
+                        admitted, refused = serve(self, app, {"url": url, "headers": {"x-test-user": "1"}}, {"url": url})
                     self.assertEqual((200, 401, "application/json"), (admitted.status, refused.status, refused.content_type))
                     self.assertEqual([["auth", "user"], None], recorded)
 
@@ -322,7 +334,7 @@ class PipelineTest(unittest.TestCase):
         async def refused(request):
             raise AssertionError(request)
 
-        answers = self.serve(app, *({"url": f"/callers/{language}"} for language in ("en", "zh_Hans", "en")))
+        answers = serve(self, app, *({"url": f"/callers/{language}"} for language in ("en", "zh_Hans", "en")))
         self.assertEqual(["Authentication required", "需要登录", "Authentication required"], [answer.json["message"] for answer in answers])
 
     def test_the_methods_behind_one_that_waits_are_still_tried_in_order(self) -> None:
@@ -342,7 +354,8 @@ class PipelineTest(unittest.TestCase):
             auth = await authenticate_request(request)
             return json(auth.method if auth else None)
 
-        found = self.serve(
+        found = serve(
+            self,
             app,
             {"url": "/who", "headers": {"x-plain": "1", "x-test-user": "1"}},
             {"url": "/who", "headers": {"x-test-user": "1"}},
@@ -359,11 +372,7 @@ class SessionUserTest(unittest.TestCase):
     ) -> tuple[int | None, str | None]:
         app = OldmanServer(f"session_user_{self.id().rpartition('.')[2]}")
         try:
-
-            @app.on_request
-            async def open_session(request):
-                request.ctx.session = session
-
+            with_session(app, lambda: session)
             install_authentication(app, methods, session_enabled=True)
 
             async def reads(request):
@@ -486,7 +495,7 @@ class DecoratedViewTest(unittest.TestCase):
 
             with self.subTest(application=name):
                 self.assertEqual(7, asyncio.run(status(staff_page(built(user=STAFF)))))
-                self.assertEqual(7, asyncio.run(status(own_page(built(user=STAFF)))))
+                self.assertEqual(7, asyncio.run(status(own_page(built(user=STAFF)))))  # type: ignore[call-arg]
                 self.assertIs(True, asyncio.run(status(View.as_view()(built(user=STAFF)))))
                 self.assertEqual("header", asyncio.run(status(callers(built(user=STAFF, auth=Authentication("header", STAFF))))))
                 self.assertEqual(401, asyncio.run(status(staff_page(built(user=ANONYMOUS_USER)))))
@@ -505,7 +514,7 @@ class DecoratedViewTest(unittest.TestCase):
                 return request.ctx.user.id
 
         request = SimpleNamespace(ctx=SimpleNamespace(user=STAFF), headers={}, args={})
-        self.assertEqual((7, 7), (asyncio.run(page(request=request)), asyncio.run(View().get(request=request))))
+        self.assertEqual((7, 7), (run_async(page(request=request)), run_async(View().get(request=request))))
 
     def test_the_headers_are_looked_up_and_never_copied(self) -> None:
         from oldman.web.auth import api_login_required, login_required
@@ -530,7 +539,6 @@ class UserWrittenByTheProjectTest(unittest.TestCase):
     """A project may put a user on the request itself; every check goes by what is written there."""
 
     OTHER = RequestUser(id=42, username="customer")
-    ROOT = RequestUser(id=7, username="root", is_staff=True, is_superuser=True)
 
     class Orders(PermissionSet, namespace="written_orders"):
         view = Permission("View orders")
@@ -546,10 +554,7 @@ class UserWrittenByTheProjectTest(unittest.TestCase):
         self.number = getattr(self, "number", 0) + 1
         app = OldmanServer(f"authentication_written_{self.number}")
         if session_enabled:
-
-            @app.on_request
-            async def open_session(request):
-                request.ctx.session = SessionData(user_id=3, username="alice", is_active=True, is_staff=True, is_superuser=True)
+            with_session(app, lambda: signed_in_session(is_staff=True, is_superuser=True))
 
         install_authentication(app, methods, session_enabled=session_enabled)
         app.register_middleware(middleware, "request")
@@ -576,9 +581,7 @@ class UserWrittenByTheProjectTest(unittest.TestCase):
                 return json(request.ctx.user.id)
 
         app.add_route(View.as_view(), "/view")
-        answers = PipelineTest.serve(
-            self, app, *({"url": f"/{name}", "headers": {"x-test-user": "1"}} for name in ("login", "staff", "perm", "view"))
-        )
+        answers = serve(self, app, *({"url": f"/{name}", "headers": {"x-test-user": "1"}} for name in ("login", "staff", "perm", "view")))
         return {
             name: answer.json if answer.status == 200 else answer.status
             for name, answer in zip(("login", "staff", "perm", "view"), answers, strict=True)
@@ -648,8 +651,6 @@ class UserWrittenByTheProjectTest(unittest.TestCase):
 class EveryPageAsksWhoIsCallingTest(unittest.TestCase):
     """The framework's own pages and checks know a caller who sends no session, only another credential."""
 
-    ROOT = RequestUser(id=7, username="root", is_staff=True, is_superuser=True)
-
     class Pages(PermissionSet, namespace="asking_pages"):
         view = Permission("View pages")
 
@@ -660,11 +661,8 @@ class EveryPageAsksWhoIsCallingTest(unittest.TestCase):
         self.app = OldmanServer(f"asking_{self.id().rpartition('.')[2]}")
         self.addCleanup(OldmanServer.unregister_app, self.app)
 
-        @self.app.on_request
-        async def open_session(request):
-            request.ctx.session = SessionData()
-
-        install_authentication(self.app, (SessionAuthentication(), HeaderAuthentication(self.ROOT)), session_enabled=True)
+        with_session(self.app, SessionData)
+        install_authentication(self.app, (SessionAuthentication(), HeaderAuthentication(ROOT)), session_enabled=True)
 
     def statuses(self, method: str, path: str) -> tuple[int, int]:
         """The answers to nobody, and to a caller recognized by a header."""

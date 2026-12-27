@@ -11,13 +11,15 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from babel.support import Translations
 from jinja2 import pass_context
 from oldman_server import OldmanServer, Request
+from oldman_server.exceptions import OldmanServerException
 
 import oldman.conf as conf
 from oldman.i18n.catalogs import CatalogLoader
 from oldman.i18n.registry import LanguageDefinition, LanguageRegistry
-from oldman.i18n.translations import gettext, pgettext, template_ngettext
+from oldman.i18n.translations import TranslationCatalog, follow_current_request, gettext, pgettext, template_ngettext
 from oldman.logging import logger
 from oldman.utils.singleton import singleton
+from oldman.web.context import on_first_read
 from oldman.web.i18n.assets import direct_flag_url
 from oldman.web.request import query_args
 from oldman.web.template_globals import template_globals
@@ -192,6 +194,24 @@ def _is_static_route(app: OldmanServer, route_name: str) -> bool:
 
 
 translation = TranslationService()
+
+
+def install_request_language(app: OldmanServer) -> None:
+    """Every request knows its language: ``request.ctx.locale`` and ``.translations``, worked out when first read.
+
+    译文也跟着走：``gettext()`` 和模板里的 ``_()`` 不必传请求，用正在回应的那个请求的语言；请求之外用原文。
+    """
+    on_first_read(app, "locale", lambda request: translation.get_locale(request, auto_detect=not translation.use_i18n_path))
+    on_first_read(app, "translations", lambda request: translation.get_translations(request.ctx.locale))
+    follow_current_request(_catalog_of_current_request)
+
+
+def _catalog_of_current_request() -> TranslationCatalog | None:
+    try:
+        request = Request.get_current()
+    except OldmanServerException:  # a task that belongs to no request, or one too broken to become a request
+        return None
+    return getattr(request.ctx, "translations", None)
 
 
 def build_i18n_url(

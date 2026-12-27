@@ -3,7 +3,9 @@
 import datetime
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, cast
 
 import msgspec
@@ -16,6 +18,7 @@ from oldman.providers.redis import redis_client, redis_key
 from oldman.providers.redis.merged import MergedReads
 from oldman.security import require_user_id
 from oldman.serializers import MsgspecModel
+from oldman.web.request import existing_context
 
 _LOGIN_LUA = """
 local user_key = KEYS[1]
@@ -246,6 +249,46 @@ class SessionData(MsgspecModel, kw_only=True):
         return not self.is_authenticated()
 
 
+#: Where the Session middleware leaves what it read for this request.
+_FETCHED = "_oldman_fetched_session"
+
+
+@dataclass(slots=True)
+class _FetchedSession:
+    """What Redis holds for the cookie of one request, decoded when somebody asks for it."""
+
+    decode: Callable[[bytes], SessionData]
+    sid: str
+    payload: bytes | None
+    data: SessionData | None = None
+    invalid: bool = False
+
+    def look(self) -> SessionData | None:
+        """The stored session, or None where there is none or it cannot be decoded; ``settle()`` deletes that one."""
+        if self.data is None and self.payload is not None:
+            try:
+                self.data = self.decode(self.payload)
+            except (msgspec.DecodeError, TypeError, ValueError) as exc:
+                self.payload, self.invalid = None, True
+                logger.warning("Rejected invalid Redis session payload (%s)", type(exc).__name__)
+        return self.data
+
+
+def attached_session(request: Any) -> Any:
+    """The session on this request, or None for a visitor who has none; for code that only wants to know who it is.
+
+    看一眼不算读过：不会为访客新建空会话，回应时也不必比较它有没有改动。要读写会话内容，用 ``request.ctx.session``。
+    """
+    ctx = existing_context(request)
+    if ctx is None:
+        return None
+    written = vars(ctx)
+    session = written.get("session")
+    if session is None and (fetched := written.get(_FETCHED)) is not None:
+        return fetched.look()
+    return session
+
+
 @dataclass(slots=True)
 class _RequestSessionState:
     """Keep transport metadata separate from application session fields."""
@@ -296,6 +339,8 @@ class DefaultSessionInterface:
         self.secure = secure
         self.samesite: SameSite | None = samesite
         self.session_name = session_name
+        #: The private request-context attribute for this session name.
+        self.state_name = f"{self._state_prefix}{session_name}"
         self.redis_alias = redis_alias
         self.session_model = session_model
         self._data_decoder = msgspec.msgpack.Decoder(type=self.session_model)
@@ -309,36 +354,73 @@ class DefaultSessionInterface:
         if self._session_user_id(validated) is not None:
             raise TypeError("session_model defaults must create an anonymous session")
 
+    async def fetch(self, request: Request, sid: str) -> None:
+        """Read what is stored for the session ID in this request's cookie; it is decoded when somebody reads the session."""
+        (payload,) = await self._reads.mget(self._get_session_key(sid))
+        setattr(request.ctx, _FETCHED, _FetchedSession(self._decode_snapshot, sid, payload))
+
     async def open(self, request: Request) -> SessionData:
         """Load a typed session and attach it to the current request context."""
-        cookie_sid = request.cookies.get(self.cookie_name)
-        sid = str(cookie_sid) if cookie_sid else secrets.token_hex(16)
-        loaded = await self._read_session(sid) if cookie_sid else None
-
-        if loaded is None:
-            # Missing and invalid external SIDs are never reused.
-            if cookie_sid:
-                sid = secrets.token_hex(16)
-            data = self._new_anonymous()
-            snapshot = data.to_msgpack()
-            persisted = False
-        else:
-            data, snapshot = loaded
-            persisted = True
-
-        original_user_id = self._session_user_id(data)
-        setattr(request.ctx, self.session_name, data)
-        setattr(
-            request.ctx,
-            self._state_name,
-            _RequestSessionState(
-                sid=sid,
-                initial_snapshot=snapshot,
-                original_user_id=original_user_id,
-                persisted=persisted,
-            ),
-        )
+        if sid := request.cookies.get(self.cookie_name):
+            await self.fetch(request, sid)
+        data = self.session_of(request)
+        await self.settle(request)
         return data
+
+    def session_of(self, request: Request) -> SessionData:
+        """Attach the stored session of this request, or a new anonymous one that is stored once something is written to it."""
+        written = vars(request.ctx)
+        fetched: _FetchedSession | None = written.get(_FETCHED)
+        if fetched is None and request.cookies.get(self.cookie_name):
+            raise AttributeError("The session of this request has not been read yet: the Session middleware does that")
+        data = None if fetched is None else fetched.look()
+        if fetched is None or data is None:
+            # Missing and invalid external SIDs are never reused.
+            data = self._new_anonymous()
+            state = _RequestSessionState(secrets.token_hex(16), data.to_msgpack(), None, persisted=False)
+        else:
+            # A canonical baseline avoids rewriting untouched sessions merely
+            # because a model gained a field with a default value.
+            state = _RequestSessionState(fetched.sid, data.to_msgpack(), data.user_id, persisted=True)
+        written[self.session_name] = data
+        written[self.state_name] = state
+        return data
+
+    def state_of(self, request: Request) -> object:
+        """What this class keeps beside the session, for a request whose session nobody has read yet."""
+        written = vars(request.ctx)
+        chosen = written.get(self.session_name)
+        self.session_of(request)
+        if chosen is not None:  # a handler put a session of its own there without looking at the one it replaces
+            written[self.session_name] = chosen
+        return written[self.state_name]
+
+    def is_settled(self, request: Request) -> bool:
+        """Whether nothing is left to do for the session of an answered request: nobody read it, or it is as it was."""
+        ctx = existing_context(request)
+        if ctx is None:
+            return True
+        written = vars(ctx)
+        if (fetched := written.get(_FETCHED)) is not None and fetched.invalid:
+            return False
+        data = written.get(self.session_name)
+        if data is None:
+            return True
+        state = written.get(self.state_name)
+        if state is None or state.skip_save or type(data) is not self.session_model:
+            return False
+        return data.to_msgpack() == state.initial_snapshot
+
+    async def settle(self, request: Request) -> None:
+        """Delete a stored session that could not be decoded.
+
+        Corrupt session data is invalidated instead of recovered. A user whose value raced with
+        this deletion can authenticate again.
+        """
+        fetched: _FetchedSession | None = vars(request.ctx).get(_FETCHED)
+        if fetched is not None and fetched.invalid:
+            fetched.invalid = False
+            await (await self._get_redis()).delete(self._get_session_key(fetched.sid))
 
     async def save(self, request: Request, response: BaseHTTPResponse) -> None:
         """Persist a changed request model and update its browser cookie."""
@@ -441,11 +523,11 @@ class DefaultSessionInterface:
         """Resolve one SID's stored identity and delete it idempotently."""
         if not session_id:
             return
-        loaded = await self._read_session(session_id)
-        if loaded is None:
-            return
-        data, _snapshot = loaded
-        await self._logout_known_session(session_id, self._session_user_id(data))
+        (payload,) = await self._reads.mget(self._get_session_key(session_id))
+        stored = _FetchedSession(self._decode_snapshot, session_id, payload)
+        data = stored.look()
+        if data is not None or stored.invalid:
+            await self._logout_known_session(session_id, None if data is None else data.user_id)
 
     async def force_logout_user(self, user_id: int) -> tuple[str, ...]:
         """Delete all active sessions for one user and return their SIDs."""
@@ -520,24 +602,6 @@ class DefaultSessionInterface:
         state.delete_cookie = True
         setattr(request.ctx, self.session_name, self._new_anonymous())
 
-    async def _read_session(self, sid: str) -> tuple[SessionData, bytes] | None:
-        """Read and decode one Redis value, deleting invalid data fail-closed."""
-        key = self._get_session_key(sid)
-        (payload,) = await self._reads.mget(key)
-        if payload is None:
-            return None
-        try:
-            data = self._decode_snapshot(payload)
-            # A canonical baseline avoids rewriting untouched sessions merely
-            # because a model gained a field with a default value.
-            return data, data.to_msgpack()
-        except (msgspec.DecodeError, TypeError, ValueError) as exc:
-            # Corrupt session data is invalidated instead of recovered. A user
-            # whose value raced with this deletion can authenticate again.
-            await (await self._get_redis()).delete(key)
-            logger.warning("Rejected invalid Redis session payload (%s)", type(exc).__name__)
-            return None
-
     async def _save_authenticated(self, sid: str, user_id: int, payload: bytes, expiry: int) -> bool:
         """Update a still-indexed authenticated SID without resurrecting stale requests."""
         result = await self._execute_script(
@@ -559,12 +623,12 @@ class DefaultSessionInterface:
             args=[session_id],
         )
 
-    @property
+    @cached_property
     def prefix(self) -> str:
         """The session key prefix: the one given, or ``<namespace>:session:``."""
         return self._prefix if self._prefix is not None else redis_key("session") + ":"
 
-    @property
+    @cached_property
     def user_prefix(self) -> str:
         """The user-to-sessions index prefix: the one given, or ``<namespace>:user_session:``."""
         return self._user_prefix if self._user_prefix is not None else redis_key("user_session") + ":"
@@ -588,9 +652,9 @@ class DefaultSessionInterface:
     def _decode_snapshot(self, payload: bytes) -> SessionData:
         """Decode and semantically validate one concrete application model."""
         data = self._data_decoder.decode(payload)
-        self._validate_session_data(data)
         self._session_user_id(data)
-        self._resolve_expiry(data.expiry)
+        if data.expiry is not None:
+            self._resolve_expiry(data.expiry)
         return data
 
     def _validate_and_encode(self, data: SessionData) -> tuple[SessionData, bytes]:
@@ -620,17 +684,7 @@ class DefaultSessionInterface:
 
     @staticmethod
     def _session_user_id(data: SessionData) -> int | None:
-        """Validate common identity claims and return the authenticated user ID."""
-        if type(data.username) is not str:
-            raise TypeError("Session username must be a string")
-        if type(data.is_active) is not bool:
-            raise TypeError("Session is_active must be a boolean")
-        if type(data.is_staff) is not bool:
-            raise TypeError("Session is_staff must be a boolean")
-        if type(data.is_superuser) is not bool:
-            raise TypeError("Session is_superuser must be a boolean")
-        if data.user_id is not None and type(data.user_id) is not int:
-            raise TypeError("Session user_id must be an int or None")
+        """Validate the identity claims of a decoded session and return the authenticated user ID; the decoder checked the types."""
         if data.is_active:
             if data.user_id is None:
                 raise ValueError("An active session requires a user_id")
@@ -652,17 +706,12 @@ class DefaultSessionInterface:
 
     def _request_state(self, request: Request, *, required: bool) -> _RequestSessionState | None:
         """Return private transport state stored beside the public request model."""
-        state = getattr(request.ctx, self._state_name, None)
+        state = getattr(request.ctx, self.state_name, None)
         if state is None and required:
             raise RuntimeError("Session middleware has not initialized this request")
         if state is not None and not isinstance(state, _RequestSessionState):
             raise TypeError("Invalid private request session state")
         return state
-
-    @property
-    def _state_name(self) -> str:
-        """Return the private request-context attribute for this session name."""
-        return f"{self._state_prefix}{self.session_name}"
 
     def _set_cookie(self, response: BaseHTTPResponse, sid: str, expiry: int) -> None:
         """Refresh one persisted SID without replacing a cookie set by the handler."""

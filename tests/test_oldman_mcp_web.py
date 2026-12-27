@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
-import socket
 import sys
 import tempfile
 import textwrap
@@ -37,6 +36,7 @@ from oldman.web.authentication import JWTAuthentication, install_authentication,
 from oldman.web.authentication.api_key import APIKeyAuthentication
 from oldman.web.authentication.base import Authentication, RequestUser
 from tests.redis_support import RedisProcess, owned_redis_config, require_redis_server
+from tests.web_support import served
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "mcp-endpoint-test-secret-0123456789abcdef"
@@ -185,20 +185,16 @@ class EndpointTestCase(unittest.IsolatedAsyncioTestCase):
         self.app_registry = _Module.app_registry
         self.redis = RedisClientRegistry(owned_redis_config(_Module.redis_process.socket_path, {"SESSION": 5}))
         self.enterContext(patch("oldman.providers.redis.redis_client", self.redis))
-        self.servers: list[Any] = []
 
     async def asyncTearDown(self) -> None:
-        for server, app in self.servers:
-            server.close()
-            await server.wait_closed()
-            OldmanServer.unregister_app(app)
         connection = await self.redis.using("SESSION").async_get_conn()
         await connection.flushdb()
         await self.redis.close()
 
     async def serve(self, settings: DefaultSettings, *, extra_authenticators: tuple[Any, ...] = (), csrf: bool = False) -> str:
         self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
-        app = OldmanServer(f"mcp_endpoint_{len(self.servers)}_{id(self)}")
+        app = OldmanServer(f"mcp_endpoint_{id(settings)}_{id(self)}")
+        self.addCleanup(OldmanServer.unregister_app, app)
         app.config.TOUCHUP = False
         app.config.ACCESS_LOG = False
         app.ctx.app_registry = self.app_registry
@@ -210,16 +206,8 @@ class EndpointTestCase(unittest.IsolatedAsyncioTestCase):
             app.ctx.csrf = manager
             manager.register_enforcement(app)
         install_mcp(app)
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        server = await app.create_server(sock=sock, access_log=False, return_asyncio_server=True)
-        assert server is not None
-        await server.startup()
-        serving = server.start_serving()  # The server types these as maybe None: it returns None before the server exists.
-        assert serving is not None
-        await serving
-        self.servers.append((server, app))
-        return f"http://127.0.0.1:{sock.getsockname()[1]}{settings.web.mcp.path}"
+        host, port = await self.enterAsyncContext(served(app))
+        return f"http://{host}:{port}{settings.web.mcp.path}"
 
     @staticmethod
     def bearer(user: SimpleNamespace) -> dict[str, str]:

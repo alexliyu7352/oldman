@@ -40,7 +40,7 @@ value · defined in `oldman.web.authentication.base`
 ANONYMOUS_USER = AnonymousUser()
 ```
 
-The anonymous user of an answer. Ask ``is_authenticated`` or ``is_anonymous``, do not compare with ``is``: before the other methods have been asked, the anonymous user of the session is another object.
+The one anonymous user; compare with ``is`` or read ``is_authenticated``.
 
 ## `AnonymousUser`
 
@@ -212,7 +212,7 @@ function · defined in `oldman.web.authentication.pipeline`
 def install_authentication(app: Any, authenticators: Sequence[Authenticator], *, session_enabled: bool) -> None
 ```
 
-Give an application its methods; with sessions on, every request also gets its session's user.
+Give an application its methods; with sessions on, ``request.ctx.user`` is the session's until somebody asks them.
 
 ## `IP_ALLOWLIST_METHOD`
 

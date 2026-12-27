@@ -25,6 +25,7 @@ from oldman.contrib.proxy.encrypt import EncryptMixStreamProxy, EncryptStreamPro
 from oldman.contrib.proxy.simple import SimpleEncryptedStreamProxy, SimpleStreamProxy
 from oldman.tasks.simple import BackgroundTaskManager
 from tests.raw_http_origin import RawOrigin, chunk_frame, requested_range, response_head
+from tests.web_support import served
 
 _PROXY_FREE_ENVIRONMENT = {
     "HTTP_PROXY": "",
@@ -743,23 +744,10 @@ async def _relay_app(
                 return text("cancelled", status=404)
             raise
 
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    server = await app.create_server(sock=sock, access_log=False, return_asyncio_server=True)
     try:
-        assert server is not None
-        await server.startup()
-        serving = server.start_serving()  # The server types these as maybe None: it returns None before the server exists.
-        assert serving is not None
-        await serving
-        yield sock.getsockname()
+        async with served(app) as address:
+            yield address
     finally:
-        if server is not None:
-            server.close()
-            closed = server.wait_closed()
-            if closed is not None:
-                await closed
-        sock.close()
         OldmanServer.unregister_app(app)
         await client.close_client()
 

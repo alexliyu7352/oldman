@@ -9,6 +9,7 @@ import uuid
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
@@ -66,28 +67,8 @@ class OldmanAdminDefaultUserTest(unittest.TestCase):
 
         admin = AdminUserModelAdmin(User)
         user = User(username="root", password_hash="secret")
-        request = type(
-            "Request",
-            (),
-            {
-                "ctx": type(
-                    "Context",
-                    (),
-                    {
-                        "session": SessionData(
-                            user_id=1,
-                            username="root",
-                            is_active=True,
-                            is_staff=True,
-                            is_superuser=True,
-                        )
-                    },
-                )(),
-                "method": "GET",
-                "form": {},
-                "files": {},
-            },
-        )()
+        root = SessionData(user_id=1, username="root", is_active=True, is_staff=True, is_superuser=True)
+        request = SimpleNamespace(ctx=SimpleNamespace(session=root), method="GET", form={}, files={})
         form = admin.build_form(request, instance=user)
 
         self.assertNotIn("password_hash", form._fields)
@@ -270,7 +251,6 @@ class WriteSessionManager:
 
 async def exercise_default_admin_branches():
     """Run both ``ensure_superuser`` branches against a real database."""
-    from types import SimpleNamespace
 
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     try:

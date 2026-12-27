@@ -286,7 +286,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.settings.web.messages.enabled = True
         self.settings.web.session.enabled = True
         application = ConcreteWebApplication("messages-session-order")
-        web_app = Mock()
+        web_app = Mock(request_class=Request)
         web_app.ctx = SimpleNamespace()
         web_app.router.routes_all = {}
         events: list[str] = []
@@ -332,19 +332,23 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             assert manager.interface is not None
             self.assertEqual("RUNTIME_SESSION", manager.interface.redis_alias)
             self.assertIs(RuntimeSessionData, manager.interface.session_model)
-            # The user on every request is the one of the session that middleware opened, so it has to run after it.
+            # The user is worked out from the session when somebody reads it.
             self.assertEqual(
-                ["add_session_to_request", "record_session_user"],
+                ["add_session_to_request"],
                 [cast(Any, getattr(middleware, "func", middleware)).__name__ for middleware in web_app.request_middleware],
             )
             self.assertEqual(1, len(web_app.response_middleware))
         finally:
             OldmanServer.unregister_app(web_app)
 
-    def test_language_paths_keep_the_servers_request_class(self) -> None:
-        """With i18n paths on, a path rewriter removes the language prefix; the request class stays the server's.
+    def _assert_request_class_adds_only_a_context(self, web_app: OldmanServer) -> None:
+        self.assertEqual({"make_context"}, {name for name in vars(web_app.request_class) if not name.startswith("__")})
+        self.assertEqual((Request,), web_app.request_class.__bases__)
 
-        原来换成 ``I18nRequest`` 子类，原生主机因此用不上快速路径（它只接受服务器自己的 Request）。
+    def test_language_paths_need_no_request_class_of_their_own(self) -> None:
+        """With i18n paths on, a path rewriter removes the language prefix.
+
+        请求类只多一个 ``make_context``：再覆写服务器 Request 的别的成员，原生主机就用不上快速路径。
         """
         self.settings.i18n.use_i18n_path = True
         self.settings.web.static.url = ""
@@ -355,7 +359,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             web_app = application.create_app()
 
         try:
-            self.assertIs(Request, web_app.request_class)
+            self._assert_request_class_adds_only_a_context(web_app)
             self.assertEqual([rewrite_language_prefix], web_app.path_rewriters)
         finally:
             OldmanServer.unregister_app(web_app)
@@ -363,7 +367,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
     def test_sse_extension_binds_before_app_views_are_loaded(self) -> None:
         """View decorators must see the process-local extension after it is bound."""
         application = ConcreteWebApplication("sse-runtime-order")
-        web_app = Mock(spec=OldmanServer)
+        web_app = Mock(spec=OldmanServer, request_class=Request)
         web_app.ctx = SimpleNamespace()
         web_app.router.routes_all = {}
         events: list[str] = []
@@ -388,7 +392,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             settings=self.settings,
             apps=apps,
         )
-        web_app = Mock(spec=OldmanServer)
+        web_app = Mock(spec=OldmanServer, request_class=Request)
         web_app.ctx = SimpleNamespace()
         web_app.router.routes_all = {}
         self.storage_registry.init_app.side_effect = lambda app: events.append("storage")
@@ -457,7 +461,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.settings.web.static.url = ""
         self.settings.web.media = cast(Any, MediaSettingsWithoutRoot())
         application = ConcreteWebApplication("runtime-extension-order")
-        web_app = Mock(spec=OldmanServer)
+        web_app = Mock(spec=OldmanServer, request_class=Request)
         web_app.ctx = SimpleNamespace()
         web_app.router.routes_all = {}
         messages_runtime = Mock()
@@ -483,7 +487,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         """Messages, the session and the views add globals to the app's one environment; the reloader watches its directory."""
         self.settings.web.messages.enabled = True
         application = ConcreteWebApplication("runtime-template-environment")
-        web_app = Mock(spec=OldmanServer)
+        web_app = Mock(spec=OldmanServer, request_class=Request)
         web_app.ctx = SimpleNamespace()
         web_app.state = SimpleNamespace(reload_dirs=set())
         web_app.router.routes_all = {}
@@ -726,7 +730,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                             application.run()
 
     def test_the_default_app_meets_the_native_fast_path_conditions(self) -> None:
-        """The native host keeps its fast path only for the server's own request class, router and app class, TouchUp, no parameterized http signals.
+        """The native host keeps its fast path only for a request class that adds nothing but its context, the server's router and app class, TouchUp, no parameterized http signals.
 
         每一条不满足都让每个请求多花几微秒；原生主机启动时会记一条 INFO 说明原因。这里按服务器的条件逐条断言框架的默认应用。
         """
@@ -738,7 +742,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             web_app = application.create_app()
 
         try:
-            self.assertIs(Request, web_app.request_class or Request)
+            self._assert_request_class_adds_only_a_context(web_app)
             self.assertIs(Router, type(web_app.router))
             self.assertIs(OldmanServer, type(web_app))
             # Unset until startup, when it becomes True unless debug mode turns it off.
@@ -782,7 +786,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
     def test_sse_stop_listener_is_registered_before_runtime_resource_cleanup(self) -> None:
         """SSE can close Pub/Sub and streams before the runtime closes Redis pools."""
         application = ConcreteWebApplication("sse-stop-order")
-        web_app = Mock(spec=OldmanServer)
+        web_app = Mock(spec=OldmanServer, request_class=Request)
         web_app.ctx = SimpleNamespace()
         web_app.router.routes_all = {}
         sse_stop = AsyncMock()
@@ -798,30 +802,6 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
 
         stop_handlers = [call.args[0] for call in web_app.register_listener.call_args_list if call.args[1] == "before_server_stop"]
         self.assertEqual([sse_stop, application.before_server_stop], stop_handlers)
-
-    def test_the_request_language_is_bound_before_the_session_is_read(self) -> None:
-        """i18n was registered last, so a 503 of a store that was down was always English."""
-        self.settings.i18n.use_i18n = True
-        self.settings.web.session.enabled = True
-        self.settings.web.session.redis_alias = "RUNTIME_SESSION"
-        self.settings.web.auth.authenticators = ["session", "tests.test_oldman_web_authentication.NeverAuthentication"]
-        application = ConcreteWebApplication("i18n-order")
-        web_app = Mock(spec=OldmanServer)
-        web_app.ctx = SimpleNamespace()
-        web_app.router.routes_all = {}
-
-        def open_session(request: object) -> None:
-            del request
-
-        with (
-            patch("oldman.runtime.web.OldmanServer", return_value=web_app),
-            patch("oldman.runtime.web.session.init_app", side_effect=lambda app, **_: app.register_middleware(open_session, "request")),
-        ):
-            application.init()
-
-        names = [call.args[0].__name__ for call in web_app.register_middleware.call_args_list if call.args[1] == "request"]
-        # The method that is no session is asked by the endpoint, behind all of these.
-        self.assertEqual(["install_i18n", "open_session", "record_session_user"], names)
 
     def test_server_process_context_is_coordinated_before_logging_starts(self) -> None:
         """Match an existing spawn context and reject an incompatible global method early."""
@@ -1426,7 +1406,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         self.settings.nats_bus.enabled = False
         events: list[str] = []
         application = ConcreteWebApplication("default-stop")
-        web_app = Mock(spec=OldmanServer)
+        web_app = Mock(spec=OldmanServer, request_class=Request)
         web_app.ctx = SimpleNamespace()
         web_app.router.routes_all = {}
 

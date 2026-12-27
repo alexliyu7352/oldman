@@ -37,7 +37,7 @@ async def _held_permissions(request: Any, db_manager: DatabaseManager | None = N
     """
     user = request_user(request)
     # Kept with the user it belongs to: a middleware may check a permission and then put somebody else on the request.
-    known_user, held = getattr(request.ctx, "permissions", (None, frozenset()))
+    known_user, held = vars(request.ctx).get("permissions", (None, frozenset()))
     if known_user is user:
         return held
     role_ids = user.role_ids

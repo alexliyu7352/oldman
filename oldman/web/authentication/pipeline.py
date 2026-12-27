@@ -3,11 +3,12 @@
 Nobody is recognized until somebody asks: the decorators and views of ``oldman.web.auth`` and
 ``oldman.web.http``, a permission check, or a view that awaits :func:`authenticate_request`. A
 request to an endpoint that does not ask pays nothing for the methods a service lists. Sessions
-are the exception: the cookie was read already, so their user is on every request.
+are the exception: the cookie was read already, so their user can be read on every request.
 """
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from typing import Any
 
@@ -15,11 +16,23 @@ from oldman_server import Request
 
 from oldman.utils.module_loading import build_configured
 from oldman.web.authentication.api_key import APIKeyAuthentication
-from oldman.web.authentication.base import AnonymousUser, Authentication, Authenticator, record_authentication
+from oldman.web.authentication.base import (
+    ANONYMOUS_USER,
+    AnonymousUser,
+    Authentication,
+    Authenticator,
+    RequestUser,
+    record_authentication,
+)
 from oldman.web.authentication.http_basic import HTTPBasicAuthentication
 from oldman.web.authentication.ip_allowlist import IP_ALLOWLIST_METHOD, IPAllowlistAuthentication
 from oldman.web.authentication.jwt import JWTAuthentication
 from oldman.web.authentication.session import SessionAuthentication, session_authentication
+from oldman.web.context import on_first_read
+from oldman.web.session.base import attached_session
+
+#: Where the answer of a session method that has to wait is left for ``ctx.auth``.
+_SESSION_ANSWER = "_oldman_session_answer"
 
 #: Methods a service names by a bare word in ``web.auth.authenticators``; anything else
 #: there is an import path to a project's own class.
@@ -54,9 +67,7 @@ def resolve_authenticators(names: Sequence[str] | None, *, session_enabled: bool
 
 
 def install_authentication(app: Any, authenticators: Sequence[Authenticator], *, session_enabled: bool) -> None:
-    """Give an application its methods; with sessions on, every request also gets its session's user.
-
-    Request middleware runs in registration order, so this has to come after the Session middleware.
+    """Give an application its methods; with sessions on, ``request.ctx.user`` is the session's until somebody asks them.
 
     没有任何识别方法时什么也不装：这样的服务没有登录者可言，``request.ctx`` 上也就没有 ``user`` 和 ``auth``。
     """
@@ -68,41 +79,33 @@ def install_authentication(app: Any, authenticators: Sequence[Authenticator], *,
         return
     # A service that does not list ``session`` takes no session as proof of anything.
     session = next((method for method in methods if isinstance(method, SessionAuthentication)), None)
+    ask: Callable[[Any], Any] = (lambda request: None) if session is None else session.authenticate
+    if inspect.iscoroutinefunction(ask):
+        # A subclass of the project's that has to wait: nobody can wait while an attribute is read.
+        async def ask_the_session(request: Any) -> None:
+            setattr(request.ctx, _SESSION_ANSWER, await waits(request))
 
-    def record(request: Any, auth: Authentication | None) -> None:
-        if session is methods[0] and (auth is not None or len(methods) == 1):
-            record_authentication(request, auth)
-            return
-        # The other methods have not been asked: this is the user until somebody does.
-        ctx = request.ctx
-        ctx.user = ctx.unasked_user = _NOBODY_YET if auth is None else auth.user
-        ctx.auth = auth
-
-    def record_session_user(request: Any) -> Awaitable[None] | None:
-        # Asked like every other method: a project's subclass may take a session only under conditions of its own.
-        auth = None if session is None else session.authenticate(request)
-        if auth is None or isinstance(auth, Authentication):
-            return record(request, auth)
-        return record_later(request, auth)
-
-    async def record_later(request: Any, pending: Awaitable[Authentication | None]) -> None:
-        record(request, await pending)
-
-    app.register_middleware(record_session_user, "request")
+        waits, ask = ask, lambda request: vars(request.ctx).get(_SESSION_ANSWER)
+        app.register_middleware(ask_the_session, "request")
+    # Neither is kept: only what somebody writes on the context is an answer.
+    on_first_read(app, "auth", ask, keep=False)
+    on_first_read(app, "user", _user_of_auth, keep=False)
 
 
-#: The user of a request without a signed-in session while the other methods have not been asked. Never
-#: the object of an answer: ``ANONYMOUS_USER`` is what they, or a middleware turning the caller away, write.
-_NOBODY_YET = AnonymousUser()
+def _user_of_auth(request: Any) -> RequestUser | AnonymousUser:
+    auth = request.ctx.auth
+    return ANONYMOUS_USER if auth is None else auth.user
 
 
 def _answered(ctx: Any) -> bool:
-    """Whether the user on this context is the answer, and not the session's while other methods are still to be asked.
+    """Whether somebody has written who is calling: a method, a project's middleware, a test that built the request.
 
-    看的是「``ctx`` 上写着谁」，不管是谁写的：识别方法、项目自己的中间件，还是单元测试手工组的请求。
+    没有人写过时，读 ``ctx.user`` 得到的是会话里的用户；其他方式还没问过，那不是答案。
     """
-    user = getattr(ctx, "user", None)
-    return user is not None and user is not getattr(ctx, "unasked_user", None)
+    if ctx is None:
+        return False
+    written = vars(ctx)
+    return "auth" in written or written.get("user") is not None
 
 
 def recognize(request: Any) -> Authentication | None | Awaitable[Authentication | None]:
@@ -114,14 +117,14 @@ def recognize(request: Any) -> Authentication | None | Awaitable[Authentication 
     """
     if not isinstance(request, Request):  # built by hand in a unit test: there is no method to ask
         ctx = getattr(request, "ctx", None)
-        return getattr(ctx, "auth", None) if _answered(ctx) else session_authentication(getattr(ctx, "session", None))
+        return getattr(ctx, "auth", None) if _answered(ctx) else session_authentication(attached_session(request))
     ctx = request._ctx  # as in existing_context, without its call: every refused request comes through here
     if ctx is not None and _answered(ctx):
         return getattr(ctx, "auth", None)
     try:
         configured = request.app.ctx.authentication
     except AttributeError:  # a bare server application
-        return session_authentication(getattr(ctx, "session", None))
+        return session_authentication(attached_session(request))
     methods = iter(configured)
     for authenticate in methods:
         found = authenticate(request)

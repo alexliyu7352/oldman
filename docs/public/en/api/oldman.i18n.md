@@ -409,6 +409,26 @@ value · defined in `oldman.i18n.translations`
 current_translations: ContextVar[TranslationCatalog | None] = ContextVar('current_translations', default=None)
 ```
 
+### `follow_current_request`
+
+function · defined in `oldman.i18n.translations`
+
+```python
+def follow_current_request(find: Callable[[], TranslationCatalog | None]) -> None
+```
+
+Have messages translated without a request speak the language of the one being answered.
+
+### `translation_catalog`
+
+function · defined in `oldman.i18n.translations`
+
+```python
+def translation_catalog(request: Any | None=None) -> TranslationCatalog | None
+```
+
+The catalog a message is translated with: the given request's, the one bound to this task, the current request's.
+
 ### `TranslationCatalog`
 
 class · defined in `oldman.i18n.translations`

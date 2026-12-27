@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from typing import cast
+from collections.abc import Coroutine
+from typing import Any, cast
 
 from oldman_server import OldmanServer, Request
 from oldman_server.middleware import MiddlewareLocation
@@ -12,6 +13,8 @@ from redis.exceptions import RedisError
 
 import oldman.conf as conf
 from oldman.logging import logger
+from oldman.web.context import on_first_read
+from oldman.web.request import existing_context
 from oldman.web.session.base import DefaultSessionInterface, SessionData
 
 __all__ = (
@@ -52,10 +55,30 @@ class Session:
         self.interface = selected() if isinstance(selected, type) else selected
         app.ctx.session = self
 
-        async def add_session_to_request(request: Request) -> HTTPResponse | None:
-            """Open the request's typed session before handlers run."""
+        chosen = self.interface
+        # Both put what they return on the context themselves.
+        on_first_read(app, chosen.session_name, chosen.session_of, keep=False)
+        on_first_read(app, chosen.state_name, chosen.state_of, keep=False)
+
+        # Both are plain functions: a request without a session cookie has nothing to wait for, not even a coroutine.
+        def add_session_to_request(request: Request) -> Coroutine[Any, Any, HTTPResponse | None] | None:
+            """Read the stored session before handlers run, for a request that brings a session cookie."""
+            sid = request.cookies.get(chosen.cookie_name)
+            return read(request, sid) if sid else None
+
+        def save_session(request: Request, response: BaseHTTPResponse) -> Coroutine[Any, Any, HTTPResponse | None] | None:
+            """Persist a changed session after the handler returns, and write the cookies that go with it."""
+            if chosen.is_settled(request) and not has_policy_cookies(request):
+                return None
+            return save(request, response)
+
+        def has_policy_cookies(request: Request) -> bool:
+            ctx = existing_context(request)
+            return ctx is not None and _POLICY_COOKIES in vars(ctx)
+
+        async def read(request: Request, sid: str) -> HTTPResponse | None:
             try:
-                await self._require_interface().open(request)
+                await chosen.fetch(request, sid)
             except asyncio.CancelledError:
                 raise
             except RedisError:
@@ -63,10 +86,11 @@ class Session:
                 return empty(status=503)
             return None
 
-        async def save_session(request: Request, response: BaseHTTPResponse) -> HTTPResponse | None:
-            """Persist a changed typed session after the handler returns."""
+        async def save(request: Request, response: BaseHTTPResponse) -> HTTPResponse | None:
             try:
-                await self._require_interface().save(request, response)
+                await chosen.settle(request)
+                if chosen.session_name in (written := vars(request.ctx)):
+                    await chosen.save(request, response)
             except asyncio.CancelledError:
                 raise
             except RedisError:
@@ -75,9 +99,8 @@ class Session:
             # Any other error goes to the error handler like a handler's own: the server does not send the original response.
             # After save(), not inside it: save() returns early when nothing changed, and these
             # cookies go out regardless.
-            interface = self._require_interface()
-            for name, (value, max_age) in (getattr(request.ctx, _POLICY_COOKIES, None) or {}).items():
-                interface.write_policy_cookie(response, name, value, max_age=max_age)
+            for name, (value, max_age) in written.get(_POLICY_COOKIES, {}).items():
+                chosen.write_policy_cookie(response, name, value, max_age=max_age)
             return None
 
         app.register_middleware(add_session_to_request, MiddlewareLocation.REQUEST.name, priority=0)
@@ -158,9 +181,7 @@ class Session:
         """
         if self.opened_session_id(request) is None:
             raise RuntimeError("Session middleware has not initialized this request")
-        pending: dict[str, tuple[str, int]] = getattr(request.ctx, _POLICY_COOKIES, None) or {}
-        pending[name] = (value, max_age)
-        setattr(request.ctx, _POLICY_COOKIES, pending)
+        vars(request.ctx).setdefault(_POLICY_COOKIES, {})[name] = (value, max_age)
 
     def _require_interface(self) -> DefaultSessionInterface:
         """Return the installed interface or report incorrect extension use."""

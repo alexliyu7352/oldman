@@ -31,6 +31,7 @@ from oldman.i18n import (
 )
 from oldman.i18n.utils import normalize_lang_code as source_normalize_lang_code
 from oldman.runtime import ServiceDefinition
+from oldman.web.context import Request
 from oldman.web.i18n import TranslationService, translation
 from oldman.web.i18n.paths import rewrite_language_prefix
 from oldman.web.i18n.translation import translation as canonical_translation
@@ -423,7 +424,7 @@ class OldmanI18nPublicApiTest(unittest.TestCase):
         )
         service.is_initialized = True
 
-        app = OldmanServer("i18n_language_prefix", configure_logging=False)
+        app = OldmanServer("i18n_language_prefix", configure_logging=False, request_class=Request)
         self.addCleanup(OldmanServer.unregister_app, app)
         app.rewrite_path(rewrite_language_prefix)
 

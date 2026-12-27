@@ -19,13 +19,15 @@ from oldman_server.response import BaseHTTPResponse
 
 from oldman.logging import get_logger
 from oldman.serializers import MsgspecModel
+from oldman.web.context import on_first_read
 from oldman.web.messages._template import messages_proxy
 from oldman.web.messages.flash import (
+    _REQUEST_STORAGE_ATTRIBUTE,
     FlashMessage,
     _FlashRequestStorage,
     _get_request_storage,
-    _set_request_storage,
 )
+from oldman.web.request import existing_context
 from oldman.web.security.keys import (
     WebSecurityPurpose,
     configured_web_security_key,
@@ -258,34 +260,34 @@ class _CookieFlashRuntime:
         self.policy = policy
         self._logger = get_logger("default.web.messages")
 
-    def open_request(self, request: Request) -> None:
-        """Authenticate the incoming Cookie and attach isolated request state."""
+    def open_request(self, request: Request) -> _FlashRequestStorage:
+        """The messages of one request, authenticated from its Cookie when somebody first reads or adds one."""
         raw_cookie = request.cookies.get(FLASH_COOKIE_NAME)
         if not raw_cookie:
-            _set_request_storage(request, _FlashRequestStorage())
-            return
+            return _FlashRequestStorage()
 
         try:
             loaded = self.codec.decode(str(raw_cookie))
         except _InvalidFlashCookie as exc:
             self._logger.warning("Ignoring invalid flash Cookie: %s", exc)
-            storage = _FlashRequestStorage(
+            return _FlashRequestStorage(
                 had_cookie=True,
                 invalid_cookie=True,
             )
-        else:
-            storage = _FlashRequestStorage(
-                loaded=loaded,
-                had_cookie=True,
-            )
-        _set_request_storage(request, storage)
+        return _FlashRequestStorage(
+            loaded=loaded,
+            had_cookie=True,
+        )
 
     def save_response(
         self,
         request: Request,
         response: BaseHTTPResponse,
     ) -> None:
-        """Apply consumption, renewal, deletion, and capacity semantics."""
+        """Apply consumption, renewal, deletion, and capacity semantics; messages nobody looked at stay as they are."""
+        ctx = existing_context(request)
+        if ctx is None or _REQUEST_STORAGE_ATTRIBUTE not in vars(ctx):
+            return
         storage = _get_request_storage(request)
         pending = storage.pending
 
@@ -351,10 +353,7 @@ def init_app(app: OldmanServer) -> None:
             samesite=session_config.cookie_samesite,
         ),
     )
-    app.register_middleware(
-        runtime.open_request,
-        MiddlewareLocation.REQUEST.name,
-    )
+    on_first_read(app, _REQUEST_STORAGE_ATTRIBUTE, runtime.open_request)
     app.register_middleware(
         runtime.save_response,
         MiddlewareLocation.RESPONSE.name,

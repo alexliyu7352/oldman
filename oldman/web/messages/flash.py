@@ -153,14 +153,6 @@ def _get_request_storage(request: Request) -> _FlashRequestStorage:
     return storage
 
 
-def _set_request_storage(
-    request: Request,
-    storage: _FlashRequestStorage,
-) -> None:
-    """Attach one internal storage instance to a request context."""
-    setattr(request.ctx, _REQUEST_STORAGE_ATTRIBUTE, storage)
-
-
 __all__ = [
     "FlashMessage",
     "MessageFormat",
