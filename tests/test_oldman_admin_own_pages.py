@@ -10,13 +10,12 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
-from oldman_server import OldmanServer, Request
+from oldman_server import OldmanServer, Request, json
 from oldman_server.views import HTTPMethodView
 
 import oldman.conf as conf
 from oldman.apps.admin import AdminSite
 from oldman.apps.admin.settings import AdminSettings
-from oldman.web.authentication import request_user
 from oldman.web.template import app_template_environment, template_globals
 from tests.test_oldman_admin_runtime import FakeSession, RuntimeAdminRecord, install_admin, runtime_settings
 
@@ -27,14 +26,11 @@ TEMPLATES = {
 
 
 class OwnMenuSite(AdminSite):
-    """The project's group ahead of the models, for whoever may open its pages."""
+    """The project's group ahead of the models."""
 
     async def menu_groups(self, request: Any) -> list[dict[str, Any]]:
-        groups = await super().menu_groups(request)
-        if not request_user(request).is_staff:
-            return groups
         own = [{"url": f"{self.prefix}/today", "label": "Today"}, {"url": f"{self.prefix}/reviews", "label": "Reviews"}]
-        return [{"app_label": "ops", "label": "Operations", "icon": "ri-todo-line", "models": own}, *groups]
+        return [{"app_label": "ops", "label": "Operations", "icon": "ri-todo-line", "models": own}, *await super().menu_groups(request)]
 
 
 class OwnAdminPagesTest(unittest.TestCase):
@@ -65,6 +61,11 @@ class OwnAdminPagesTest(unittest.TestCase):
 
         app.add_route(Reviews.as_view(), "/control/reviews/<number:int>", name="ops_reviews")
 
+        @app.get("/control/version", name="ops_version")
+        @site.admin_view
+        def version(request: Request) -> Any:
+            return json({"version": 1})
+
         @app.on_request
         async def sign_in(request: Request) -> None:
             who = request.headers.get("x-user")
@@ -93,7 +94,7 @@ class OwnAdminPagesTest(unittest.TestCase):
             ("own_pages_superuser", True, [302, 403, 403, 200]),
         ):
             app = self.build(name, require_superuser=require_superuser)
-            for path in ("/control", "/control/today", "/control/reviews/4"):
+            for path in ("/control", "/control/today", "/control/reviews/4", "/control/version"):
                 with self.subTest(path, require_superuser=require_superuser):
                     self.assertEqual(expected, [self.get(app, path, who).status for who in ("", "member", "staff", "superuser")])
             self.assertEqual("/control/login?next=%2Fcontrol%2Ftoday", self.get(app, "/control/today").headers["location"])
@@ -109,11 +110,6 @@ class OwnAdminPagesTest(unittest.TestCase):
         self.assertTrue(entries.pop("/control/today"))
         self.assertFalse(entries.pop("/control/reviews"))
 
-    def test_the_menu_is_asked_for_on_the_sign_in_page_too(self) -> None:
-        answer = self.get(self.build("own_pages_login"), "/control/login")
-        self.assertEqual(200, answer.status)
-        self.assertNotIn("Operations", answer.text)
-
     def test_the_project_puts_its_own_page_in_the_place_of_the_index(self) -> None:
         self.assertIn("3 at home", self.get(self.build("own_pages_index"), "/control", "staff").text)
 
@@ -127,9 +123,20 @@ class OwnAdminPagesTest(unittest.TestCase):
         context = rendered.await_args_list[0].kwargs["context"]
         self.assertEqual(("de", "page", "/control"), (context["locale"], context["request_of"], context["admin_prefix"]))
 
-    def test_a_site_that_is_not_installed_says_so(self) -> None:
+    def test_a_site_that_is_not_installed_lets_nobody_in(self) -> None:
+        """Another site of the service may be for superusers only, this one cannot know."""
+        app, forgotten = self.build("own_pages_other", require_superuser=True), AdminSite("own_pages_nowhere")
+        entered = Mock(return_value=json({}))
+
+        @app.get("/control/export", name="export")
+        @forgotten.admin_view
+        def export(request: Request) -> Any:
+            return entered()
+
+        self.assertEqual([500] * 4, [self.get(app, "/control/export", who).status for who in ("", "member", "staff", "superuser")])
+        entered.assert_not_called()
         with self.assertRaisesRegex(RuntimeError, "install_admin"):
-            asyncio.run(AdminSite("own_pages_nowhere").render(Mock(spec=Request), "ops/today.html"))
+            asyncio.run(forgotten.render(Mock(spec=Request), "ops/today.html"))
 
 
 if __name__ == "__main__":

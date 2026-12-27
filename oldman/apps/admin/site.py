@@ -7,6 +7,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import wraps
+from inspect import isawaitable
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote
 
@@ -122,7 +123,7 @@ class AdminSite:
         """Whether the request may use the Admin at all; model pages add their own permission on top."""
         return has_admin_permission(request, require_superuser=self.require_superuser)
 
-    def admin_view[**P](self, handler: Callable[P, Awaitable[Any]]) -> Callable[P, Awaitable[Any]]:
+    def admin_view[**P](self, handler: Callable[P, Any]) -> Callable[P, Awaitable[Any]]:
         """Admit to a page of the project's own whoever may enter this Admin, and send the others where its own pages do.
 
         要求登录的员工账号；整个后台设为只限超级用户时要求超级用户。没登录的浏览器去这个 Admin 的登录页，登录后回到原页，
@@ -131,13 +132,16 @@ class AdminSite:
         """
         return method_adaptor(lambda: self._admitted_only)(handler)
 
-    def _admitted_only(self, handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
+    def _admitted_only(self, handler: Callable[..., Any]) -> Callable[..., Awaitable[Any]]:
         @wraps(handler)
         async def wrapper(view: Any, request: Request, *args: Any, **kwargs: Any) -> Any:
+            # 先于权限：没安装的站点不知道后台是不是只限超级用户，谁都不能放行。
+            login_url = admin_login_path(self._installed_prefix())
             await authenticate_request(request)
             if not self._admits(request):
-                return await access_denied_response(request, login_url=admin_login_path(self._installed_prefix()))
-            return await (handler(request, *args, **kwargs) if view is None else handler(view, request, *args, **kwargs))
+                return await access_denied_response(request, login_url=login_url)
+            answer = handler(request, *args, **kwargs) if view is None else handler(view, request, *args, **kwargs)
+            return await answer if isawaitable(answer) else answer
 
         return wrapper
 
