@@ -36,6 +36,13 @@ def iter_args(args: object) -> list[tuple[str, object]]:
     return [(key, first_arg_value(value)) for key, value in items()]
 
 
+def query_args(request: Any) -> Any:
+    """``request.args``, without having the server build it for an address that has no query string."""
+    if isinstance(request, Request) and not request.query_string:
+        return {}
+    return getattr(request, "args", None) or {}
+
+
 def existing_context(request: Any) -> Any:
     """``request.ctx`` if somebody has already put something there, else None; looking does not make one.
 

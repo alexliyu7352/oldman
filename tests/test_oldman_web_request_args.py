@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import PropertyMock, patch
+
+from oldman_server import OldmanServer, Request
+from oldman_server.compat import Header
 
 from oldman.web.components.selects import providers as select_providers
 from oldman.web.components.tables import views as table_views
 from oldman.web.http import get_arg as http_get_arg
-from oldman.web.request import first_arg_value, get_arg, iter_args
+from oldman.web.request import first_arg_value, get_arg, iter_args, query_args
 
 
 class MultiValueArgs(dict):
@@ -19,6 +25,16 @@ class MultiValueArgs(dict):
 
 
 class RequestArgumentHelpersTest(unittest.TestCase):
+    def test_an_address_without_a_query_string_has_no_arguments_to_parse(self) -> None:
+        app = OldmanServer("query_args")
+        self.addCleanup(OldmanServer.unregister_app, app)
+        with patch.object(Request, "args", new_callable=PropertyMock, return_value={"lang": ["en"]}) as args:
+            self.assertEqual({}, query_args(Request(b"/page", Header({}), "1.1", "GET", cast(Any, None), app)))
+            args.assert_not_called()
+            self.assertEqual({"lang": ["en"]}, query_args(Request(b"/page?lang=en", Header({}), "1.1", "GET", cast(Any, None), app)))
+        self.assertEqual({"a": "1"}, query_args(SimpleNamespace(args={"a": "1"})))
+        self.assertEqual({}, query_args(SimpleNamespace()))
+
     """These helpers existed in four copies with two different answers; pin the one."""
 
     def test_every_component_reads_arguments_through_the_same_function(self) -> None:

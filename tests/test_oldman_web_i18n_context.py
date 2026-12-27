@@ -55,6 +55,36 @@ class LanguageContextTest(unittest.TestCase):
             urls = [item["url"] for item in language_menu_items(request_with(locale="en"))]
         self.assertEqual(["/users", "/zh-Hans/users"], urls)
 
+    def test_an_accept_language_header_names_the_first_configured_language(self) -> None:
+        registry = LanguageRegistry(LANGUAGES)
+        for header, expected in {
+            "zh-CN,zh;q=0.9,en;q=0.8": "zh-Hans",
+            "fr-FR, fr;q=0.9, en-GB;q=0.8, zh-CN;q=0.7": "en",
+            "EN_us": "en",
+            "fr, *;q=0.5": "",
+            " ;q=1,,": "",
+            "": "",
+        }.items():
+            with self.subTest(header):
+                self.assertEqual(expected, registry.accepted(header))
+
+    def test_a_language_is_parsed_once_however_many_requests_name_it(self) -> None:
+        """Every page of a site asks; Babel takes tens of microseconds to parse one code, a known or an unknown one."""
+        from oldman.i18n import registry as module
+
+        registry = LanguageRegistry(LANGUAGES)
+        with patch.object(module, "canonical_language_code", side_effect=module.canonical_language_code) as parsed:
+            for _ in range(3):
+                self.assertEqual("en", registry.accepted("tlh;q=1,en-AU;q=0.4"))
+                self.assertEqual("", registry.resolve("tlh"))
+                self.assertEqual("zh-Hans", registry.resolve("zh-cn"))
+        self.assertLessEqual({call.args[0] for call in parsed.call_args_list}, {"tlh", "en-AU", "en", "zh-cn"})
+        self.assertEqual(len({call.args[0] for call in parsed.call_args_list}), parsed.call_count)
+
+    def test_a_site_without_languages_keeps_its_registry(self) -> None:
+        with patch.dict(conf.__dict__, {"settings": fake_settings(use_i18n=False)}):
+            self.assertIs(language_registry(request_with(locale="de")), language_registry(request_with(locale="de")))
+
     def test_registry_falls_back_to_one_language_without_i18n(self) -> None:
         with patch.dict(conf.__dict__, {"settings": fake_settings(use_i18n=False)}):
             registry = language_registry(request_with(locale="de"))

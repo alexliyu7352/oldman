@@ -133,6 +133,7 @@ Members:
 
 - `property codes: tuple[str, ...]` — Return canonical language codes in configuration order.
 - `def resolve(value: str | None) -> str` — Resolve a code, locale, or configured alias to one canonical code.
+- `def accepted(header: str) -> str` — The first configured language of an ``Accept-Language`` header, an entry like ``zh-CN`` also by its ``zh``; "" for none.
 - `def definition(value: str) -> LanguageDefinition` — Return the definition for a code, locale, or alias.
 - `def babel_locale_for(value: str) -> str` — Return the Babel/gettext locale for a configured language.
 

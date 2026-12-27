@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
@@ -18,6 +19,7 @@ from oldman.i18n.translations import gettext, pgettext, template_ngettext
 from oldman.logging import logger
 from oldman.utils.singleton import singleton
 from oldman.web.i18n.assets import direct_flag_url
+from oldman.web.request import query_args
 from oldman.web.template_globals import template_globals
 
 
@@ -126,11 +128,14 @@ class TranslationService:
         if not self.is_initialized:
             raise RuntimeError("Web i18n is not initialized")
 
+        catalog = self._translations_cache.get(language)
+        if catalog is not None:
+            return catalog
         definition = self.registry.definition(language)
-        catalog = self._translations_cache.get(definition.babel_locale)
+        catalog = self._translations_cache.get(definition.code)
         if catalog is None:
             catalog = self._loader.load(definition.babel_locale)
-            self._translations_cache[definition.babel_locale] = catalog
+            self._translations_cache[definition.code] = catalog
             logger.info("Loaded translations: %s", definition.babel_locale)
         return catalog
 
@@ -145,7 +150,7 @@ class TranslationService:
         if not auto_detect:
             return self.default_language
 
-        request_language = self.resolve_language(str(request.args.get("lang", "") or ""))
+        request_language = self.resolve_language(str(query_args(request).get("lang", "") or ""))
         if request_language:
             return request_language
 
@@ -153,19 +158,7 @@ class TranslationService:
         if cookie_language:
             return cookie_language
 
-        accept_language = str(request.headers.get("accept-language", "") or "")
-        for entry in accept_language.split(","):
-            requested = entry.split(";", 1)[0].strip()
-            resolved = self.resolve_language(requested)
-            if resolved:
-                return resolved
-
-            prefix = requested.replace("_", "-").split("-", 1)[0].lower()
-            resolved = self.resolve_language(prefix)
-            if resolved:
-                return resolved
-
-        return self.default_language
+        return self.registry.accepted(str(request.headers.get("accept-language", "") or "")) or self.default_language
 
     def build_url(
         self,
@@ -254,12 +247,20 @@ def language_registry(request: Any = None) -> LanguageRegistry:
         if registry:
             return registry
     fallback = str(getattr(getattr(request, "ctx", None), "locale", "") or config.default_language or "en")
-    return LanguageRegistry({fallback: {"aliases": [], "name": fallback, "flag": ""}})
+    return _only_language(fallback)
+
+
+@lru_cache(maxsize=16)
+def _only_language(code: str) -> LanguageRegistry:
+    """The registry of a site without i18n; templates ask for it on every page."""
+    return LanguageRegistry({code: {"aliases": [], "name": code, "flag": ""}})
 
 
 def current_language(request: Any = None) -> str:
     """The canonical language of a request: its resolved locale, then the language cookie, then the default."""
     registry = language_registry(request)
+    if len(registry) == 1:
+        return registry.codes[0]
     cookies = getattr(request, "cookies", None) or {}
     config = conf.settings.i18n
     candidates = (

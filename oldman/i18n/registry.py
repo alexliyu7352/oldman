@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from oldman.i18n.profiles import BUILTIN_LANGUAGE_PROFILES
@@ -14,8 +15,12 @@ from oldman.i18n.utils import (
 )
 
 
+@lru_cache(maxsize=1024)
 def language_code_variants(value: str) -> tuple[str, ...]:
-    """Return canonical and case-insensitive lookup forms for one language value."""
+    """Return canonical and case-insensitive lookup forms for one language value.
+
+    Babel 解析一个代码要几十微秒，而网页请求每次都拿 cookie、网址里的语言来问，所以记住结果；认不出的代码也记住。
+    """
     try:
         canonical = canonical_language_code(value)
     except (TypeError, ValueError):
@@ -93,6 +98,8 @@ class LanguageRegistry:
         """Freeze definitions in configuration order and reject ambiguous aliases."""
         self._definitions: dict[str, LanguageDefinition] = {}
         self._aliases: dict[str, str] = {}
+        # 浏览器只有几百种写法，每个网页请求都要问一次。
+        self._accepted = lru_cache(maxsize=1024)(self._read_accepted)
 
         for raw_code, config in languages.items():
             definition = LanguageDefinition.from_config(str(raw_code), config)
@@ -140,6 +147,18 @@ class LanguageRegistry:
         for variant in language_code_variants(value):
             resolved = self._aliases.get(variant)
             if resolved is not None:
+                return resolved
+        return ""
+
+    def accepted(self, header: str) -> str:
+        """The first configured language of an ``Accept-Language`` header, an entry like ``zh-CN`` also by its ``zh``; "" for none."""
+        return self._accepted(header)
+
+    def _read_accepted(self, header: str) -> str:
+        for entry in header.split(","):
+            requested = entry.split(";", 1)[0].strip()
+            resolved = self.resolve(requested) or self.resolve(requested.replace("_", "-").split("-", 1)[0].lower())
+            if resolved:
                 return resolved
         return ""
 

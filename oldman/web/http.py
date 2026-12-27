@@ -10,7 +10,7 @@ from functools import lru_cache
 from typing import Any, Literal
 from urllib.parse import quote
 
-from oldman_server import Request, json, redirect, text
+from oldman_server import json, redirect, text
 from oldman_server.exceptions import Forbidden
 from oldman_server.views import HTTPMethodView as ServerHTTPMethodView
 
@@ -22,7 +22,7 @@ from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import authenticate_request, request_user
 from oldman.web.errors import render_html_error_response
 from oldman.web.i18n.paths import localized_path, path_in_language
-from oldman.web.request import bearer_credential, existing_context, get_arg, request_accepts_json, request_header
+from oldman.web.request import bearer_credential, existing_context, get_arg, query_args, request_accepts_json, request_header
 
 ResponseMode = Literal["auto", "html", "json"]
 
@@ -35,10 +35,9 @@ def resolve_response_mode(request: Any, default: ResponseMode = "auto") -> Liter
     出示了 Bearer 令牌的请求来自 API 客户端:令牌过期时它要的是 JSON 401,不是跳转到登录页的 302。
     只认 Bearer,不认任意 Authorization——代理在测试站前面加的 HTTP Basic 不该把整站变成 JSON。
     """
-    if not isinstance(request, Request) or request.query_string:  # reading ``args`` parses them, also when there are none
-        value = str(get_arg(getattr(request, "args", None), "response_mode", "") or "").lower()
-        if value in {"html", "json"}:
-            return value  # type: ignore[return-value]
+    value = str(get_arg(query_args(request), "response_mode", "") or "").lower()
+    if value in {"html", "json"}:
+        return value  # type: ignore[return-value]
     if default in {"html", "json"}:
         return default  # type: ignore[return-value]
     if bearer_credential(request) is not None:
