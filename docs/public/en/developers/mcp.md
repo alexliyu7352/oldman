@@ -1,6 +1,6 @@
 # MCP server
 
-`oldman.mcp` exposes tools, resources, and prompts from installed Apps to AI agents through the [Model Context Protocol](https://modelcontextprotocol.io/). Clients include Claude Code, Claude Desktop, and Cursor. MCP is a route within a Web service: the server is still oldman-server, and requests still pass through authentication, middleware, logging, and proxy settings for `client_ip`. Multiple workers continue to work normally. Protocol data models come from `mcp-types`. The official `mcp` SDK is not a runtime dependency, and the framework does not import it.
+`oldman.mcp` exposes tools, resources, and prompts from installed Apps to AI agents through the [Model Context Protocol](https://modelcontextprotocol.io/). Clients include Claude Code, Claude Desktop, and Cursor. MCP is a route within a Web service: the server is still oldman-server, and requests still pass through middleware, authentication, logging, and proxy settings for `client_ip`. Multiple workers continue to work normally. Protocol data models come from `mcp-types`. The official `mcp` SDK is not a runtime dependency, and the framework does not import it.
 
 Agents: before writing code, read the [MCP guide](../agents/mcp.md). It says which interface the task needs, how to wire it and what counts as done.
 
@@ -89,7 +89,7 @@ All three declaration types follow these rules:
 
 ## Who can call
 
-The `web.auth.authenticators` pipeline authenticates requests normally. The MCP route then decides based on the recognized method:
+The MCP route identifies the caller through `web.auth.authenticators`, then decides based on the recognized method:
 
 | Recognized authentication | Result |
 | --- | --- |
@@ -132,4 +132,4 @@ The server supports both MCP 2026-07-28 and the handshake generations 2024-11-05
 
 Tools, resources, and prompts are ordinary async functions that unit tests can call directly. Supply an object with `ctx.user` as the `request` argument. The framework's own tests use official SDK clients, available only in development dependencies, against real services for both protocol generations. Handcrafted negative requests additionally cover every protocol validation. See `tests/test_oldman_mcp_*.py`.
 
-<!-- source: zh/developers/mcp.md @ f3ecc21a -->
+<!-- source: zh/developers/mcp.md @ be1fc6bb -->

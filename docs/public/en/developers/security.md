@@ -124,7 +124,7 @@ class BannedWordsValidator:
             raise PasswordValidationError(gettext("Password must not contain the name of this service"))
 ```
 
-`validate` must be `async def`. When the password does not meet the rule, it raises `PasswordValidationError` with at least one reason, which the form shows; otherwise it does not need to return anything. It may query the database. `user` is the account the password belongs to. When an account is being created, it is not stored in the database yet and has only the fields filled in on the form; while the form has other errors, `user` is `None`. Every rule runs, and the form receives all the reasons together. The Web service constructs all rules when it starts, so a wrong path or argument raises an error at startup instead of waiting until someone changes a password.
+`validate` must be `async def`. When the password does not meet the rule, it raises `PasswordValidationError` with at least one reason; otherwise it does not need to return anything. It may query the database. `user` is the account the password belongs to. When an account is being created, it is not stored in the database yet and has only the fields filled in on the form; while the form has other errors, `user` is `None`. Every rule runs, and all the reasons are recorded in the form's `errors`; pages and JSON responses show only the first one for each field. The Web service constructs all rules when it starts, so a wrong path or argument raises an error at startup instead of waiting until someone changes a password.
 
 - **The command line only warns and does not block**: when a password does not meet the rules, `createsuperuser` and `changepassword` list the reasons and then ask whether to use it anyway. With `--noinput` or a password preset through an environment variable, nobody can answer, so the commands only list the reasons.
 - **Existing passwords are not affected**: the rules are checked only when a new password is set, not at sign-in.
@@ -210,4 +210,4 @@ guards the margin between these defaults.
 
 Fingerprints browsers help generate are not user credentials. These tools do not cover all routes merely because settings exist. They need business wiring and replace neither passwords, Session, CSRF, nor server permission checks.
 
-<!-- source: zh/developers/security.md @ 3086e14a -->
+<!-- source: zh/developers/security.md @ be1fc6bb -->

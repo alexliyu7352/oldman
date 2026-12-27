@@ -354,7 +354,7 @@ Other security fields:
 - `web.security.csrf.ttl`: 3600 seconds by default; `check_referer` true, `check_url` false.
 - `web.security.csrf.cookie_name`: `csrf_id`, storing the random anonymous visitor ID binding CSRF tokens (see [the Web reference](web.md#csrf)). Do not use `csrftoken`; the frontend reads a Cookie with that name as the token if no hidden field exists.
 - `web.security.csrf.enforce`: **false** by default. Enabling registers global middleware checking CSRF on every state-changing request (other than GET/HEAD/OPTIONS/TRACE), skipping handlers marked `@csrf_exempt`.
-  It defaults off because enabling affects **currently unprotected routes**, such as webhooks/callbacks whose callers are not identified by the authentication pipeline.
+  It defaults off because enabling affects **currently unprotected routes**, such as webhooks/callbacks whose callers are not identified through `web.auth.authenticators`.
   Mark these routes `@csrf_exempt` before enabling, or they start returning 403. Bearer access-token authentication is automatically exempt. With enforcement disabled, per-route `@csrf_protect` still applies.
 - `check_referer` now checks same-origin using **Origin first, then Referer fallback**. Missing both headers is rejected.
   Referer alone is insufficient: `referrer-policy: no-referrer` removes it entirely. Browsers still send Origin, but with value `null` under `no-referrer`, even for local forms, so the framework rejects them as cross-site. Do not use `no-referrer` on pages submitting forms; use `same-origin` to avoid disclosing addresses to other sites.
@@ -372,9 +372,10 @@ Security token and Session expiry are separate settings. Do not substitute one f
 | `web.session.remember_expiry` | 2592000 seconds (30 days); session lifetime with “Remember me” checked |
 | `web.session.cookie_name` | `session_id` |
 | `web.session.cookie_httponly` / `cookie_secure` / `cookie_samesite` | true / false / `Lax`; adjust Secure for HTTPS |
-| `web.auth.authenticators` | Unset: `[session]` with Session enabled, otherwise empty. Try authenticators in order; the first recognizing credentials decides. Built-ins: `session`, `jwt`, `api_key`, `http_basic`, `ip_allowlist` (last only); project classes use import paths. See [request authentication](web.md#request-authentication-requestctxuser) |
+| `web.auth.authenticators` | Unset: `[session]` with Session enabled, otherwise empty. Request authenticators, tried in order only when an endpoint needs to know who is calling; the first recognizing credentials decides. Built-ins: `session`, `jwt`, `api_key`, `http_basic`, `ip_allowlist` (last only); project classes use import paths. See [request authentication](web.md#request-authentication-requestctxuser) |
 | `web.auth.jwt.secret` | Unset. Access-token signing key, separate from `web.security.secret_key`, at least 32 characters. Services sharing tokens share it. Listing `jwt` in `web.auth.authenticators` without it fails startup; settings sync does not generate it |
 | `web.auth.jwt.access_token_ttl` | 900 seconds. Access-token lifetime; validation rejects tokens signed for longer |
+| `web.auth.jwt.revocation_check_interval` | 1 second. After a worker confirms that a token is not revoked, how long it goes without asking Redis again; 0 asks on every request. The worker that performs the revocation applies it immediately; other workers lag by at most this long |
 | `web.auth.jwt.refresh_token_ttl` | 604800 seconds (7 days). Refresh-token lifetime restarts on each refresh: clients stay signed in while refreshing within this period |
 | `web.auth.jwt.issuer` / `audience` | Unset. If configured, written as `iss` / `aud` and required to match validation. Tokens with `aud` are rejected if no audience is configured |
 | `web.auth.api_keys` | Empty. Named keys accepted by `api_key`; names become `request.ctx.auth.caller`. Each requires `secret`; `query_param` is unset (when set, also reads that query parameter); `authorization` false (true also accepts `Authorization: Bearer <key>`). Names must not share a key. Listing `api_key` without keys fails startup |
@@ -610,4 +611,4 @@ Both remain usable but emit `DeprecationWarning` on construction. New code shoul
 | `RedisSettings` set methods | `RedisSet` |
 | `RedisSettings` list methods, `set_value(..., ttl=)` | Not provided |
 
-<!-- source: zh/developers/configuration.md @ 222cd4c1 -->
+<!-- source: zh/developers/configuration.md @ be1fc6bb -->

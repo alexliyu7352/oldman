@@ -259,7 +259,7 @@ Account links in project templates use the template global `account_urls(request
 
 ## Request authentication: request.ctx.user
 
-When the service enables Session or lists methods in `web.auth.authenticators`, every request passes an authentication pipeline before views. Results occupy two fixed locations regardless of credentials:
+When the service enables Session or lists methods in `web.auth.authenticators`, the answer to "who is making the request" occupies two fixed locations regardless of credentials:
 
 - `request.ctx.user`: a signed-in user snapshot (`id`, `username`, `display_name`, `is_staff`, `is_superuser`, `role_ids`, and true `is_authenticated`), or an anonymous user with false `is_authenticated` and all permission flags false. It is a snapshot taken at authentication time, rather than a database row; reading it does not query the database. Fetch the full User by `id` when needed.
 - `request.ctx.auth`: recognized authenticator (`method`, such as `"session"`), or `None` when anonymous.
@@ -271,7 +271,30 @@ async def me(request: Request):
     return json({"id": request.ctx.user.id, "via": request.ctx.auth.method})
 ```
 
-The pipeline tries `web.auth.authenticators` in order. The first authenticator recognizing credentials decides; if none does, the request is anonymous. Without an explicit setting, it uses only `session` when Session is enabled, otherwise no authenticators: there is then no pipeline and no `request.ctx.user` or `request.ctx.auth`, and reading them raises `AttributeError`. Listing `session` without enabling Session fails startup. Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `async authenticate(request)`, and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer.
+Authenticators are tried in `web.auth.authenticators` order. The first one recognizing credentials decides; if none does, the request is anonymous. Without an explicit setting, only `session` is used when Session is enabled, otherwise none; listing `session` without enabling Session fails startup.
+
+**Identification happens only when asked.** Apart from `session`, authenticators do not run on every request first. They wait until an endpoint asks, and a request is identified only once. Every place in the framework that needs to know who is making the request asks by itself: the decorators under [permission entry points](#permission-entry-points), `HTTPMethodView`, `has_perm`, CSRF validation, the MCP route, the sign-in and account pages, and the built-in Admin. An endpoint with a permission check therefore needs nothing extra. A public endpoint without one pays nothing for authentication, but you must know whether `request.ctx.user` is there:
+
+| Service | `request.ctx.user` in a public endpoint (no permission check) |
+| --- | --- |
+| Session enabled | Present on every request: the signed-in Session user, otherwise an anonymous user |
+| Session not enabled | Absent. Reading it raises `AttributeError`; it is not silently treated as anonymous |
+
+When a public endpoint also wants to know who is calling (for example, to show more to someone with a key), ask first. After that, `request.ctx.user` and `request.ctx.auth` always have a value: anonymous and `None` when nobody is recognized:
+
+```python
+from oldman.web.authentication import authenticate_request
+
+
+@router.get("/channels", name="channels")
+async def channels(request: Request):
+    auth = await authenticate_request(request)
+    return json({"caller": auth.caller if auth else None, "signed_in": request.ctx.user.is_authenticated})
+```
+
+The same applies when Session and other methods are enabled together: until a public endpoint asks, `request.ctx.user` reflects only the Session, and a user arriving with a Bearer token is still anonymous there.
+
+Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `authenticate(request)` (a plain function or `async def`; write a plain function when nothing needs awaiting), and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer.
 
 ```yaml
 web:
@@ -319,7 +342,7 @@ TokenFlow(accept_user=has_staff_access).register_routes(
 - `accept_user` is required without a default. A staff-only site's token endpoint must not accidentally issue tokens to everyone. It runs at issuance and every refresh against the latest database user. Deactivated, deleted, or no-longer-eligible accounts receive no new token at next refresh and their family is revoked.
 - Obtain: pass request-body JSON/form `username` and `password` to [the sign-in backend](#session-and-authentication-are-not-automatic-sign-in-systems). Change `credential_fields` for other credentials; extra client fields are not forwarded. Failures share sign-in-page limits; success updates last sign-in time.
 - Refresh: body `refresh_token` returns a new pair and invalidates the old refresh token.
-- Revoke: body `refresh_token` ends its family; any access token presented in the header is also revoked immediately. Already invalid refresh tokens still return success.
+- Revoke: body `refresh_token` ends its family; any access token presented in the header is revoked with it (see "Revocation" below for when this takes effect). Already invalid refresh tokens still return success.
 - None writes Cookies or requires CSRF (all are `csrf_exempt`). Other sites can submit browser requests but cannot read returned tokens. Every response has `Cache-Control: no-store`.
 - When `app` is omitted, routes are registered through `oldman.web.router` with the names `<name_prefix>token_obtain`, `..._refresh`, and `..._revoke`. A service that issues tokens must configure `web.auth.jwt.secret`. Registration does not check for this setting because view modules call `register_routes` during import, and importing views must succeed even where no service is running. A missing secret therefore causes an error only on the first request. Services that accept tokens must list `jwt` among their authenticators; services that only issue tokens do not need to list it.
 
@@ -336,7 +359,7 @@ Responses use the shared JSON envelope:
 | Sign-in failure rate limit exceeded | 429 with `Retry-After` | 1429 |
 | Token Redis unavailable | 503 | — |
 
-**Revocation.** When a user changes their password, is deactivated or deleted, or has their active, staff, or superuser flag changed, framework entry points call `revoke_user_logins(request, user_id)` (see [security boundaries](security.md#credentials-sessions-and-trusted-html) for the complete list). This ends all of the user's Sessions and invalidates all previously issued access tokens and refresh tokens. The framework records a cutoff time in Redis, using the same security store as Session. Access tokens whose `iat` is at or before the cutoff and refresh tokens whose sign-in time is at or before it are rejected, including those from the same second. JWT issuance times have only second precision, so the framework cannot distinguish issuance before or after revocation within that second. Tokens issued after revocation in the same second are therefore also rejected. The framework has no flow that immediately reissues tokens after revocation. Custom flows that need to do so must wait until the next second. The cutoff is retained for the longer of the two token lifetimes; any older tokens would have expired by then anyway. For a single client's sign-out, `revoke_access_token(claims)` uses `jti` to revoke the one access token presented, retaining the record until that token's original expiry. Callers without a request object, such as commands and background tasks, use `end_user_logins(user_id)`. Services without `web.auth.jwt.secret` neither issue nor accept tokens, but still write the cutoff. Deactivating an account or changing its password in an Admin-only service therefore also invalidates tokens issued by an API service. Services sharing users must share both lifetimes under `web.auth.jwt`, the same Redis, and the same `core.namespace`, because each service uses its own configured lifetimes to determine cutoff retention. A password change in any of those services then applies to all of them. Services with different namespaces cannot see each other's revocation records. If Redis is unavailable during token validation, the request receives 503 rather than being accepted as unrevoked.
+**Revocation.** When a user changes their password, is deactivated or deleted, or has their active, staff, or superuser flag changed, framework entry points call `revoke_user_logins(request, user_id)` (see [security boundaries](security.md#credentials-sessions-and-trusted-html) for the complete list). This ends all of the user's Sessions and invalidates all previously issued access tokens and refresh tokens. The framework records a cutoff time in Redis, using the same security store as Session. Access tokens whose `iat` is at or before the cutoff and refresh tokens whose sign-in time is at or before it are rejected, including those from the same second. For access tokens, the worker that performs the revocation rejects them immediately; other workers and other services lag by at most `web.auth.jwt.revocation_check_interval` (1 second by default), because a worker that has confirmed a token is not revoked does not ask Redis again within that time. Set it to 0 for immediate effect everywhere, at the cost of every request with a token waiting on Redis once. JWT issuance times have only second precision, so the framework cannot distinguish issuance before or after revocation within that second. Tokens issued after revocation in the same second are therefore also rejected. The framework has no flow that immediately reissues tokens after revocation. Custom flows that need to do so must wait until the next second. The cutoff is retained for the longer of the two token lifetimes; any older tokens would have expired by then anyway. For a single client's sign-out, `revoke_access_token(claims)` uses `jti` to revoke the one access token presented, retaining the record until that token's original expiry. Callers without a request object, such as commands and background tasks, use `end_user_logins(user_id)`. Services without `web.auth.jwt.secret` neither issue nor accept tokens, but still write the cutoff. Deactivating an account or changing its password in an Admin-only service therefore also invalidates tokens issued by an API service. Services sharing users must share both lifetimes under `web.auth.jwt`, the same Redis, and the same `core.namespace`, because each service uses its own configured lifetimes to determine cutoff retention. A password change in any of those services then applies to all of them. Services with different namespaces cannot see each other's revocation records. When Redis has to be asked and is unavailable, the request receives 503 rather than being accepted as unrevoked.
 
 ## Service and internal-tool caller authentication
 
@@ -437,7 +460,7 @@ async def internal_metrics(request: Request):
 
 ## Permission entry points
 
-Import from `oldman.web.auth`; all read only `request.ctx.user`:
+Import from `oldman.web.auth`. They identify the caller first, then decide whether to allow or reject the request; once it is allowed, the view always has `request.ctx.user` and `request.ctx.auth`:
 
 | Decorator | Check |
 | --- | --- |
@@ -455,7 +478,7 @@ Anonymous browser HTML navigation redirects 302 to sign-in. JSON or `X-Requested
 
 Business queries still enforce object scope. Do not trust arbitrary URL IDs because users are signed in. The ExampleProject tutorial shares projects among signed-in users without implying user/tenant isolation. For private data, restrict list and save/delete lookups together, not only button visibility.
 
-`HTTPMethodView`, imported from `oldman.web`, is a subclass of the server class of the same name (see [class-based views](../oldman-server/blueprints-and-views.md#class-based-views)) that adds the sign-in protocol and permission hooks in `before_dispatch`. When `require_authenticated` is true, anonymous requests follow the sign-in protocol (401 or a redirect to the sign-in page). Then the asynchronous `check_permission(request, *, method_name, route_kwargs)` returns `(allowed, message)`, and a denial returns 403. `require_authenticated` is off by default and `check_permission` allows access by default, in which case the behavior is the same as that of the server's original class. You can register the view with `as_view()`. `check_permission` runs before parameters are parsed and database sessions are opened, so put rules there that can be decided without querying data: check `request_user(request).is_staff` to require staff, or call `await has_perm(...)` to require a permission. The Table, Chart, and Select base classes require only sign-in by default, and each endpoint adds its own staff or permission requirement. For the other layers inside components, see [permission layers in data components](permissions.md#permission-layers-in-data-components). The tables of the built-in Admin put their admission and model permissions in `check_permission`. Calling an instance's `get()` directly skips the sign-in and `check_permission` checks in `dispatch_request()`, so applications should use `as_view()`, or call `dispatch_request()` as the built-in Admin does.
+`HTTPMethodView`, imported from `oldman.web`, is a subclass of the server class of the same name (see [class-based views](../oldman-server/blueprints-and-views.md#class-based-views)) that adds the sign-in protocol and permission hooks in `before_dispatch`: it identifies the caller first, so methods and hooks always have `request.ctx.user`. When `require_authenticated` is true, anonymous requests follow the sign-in protocol (401 or a redirect to the sign-in page). Then the asynchronous `check_permission(request, *, method_name, route_kwargs)` returns `(allowed, message)`, and a denial returns 403. `require_authenticated` is off by default and `check_permission` allows access by default, in which case the behavior is the same as that of the server's original class. You can register the view with `as_view()`. `check_permission` runs before parameters are parsed and database sessions are opened, so put rules there that can be decided without querying data: check `request_user(request).is_staff` to require staff, or call `await has_perm(...)` to require a permission. The Table, Chart, and Select base classes require only sign-in by default, and each endpoint adds its own staff or permission requirement. For the other layers inside components, see [permission layers in data components](permissions.md#permission-layers-in-data-components). The tables of the built-in Admin put their admission and model permissions in `check_permission`. Calling an instance's `get()` directly skips the sign-in and `check_permission` checks in `dispatch_request()`, so applications should use `as_view()`, or call `dispatch_request()` as the built-in Admin does.
 
 ## CSRF
 
@@ -521,4 +544,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ a55b2d76 -->
+<!-- source: zh/developers/web.md @ be1fc6bb -->
