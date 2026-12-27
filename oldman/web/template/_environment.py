@@ -36,13 +36,16 @@ from oldman.web.template._environment import PLAIN_TYPES as _plain_types
 
 
 def _expression(source: str, value: ast.expr) -> ast.expr:
-    """The expression ``source`` with ``value`` in the place of its ``VALUE``."""
+    """The expression ``source`` with ``value`` in the place of its ``VALUE``, and on the same line: errors name it."""
 
     class Fill(ast.NodeTransformer):
         def visit_Name(self, node: ast.Name) -> ast.expr:
             return value if node.id == "VALUE" else node
 
-    return Fill().visit(ast.parse(source, mode="eval").body)
+    expression = ast.parse(source, mode="eval").body
+    for part in ast.walk(expression):
+        ast.copy_location(part, value)
+    return Fill().visit(expression)
 
 
 def _call_of(name: str, node: ast.expr) -> ast.Call | None:
@@ -86,7 +89,7 @@ class _WaitOnlyWhenNeeded(ast.NodeTransformer):
             return node
         values = _expression("await _auto_to_list(_v) if hasattr(_v := VALUE, '__aiter__') else _v", call.args[0])
         iterated = values if plain else ast.Call(ast.Name("LoopContext", ast.Load()), [values, *call.args[1:]], [])
-        return ast.For(node.target, iterated, node.body, node.orelse)
+        return ast.copy_location(ast.For(node.target, iterated, node.body, node.orelse), node)
 
 
 class _Template(Template):

@@ -162,14 +162,40 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("[ours 2026]", answers[1][4])
 
     async def test_an_error_names_the_line_of_the_template(self) -> None:
-        environment = build(TemplateEnvironment, undefined=StrictUndefined)
-        template = environment.from_string("first\n{% for n in rows %}\n{{ n }}\n{{ absent }}\n{% endfor %}")
-        lines: list[int | None] = []
-        try:
-            await template.render_async(context())
-        except UndefinedError as error:
-            lines = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == "<template>"]
-        self.assertEqual([4], lines)
+        async def fails(*_: Any) -> None:
+            raise ValueError
+
+        async def breaks_off() -> AsyncIterator[int]:
+            yield 1
+            raise ValueError
+
+        def breaks_off_at_once() -> Iterator[int]:
+            yield 1
+            raise ValueError
+
+        values = {**context(), "fails": fails, "breaks_off": breaks_off, "breaks_off_at_once": breaks_off_at_once}
+        for source, line in {
+            "first\n{% for n in rows %}\n{{ n }}\n{{ absent }}\n{% endfor %}": 4,
+            "\n\n{{ fails() }}": 3,
+            "\n\n{{ 1 | fails }}": 3,
+            "\n\n{{ fails().name }}": 3,
+            "\n\n{% if fails() %}{% endif %}": 3,
+            "\n\n{% for n in breaks_off() %}{{ n }}{% endfor %}": 3,
+            "\n\n{% for n in breaks_off_at_once() %}{{ n }}{% endfor %}": 3,
+            "\n\n{% for n in breaks_off_at_once() %}{{ loop.index }}{% endfor %}": 3,
+            "\n{% block part %}\n\n{{ fails() }}{% endblock %}": 4,
+        }.items():
+            lines: dict[type[Environment], list[int | None]] = {}
+            for kind in (Environment, TemplateEnvironment):  # what Jinja itself says, and what is left of it
+                environment = build(kind, undefined=StrictUndefined)
+                environment.filters["fails"] = fails
+                try:
+                    await environment.from_string(source).render_async(values)
+                except (UndefinedError, ValueError) as error:
+                    lines[kind] = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == "<template>"]
+            with self.subTest(source=source):
+                self.assertEqual(lines[Environment], lines[TemplateEnvironment])
+                self.assertIn(line, lines[TemplateEnvironment])
 
     async def test_a_synchronous_environment_is_left_alone(self) -> None:
         environment = TemplateEnvironment(loader=DictLoader(TEMPLATES))
