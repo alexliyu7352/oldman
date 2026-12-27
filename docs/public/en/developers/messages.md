@@ -159,4 +159,4 @@ The topbar uses shared `dashboard_topbar` with `user_notification_urls={"topbar"
 
 Wire user SSE routes and `<meta name="oldman-user-events-url">` according to [the SSE reference](sse.md). Reuse DashboardPage notification/Feedback/connection handling rather than listening to Redis, parsing binary messages, copying notification DOM, or adding an independent subscriber.
 
-<!-- source: zh/developers/messages.md @ 5fe741b1 -->
+<!-- source: zh/developers/messages.md @ ae3f51a0 -->
