@@ -243,7 +243,7 @@ Auth's `user_model`, `password_validators` for new passwords (by default 8 to 12
 | `core.namespace` | Falls back to `core.app_name`. First segment of all service Redis keys/channels (sessions, token revocation, caches, rate limits, SSE, locks, etc.). Related services sharing sessions/tokens/cache, such as a public site and dashboard, use the same value; independent services use different values. If omitted everywhere, sharing requires matching `app_name`. With different `app_name` values, a password change in one service does not end the other's sessions/tokens or invalidate its cache. Colons and whitespace are forbidden, including in fallback `core.app_name`; invalid values fail startup and ask for `core.namespace`. `startproject` defaults it to the project name in `config/schemas.py` (`CoreSettings`), so all project services, including later additions, share it while other projects on the same Redis remain isolated |
 | `core.data_dir` | `data` under project root |
 | `core.time_zone` | `Asia/Singapore` |
-| `core.debug` | `False`. The debug switch shared by all services. A Web service passes it to the server, which enables debug mode and shows details on error pages. When `logging.level` is unset, turning it on gives DEBUG logs. When `database.echo` is unset, SQL logging follows it. A streaming proxy logs the full traceback when it fails |
+| `core.debug` | `False`. The debug switch shared by all services. A Web service passes it to the server, which enables debug mode and shows details on error pages. When `logging.level` is unset, turning it on gives DEBUG logs. When `database.echo` is unset, SQL logging follows it. When `web.template.auto_reload` is unset, turning it on makes changed templates show without a restart. A streaming proxy logs the full traceback when it fails |
 | `core.id_alphabet` | Unset. Per-deployment alphabet for public IDs (`oldman.utils.hash_ids` `encode_id` / `decode_id`). **Only Web services** generate it automatically during `init/sync/write`. Copy the same value to other project services encoding/decoding IDs, such as Workers; separate alphabets decode incorrectly in Web. Missing values make `encode_id` / `decode_id` fail with setup instructions. Existing alphabets do not rotate automatically; changing one invalidates all published IDs |
 | `logging.level` | Unset: DEBUG with `core.debug`, otherwise INFO. Explicit values take precedence; level names such as `INFO` are accepted |
 | `logging.dir` | `logs` under project root |
@@ -301,6 +301,7 @@ Oldman passes every setting that has a value to the server, and it overrides the
 | `web.websocket_ping_interval` / `websocket_ping_timeout` | 5 / 20 seconds |
 | `web.domain` | `http://localhost:17998` |
 | `web.template.dir` | `templates` under project root |
+| `web.template.auto_reload` | `None`: on when `core.debug` is on or in the Vite development mode (`OLDMAN_DEV=1`). When on, every render checks whether the template files have changed, so a change shows without a restart. When off, restart the service after changing a template |
 | `web.static.dir` / `root` | `static` under project root |
 | `web.static.url` | `/static/` |
 | `web.media.storage` / `url` | `default` / `/media/` |
@@ -611,4 +612,4 @@ Both remain usable but emit `DeprecationWarning` on construction. New code shoul
 | `RedisSettings` set methods | `RedisSet` |
 | `RedisSettings` list methods, `set_value(..., ttl=)` | Not provided |
 
-<!-- source: zh/developers/configuration.md @ be1fc6bb -->
+<!-- source: zh/developers/configuration.md @ 7e219392 -->

@@ -123,7 +123,50 @@ async def _form_error_response(request: Request, form: Any, *, action: str, mode
     )
 ```
 
-`form_invalid_response` comes from `oldman.web.api`, alongside `accepts_json_form_response`, `form_success_response`, and others; see [the response protocol](responses.md#backend-types). Request, Any, and translation functions are imported in that file. Whole-page forms also pass a `page=` callback so direct browser submissions receive a complete page with status 422. HTML success uses `_form_success_response()` for a success fragment; JSON success returns DefaultApiFormResponse and actions. Ordinary-field examples save no records; only `multi-step` calls ModelForm.save in a transaction. See [the response protocol](responses.md) for both paths and browser event order.
+`form_invalid_response` comes from `oldman.web.api`, alongside `accepts_json_form_response`, `form_success_response`, and others; see [the response protocol](responses.md#backend-types). Request, Any, and translation functions are imported in that file. Whole-page forms also pass a `page=` callback; see [Websites: forms the browser submits itself](#websites-forms-the-browser-submits-itself) below. HTML success uses `_form_success_response()` for a success fragment; JSON success returns DefaultApiFormResponse and actions. Ordinary-field examples save no records; only `multi-step` calls ModelForm.save in a transaction. See [the response protocol](responses.md) for both paths and browser event order.
+
+## Websites: forms the browser submits itself
+
+On website pages that do not load the framework frontend, the browser submits the form itself and replaces the whole screen with whatever it receives. So a failed validation must return the whole page, and success must redirect:
+
+```python
+from oldman.web import render_template, router
+from oldman.web.api import form_invalid_response, form_success_response
+from oldman.web.components.forms import StringField, TailwindForm
+from oldman.web.components.forms.validators import DataRequired, Length
+from oldman.web.security.csrf import add_csrf_token, csrf_protect
+
+
+class ContactForm(TailwindForm):
+    name = StringField("Name", validators=[DataRequired(), Length(max=50)])
+
+
+async def contact_page(form):
+    return await render_template("contact.html", context={"form": form})
+
+
+@router.get("/contact", name="contact")
+@add_csrf_token()
+async def contact(request):
+    return await contact_page(ContactForm(request=request))
+
+
+@router.post("/contact", name="contact_submit")
+@csrf_protect()
+@add_csrf_token()
+async def contact_submit(request):
+    form = ContactForm.from_request(request)
+    if not await form.validate():
+        return await form_invalid_response(request, form, page=lambda: contact_page(form))
+    return form_success_response(request, "/thanks")
+```
+
+`contact.html` is the website's own whole-page template; write `{{ form.render(action="/contact") }}` where the form goes. The service's `init()` must create `StatelessCSRFManager`; see [CSRF](web.md#csrf).
+
+- A failed validation gets the whole page with status 422, with the errors and the entered values in the form. Without `page`, there is only the `<form>` block, which the browser shows as a page without navigation or footer.
+- The POST also needs `@add_csrf_token()`: the rerendered form needs a token so that it can be submitted again after correction.
+- The same view also serves the frontend Form component: the component's requests carry `X-Requested-With`, and it gets JSON or the form block according to its mode.
+- `form_success_response` gives the browser a 303 redirect. `feedback_response`, `form_saved_response`, and `modal_success_response` are JSON only; do not use them on such pages. To show a notice on the next page, use [Cookie page messages](messages.md#cookie-page-messages).
 
 ## ModelForm save boundaries
 
@@ -404,4 +447,4 @@ LogoMultipleSelectForm demonstrates multiple initial selections, image/text sear
 
 Remote choices are absent from initial HTML choices, so fields disable local-choice validation. **Saving must still verify that submitted IDs exist and are selectable by the current user**. Signatures prove Widget binding rather than object permissions. A filtered search list does not justify trusting a hand-crafted POST.
 
-<!-- source: zh/developers/forms.md @ f3ecc21a -->
+<!-- source: zh/developers/forms.md @ f1f3c72f -->

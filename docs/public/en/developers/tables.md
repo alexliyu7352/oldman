@@ -122,7 +122,9 @@ The demo columns above include ordinary fields, relationships, formatted fields,
 - name is the stable browser column identifier; label is translatable display text only.
 - An omitted field_path uses name. Explicit None creates a virtual column, without sorting/searching by default.
 - callback names an ordinary or `async def` method. Otherwise, field columns look for `get_column_<field_path>_data`, replacing dots with underscores.
-- `unsortable_columns` disables column sorting; `search_fields` explicitly lists searchable database fields.
+- `ordering` is the default ordering when nobody has clicked a header; only the first item is used, and a `-` prefix means descending. The code decides it, so it may name a model field the table does not show (such as `-updated_at`) or a column listed in `unsortable_columns`; a visitor's `sort` may only be a column the table declares and allows sorting on, otherwise the response is 400.
+- A `Column("cost", visible=False)` column returns data as usual but starts hidden; users can turn it on in the toolbar's Columns menu. See [Showing and hiding columns](#showing-and-hiding-columns).
+- `unsortable_columns` stops visitors sorting by those columns; `search_fields` explicitly lists searchable database fields.
 - Callbacks receive row plus keyword arguments including column, field_path, default_value, row_context, row/column indexes, table, and request. Accept unused arguments through `**kwargs`.
 
 Display callbacks can return an ordinary value or `(display_value, raw_value)`. Ordinary strings are HTML-escaped. Return Markup for trusted HTML, escaping user input first. Callbacks change display without automatically changing SQL ordering.
@@ -201,7 +203,7 @@ The table shell renders an `om-table-toolbar` above the data area; inside `om-ta
 | `density` | Comfortable (44px rows) / compact (36px rows) | Stored on the root's `data-om-density`, retained through fragment refresh |
 | `export` | Exports all matches with current search/filter/order | Appears only with declared `export_formats`; built-in `csv` |
 
-Column visibility and density are stored locally by table `html_id` (`oldman:table:<id>`) and retained on the next visit. With `toolbar = ()` and no search, selection, or bulk actions, no toolbar is emitted. ModelAdmin forwards the same settings as `table_toolbar` and `export_formats`.
+Density and the user's changes to column visibility are stored locally by table `html_id` (`oldman:table:<id>`) and retained on the next visit. With `toolbar = ()` and no search, selection, or bulk actions, no toolbar is emitted. ModelAdmin forwards the same settings as `table_toolbar` and `export_formats`.
 
 Export uses the same data endpoint. With `export_formats = ("csv",)`, the browser removes pagination parameters, adds `export=csv`, and starts a download. Backend `query_export()` applies the same filters, search, and order without pagination, capped by `max_export_rows` (default 10000). It writes only `Column(exportable=True)` columns. Numbers/booleans use raw values (booleans as `true`/`false`); other columns use displayed text, stripping tags and adding spaces between block tags. Columns returning raw text as `(markup, raw)` write raw directly. Empty display values fall back to raw. Text starting with `=`, `+`, `-`, `@`, Tab, or carriage return gets a leading apostrophe against spreadsheet-formula execution; purely numeric values such as negative numbers are unaffected. `export_filename(format)` chooses the filename (route name plus date by default). UTF-8 with BOM opens correctly in Excel. Permissions/scope retain `check_permission()`, `check_auth()`, and `get_queryset()`/`apply_base_filters()`. ModelAdmin enables CSV by default; disable it per model with `export_formats = ()`.
 
@@ -215,6 +217,34 @@ Pages provide their own bulk actions. `render_shell(bulk_actions_html=...)` plac
 {% endset %}
 {{ table.render_shell(html_id="projects-table", show_search=False, bulk_actions_html=bulk_actions) }}
 ```
+
+### Showing and hiding columns
+
+`Column(visible=False)` declares a column that is hidden by default: the backend still computes and returns its data (the column carries `hidden` in the HTML fragment, and JSON still has the value). It is unchecked in the menu, and checking it shows it at once without another request. So it cannot be used to hide data this person should not see; leave such a column out of `columns`. Export ignores `visible` and looks only at `exportable`.
+
+The browser remembers only the columns the user changed that differ from the declaration. Untouched columns keep following the declaration, so if you later change `visible`, those users see the new default too.
+
+A page's own script reads and toggles columns with two methods of the Table instance. For example, for a `#toggle-cost` button on the page, where `cost-table` is the id given by `render_shell(html_id=...)`; [Frontend](frontend.md) explains page classes:
+
+```ts
+import { Table } from "oldman-web/components/table";
+import { setupPage } from "oldman-web/core";
+import { BasePage } from "./base-page";
+
+class CostPage extends BasePage {
+  override async mount(): Promise<void> {
+    await super.mount(); // mounts the components of the page, the table among them
+    const table = this.components.get("#cost-table");
+    const button = this.root.querySelector<HTMLElement>("#toggle-cost");
+    if (!(table instanceof Table) || !button) return;
+    button.addEventListener("click", () => table.setColumnVisible("cost", !table.isColumnVisible("cost")), { signal: this.signal });
+  }
+}
+
+setupPage("costs", CostPage);
+```
+
+For a column in the menu, toggling it this way is the same as the user checking it, and is remembered. For a column not in the menu (`hideable=False`, `action`, or a table without the `columns` tool), it lasts only while the page is open, and the page decides each time.
 
 ## JSON data format
 
@@ -239,4 +269,4 @@ Ordinary Forms and Modals handle creation/editing. Demo success emits feedback, 
 
 Actually verify search, ascending/descending sorting, pagination, refresh after editing, empty data, and request failure in both HTML/JSON modes. Checking only initial shells or rows arrays is insufficient. Complete runnable wiring is in [Demo HTML/JSON tables and Modal forms](../users/tutorial-dashboard.md). These are developer verification steps, not a claim that this documentation change reran browser acceptance tests.
 
-<!-- source: zh/developers/tables.md @ 3a24e4e8 -->
+<!-- source: zh/developers/tables.md @ 1eac17e3 -->
