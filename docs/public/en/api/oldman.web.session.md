@@ -25,7 +25,6 @@ DefaultSessionInterface(expiry: int=2592000, prefix: str | None=None, user_prefi
 Members:
 
 - `async def fetch(request: Request, sid: str) -> None` — Read what is stored for the session ID in this request's cookie; it is decoded when somebody reads the session.
-- `async def open(request: Request) -> SessionData` — Load a typed session and attach it to the current request context.
 - `def session_of(request: Request) -> SessionData` — Attach the stored session of this request, or a new anonymous one that is stored once something is written to it.
 - `def state_of(request: Request) -> object` — What this class keeps beside the session, for a request whose session nobody has read yet.
 - `def is_settled(request: Request) -> bool` — Whether nothing is left to do for the session of an answered request: nobody read it, or it is as it was.

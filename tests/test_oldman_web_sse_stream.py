@@ -729,7 +729,7 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
         manager = Session()
         manager.interface = interface
         request.app.ctx.session = manager
-        await interface.open(cast(Any, request))
+        interface.session_of(cast(Any, request))
         request.ctx.session = SessionData(
             user_id=1,
             username="alice",

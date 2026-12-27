@@ -363,14 +363,6 @@ class DefaultSessionInterface:
         (payload,) = await self._reads.mget(self._get_session_key(sid))
         setattr(request.ctx, self._fetched_name, _FetchedSession(self._decode_snapshot, sid, payload))
 
-    async def open(self, request: Request) -> SessionData:
-        """Load a typed session and attach it to the current request context."""
-        if sid := request.cookies.get(self.cookie_name):
-            await self.fetch(request, sid)
-        data = self.session_of(request)
-        await self.settle(request)
-        return data
-
     def session_of(self, request: Request) -> SessionData:
         """Attach the stored session of this request, or a new anonymous one that is stored once something is written to it."""
         written = vars(request.ctx)

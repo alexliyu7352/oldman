@@ -210,6 +210,14 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             ),
         )
 
+    async def open(self, request: Request) -> SessionData:
+        """The session of a request built by hand: what the middleware reads, and what a handler then finds."""
+        if sid := request.cookies.get(self.interface.cookie_name):
+            await self.interface.fetch(request, sid)
+        data = self.interface.session_of(request)
+        await self.interface.settle(request)
+        return data
+
     @staticmethod
     def response() -> BaseHTTPResponse:
         """Return a real server response so cookie behavior uses production code."""
@@ -306,7 +314,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         request = self.request({self.interface.cookie_name: "attacker-controlled"})
         response = self.response()
 
-        data = await self.interface.open(request)
+        data = await self.open(request)
         await self.interface.save(request, response)
 
         self.assertIs(type(data), AdminSessionData)
@@ -320,7 +328,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.connection.set("session-test:broken", b"not a session")
         requests = [self.request({self.interface.cookie_name: sid}) for sid in (*sids, "broken", "unknown")]
         with patch.object(self.connection, "mget", wraps=self.connection.mget) as mget:
-            opened = await asyncio.gather(*(self.interface.open(request) for request in requests))
+            opened = await asyncio.gather(*(self.open(request) for request in requests))
 
         self.assertEqual([*range(1, 9), None, None], [data.user_id for data in opened])
         self.assertIn(mget.call_count, (1, 2))
@@ -330,7 +338,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         """The public SID is the validated transport state captured by open()."""
         request = self.request({self.interface.cookie_name: "attacker-controlled"})
 
-        await self.interface.open(request)
+        await self.open(request)
         request.cookies[self.interface.cookie_name] = "changed-after-open"
         manager = Session.get_session_manager(request)
 
@@ -342,13 +350,13 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         """Snapshot comparison detects nested mutations without a dict mutator."""
         request = self.request()
         response = self.response()
-        data = cast(AdminSessionData, await self.interface.open(request))
+        data = cast(AdminSessionData, await self.open(request))
         data.profile.roles.append("staff")
 
         await self.interface.save(request, response)
         sid = self.state_sid(request)
         restored_request = self.request({self.interface.cookie_name: sid})
-        restored = await self.interface.open(restored_request)
+        restored = await self.open(restored_request)
 
         self.assertIs(type(restored), AdminSessionData)
         self.assertEqual(["staff"], cast(AdminSessionData, restored).profile.roles)
@@ -358,13 +366,13 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
     async def test_existing_anonymous_session_cannot_be_restored_by_a_stale_save(self) -> None:
         """An anonymous update succeeds only while its previously loaded SID still exists."""
         create_request = self.request()
-        created = cast(AdminSessionData, await self.interface.open(create_request))
+        created = cast(AdminSessionData, await self.open(create_request))
         created.username = "persisted"
         await self.interface.save(create_request, self.response())
         sid = self.state_sid(create_request)
 
         update_request = self.request({self.interface.cookie_name: sid})
-        updated = cast(AdminSessionData, await self.interface.open(update_request))
+        updated = cast(AdminSessionData, await self.open(update_request))
         updated.username = "updated"
         await self.interface.save(update_request, self.response())
         stored_payload = await self.connection.get(self.interface._get_session_key(sid))
@@ -372,7 +380,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("updated", stored.username)
 
         stale_request = self.request({self.interface.cookie_name: sid})
-        stale = cast(AdminSessionData, await self.interface.open(stale_request))
+        stale = cast(AdminSessionData, await self.open(stale_request))
         await self.interface.logout(sid)
         stale.username = "must-not-return"
         stale_response = self.response()
@@ -438,7 +446,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         request = self.request({self.interface.cookie_name: sid})
         response = self.response()
 
-        opened = cast(AdminSessionData, await self.interface.open(request))
+        opened = cast(AdminSessionData, await self.open(request))
         await self.interface.save(request, response)
 
         self.assertFalse(opened.is_staff)
@@ -564,7 +572,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         login_data = AdminSessionData(user_id=8, is_active=True, username="before")
         sid = await self.interface.login(login_data)
         stale_request = self.request({self.interface.cookie_name: sid})
-        stale_data = cast(AdminSessionData, await self.interface.open(stale_request))
+        stale_data = cast(AdminSessionData, await self.open(stale_request))
 
         await self.interface.logout(sid)
         stale_data.username = "after-logout"
@@ -580,7 +588,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         first_data = AdminSessionData(user_id=9, is_active=True, username="carol")
         first_sid = await self.interface.exclusive_login(first_data)
         stale_request = self.request({self.interface.cookie_name: first_sid})
-        stale_data = cast(AdminSessionData, await self.interface.open(stale_request))
+        stale_data = cast(AdminSessionData, await self.open(stale_request))
 
         second_sid = await self.interface.exclusive_login(first_data)
         stale_data.profile.roles.append("stale-write")
@@ -598,7 +606,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         stale_requests: list[Request] = []
         for sid in ordinary_sids[:20]:
             request = self.request({self.interface.cookie_name: sid})
-            data = cast(AdminSessionData, await self.interface.open(request))
+            data = cast(AdminSessionData, await self.open(request))
             data.username = "stale-write"
             stale_requests.append(request)
 
@@ -616,7 +624,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         old_data = AdminSessionData(user_id=11, is_active=True, username="old")
         old_sid = await self.interface.exclusive_login(old_data)
         stale_request = self.request({self.interface.cookie_name: old_sid})
-        stale_data = cast(AdminSessionData, await self.interface.open(stale_request))
+        stale_data = cast(AdminSessionData, await self.open(stale_request))
         stale_data.username = "stale-change"
 
         new_data = AdminSessionData(user_id=11, is_active=True, username="new")
@@ -639,7 +647,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         login_data = AdminSessionData(expiry=20, user_id=12, is_active=True, username="dana")
         sid = await self.interface.login(login_data)
         request = self.request({self.interface.cookie_name: sid})
-        data = cast(AdminSessionData, await self.interface.open(request))
+        data = cast(AdminSessionData, await self.open(request))
         data.profile.roles.append("owner")
 
         response = self.response()
@@ -686,7 +694,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 await self.connection.set(old_key, payload, ex=60)
                 request = self.request({self.interface.cookie_name: old_sid})
 
-                data = await self.interface.open(request)
+                data = await self.open(request)
 
                 self.assertTrue(data.is_anonymous)
                 self.assertNotEqual(old_sid, self.state_sid(request))
@@ -697,7 +705,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         login_data = AdminSessionData(user_id=13, is_active=True, username="before")
         sid = await self.interface.login(login_data)
         stale_request = self.request({self.interface.cookie_name: sid})
-        stale_data = cast(AdminSessionData, await self.interface.open(stale_request))
+        stale_data = cast(AdminSessionData, await self.open(stale_request))
         stale_data.username = "concurrent-save"
         key = self.interface._get_session_key(sid)
         await self.connection.set(key, b"invalid-before-concurrent-save", ex=60)
@@ -719,7 +727,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         login_data = AdminSessionData(user_id=14, is_active=True, username="before")
         sid = await self.interface.login(login_data)
         stale_request = self.request({self.interface.cookie_name: sid})
-        stale_data = cast(AdminSessionData, await self.interface.open(stale_request))
+        stale_data = cast(AdminSessionData, await self.open(stale_request))
         stale_data.username = "must-not-return"
         key = self.interface._get_session_key(sid)
         user_key = self.interface._get_user_key(14)
@@ -779,7 +787,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await self.interface.login(AdminSessionData(expiry=cast(int, True), user_id=15, is_active=True))
 
         request = self.request()
-        data = cast(AdminSessionData, await self.interface.open(request))
+        data = cast(AdminSessionData, await self.open(request))
         data.user_id = 15
         data.is_active = True
         with self.assertRaisesRegex(RuntimeError, "must be created with login"):
@@ -791,7 +799,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         login_data = AdminSessionData(user_id=17, is_active=True, username="erin")
         sid = await self.interface.login(login_data)
         request = self.request({self.interface.cookie_name: sid})
-        opened = cast(AdminSessionData, await self.interface.open(request))
+        opened = cast(AdminSessionData, await self.open(request))
         opened.user_id = 16
 
         await Session.logout_session(request)
