@@ -976,6 +976,35 @@ class SortAllowlistTest(unittest.TestCase):
         query = asyncio.run(HiddenDefaultTable().apply_ordering(select(User), self._request(None)))
         self.assertIn("ORDER BY oldman_user.last_login_at DESC", str(query))
 
+    def test_a_request_without_a_sort_gets_the_developer_default_ordering(self) -> None:
+        """What a browser sends when the table opens: no `sort` at all, so nothing to refuse."""
+        from types import SimpleNamespace
+
+        from sqlalchemy import select
+
+        from oldman.auth.models import User
+        from oldman.web.components.tables import SQLAlchemyTableView, TableInvalidRequest
+        from oldman.web.components.tables.columns import Column
+
+        class Declared(SQLAlchemyTableView):
+            model = User
+            columns = (Column("username", "User"), Column("seen", "Seen", field_path="last_login_at"), Column("id", field_path=None))
+            unsortable_columns = ("seen",)
+
+        def order_by(ordering: str, **args: str) -> str:
+            table = Declared()
+            table.ordering = (ordering,)
+            request = table.build_table_request(SimpleNamespace(args=args), route_kwargs={})
+            return str(asyncio.run(table.apply_ordering(select(User), request))).partition("ORDER BY oldman_user.")[2]
+
+        self.assertEqual("updated_at DESC", order_by("-updated_at"), "not a column of the table")
+        self.assertEqual("last_login_at DESC", order_by("-seen"), "a column the visitor may not sort by")
+        self.assertEqual("id ASC", order_by("id"), "a column that shows something else than the field")
+        self.assertEqual("username ASC", order_by("-updated_at", sort="username"))
+        for sort in ("-updated_at", "seen", "id"):
+            with self.subTest(sort=sort), self.assertRaises(TableInvalidRequest):
+                order_by("-updated_at", sort=sort)
+
     def test_the_export_path_uses_the_same_allowlist(self) -> None:
         """An export orders its rows too, so it must not be the way around the list."""
         from oldman.web.components.tables import TableInvalidRequest

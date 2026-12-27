@@ -122,7 +122,8 @@ SQLAlchemyTableView 在一个只读 Session 内查询和渲染，顺序为：
 - name 是稳定的前端列名；label 只负责展示，可翻译。
 - 未指定 field_path 时使用 name；指定 None 表示虚拟列，默认不排序/搜索。
 - callback 指定方法名，普通方法或 `async def` 都可以；否则字段列查找 `get_column_<字段路径>_data`，点号变下划线。
-- `unsortable_columns` 关闭列排序；`search_fields` 是明确的数据库字段搜索清单。
+- `ordering` 是没有人点表头时的默认排序，只取第一项，前缀 `-` 为降序。它由代码决定，可以写表格没有显示的模型字段（例如 `-updated_at`），也可以写在 `unsortable_columns` 里的列；访客传来的 `sort` 只能是表格声明过、允许排序的列，否则返回 400。
+- `unsortable_columns` 不让访客按这些列排序；`search_fields` 是明确的数据库字段搜索清单。
 - 回调会收到 row 以及 column、field_path、default_value、row_context、行列序号、table、request 等关键字参数；不需要的参数可用 `**kwargs` 接受。
 
 显示回调可以返回普通值，或 `(显示值, raw_value)`。普通字符串会 HTML 转义；可信 HTML 返回 Markup，用户输入先转义。回调只改显示，不自动改变 SQL 排序规则。

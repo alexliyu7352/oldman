@@ -201,7 +201,7 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
             q=str(get_arg(args, "q", "") or ""),
             page=page,
             page_size=page_size,
-            sort=str(get_arg(args, "sort", self.initial_sort or first_ordering(self.ordering)) or ""),
+            sort=str(get_arg(args, "sort", self.initial_sort) or ""),  # not `ordering`: resolve_sort_field() applies that
             filters=filters,
             route_kwargs=dict(route_kwargs),
         )
@@ -356,11 +356,8 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
         descending = fallback.startswith("-")
         name = fallback[1:] if descending else fallback
         column = columns.get(name)
-        if column is None:
-            return name, descending
-        if not column.sortable:
-            return None
-        return str(column.field_path), descending
+        # `unsortable_columns` limits the visitor, and a virtual column has no field of its own.
+        return name if column is None or column.field_path is None else str(column.field_path), descending
 
     async def apply_ordering(self, rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]:
         """Sort structured data according to the sort parameter.
@@ -539,7 +536,7 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
                 "filtered_total": result.filtered_total,
                 "has_next": result.page * result.page_size < result.filtered_total,
             },
-            "sort": table_request.sort,
+            "sort": table_request.sort or first_ordering(self.ordering),
         }
 
     def resolve_export_format(self, request: Any) -> str:
