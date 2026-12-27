@@ -292,6 +292,9 @@ class TableRenderer:
                         "data-om-column-type": column.type,
                         "data-om-column-sortable": "true" if column.sortable else "false",
                         "data-om-column-searchable": "true" if column.searchable else "false",
+                        # The declaration, which stays: `hidden` is what the visitor sees now.
+                        "data-om-column-visible": "true" if column.visible else "false",
+                        "hidden": not column.visible,
                     },
                     "column": column,
                     "label": label,

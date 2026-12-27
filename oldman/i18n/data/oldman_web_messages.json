@@ -137,11 +137,11 @@
         },
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 262
+          "line": 265
         },
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 319
+          "line": 322
         },
         {
           "path": "frontend/packages/oldman-web/src/components/tags-input.ts",
@@ -186,7 +186,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 406
+          "line": 409
         }
       ]
     },
@@ -410,7 +410,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 1139
+          "line": 1142
         }
       ]
     },
@@ -432,7 +432,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 1139
+          "line": 1142
         }
       ]
     },
@@ -443,7 +443,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 1139
+          "line": 1142
         }
       ]
     },
@@ -454,7 +454,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 1139
+          "line": 1142
         }
       ]
     },
@@ -465,7 +465,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/table.ts",
-          "line": 1233
+          "line": 1236
         }
       ]
     },

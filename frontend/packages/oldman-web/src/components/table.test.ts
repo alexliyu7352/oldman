@@ -252,7 +252,7 @@ describe("Table", () => {
       expect(root.querySelector<HTMLElement>("th[data-om-column='hits']")!.hidden).toBe(true);
       expect(Array.from(root.querySelectorAll<HTMLElement>("td[data-om-column='hits']"), (cell) => cell.hidden)).toEqual([true, true]);
       expect(root.querySelector<HTMLElement>("th[data-om-column='name']")!.hidden).toBe(false);
-      expect(JSON.parse(window.localStorage.getItem("oldman:table:toolbar-table")!)).toEqual({ density: "comfortable", hiddenColumns: ["hits"] });
+      expect(JSON.parse(window.localStorage.getItem("oldman:table:toolbar-table")!)).toEqual({ density: "comfortable", columns: { hits: false } });
     } finally {
       await component.stop();
       document.body.replaceChildren();
@@ -267,6 +267,68 @@ describe("Table", () => {
       expect(rootAgain.querySelector<HTMLInputElement>("[data-om-table-column-toggle][value='hits']")!.checked).toBe(false);
     } finally {
       await componentAgain.stop();
+      document.body.replaceChildren();
+      window.localStorage.clear();
+    }
+  });
+
+  it("starts with the columns the server declares hidden, and remembers which of them the visitor turned on", async () => {
+    window.localStorage.clear();
+    const stored = () => JSON.parse(window.localStorage.getItem("oldman:table:toolbar-table")!).columns;
+    // What the server renders for Column("hits", visible=False).
+    const open = async () => {
+      document.body.innerHTML = toolbarTableMarkup()
+        .replace('<th data-om-column="hits">', '<th data-om-column="hits" data-om-column-visible="false" hidden>')
+        .replaceAll('<td data-om-column="hits">', '<td data-om-column="hits" hidden>')
+        .replace('value="hits" checked', 'value="hits"');
+      const root = document.querySelector<HTMLElement>("[data-om-component='table']")!;
+      const component = new Table(root);
+      await component.start();
+      const cells = () => Array.from(root.querySelectorAll<HTMLElement>("th[data-om-column='hits'], td[data-om-column='hits']"), (cell) => cell.hidden);
+      return { cells, component, toggle: root.querySelector<HTMLInputElement>("[data-om-table-column-toggle][value='hits']")! };
+    };
+
+    try {
+      const first = await open();
+      expect([first.toggle.checked, first.cells()]).toEqual([false, [true, true, true]]);
+      first.toggle.click();
+      expect([first.toggle.checked, first.cells()]).toEqual([true, [false, false, false]]);
+      expect(stored()).toEqual({ hits: true });
+      await first.component.stop();
+
+      const again = await open();
+      expect([again.toggle.checked, again.cells()]).toEqual([true, [false, false, false]]);
+      // Off again is what the server declares: nothing left to remember.
+      again.toggle.click();
+      expect([again.toggle.checked, again.cells(), stored()]).toEqual([false, [true, true, true], {}]);
+      await again.component.stop();
+    } finally {
+      document.body.replaceChildren();
+      window.localStorage.clear();
+    }
+  });
+
+  it("lets the page show and hide a column, remembering only the columns of the menu", async () => {
+    window.localStorage.clear();
+    document.body.innerHTML = toolbarTableMarkup();
+    const root = document.querySelector<HTMLElement>("[data-om-component='table']")!;
+    root.querySelector("[data-om-table-column-toggle][value='name']")!.closest("label")!.remove();
+    const component = new Table(root);
+    const hidden = (name: string) => root.querySelector<HTMLElement>(`th[data-om-column='${name}']`)!.hidden;
+
+    await component.start();
+    try {
+      component.setColumnVisible("name", false);
+      component.setColumnVisible("hits", false);
+      expect([hidden("name"), hidden("hits")]).toEqual([true, true]);
+      expect([component.isColumnVisible("name"), component.isColumnVisible("hits")]).toEqual([false, false]);
+      expect(root.querySelector<HTMLInputElement>("[data-om-table-column-toggle][value='hits']")!.checked).toBe(false);
+      expect(JSON.parse(window.localStorage.getItem("oldman:table:toolbar-table")!).columns).toEqual({ hits: false });
+
+      component.setColumnVisible("name", true);
+      expect([hidden("name"), component.isColumnVisible("name")]).toEqual([false, true]);
+    } finally {
+      await component.stop();
       document.body.replaceChildren();
       window.localStorage.clear();
     }
@@ -337,7 +399,7 @@ describe("Table", () => {
   });
 
   it("drops remembered hidden columns that no longer have a toggle", async () => {
-    window.localStorage.setItem("oldman:table:toolbar-table", JSON.stringify({ density: "comfortable", hiddenColumns: ["hits", "action"] }));
+    window.localStorage.setItem("oldman:table:toolbar-table", JSON.stringify({ density: "comfortable", columns: { hits: false, action: false } }));
     document.body.innerHTML = toolbarTableMarkup();
     const root = document.querySelector<HTMLElement>("[data-om-component='table']")!;
     // The hits column became pinned server-side: its toggle is gone but the old preference still names it.
@@ -348,7 +410,7 @@ describe("Table", () => {
     try {
       expect(root.querySelector<HTMLElement>("th[data-om-column='hits']")!.hidden).toBe(false);
       expect(root.querySelector<HTMLElement>("th[data-om-column='name']")!.hidden).toBe(false);
-      expect(JSON.parse(window.localStorage.getItem("oldman:table:toolbar-table")!)).toEqual({ density: "comfortable", hiddenColumns: [] });
+      expect(JSON.parse(window.localStorage.getItem("oldman:table:toolbar-table")!)).toEqual({ density: "comfortable", columns: {} });
     } finally {
       await component.stop();
       document.body.replaceChildren();

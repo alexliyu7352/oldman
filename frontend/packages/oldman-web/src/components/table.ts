@@ -31,6 +31,7 @@ const TABLE_SUMMARY_SELECTOR = "[data-om-table-summary]";
 const TABLE_SELECTION_COUNT_SELECTOR = "[data-om-table-selection-count]";
 const TABLE_BULK_ACTIONS_SELECTOR = "[data-om-table-bulk-actions]";
 const TABLE_COLUMN_TOGGLE_SELECTOR = "[data-om-table-column-toggle]";
+const TABLE_COLUMN_HIDDEN_BY_SERVER_SELECTOR = "th[data-om-column][data-om-column-visible='false']";
 const TABLE_DENSITY_SELECTOR = "[data-om-table-density]";
 // State attribute on the component root. Never reuse a trigger attribute here: delegated handlers
 // match the closest ancestor, and the root is one of them, so a shared name would swallow every click.
@@ -65,7 +66,8 @@ type TableSortDirection = "ascending" | "descending";
 /** Per-table view choices remembered in the browser (toolbar "Columns" and "Density"). */
 interface TableViewPreferences {
   density?: TableDensity;
-  hiddenColumns?: string[];
+  /** Column name → shown, only where the visitor's choice differs from the server's declaration. */
+  columns?: Record<string, boolean>;
 }
 
 interface TableSortState {
@@ -113,7 +115,8 @@ export class Table extends Component {
   private searchInteracted = false;
   private sortState: TableSortState | null = null;
   private fallbackPreferences: PreferenceStore | null = null;
-  private hiddenColumns = new Set<string>();
+  /** Column name → shown, where it differs from what the server declares. */
+  private columnChoices = new Map<string, boolean>();
   private density: TableDensity = "comfortable";
   private lastSelectionKey = "";
   private fitObserver: ResizeObserver | null = null;
@@ -196,7 +199,7 @@ export class Table extends Component {
 
     this.on("change", TABLE_COLUMN_TOGGLE_SELECTOR, (_event, target) => {
       if (!(target instanceof HTMLInputElement)) return;
-      this.setColumnHidden(target.value, !target.checked);
+      this.setColumnVisible(target.value, target.checked);
     });
 
     this.on("click", TABLE_DENSITY_SELECTOR, (event, target) => {
@@ -1255,30 +1258,47 @@ export class Table extends Component {
 
   private restoreViewPreferences(): void {
     const stored = this.preferenceStore().getJson<TableViewPreferences>(this.viewPreferenceKey()) ?? {};
-    const remembered = Array.isArray(stored.hiddenColumns) ? stored.hiddenColumns.map(String) : [];
-    // Only a column with a toggle can stay hidden: a remembered name the menu no longer offers (pinned,
-    // renamed or removed since) would otherwise be hidden with no control to bring it back.
-    const hideable = new Set(Array.from(this.root.querySelectorAll<HTMLInputElement>(TABLE_COLUMN_TOGGLE_SELECTOR), (toggle) => toggle.value));
-    this.hiddenColumns = new Set(remembered.filter((name) => hideable.has(name)));
+    const remembered = Object.entries(stored.columns ?? {});
+    this.columnChoices = new Map(remembered.filter(([name]) => this.columnToggle(name)));
     this.density = stored.density === "compact" ? "compact" : "comfortable";
-    if (this.hiddenColumns.size !== remembered.length) this.storeViewPreferences();
+    if (this.columnChoices.size !== remembered.length) this.storeViewPreferences();
     this.applyDensity();
     this.syncColumnToggles();
     this.applyColumnVisibility();
   }
 
   private storeViewPreferences(): void {
-    const value: TableViewPreferences = { density: this.density, hiddenColumns: Array.from(this.hiddenColumns) };
+    // Only a column with a toggle is remembered: a name the menu does not offer (pinned, renamed or removed
+    // since) would otherwise stay hidden with no control to bring it back.
+    const columns = Object.fromEntries(Array.from(this.columnChoices).filter(([name]) => this.columnToggle(name)));
+    const value: TableViewPreferences = { density: this.density, columns };
     this.preferenceStore().setJson(this.viewPreferenceKey(), value);
   }
 
-  private setColumnHidden(name: string, hidden: boolean): void {
-    if (!name) return;
-    if (hidden) this.hiddenColumns.add(name);
-    else this.hiddenColumns.delete(name);
+  /** Whether the visitor sees the column: their choice, or else what the server declares (`Column(visible=...)`). */
+  isColumnVisible(name: string): boolean {
+    return this.columnChoices.get(name) ?? !this.columnsHiddenByServer().has(name);
+  }
+
+  /**
+   * Show or hide a column. A column of the "Columns" menu is remembered in this browser, as if chosen there;
+   * for any other column the page decides again on every visit.
+   */
+  setColumnVisible(name: string, visible: boolean): void {
+    // Back at the declaration is no choice any more, so a later change of the declaration reaches this visitor.
+    if (visible === !this.columnsHiddenByServer().has(name)) this.columnChoices.delete(name);
+    else this.columnChoices.set(name, visible);
     this.storeViewPreferences();
     this.syncColumnToggles();
     this.applyColumnVisibility();
+  }
+
+  private columnToggle(name: string): HTMLInputElement | undefined {
+    return Array.from(this.root.querySelectorAll<HTMLInputElement>(TABLE_COLUMN_TOGGLE_SELECTOR)).find((toggle) => toggle.value === name);
+  }
+
+  private columnsHiddenByServer(): Set<string> {
+    return new Set(Array.from(this.root.querySelectorAll(TABLE_COLUMN_HIDDEN_BY_SERVER_SELECTOR), (header) => header.getAttribute("data-om-column") || ""));
   }
 
   private setDensity(density: TableDensity): void {
@@ -1299,7 +1319,7 @@ export class Table extends Component {
 
   private syncColumnToggles(): void {
     for (const toggle of this.root.querySelectorAll<HTMLInputElement>(TABLE_COLUMN_TOGGLE_SELECTOR)) {
-      toggle.checked = !this.hiddenColumns.has(toggle.value);
+      toggle.checked = this.isColumnVisible(toggle.value);
     }
   }
 
@@ -1329,11 +1349,16 @@ export class Table extends Component {
     if (table) this.fitObserver.observe(table);
   }
 
-  /** Hide the cells of switched-off columns; runs again after every server refresh replaces cells. */
+  /** Hide the cells of columns that are not shown; runs again after every server refresh replaces cells. */
   private applyColumnVisibility(): void {
-    if (this.hiddenColumns.size === 0 && !this.root.querySelector(`${TABLE_COLUMN_CELL_SELECTOR.replaceAll("]", "][hidden]")}`)) return;
+    const hidden = this.columnsHiddenByServer();
+    for (const [name, visible] of this.columnChoices) {
+      if (visible) hidden.delete(name);
+      else hidden.add(name);
+    }
+    if (hidden.size === 0 && !this.root.querySelector(`${TABLE_COLUMN_CELL_SELECTOR.replaceAll("]", "][hidden]")}`)) return;
     for (const cell of this.root.querySelectorAll<HTMLElement>(TABLE_COLUMN_CELL_SELECTOR)) {
-      cell.hidden = this.hiddenColumns.has(cell.getAttribute("data-om-column") || "");
+      cell.hidden = hidden.has(cell.getAttribute("data-om-column") || "");
     }
   }
 

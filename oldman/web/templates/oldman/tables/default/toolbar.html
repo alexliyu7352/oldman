@@ -26,7 +26,7 @@
         <div class="om-dropdown-menu om-dropdown-menu-end hidden" data-om-dropdown-menu hidden>
           {% for column in columns %}
           <label class="om-dropdown-item">
-            <input type="checkbox" class="om-check" data-om-table-column-toggle value="{{ column.name }}" checked>
+            <input type="checkbox" class="om-check" data-om-table-column-toggle value="{{ column.name }}"{% if column.visible %} checked{% endif %}>
             <span>{{ column.label or column.name }}</span>
           </label>
           {% endfor %}

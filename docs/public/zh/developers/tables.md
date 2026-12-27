@@ -123,6 +123,7 @@ SQLAlchemyTableView 在一个只读 Session 内查询和渲染，顺序为：
 - 未指定 field_path 时使用 name；指定 None 表示虚拟列，默认不排序/搜索。
 - callback 指定方法名，普通方法或 `async def` 都可以；否则字段列查找 `get_column_<字段路径>_data`，点号变下划线。
 - `ordering` 是没有人点表头时的默认排序，只取第一项，前缀 `-` 为降序。它由代码决定，可以写表格没有显示的模型字段（例如 `-updated_at`），也可以写在 `unsortable_columns` 里的列；访客传来的 `sort` 只能是表格声明过、允许排序的列，否则返回 400。
+- `Column("cost", visible=False)` 的列照常返回数据，只是一开始不显示，使用者可以在工具条的“列”菜单里打开，见[列的显示与隐藏](#列的显示与隐藏)。
 - `unsortable_columns` 不让访客按这些列排序；`search_fields` 是明确的数据库字段搜索清单。
 - 回调会收到 row 以及 column、field_path、default_value、row_context、行列序号、table、request 等关键字参数；不需要的参数可用 `**kwargs` 接受。
 
@@ -202,7 +203,27 @@ Demo `/examples/tables/realtime` 是手写 HTML table 配合页面私有 Realtim
 | `density` | 舒适（44px 行）/ 紧凑（36px 行）切换 | 写在组件根的 `data-om-density` 上，刷新片段不丢 |
 | `export` | 按当前搜索、筛选和排序导出全部匹配行 | 只有声明了 `export_formats` 才出现；内置 `csv` |
 
-列显隐和密度按表格的 `html_id` 记在浏览器本地（`oldman:table:<id>`），同一张表下次打开保持。`toolbar = ()` 且没有搜索、选择和批量动作时不输出工具条。ModelAdmin 通过同名的 `table_toolbar` 和 `export_formats` 透传。
+密度和使用者对列显隐的改动按表格的 `html_id` 记在浏览器本地（`oldman:table:<id>`），同一张表下次打开保持。`toolbar = ()` 且没有搜索、选择和批量动作时不输出工具条。ModelAdmin 通过同名的 `table_toolbar` 和 `export_formats` 透传。
+
+### 列的显示与隐藏
+
+`Column(visible=False)` 声明一列默认不显示：后端照常算出并返回它的数据（HTML 片段里那一列带 `hidden`，JSON 里照样有值），菜单里它没有勾上，勾上就立刻显示，不必再请求。所以它不能用来藏不该给这个人看的数据，那种列不要放进 `columns`。导出不看 `visible`，只看 `exportable`。
+
+浏览器只记住使用者改过、和声明不同的列。没有动过的列一直跟随声明，以后改了 `visible`，这些使用者也会看到新的默认。
+
+页面自己的脚本用 Table 实例的两个方法读取和切换（`page` 是[页面入口](frontend.md)收到的那个对象，`cost-table` 是 `render_shell(html_id=...)` 给的 id）：
+
+```ts
+import { Table } from "oldman-web/components/table";
+
+const element = document.querySelector<HTMLElement>("#cost-table");
+const table = element && page.components.get(element);
+if (table instanceof Table) {
+  table.setColumnVisible("cost", !table.isColumnVisible("cost"));
+}
+```
+
+菜单里有的列，这样切换等于使用者自己勾选，会被记住。菜单里没有的列（`hideable=False`、`action`，或表格没有 `columns` 工具）只在这一次打开有效，由页面每次决定。
 
 导出走同一个数据接口：`export_formats = ("csv",)` 后，前端把当前请求参数去掉分页、加上 `export=csv` 发起下载，后端 `query_export()` 跑同一套筛选、搜索、排序但不分页，行数上限 `max_export_rows`（默认 10000），只写 `Column(exportable=True)` 的列：数字和布尔写 raw value（布尔为 `true`/`false`），其余列写用户看到的文本（去掉标签，块级标签之间补空格；回调以 `(markup, raw)` 形式给出 raw 文本的列直接写 raw），显示为空时才回退到 raw value；以 `=`、`+`、`-`、`@`、Tab 或回车开头的文本前面会加一个单引号，防止 Excel 把用户输入当公式执行（负数等纯数字不受影响）。文件名由 `export_filename(format)` 决定（默认路由名加日期），UTF-8 带 BOM，Excel 直接打开不乱码。权限与数据范围沿用 `check_permission()`、`check_auth()` 和 `get_queryset()`/`apply_base_filters()`；ModelAdmin 默认开启 CSV，不需要的模型设 `export_formats = ()`。
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import unittest
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -453,6 +454,31 @@ class TableStructuredDataTest(unittest.TestCase):
         self.assertNotIn('data-om-table-column-toggle value="title"', shell)
         self.assertNotIn('data-om-table-column-toggle value="action"', shell)
         self.assertNotIn("data-om-table-filter", shell)
+
+    def test_a_column_that_is_not_visible_is_sent_but_starts_hidden(self) -> None:
+        """As in DataTables: the data is there, the page shows it when somebody asks."""
+
+        class CostTable(DemoProgramTable):
+            export_formats = ("csv",)
+            columns = ["title", Column("channel.name", label="Channel", visible=False)]
+
+        table = CostTable()
+        table_request = table.build_table_request(make_request(), route_kwargs={})
+        result = asyncio.run(table.query_result(table_request))
+        shell = str(asyncio.run(table.render_shell()))
+        fragment = str(asyncio.run(table.render_html_fragment(table_request, result)))
+
+        self.assertIn('data-om-table-column-toggle value="title" checked>', shell)
+        self.assertIn('data-om-table-column-toggle value="channel.name">', shell)
+        for page in (shell, fragment):
+            headers = dict(re.findall(r'<th [^>]*data-om-column="([^"]+)"([^>]*)>', page))
+            self.assertRegex(headers["channel.name"], r'data-om-column-visible="false" hidden$')
+            self.assertRegex(headers["title"], r'data-om-column-visible="true"$')
+        cells = re.findall(r'<td data-om-column="([^"]+)"[^>]*?( hidden)?>([^<]*)', fragment)
+        self.assertEqual({("title", ""), ("channel.name", " hidden")}, {cell[:2] for cell in cells})
+        self.assertTrue(all(text for *_, text in cells), cells)
+        payload = asyncio.run(table.render_json_payload(table_request, result))
+        self.assertEqual({"title", "channel.name"}, set(payload["rows"][0]["cells"]))
 
     def test_shell_toolbar_shows_selection_count_and_bulk_actions_slot(self) -> None:
         shell = str(

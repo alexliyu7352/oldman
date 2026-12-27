@@ -1,1 +1,1 @@
-<td data-om-column="{{ column.name }}" data-om-column-label="{{ column_label }}" data-raw-value="{{ raw_value }}">{{ display_value }}</td>
+<td data-om-column="{{ column.name }}" data-om-column-label="{{ column_label }}" data-raw-value="{{ raw_value }}"{% if not column.visible %} hidden{% endif %}>{{ display_value }}</td>
