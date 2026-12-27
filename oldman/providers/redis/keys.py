@@ -7,11 +7,11 @@ that must stay apart sets its own, so nothing it writes can collide with anyone 
 
 from __future__ import annotations
 
+import oldman.conf as conf
+
 
 def redis_namespace() -> str:
     """The namespace this service's Redis keys live under, read from the settings on each call."""
-    import oldman.conf as conf
-
     core = conf.settings.core
     return core.namespace or core.app_name
 

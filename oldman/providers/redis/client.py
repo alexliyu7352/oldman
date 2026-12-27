@@ -85,7 +85,7 @@ class RedisClientRegistry:
     def __init__(self, config: RedisConfigSource) -> None:
         self._config_source = config
         self._resolved_config = config if isinstance(config, RedisConfig) else None
-        self._clients: dict[tuple[str, bool], AsyncRedis] = {}
+        self._clients: dict[tuple[str, bool], AsyncRedis] = {}  # by alias and whether it answers bytes whatever the alias says
         self._aliases: dict[str, RedisAliasClient] = {}
         self._client_lock = asyncio.Lock()
 
@@ -102,30 +102,31 @@ class RedisClientRegistry:
 
     def using(self, alias: str) -> RedisAliasClient:
         """Return a case-sensitive alias view without creating a Redis pool."""
+        bound = self._aliases.get(alias)
+        if bound is not None:  # looked up in the settings once: every request with a session comes through here
+            return bound
         config = self._config()
         try:
             config[alias]
         except KeyError:
             available = ", ".join(config)
             raise RedisAliasNotConfiguredError(f"Redis connection alias {alias!r} is not configured; available aliases: {available}") from None
-        bound = self._aliases.get(alias)
-        if bound is None:
-            bound = RedisAliasClient(self, alias)
-            self._aliases[alias] = bound
+        bound = self._aliases[alias] = RedisAliasClient(self, alias)
         return bound
 
     async def _get_client(self, alias: str, *, binary: bool) -> AsyncRedis:
-        config = self._config()[alias]
-        decode_responses = False if binary else config.decode_responses
-        cache_key = (alias, decode_responses)
-        client = self._clients.get(cache_key)
+        client = self._clients.get((alias, binary))
         if client is not None:
             return client
+        config = self._config()[alias]
+        if not binary and not config.decode_responses:  # the alias's own client is the binary one
+            client = self._clients[(alias, binary)] = await self._get_client(alias, binary=True)
+            return client
         async with self._client_lock:
-            client = self._clients.get(cache_key)
+            client = self._clients.get((alias, binary))
             if client is None:
-                client = AsyncRedis(**config.client_options(decode_responses=decode_responses))
-                self._clients[cache_key] = client
+                client = AsyncRedis(**config.client_options(decode_responses=not binary))
+                self._clients[(alias, binary)] = client
             return client
 
     async def async_get_conn(self) -> Any:
