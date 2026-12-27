@@ -66,20 +66,27 @@ def install_authentication(app: Any, authenticators: Sequence[Authenticator], *,
     app.ctx.authentication = tuple(method.authenticate for method in methods)
     if not session_enabled:
         return
-    session_listed = any(isinstance(method, SessionAuthentication) for method in methods)
-    session_first = isinstance(methods[0], SessionAuthentication)
-    nothing_else = session_first and len(methods) == 1
+    # A service that does not list ``session`` takes no session as proof of anything.
+    session = next((method for method in methods if isinstance(method, SessionAuthentication)), None)
 
-    def record_session_user(request: Any) -> None:
-        # A service that does not list ``session`` takes no session as proof of anything.
-        auth = session_authentication(getattr(request.ctx, "session", None)) if session_listed else None
-        if nothing_else or (session_first and auth is not None):
+    def record(request: Any, auth: Authentication | None) -> None:
+        if session is methods[0] and (auth is not None or len(methods) == 1):
             record_authentication(request, auth)
             return
         # The other methods have not been asked: this is the user until somebody does.
         ctx = request.ctx
         ctx.user = ctx.unasked_user = _NOBODY_YET if auth is None else auth.user
         ctx.auth = auth
+
+    def record_session_user(request: Any) -> Awaitable[None] | None:
+        # Asked like every other method: a project's subclass may take a session only under conditions of its own.
+        auth = None if session is None else session.authenticate(request)
+        if auth is None or isinstance(auth, Authentication):
+            return record(request, auth)
+        return record_later(request, auth)
+
+    async def record_later(request: Any, pending: Awaitable[Authentication | None]) -> None:
+        record(request, await pending)
 
     app.register_middleware(record_session_user, "request")
 

@@ -378,6 +378,22 @@ class SessionUserTest(unittest.TestCase):
             self.assertEqual((3, "session"), self.who(methods, session=signed_in_session(), path=path))
             self.assertEqual((None, None), self.who(methods, session=SessionData(), path=path))
 
+    def test_a_projects_own_session_method_decides_whether_the_session_counts(self) -> None:
+        class AtHome(SessionAuthentication):
+            def authenticate(self, request: Any) -> Any:
+                return super().authenticate(request) if request.headers.get("x-address") == "home" else None
+
+        class AtHomeLater(SessionAuthentication):
+            async def authenticate(self, request: Any) -> Any:
+                return super().authenticate(request) if request.headers.get("x-address") == "home" else None
+
+        for method in (AtHome(), AtHomeLater()):
+            for methods in ((method,), (method, NeverAuthentication()), (NeverAuthentication(), method)):
+                for path in ("/reads", "/asks"):
+                    with self.subTest(method=type(method).__name__, methods=len(methods), first=methods[0] is method, path=path):
+                        self.assertEqual((None, None), self.who(methods, session=signed_in_session(), path=path))
+                        self.assertEqual((3, "session"), self.who(methods, session=signed_in_session(), path=path, headers={"x-address": "home"}))
+
     def test_another_credential_counts_from_the_moment_somebody_asks(self) -> None:
         methods = (SessionAuthentication(), HeaderAuthentication())
         token = {"x-test-user": "1"}
