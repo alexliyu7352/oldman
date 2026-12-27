@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from markupsafe import Markup
-from sqlalchemy import ForeignKey, Integer, String, func, select
+from sqlalchemy import ForeignKey, Integer, String, event, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, selectinload
 
 from oldman.conf.schemas import DatabaseConfig
@@ -138,7 +138,7 @@ class TableSessionLifecycleTest(unittest.TestCase):
 
             async def apply_filters(self, query: Any, table_request: Any) -> Any:
                 self.record("apply_filters")
-                return query
+                return "filtered query"
 
             async def apply_search(self, query: Any, table_request: Any) -> Any:
                 self.record("apply_search")
@@ -183,6 +183,59 @@ class TableSessionLifecycleTest(unittest.TestCase):
             [hook for hook, _ in seen],
         )
         self.assertTrue(all(session is manager.context.session for _, session in seen))
+
+    def test_rows_are_counted_twice_only_when_something_narrows_them(self) -> None:
+        class LocalBase(DeclarativeBase):
+            pass
+
+        class Channel(LocalBase):
+            __tablename__ = "table_count_channel"
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            name: Mapped[str] = mapped_column(String)
+
+        async def scenario(database_path: Path) -> list[tuple[int, int, int]]:
+            manager = DatabaseManager(DatabaseConfig(url=f"sqlite+aiosqlite:///{database_path.as_posix()}", echo=False))
+            counted: list[str] = []
+
+            class ChannelTable(SQLAlchemyTableView):
+                database_manager = manager
+                model = Channel
+                search_fields = ("name",)
+                columns = (Column("name", "Channel", field_path="name"),)
+
+                async def get_queryset(self) -> Any:
+                    return select(Channel)
+
+                async def filter_name(self, query: Any, value: object, table_request: Any) -> Any:
+                    return query.where(Channel.name == value)
+
+            async def ask(**args: str) -> tuple[int, int, int]:
+                counted.clear()
+                payload = json.loads((await ChannelTable().get(make_request(args=args))).body or b"")
+                page = (payload.get("data") or payload)["pagination"]
+                return page["total"], page["filtered_total"], len(counted)
+
+            try:
+                await manager.initialize()
+                async with manager.engine.begin() as connection:
+                    await connection.run_sync(LocalBase.metadata.create_all)
+                async with manager.get_session() as session:
+                    session.add_all([Channel(id=1, name="BBC One"), Channel(id=2, name="CNN"), Channel(id=3, name="BBC Two")])
+
+                @event.listens_for(manager.engine.sync_engine, "before_cursor_execute")
+                def note(connection: Any, cursor: Any, statement: str, *_: Any) -> None:
+                    if "count(" in statement:
+                        counted.append(statement)
+
+                return [await ask(), await ask(q="BBC"), await ask(**{"filter.name": "CNN"})]
+            finally:
+                await manager.close()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            answers = asyncio.run(scenario(Path(temp_dir) / "table.sqlite3"))
+
+        self.assertEqual([(3, 3, 1), (3, 2, 2), (3, 1, 2)], answers)
 
     def test_loader_options_are_applied_by_the_lifecycle_not_by_get_queryset(self) -> None:
         """On an async session a relation must be loaded with the page: lazy loading it while rendering fails."""

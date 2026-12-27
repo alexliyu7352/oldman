@@ -730,14 +730,7 @@ class SQLAlchemyTableView(BaseTableView):
 
         使用当前请求 session 完成 SQLAlchemy 表格查询生命周期。
         """
-        query = await self.get_queryset()
-        query = self.apply_loader_options(query)
-        query = await self.apply_base_filters(query, table_request)
-        total = await self.get_total_count(query)
-        filtered_query = await self.apply_filters(query, table_request)
-        filtered_query = await self.apply_search(filtered_query, table_request)
-        filtered_total = await self.get_total_count(filtered_query)
-        ordered_query = await self.apply_ordering(filtered_query, table_request)
+        ordered_query, total, filtered_total = await self._matching_rows(table_request)
         rows = await self.paginate(ordered_query, table_request)
         row_contexts = await self.build_row_contexts(rows)
         return TableResult(
@@ -751,18 +744,25 @@ class SQLAlchemyTableView(BaseTableView):
 
     async def query_export(self, table_request: TableRequest) -> TableResult:
         """Same lifecycle as query_result without OFFSET; LIMIT is max_export_rows."""
-        query = await self.get_queryset()
-        query = self.apply_loader_options(query)
-        query = await self.apply_base_filters(query, table_request)
-        total = await self.get_total_count(query)
-        filtered_query = await self.apply_filters(query, table_request)
-        filtered_query = await self.apply_search(filtered_query, table_request)
-        filtered_total = await self.get_total_count(filtered_query)
-        ordered_query = await self.apply_ordering(filtered_query, table_request)
+        ordered_query, total, filtered_total = await self._matching_rows(table_request)
         executed = await self.require_db_session().execute(ordered_query.limit(self.max_export_rows))
         rows = list(executed.scalars().all())
         row_contexts = await self.build_row_contexts(rows)
         return TableResult(rows=rows, row_contexts=row_contexts, total=total, filtered_total=filtered_total, page=1, page_size=max(1, len(rows)))
+
+    async def _matching_rows(self, table_request: TableRequest) -> tuple[Any, int, int]:
+        """The ordered query of a page or an export, with how many rows there are and how many match.
+
+        没有筛选也没有搜索时，拿到的还是原来那个查询对象（SQLAlchemy 的查询不可变，加了条件就是新的一个），
+        匹配的行数就是总行数，不再问数据库第二遍：打开一个列表页多半是这种情况。
+        """
+        query = self.apply_loader_options(await self.get_queryset())
+        query = await self.apply_base_filters(query, table_request)
+        total = await self.get_total_count(query)
+        matching = await self.apply_filters(query, table_request)
+        matching = await self.apply_search(matching, table_request)
+        matching_total = total if matching is query else await self.get_total_count(matching)
+        return await self.apply_ordering(matching, table_request), total, matching_total
 
     def apply_loader_options(self, query: Any) -> Any:
         """Apply relationship-preloading configuration centrally without repeated options in business get_queryset methods.

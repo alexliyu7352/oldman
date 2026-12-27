@@ -92,7 +92,7 @@ SQLAlchemyTableView 在一个只读 Session 内查询和渲染，顺序为：
 
 1. `get_queryset()` 和 `loader_options`。
 2. `apply_base_filters(query, table_request)`，然后计算基础 total。
-3. `filter_<name>(query, value, table_request)` 及搜索，计算 filtered_total。
+3. `filter_<name>(query, value, table_request)` 及搜索，计算 filtered_total；没有筛选也没有搜索时它就是 total，不再查一次。
 4. 排序和数据库 limit/offset。
 5. `build_row_contexts(rows)` 为整页行准备渲染上下文（默认逐行调用 `preload_record_data(row)`；要一次查询补齐整页数据就重写它，页面和导出共用同一个钩子），再渲染各列。
 

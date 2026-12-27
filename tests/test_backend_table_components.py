@@ -977,10 +977,14 @@ class SortAllowlistTest(unittest.TestCase):
         self.assertIn("ORDER BY oldman_user.last_login_at DESC", str(query))
 
     def test_the_export_path_uses_the_same_allowlist(self) -> None:
-        """query_export orders through apply_ordering too, so it cannot be the way in."""
-        import inspect
+        """An export orders its rows too, so it must not be the way around the list."""
+        from oldman.web.components.tables import TableInvalidRequest
 
-        from oldman.web.components.tables.views import SQLAlchemyTableView
+        table = self._table()
 
-        source = inspect.getsource(SQLAlchemyTableView.query_export)
-        self.assertIn("apply_ordering", source)
+        async def no_rows(query: object) -> int:
+            return 0
+
+        table.get_total_count = no_rows
+        with self.assertRaises(TableInvalidRequest):
+            asyncio.run(table.query_export(self._request("password_hash")))

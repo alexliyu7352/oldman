@@ -92,7 +92,7 @@ SQLAlchemyTableView queries and renders in one read Session, in this order:
 
 1. `get_queryset()` and `loader_options`.
 2. `apply_base_filters(query, table_request)`, then calculate the base total.
-3. `filter_<name>(query, value, table_request)` and search, then calculate filtered_total.
+3. `filter_<name>(query, value, table_request)` and search, then calculate filtered_total; with no filter and no search it is the total, and the database is not asked again.
 4. Ordering and database limit/offset.
 5. `build_row_contexts(rows)` prepares rendering context for the whole page (calling `preload_record_data(row)` per row by default; override it to fetch additional page-wide data in one query; pages and exports share this hook), then columns render.
 
