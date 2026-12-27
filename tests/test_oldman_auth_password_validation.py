@@ -45,7 +45,7 @@ HERE = "tests.test_oldman_auth_password_validation"
 
 
 class NotTheEmail:
-    """A project's rule: it reads the account, waits for something, and lets the browser know nothing."""
+    """A project's rule: it reads the account, and waits for something first."""
 
     def __init__(self, reason: str = "That is your email address") -> None:
         self.reason = reason

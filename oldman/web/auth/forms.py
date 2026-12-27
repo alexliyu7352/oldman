@@ -51,7 +51,7 @@ async def _check_new_password(form: Any, user: Any, auth_settings: AuthSettings 
         except PasswordValidationError as error:
             for message in error.messages:
                 form.add_error("password", message)
-    if "confirm_password" in form._fields and form.password.data != form.confirm_password.data:
+    if form.password.data != form.confirm_password.data:
         form.add_error("confirm_password", gettext("Passwords do not match"))
 
 
