@@ -1513,7 +1513,7 @@ msgstr ""
 msgid "Restart service."
 msgstr ""
 
-#: oldman/web/auth/decorators.py oldman/web/http.py oldman/web/sse/extension.py
+#: oldman/web/http.py oldman/web/sse/extension.py
 msgid "Authentication required"
 msgstr ""
 

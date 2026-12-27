@@ -1542,7 +1542,7 @@ msgstr "停止服务。"
 msgid "Restart service."
 msgstr "重启服务。"
 
-#: oldman/web/auth/decorators.py oldman/web/http.py oldman/web/sse/extension.py
+#: oldman/web/http.py oldman/web/sse/extension.py
 msgid "Authentication required"
 msgstr "需要登录"
 
