@@ -609,6 +609,20 @@ class UserWrittenByTheProjectTest(unittest.TestCase):
                     {"login": [42, 42], "staff": 403, "perm": False, "view": 42}, self.answers(methods, impersonate, session_enabled=session_enabled)
                 )
 
+    def test_a_project_object_on_the_request_leaves_the_decision_to_the_methods(self) -> None:
+        """A database row for the views has no ``is_authenticated``; who is calling is still what the methods said."""
+
+        async def load_row(request):
+            if await authenticate_request(request) is not None:
+                request.ctx.user = SimpleNamespace(id=7, email="root@example.com")
+
+        for name, (methods, session_enabled) in self.COMBINATIONS.items():
+            with self.subTest(methods=name):
+                expected = self.answers(methods, lambda request: None, session_enabled=session_enabled)
+                expected["login"] = [expected["login"][0], 7]  # what the view itself reads is the row
+                expected["view"] = 7
+                self.assertEqual(expected, self.answers(methods, load_row, session_enabled=session_enabled))
+
     def test_a_middleware_may_refuse_what_the_methods_recognized(self) -> None:
         async def refuse(request):
             self.assertIsNotNone(await authenticate_request(request))

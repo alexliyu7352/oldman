@@ -28,7 +28,8 @@ class AnonymousUser:
         return "<AnonymousUser>"
 
 
-#: The one anonymous user; compare with ``is`` or read ``is_authenticated``.
+#: The anonymous user of an answer. Ask ``is_authenticated`` or ``is_anonymous``, do not compare with ``is``:
+#: before the other methods have been asked, the anonymous user of the session is another object.
 ANONYMOUS_USER = AnonymousUser()
 
 
@@ -116,6 +117,9 @@ def user_from_session(session: Any) -> RequestUser | AnonymousUser:
     )
 
 
+_REQUEST_USERS = (RequestUser, AnonymousUser)
+
+
 def request_user(request: Any) -> RequestUser | AnonymousUser:
     """The user recorded for this request, by the session or by whoever asked who is calling.
 
@@ -123,12 +127,19 @@ def request_user(request: Any) -> RequestUser | AnonymousUser:
     a test that builds a request by hand — the session, if any, answers. Where some are and
     nobody has asked them, there is no answer yet: that raises rather than passing a caller
     with a valid credential off as anonymous.
+
+    项目可以把自己的对象（例如用户的数据行）放在 ``ctx.user`` 上给视图用，权限仍按认证方式给出的人判断；
+    要换成另一个人，写 ``RequestUser`` 或 ``ANONYMOUS_USER``。
     """
     ctx = getattr(request, "ctx", None)
     user = getattr(ctx, "user", None)
-    if isinstance(user, RequestUser | AnonymousUser):
+    if isinstance(user, _REQUEST_USERS):
         return user
-    if getattr(getattr(getattr(request, "app", None), "ctx", None), "authentication", None) is not None:
+    if user is not None:
+        auth = getattr(ctx, "auth", None)
+        if isinstance(auth, Authentication):
+            return auth.user
+    elif getattr(getattr(getattr(request, "app", None), "ctx", None), "authentication", None) is not None:
         raise RuntimeError(
             "Nobody has asked who is calling: use a decorator of oldman.web.auth, or await "
             "oldman.web.authentication.authenticate_request(request) before reading the user"

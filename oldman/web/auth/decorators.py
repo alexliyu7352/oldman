@@ -17,7 +17,16 @@ from oldman_server import text
 from oldman.i18n import gettext
 from oldman.i18n.translations import current_translations
 from oldman.utils.decorators import is_method, optional_arguments
-from oldman.web.authentication import ANONYMOUS_USER, HTTP_BASIC_METHOD, Authentication, http_basic_challenge, recognize
+from oldman.web.authentication import (
+    ANONYMOUS_USER,
+    HTTP_BASIC_METHOD,
+    AnonymousUser,
+    Authentication,
+    RequestUser,
+    http_basic_challenge,
+    recognize,
+    request_user,
+)
 from oldman.web.http import (
     ResponseMode,
     authentication_required_response,
@@ -32,12 +41,11 @@ from oldman.web.request import existing_context
 type Refusal = Callable[[Any, Authentication | None], Any]
 
 
-def _current_user(request: Any, auth: Authentication | None) -> Any:
-    """The user on the request, as everything else reads it, whoever wrote it there; else the one just recognized."""
-    user = getattr(existing_context(request), "user", None)
-    if user is not None:
-        return user
-    return ANONYMOUS_USER if auth is None else auth.user
+def _current_user(request: Any, auth: Authentication | None) -> RequestUser | AnonymousUser:
+    """``request_user``, and before anybody has written a user on the request the one just recognized."""
+    if getattr(existing_context(request), "user", None) is None:
+        return ANONYMOUS_USER if auth is None else auth.user
+    return request_user(request)
 
 
 def _guard(handler: Callable[..., Any], refuse: Refusal, *, user_keyword: str | None = None) -> Callable[..., Any]:
