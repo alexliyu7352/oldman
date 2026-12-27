@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import unittest
 from types import SimpleNamespace
 from typing import Any
@@ -42,7 +41,7 @@ class IPAllowlistTestCase(unittest.TestCase):
         app = OldmanServer(f"ip_allowlist_{self._testMethodName}")
         self.addCleanup(lambda: OldmanServer.unregister_app(app))
         app.config.REAL_IP_HEADER = "X-Real-IP"
-        install_authentication(app, (IPAllowlistAuthentication(),))
+        install_authentication(app, (IPAllowlistAuthentication(),), session_enabled=False)
 
         async def endpoint(request: Any) -> Any:
             return json({"caller": request.ctx.auth.caller, "user": request.ctx.user.id})
@@ -54,7 +53,7 @@ class IPAllowlistTestCase(unittest.TestCase):
     def recognize(self, ip: str, forwarded: str = "") -> Authentication | None:
         """What the method makes of a request from ``ip``, which a proxy header says came from ``forwarded``."""
         request = SimpleNamespace(ip=ip, client_ip=forwarded or ip, headers={})
-        return asyncio.run(IPAllowlistAuthentication().authenticate(request))
+        return IPAllowlistAuthentication().authenticate(request)
 
 
 class IPAllowlistAuthenticationTest(IPAllowlistTestCase):

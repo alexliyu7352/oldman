@@ -354,7 +354,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 - `web.security.csrf.ttl`：默认 3600 秒；`check_referer` 默认 true，`check_url` 默认 false。
 - `web.security.csrf.cookie_name`：默认 `csrf_id`，匿名访客的 CSRF 令牌绑定的随机 id 放在这个 cookie 里（见 [Web](web.md#csrf)）；不要改成 `csrftoken`，前端找不到隐藏字段时会把那个名字的 cookie 当作令牌读。
 - `web.security.csrf.enforce`：默认 **false**。打开后框架注册一个全局中间件，对每个状态改变请求(非 GET/HEAD/OPTIONS/TRACE)校验 CSRF token，被 `@csrf_exempt` 标注的 handler 跳过。
-  默认关是因为打开会波及**现在没有被保护的路由**——webhook、回调这类不经认证流水线识别调用方的接口。
+  默认关是因为打开会波及**现在没有被保护的路由**——webhook、回调这类不靠 `web.auth.authenticators` 识别调用方的接口。
   打开之前先把这些路由标上 `@csrf_exempt`，否则它们会开始返回 403。凭 Bearer 访问令牌认证的请求自动免检，不需要标注。关闭时保护仍按逐路由的 `@csrf_protect` 声明生效。
 - `check_referer` 的语义已扩展:开启时按 **Origin 优先、Referer 回退**做同源校验,两者都缺失即拒绝。
   仅看 Referer 是不够的——`referrer-policy: no-referrer` 能把 Referer 完全去掉。浏览器仍会发 Origin 头,但在 `no-referrer` 下它的值是 `null`,本站表单也一样,框架按跨站拒绝;所以有表单要提交的页面不要用 `no-referrer`,需要不把地址泄露给别的站时用 `same-origin`。
@@ -372,7 +372,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.session.remember_expiry` | 2592000 秒，30 天；登录时勾选"记住我"后的会话时长 |
 | `web.session.cookie_name` | `session_id` |
 | `web.session.cookie_httponly` / `cookie_secure` / `cookie_samesite` | true / false / `Lax`；HTTPS 部署应调整 Secure |
-| `web.auth.authenticators` | 未设置：开启 Session 时为 `[session]`，否则为空。请求认证方式按顺序尝试，第一个认出凭据的说了算；内置 `session`、`jwt`、`api_key`、`http_basic`、`ip_allowlist`（必须排最后），项目类写导入路径，见 [请求认证](web.md#请求认证requestctxuser) |
+| `web.auth.authenticators` | 未设置：开启 Session 时为 `[session]`，否则为空。请求认证方式，接口需要知道是谁时才按顺序尝试，第一个认出凭据的说了算；内置 `session`、`jwt`、`api_key`、`http_basic`、`ip_allowlist`（必须排最后），项目类写导入路径，见 [请求认证](web.md#请求认证requestctxuser) |
 | `web.auth.jwt.secret` | 未设置。访问令牌的签名密钥，与 `web.security.secret_key` 分开，至少 32 个字符；要互认令牌的几个服务共用它。`web.auth.authenticators` 列了 `jwt` 而没设它，启动时报错；设置同步不会自动生成它 |
 | `web.auth.jwt.access_token_ttl` | 900 秒。访问令牌寿命；校验时拒绝签得比它长的令牌 |
 | `web.auth.jwt.refresh_token_ttl` | 604800 秒（7 天）。刷新令牌寿命，每刷新一次从头计算：客户端只要在这段时间内刷新过，就一直保持登录 |

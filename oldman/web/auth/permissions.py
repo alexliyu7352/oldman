@@ -23,7 +23,7 @@ from oldman.auth import is_ordinary_user
 from oldman.auth.permissions import Permission
 from oldman.db import DatabaseManager
 from oldman.i18n import gettext
-from oldman.web.authentication import request_user
+from oldman.web.authentication import authenticate_request, request_user
 
 ROLES_APP_LABEL = "roles"
 
@@ -59,6 +59,7 @@ async def has_perm(request: Any, permission: Permission, *, db_manager: Database
     """Whether the request's user holds this permission; `db_manager` holds the roles, the process's by default."""
     if not isinstance(permission, Permission) or not permission.name:
         raise TypeError("has_perm takes a declared Permission, not a name")
+    await authenticate_request(request)
     user = request_user(request)
     if not user.is_authenticated:
         return False
@@ -75,6 +76,7 @@ async def permissions_not_held(request: Any, names: Iterable[str], *, db_manager
     What a role or a user already had is not handed on again, so callers pass only what the
     change adds.
     """
+    await authenticate_request(request)
     user = request_user(request)
     if user.is_superuser:
         return []
@@ -94,6 +96,7 @@ def can_manage_user(request: Any, target: Any = None, *, makes_privileged: bool 
     A superuser may change any. Anyone else only ordinary accounts (neither staff nor
     superuser), and may not make one staff or superuser. `target` is None when the account
     is being created; `makes_privileged` says whether the change would give it either flag.
+    Not a way in by itself: the view has checked a permission (`has_perm`, `require_perm`) before it.
     """
     if request_user(request).is_superuser:
         return True

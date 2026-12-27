@@ -1,6 +1,6 @@
 # MCP 服务端
 
-`oldman.mcp` 把已安装 App 的工具（tool）、resource 和 prompt 通过 [Model Context Protocol](https://modelcontextprotocol.io/) 提供给 AI agent（Claude Code、Claude Desktop、Cursor 等 MCP 客户端）。MCP 是 Web 服务里的一个路由：服务器仍是 oldman-server，请求照常经过认证流水线、中间件、日志和 `client_ip` 的代理设置，多 worker 照常工作。协议的数据模型来自 `mcp-types`；官方的 `mcp` SDK 不在运行依赖里，框架也不导入它。
+`oldman.mcp` 把已安装 App 的工具（tool）、resource 和 prompt 通过 [Model Context Protocol](https://modelcontextprotocol.io/) 提供给 AI agent（Claude Code、Claude Desktop、Cursor 等 MCP 客户端）。MCP 是 Web 服务里的一个路由：服务器仍是 oldman-server，请求照常经过中间件、认证、日志和 `client_ip` 的代理设置，多 worker 照常工作。协议的数据模型来自 `mcp-types`；官方的 `mcp` SDK 不在运行依赖里，框架也不导入它。
 
 Agent 写代码前先读[MCP 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/mcp.md)（`docs/public/en/agents/mcp.md`），它按任务给出该用的接口、接线步骤和完成标准。
 
@@ -89,7 +89,7 @@ async def weekly_summary(week: str) -> str:
 
 ## 谁能调用
 
-认证照常由 `web.auth.authenticators` 的流水线完成，MCP 路由再按认出的方式决定：
+MCP 路由按 `web.auth.authenticators` 认出请求者，再按认出的方式决定：
 
 | 请求被认出的方式 | 结果 |
 | --- | --- |

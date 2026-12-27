@@ -58,6 +58,7 @@ from oldman.web.auth.login import LoginFlow, LoginRateLimit, form_value
 from oldman.web.auth.password_reset import RateLimiter
 from oldman.web.auth.permissions import can_manage_user
 from oldman.web.auth.user_management import finish_user_change, user_change_text
+from oldman.web.authentication import authenticate_request
 from oldman.web.http import access_denied_response, resolve_response_mode
 from oldman.web.i18n import current_language, language_menu_items, language_registry
 from oldman.web.messages.actions import DashboardActivityAction
@@ -362,6 +363,7 @@ class AdminSite:
             return await render_admin_template(f"admin/{page}.html", request, admin_prefix=prefix, site=self, **context)
 
         async def index(request: Request):
+            await authenticate_request(request)
             if not admitted(request):
                 return await access_denied_response(request, login_url=login_path)
             return await render_admin_template(

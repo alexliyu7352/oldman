@@ -1,18 +1,24 @@
-"""Authentication and permission decorators for Oldman Web handlers."""
+"""Authentication and permission decorators for Oldman Web handlers.
+
+Each one asks who is calling (``oldman.web.authentication.recognize``) and then either turns the
+request away or hands it to the handler, with ``request.ctx.user`` and ``request.ctx.auth`` set.
+"""
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable, Collection
-from functools import wraps
-from inspect import isawaitable
+from functools import lru_cache, wraps
+from types import CoroutineType
 from typing import Any
 
-from oldman_server import Request, json
+from oldman_server import json, text
 
 from oldman.i18n import gettext
-from oldman.utils.decorators import method_adaptor
+from oldman.i18n.translations import TranslationCatalog, current_translations
+from oldman.utils.decorators import is_method, optional_arguments
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
-from oldman.web.authentication import HTTP_BASIC_METHOD, Authentication, http_basic_challenge, request_user
+from oldman.web.authentication import ANONYMOUS_USER, HTTP_BASIC_METHOD, Authentication, http_basic_challenge, recognize
 from oldman.web.http import (
     ResponseMode,
     authentication_required_response,
@@ -20,20 +26,74 @@ from oldman.web.http import (
     resolve_response_mode,
 )
 
+#: Given the request and how it authenticated (None: no way at all), the answer that turns it away - a
+#: response or a coroutine of one - or None to let it through.
+type Refusal = Callable[[Any, Authentication | None], Any]
 
-async def _call_handler(
-    handler: Callable[..., Any],
-    view: Any,
-    request: Request,
-    args: tuple[Any, ...],
-    kwargs: dict[str, Any],
-) -> Any:
-    """Call one function or bound-view handler and await it when necessary."""
-    if view is None:
-        response = handler(request, *args, **kwargs)
-    else:
-        response = handler(view, request, *args, **kwargs)
-    return await response if isawaitable(response) else response
+
+def _guard(handler: Callable[..., Any], refuse: Refusal, *, user_keyword: str | None = None) -> Callable[..., Any]:
+    """Put one permission check in front of a function or method view.
+
+    请求通过后直接返回 handler 自己的协程，中间不再套一层。对外仍是一个协程函数：被拒绝时也返回可等待的对象，
+    所以套在外面的装饰器照常 ``await`` 它。
+    """
+    position = 1 if is_method(handler) else 0
+
+    def guarded(*args: Any, **kwargs: Any) -> Any:
+        request = args[position]
+        auth = recognize(request)
+        if auth is not None and not isinstance(auth, Authentication):
+            return recognized_later(auth, args, kwargs)
+        answer = refuse(request, auth)
+        if answer is not None:
+            return answer if type(answer) is CoroutineType else _answered(answer)
+        if user_keyword is not None and auth is not None:
+            kwargs[user_keyword] = auth.user.id
+        return handler(*args, **kwargs)
+
+    async def recognized_later(pending: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+        auth = await pending
+        answer = refuse(args[position], auth)
+        if answer is None:
+            if user_keyword is not None:
+                kwargs[user_keyword] = auth.user.id
+            answer = handler(*args, **kwargs)
+        return await answer if inspect.isawaitable(answer) else answer
+
+    if inspect.iscoroutinefunction(handler):
+        return inspect.markcoroutinefunction(wraps(handler)(guarded))
+
+    @wraps(handler)
+    async def guarded_plain_handler(*args: Any, **kwargs: Any) -> Any:
+        answer = guarded(*args, **kwargs)
+        return await answer if inspect.isawaitable(answer) else answer
+
+    return guarded_plain_handler
+
+
+async def _answered(response: Any) -> Any:
+    return response
+
+
+def _user_required(
+    login_url: str | None,
+    response_mode: ResponseMode,
+    user_keyword: str | None,
+    *,
+    lacks: Callable[[Any, Any], str | None] | None = None,
+):
+    """Require a signed-in user; ``lacks(request, user)`` then names what the user is missing, or None."""
+
+    def refuse(request: Any, auth: Authentication | None) -> Any:
+        user = ANONYMOUS_USER if auth is None else auth.user
+        if not user.is_authenticated:
+            return authentication_required_response(request, resolve_response_mode(request, response_mode), login_url=login_url)
+        message = None if lacks is None else lacks(request, user)
+        if message is None:
+            return None
+        return permission_denied_response(request, resolve_response_mode(request, response_mode), message=message)
+
+    return lambda handler: _guard(handler, refuse, user_keyword=user_keyword)
 
 
 def _login_required(
@@ -43,36 +103,12 @@ def _login_required(
     user_keyword: str | None = None,
 ):
     """Require a signed-in user for one Web handler, however the request authenticated."""
-
-    def decorator(handler: Callable[..., Any]):
-        @wraps(handler)
-        async def decorated_function(
-            view: Any,
-            request: Request,
-            *args: Any,
-            **kwargs: Any,
-        ) -> Any:
-            user = request_user(request)
-            if not user.is_authenticated:
-                resolved_mode = resolve_response_mode(request, response_mode)
-                return authentication_required_response(
-                    request,
-                    resolved_mode,
-                    login_url=login_url,
-                )
-
-            if user_keyword is not None:
-                kwargs[user_keyword] = user.id
-            return await _call_handler(handler, view, request, args, kwargs)
-
-        return decorated_function
-
-    return decorator
+    return _user_required(login_url, response_mode, user_keyword)
 
 
 def _api_login_required(*, user_keyword: str | None = None):
     """Require authentication and use the JSON authentication response."""
-    return _login_required(response_mode="json", user_keyword=user_keyword)
+    return _user_required(None, "json", user_keyword)
 
 
 def _staff_required(
@@ -83,36 +119,10 @@ def _staff_required(
 ):
     """Require a signed-in staff user."""
 
-    def decorator(handler: Callable[..., Any]):
-        @wraps(handler)
-        async def decorated_function(
-            view: Any,
-            request: Request,
-            *args: Any,
-            **kwargs: Any,
-        ) -> Any:
-            user = request_user(request)
-            resolved_mode = resolve_response_mode(request, response_mode)
-            if not user.is_authenticated:
-                return authentication_required_response(
-                    request,
-                    resolved_mode,
-                    login_url=login_url,
-                )
-            if not user.is_staff:
-                return await permission_denied_response(
-                    request,
-                    resolved_mode,
-                    message=gettext("Staff permission required", request=request),
-                )
+    def lacks(request: Any, user: Any) -> str | None:
+        return None if user.is_staff else gettext("Staff permission required", request=request)
 
-            if user_keyword is not None:
-                kwargs[user_keyword] = user.id
-            return await _call_handler(handler, view, request, args, kwargs)
-
-        return decorated_function
-
-    return decorator
+    return _user_required(login_url, response_mode, user_keyword, lacks=lacks)
 
 
 def _superuser_required(
@@ -123,36 +133,20 @@ def _superuser_required(
 ):
     """Require a signed-in staff user with superuser permission."""
 
-    def decorator(handler: Callable[..., Any]):
-        @wraps(handler)
-        async def decorated_function(
-            view: Any,
-            request: Request,
-            *args: Any,
-            **kwargs: Any,
-        ) -> Any:
-            user = request_user(request)
-            resolved_mode = resolve_response_mode(request, response_mode)
-            if not user.is_authenticated:
-                return authentication_required_response(
-                    request,
-                    resolved_mode,
-                    login_url=login_url,
-                )
-            if not user.is_staff or not user.is_superuser:
-                return await permission_denied_response(
-                    request,
-                    resolved_mode,
-                    message=gettext("Superuser permission required", request=request),
-                )
+    def lacks(request: Any, user: Any) -> str | None:
+        return None if user.is_staff and user.is_superuser else gettext("Superuser permission required", request=request)
 
-            if user_keyword is not None:
-                kwargs[user_keyword] = user.id
-            return await _call_handler(handler, view, request, args, kwargs)
+    return _user_required(login_url, response_mode, user_keyword, lacks=lacks)
 
-        return decorated_function
 
-    return decorator
+@lru_cache(maxsize=64)
+def _credential_required_payload(catalog: TranslationCatalog | None) -> str:
+    """The JSON of a 401 for a program, in the language of the catalog this request has bound; written once per language."""
+    del catalog
+    payload = DefaultApiResponse(error_code=ApiErrorCode.AUTHENTICATION_REQUIRED, message=gettext("Authentication required"))
+    body = json(payload.to_dict()).body
+    assert body is not None
+    return body.decode()
 
 
 def _authenticated_by(
@@ -182,44 +176,25 @@ def _authenticated_by(
     challenges_basic = HTTP_BASIC_METHOD in methods and not serves_browsers
     mode: ResponseMode = response_mode or ("auto" if serves_browsers else "json")
 
-    def decorator(handler: Callable[..., Any]):
-        @wraps(handler)
-        async def decorated_function(
-            view: Any,
-            request: Request,
-            *args: Any,
-            **kwargs: Any,
-        ) -> Any:
-            auth = getattr(getattr(request, "ctx", None), "auth", None)
-            if (
-                isinstance(auth, Authentication)
-                and auth.method in methods
-                and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers)
-            ):
-                return await _call_handler(handler, view, request, args, kwargs)
-            resolved_mode = resolve_response_mode(request, mode)
-            if not isinstance(auth, Authentication):
-                if serves_browsers:
-                    return authentication_required_response(request, resolved_mode, login_url=login_url)
-                payload = DefaultApiResponse(
-                    error_code=ApiErrorCode.AUTHENTICATION_REQUIRED,
-                    message=gettext("Authentication required", request=request),
-                )
-                # Asking for Basic credentials is what makes a browser show its sign-in prompt.
-                headers = {"WWW-Authenticate": http_basic_challenge()} if challenges_basic else None
-                return json(payload.to_dict(), status=401, headers=headers)
-            return await permission_denied_response(request, resolved_mode)
+    def refuse(request: Any, auth: Authentication | None) -> Any:
+        if auth is None:
+            if serves_browsers:
+                return authentication_required_response(request, resolve_response_mode(request, mode), login_url=login_url)
+            # Asking for Basic credentials is what makes a browser show its sign-in prompt.
+            headers = {"WWW-Authenticate": http_basic_challenge()} if challenges_basic else None
+            return text(_credential_required_payload(current_translations.get()), 401, headers, "application/json")
+        if auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers):
+            return None
+        return permission_denied_response(request, resolve_response_mode(request, mode))
 
-        return decorated_function
-
-    return decorator
+    return lambda handler: _guard(handler, refuse)
 
 
-login_required = method_adaptor(_login_required)
-api_login_required = method_adaptor(_api_login_required)
-staff_required = method_adaptor(_staff_required)
-superuser_required = method_adaptor(_superuser_required)
-authenticated_by = method_adaptor(_authenticated_by)
+login_required = optional_arguments(_login_required)
+api_login_required = optional_arguments(_api_login_required)
+staff_required = optional_arguments(_staff_required)
+superuser_required = optional_arguments(_superuser_required)
+authenticated_by = optional_arguments(_authenticated_by)
 
 __all__ = [
     "api_login_required",

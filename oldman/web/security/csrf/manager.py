@@ -254,7 +254,7 @@ class StatelessCSRFManager:
         if not request_host:
             return False
 
-        headers = request.headers or {}
+        headers = request.headers
         origin = headers.get("Origin") or headers.get("origin")
         if origin is not None:
             return self._url_host(origin) == request_host
@@ -307,6 +307,7 @@ class StatelessCSRFManager:
         """
         from oldman_server.middleware import MiddlewareLocation
 
+        from oldman.web.authentication import authenticate_request
         from oldman.web.security.csrf.decorators import enforce_csrf
 
         async def validate_unsafe_request(request: Request) -> None:
@@ -316,6 +317,7 @@ class StatelessCSRFManager:
             handler = getattr(getattr(request, "route", None), "handler", None)
             if getattr(handler, "_csrf_exempt", False):
                 return
+            await authenticate_request(request)
             enforce_csrf(self, request)
 
         # Registered after the session middleware, because validation binds the token to

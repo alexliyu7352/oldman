@@ -202,7 +202,7 @@ class EndpointTestCase(unittest.IsolatedAsyncioTestCase):
         app.config.TOUCHUP = False
         app.config.ACCESS_LOG = False
         app.ctx.app_registry = self.app_registry
-        install_authentication(app, (*extra_authenticators, JWTAuthentication(), APIKeyAuthentication()))
+        install_authentication(app, (*extra_authenticators, JWTAuthentication(), APIKeyAuthentication()), session_enabled=False)
         if csrf:
             from oldman.web.security.csrf import StatelessCSRFManager
 

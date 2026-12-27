@@ -1,10 +1,11 @@
 """Request authentication: who is calling, and how they proved it.
 
-Every request leaves the pipeline with ``request.ctx.user`` — a signed-in
-:class:`RequestUser` or :data:`ANONYMOUS_USER` — and ``request.ctx.auth``, the
-:class:`Authentication` that recognized it or None. Permission checks read only these,
-whichever method produced them. The methods a service tries are configured in
-``web.auth.authenticators``; one that tries none has no pipeline and neither attribute.
+The methods a service tries are configured in ``web.auth.authenticators`` and run when somebody
+asks: a permission check, or a view through :func:`authenticate_request`. From then on
+``request.ctx.user`` is a signed-in :class:`RequestUser` or :data:`ANONYMOUS_USER`, and
+``request.ctx.auth`` the :class:`Authentication` that recognized the request or None. With
+sessions on, both are set on every request, from its session. On a service without sessions an
+endpoint that asks nobody has neither attribute.
 
 This package imports nothing from ``oldman.web.auth`` or ``oldman.web.http``: both depend
 on it.
@@ -37,7 +38,9 @@ from oldman.web.authentication.jwt import (
 )
 from oldman.web.authentication.pipeline import (
     BUILTIN_AUTHENTICATORS,
+    authenticate_request,
     install_authentication,
+    recognize,
     resolve_authenticators,
 )
 from oldman.web.authentication.refresh import (
@@ -77,6 +80,7 @@ __all__ = [
     "SESSION_METHOD",
     "SessionAuthentication",
     "access_token_revoked",
+    "authenticate_request",
     "exempt_from_csrf",
     "forget_session_authentication",
     "http_basic_challenge",
@@ -85,6 +89,7 @@ __all__ = [
     "issue_refresh_token",
     "refresh_token_user",
     "read_access_token",
+    "recognize",
     "record_authentication",
     "request_user",
     "resolve_authenticators",

@@ -6,10 +6,11 @@ Oldman 后端组件 HTTP 视图基类。
 from __future__ import annotations
 
 import inspect
+from functools import lru_cache
 from typing import Any, Literal
 from urllib.parse import quote
 
-from oldman_server import json, redirect
+from oldman_server import json, redirect, text
 from oldman_server.exceptions import Forbidden
 from oldman_server.views import HTTPMethodView as ServerHTTPMethodView
 
@@ -17,10 +18,10 @@ import oldman.conf as conf
 from oldman.i18n import gettext
 from oldman.i18n.utils import original_request_path
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
-from oldman.web.authentication import request_user
+from oldman.web.authentication import authenticate_request, request_user
 from oldman.web.errors import render_html_error_response
 from oldman.web.i18n.paths import localized_path
-from oldman.web.request import bearer_credential, get_arg
+from oldman.web.request import bearer_credential, get_arg, request_accepts_json, request_header
 
 ResponseMode = Literal["auto", "html", "json"]
 
@@ -33,16 +34,14 @@ def resolve_response_mode(request: Any, default: ResponseMode = "auto") -> Liter
     出示了 Bearer 令牌的请求来自 API 客户端:令牌过期时它要的是 JSON 401,不是跳转到登录页的 302。
     只认 Bearer,不认任意 Authorization——代理在测试站前面加的 HTTP Basic 不该把整站变成 JSON。
     """
-    args = getattr(request, "args", {}) or {}
-    value = str(get_arg(args, "response_mode", "") or "").lower()
+    value = str(get_arg(getattr(request, "args", None), "response_mode", "") or "").lower()
     if value in {"html", "json"}:
         return value  # type: ignore[return-value]
     if default in {"html", "json"}:
         return default  # type: ignore[return-value]
     if bearer_credential(request) is not None:
         return "json"
-    accept = str((getattr(request, "headers", {}) or {}).get("accept", "")).lower()
-    return "json" if "application/json" in accept else "html"
+    return "json" if request_accepts_json(request) else "html"
 
 
 def build_login_url(request: Any, login_url: str | None = None) -> str:
@@ -61,6 +60,15 @@ def build_login_url(request: Any, login_url: str | None = None) -> str:
     return f"{login_url}{separator}next={quote(next_url, safe='')}"
 
 
+@lru_cache(maxsize=256)  # one entry per language and login page
+def _sign_in_payload(message: str, login_url: str) -> str:
+    """The JSON of a 401 that names the login page."""
+    payload = DefaultApiResponse(error_code=ApiErrorCode.AUTHENTICATION_REQUIRED, message=message, data={"login_url": login_url})
+    body = json(payload.to_dict()).body
+    assert body is not None
+    return body.decode()
+
+
 def authentication_required_response(
     request: Any,
     response_mode: Literal["html", "json"],
@@ -73,15 +81,9 @@ def authentication_required_response(
     """
     if login_url is None:
         login_url = conf.settings.web.account.login_url
-    headers = getattr(request, "headers", {}) or {}
-    is_oldman_request = str(headers.get("x-requested-with", "")).lower() == "xmlhttprequest"
-    if response_mode == "json" or is_oldman_request:
-        payload = DefaultApiResponse(
-            error_code=ApiErrorCode.AUTHENTICATION_REQUIRED,
-            message=gettext("Authentication required", request=request),
-            data={"login_url": localized_path(request, login_url)},
-        )
-        return json(payload.to_dict(), status=401)
+    if response_mode == "json" or str(request_header(request, "x-requested-with") or "").lower() == "xmlhttprequest":
+        body = _sign_in_payload(gettext("Authentication required", request=request), localized_path(request, login_url))
+        return text(body, status=401, content_type="application/json")
     return redirect(build_login_url(request, login_url), status=302)
 
 
@@ -104,6 +106,7 @@ async def access_denied_response(request: Any, *, login_url: str | None = None, 
     all" or an account page's `allow`. `login_url` omitted, the site's `web.account.login_url`.
     """
     resolved_mode = resolve_response_mode(request, response_mode)
+    await authenticate_request(request)
     if request_user(request).is_authenticated:
         return await permission_denied_response(request, resolved_mode)
     return authentication_required_response(request, resolved_mode, login_url=login_url)
@@ -114,7 +117,7 @@ class HTTPMethodView(ServerHTTPMethodView):
 
     服务器的 HTTPMethodView 加上 Oldman 的登录协议与权限钩子。
 
-    分派时依次:``require_authenticated`` 为真而请求未登录时走登录协议(401 或跳登录页);
+    分派时依次:先问清楚请求者是谁(之后都能读 ``request.ctx.user``);``require_authenticated`` 为真而请求未登录时走登录协议(401 或跳登录页);
     ``check_permission`` 拒绝时 403;都通过才进入处理方法。``check_permission`` 在解析参数、
     打开数据库会话之前执行,放不查数据就能判断的整体拒绝(staff、角色权限、路由参数)。
     ``require_authenticated`` 默认关闭,此时行为与服务器的原类相同。
@@ -130,6 +133,7 @@ class HTTPMethodView(ServerHTTPMethodView):
         拒绝时的 hook 必须给出响应：None 在这里的意思是“放行”，所以 hook 返回 None 时报错，而不是把被拒的请求交给 handler。
         """
         self.request = request
+        await authenticate_request(request)
         method_name = str(getattr(request, "method", "")).lower()
         response_mode = resolve_response_mode(request, self.response_mode)
 

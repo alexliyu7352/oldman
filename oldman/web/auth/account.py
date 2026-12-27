@@ -19,7 +19,7 @@ from oldman.web.auth.user_session import (
     session_profile,
     update_session_password,
 )
-from oldman.web.authentication import request_user
+from oldman.web.authentication import authenticate_request, request_user
 from oldman.web.http import access_denied_response
 from oldman.web.i18n import language_registry, localized_path
 from oldman.web.routing import Router, router
@@ -92,12 +92,16 @@ class AccountFlow:
         render_view = resolve_page_renderer(render, template_prefix)
         target = app if app is not None else router
 
+        async def admitted(request: Any) -> bool:
+            await authenticate_request(request)
+            return allow(request)
+
         async def refuse(request: Any):
             return await access_denied_response(request, login_url=self.login_path)
 
         @add_csrf_token()
         async def user_session(request: Any):
-            if not allow(request):
+            if not await admitted(request):
                 return await refuse(request)
             return await render_view(
                 request,
@@ -110,7 +114,7 @@ class AccountFlow:
 
         @add_csrf_token()
         async def password_modal(request: Any):
-            if not allow(request):
+            if not await admitted(request):
                 return await refuse(request)
             return await render_session_password_modal(
                 request,
@@ -121,7 +125,7 @@ class AccountFlow:
 
         @csrf_protect()
         async def password_submit(request: Any):
-            if not allow(request):
+            if not await admitted(request):
                 return await refuse(request)
             # The change signs this browser out, so the answer only says so and sends it to the login page.
             return await update_session_password(
@@ -144,7 +148,7 @@ class AccountFlow:
         if self.notification_routes is not None:
 
             async def user_notifications(request: Any):
-                if not allow(request):
+                if not await admitted(request):
                     return await refuse(request)
                 from oldman.web.messages.notifications import render_center_content
 
@@ -167,7 +171,7 @@ class AccountFlow:
             await stream.subscribe_user(cast(int, request_user(request).id))
 
         async def user_events(request: Any):
-            if not allow(request):
+            if not await admitted(request):
                 return await refuse(request)
             return await stream_user_events(request)
 

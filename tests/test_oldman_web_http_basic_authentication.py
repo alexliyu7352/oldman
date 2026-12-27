@@ -64,7 +64,7 @@ class HTTPBasicAuthenticationTest(unittest.TestCase):
     def serve(self, guard: Any) -> OldmanServer:
         app = OldmanServer(f"http_basic_{self._testMethodName}")
         self.addCleanup(lambda: OldmanServer.unregister_app(app))
-        install_authentication(app, (HTTPBasicAuthentication(),))
+        install_authentication(app, (HTTPBasicAuthentication(),), session_enabled=False)
 
         async def endpoint(request: Any) -> Any:
             return json({"caller": request.ctx.auth.caller, "user": request.ctx.user.id})
@@ -80,6 +80,27 @@ class HTTPBasicAuthenticationTest(unittest.TestCase):
 
         self.assertEqual((200, {"caller": "admin", "user": None}), (admin.status, admin.json))
         self.assertEqual((200, "ops"), (ops.status, ops.json["caller"]))
+
+    def test_every_spelling_of_a_right_credential_is_recognized(self) -> None:
+        """Clients write the scheme in any case; the usual spelling is compared as it stands, the rest is decoded first."""
+        method = HTTPBasicAuthentication()
+        usual = basic("ops", "密码")["Authorization"]
+        encoded = usual.removeprefix("Basic ")
+        cases = {
+            usual: "ops",
+            f"basic {encoded}": "ops",
+            f"BASIC   {encoded}": "ops",
+            f"Bearer {encoded}": None,
+            encoded: None,
+            f"Basic {encoded}x": None,
+            "Basic": None,
+            "密": None,
+            "": None,
+        }
+        for header, caller in cases.items():
+            with self.subTest(header=header):
+                found = method.authenticate(SimpleNamespace(headers={"authorization": header}))
+                self.assertEqual(caller, found and found.caller)
 
     def test_a_refused_request_is_challenged_for_basic_credentials(self) -> None:
         app = self.serve(authenticated_by("http_basic"))

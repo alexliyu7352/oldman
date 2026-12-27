@@ -22,7 +22,7 @@ from oldman.web.auth.forms import LoginForm
 from oldman.web.auth.permissions import role_ids_for_login
 from oldman.web.auth.redirects import safe_next_url
 from oldman.web.auth.session import session_data_for_user
-from oldman.web.authentication import forget_session_authentication, record_authentication, session_authentication
+from oldman.web.authentication import authenticate_request, forget_session_authentication, record_authentication, session_authentication
 from oldman.web.i18n.paths import localized_path
 from oldman.web.request import get_arg
 from oldman.web.routing import Router, router
@@ -261,6 +261,7 @@ class LoginFlow:
         @add_csrf_token()
         async def login(request: Any):
             next_url = safe_next_url(request.args.get("next"), localized_path(request, self.home_path))
+            await authenticate_request(request)
             if is_authenticated(request):
                 return redirect(next_url)
             return await login_page(request, error=request.args.get("error"), next_url=next_url)
@@ -272,6 +273,7 @@ class LoginFlow:
             next_url = safe_next_url(requested_next, localized_path(request, self.home_path))
             # Another tab has signed in since this form was opened, so the form's token no longer fits.
             # 与 GET 一样直接跳转，不看提交的账户和密码；只跳转、不改变任何状态，所以不需要先验证 CSRF。
+            await authenticate_request(request)
             if is_authenticated(request):
                 return redirect(next_url)
             return await sign_in(request, next_url=next_url)

@@ -332,9 +332,9 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             assert manager.interface is not None
             self.assertEqual("RUNTIME_SESSION", manager.interface.redis_alias)
             self.assertIs(RuntimeSessionData, manager.interface.session_model)
-            # Authentication reads the session that middleware opened, so it has to run after it.
+            # The user on every request is the one of the session that middleware opened, so it has to run after it.
             self.assertEqual(
-                ["add_session_to_request", "authenticate_request"],
+                ["add_session_to_request", "record_session_user"],
                 [cast(Any, getattr(middleware, "func", middleware)).__name__ for middleware in web_app.request_middleware],
             )
             self.assertEqual(1, len(web_app.response_middleware))
@@ -799,20 +799,29 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         stop_handlers = [call.args[0] for call in web_app.register_listener.call_args_list if call.args[1] == "before_server_stop"]
         self.assertEqual([sse_stop, application.before_server_stop], stop_handlers)
 
-    def test_the_request_language_is_bound_before_authentication_runs(self) -> None:
-        """i18n was registered last, so a 503 raised while authenticating was always English."""
+    def test_the_request_language_is_bound_before_the_session_is_read(self) -> None:
+        """i18n was registered last, so a 503 of a store that was down was always English."""
         self.settings.i18n.use_i18n = True
-        self.settings.web.auth.authenticators = ["tests.test_oldman_web_authentication.NeverAuthentication"]
+        self.settings.web.session.enabled = True
+        self.settings.web.session.redis_alias = "RUNTIME_SESSION"
+        self.settings.web.auth.authenticators = ["session", "tests.test_oldman_web_authentication.NeverAuthentication"]
         application = ConcreteWebApplication("i18n-order")
         web_app = Mock(spec=OldmanServer)
         web_app.ctx = SimpleNamespace()
         web_app.router.routes_all = {}
 
-        with patch("oldman.runtime.web.OldmanServer", return_value=web_app):
+        def open_session(request: object) -> None:
+            del request
+
+        with (
+            patch("oldman.runtime.web.OldmanServer", return_value=web_app),
+            patch("oldman.runtime.web.session.init_app", side_effect=lambda app, **_: app.register_middleware(open_session, "request")),
+        ):
             application.init()
 
         names = [call.args[0].__name__ for call in web_app.register_middleware.call_args_list if call.args[1] == "request"]
-        self.assertLess(names.index("install_i18n"), names.index("authenticate_request"), names)
+        # The method that is no session is asked by the endpoint, behind all of these.
+        self.assertEqual(["install_i18n", "open_session", "record_session_user"], names)
 
     def test_server_process_context_is_coordinated_before_logging_starts(self) -> None:
         """Match an existing spawn context and reject an incompatible global method early."""

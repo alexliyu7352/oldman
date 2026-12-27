@@ -64,7 +64,7 @@ class APIKeyTestCase(unittest.TestCase):
         """A server app running the pipeline (a user method, then API keys) and the given guarded routes."""
         app = OldmanServer(f"api_key_{self._testMethodName}")
         self.addCleanup(lambda: OldmanServer.unregister_app(app))
-        install_authentication(app, (UserHeaderAuthentication(), APIKeyAuthentication()))
+        install_authentication(app, (UserHeaderAuthentication(), APIKeyAuthentication()), session_enabled=False)
         for path, guard in routes:
 
             async def endpoint(request: Any) -> Any:
@@ -113,6 +113,30 @@ class APIKeyAuthenticationTest(APIKeyTestCase):
         _, response = app.test_client.get("/api?admin_secrets=%E5%AF%86%E9%92%A5")
 
         self.assertEqual(401, response.status)
+
+    def test_a_service_whose_keys_come_in_the_header_only_reads_that_header(self) -> None:
+        settings = api_key_settings()
+        settings.web.auth.api_keys = AuthConfig.model_validate(
+            {"api_keys": {"monitor": {"secret": MONITOR_SECRET}, "local": {"secret": "密钥"}}}
+        ).api_keys
+        with patch.dict(conf.__dict__, {"settings": settings}):
+            method = APIKeyAuthentication()
+        cases = {MONITOR_SECRET: "monitor", "密钥": "local", "wrong": None, "错": None, "": None}
+        for presented, caller in cases.items():
+            with self.subTest(presented=presented):
+                found = method.authenticate(SimpleNamespace(headers={"X-API-Key": presented}))
+                self.assertEqual(caller, found and found.caller)
+        self.assertIsNone(method.authenticate(SimpleNamespace(headers={"authorization": f"Bearer {MONITOR_SECRET}"})))
+
+    def test_of_two_valid_keys_the_one_configured_first_decides(self) -> None:
+        method = APIKeyAuthentication()
+        both = {"X-API-Key": MONITOR_SECRET, "authorization": f"Bearer {WORKER_SECRET}"}
+        swapped = SimpleNamespace(headers={"X-API-Key": WORKER_SECRET}, args={"admin_secrets": MONITOR_SECRET})
+        first = next(iter(api_key_settings().web.auth.api_keys))
+        for request in (SimpleNamespace(headers=both), swapped):
+            found = method.authenticate(request)
+            assert found is not None
+            self.assertEqual(first, found.caller)
 
     def test_callers_restrict_keys_but_not_users(self) -> None:
         app = self.serve(("/monitor", authenticated_by("user_header", "api_key", callers={"monitor"})))

@@ -21,6 +21,7 @@ from oldman.mcp._server import McpServer, RateLimit
 from oldman.web.authentication.api_key import API_KEY_METHOD
 from oldman.web.authentication.base import Authentication
 from oldman.web.authentication.jwt import JWT_METHOD
+from oldman.web.authentication.pipeline import authenticate_request
 from oldman.web.security.csrf import csrf_exempt
 
 logger = get_logger("default.mcp")
@@ -80,7 +81,7 @@ def install_mcp(app: Any) -> McpServer | None:
         if origin is not None and origin not in allowed_origins:
             # spec: "If the Origin header is present and invalid, servers MUST respond with HTTP 403".
             return _refusal(403, "forbidden", "This Origin may not call the MCP endpoint")
-        refusal = _caller_refusal(getattr(request.ctx, "auth", None), callers=callers, allow_anonymous=allow_anonymous)
+        refusal = _caller_refusal(await authenticate_request(request), callers=callers, allow_anonymous=allow_anonymous)
         if refusal is not None:
             return refusal
         if not _accepts_json(request.headers.get("accept")):

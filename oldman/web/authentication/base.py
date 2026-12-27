@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -91,12 +91,13 @@ class Authenticator(Protocol):
 
     ``authenticate`` returns None when the request carries no credential of this kind, or
     one it does not accept; the next method is then tried. It never answers the request —
-    deciding what an unauthenticated caller may do is the permission layer's job.
+    deciding what an unauthenticated caller may do is the permission layer's job. It may be
+    ``async def``; a method that waits for nothing is cheaper as a plain function.
     """
 
     name: str
 
-    async def authenticate(self, request: Any) -> Authentication | None: ...
+    def authenticate(self, request: Any) -> Authentication | None | Awaitable[Authentication | None]: ...
 
 
 def user_from_session(session: Any) -> RequestUser | AnonymousUser:
@@ -114,24 +115,36 @@ def user_from_session(session: Any) -> RequestUser | AnonymousUser:
 
 
 def request_user(request: Any) -> RequestUser | AnonymousUser:
-    """The user the authentication pipeline recorded for this request.
+    """The user recorded for this request, by the session or by whoever asked who is calling.
 
-    Applications use ``request.ctx.user`` directly. The framework's own permission checks go
-    through here so that they still work where no pipeline runs — a service with no
-    authentication method, a bare server application with only the Session extension, a test
-    that builds a request by hand. There the session, if any, answers.
+    Where no method is configured — a bare server application with only the Session extension,
+    a test that builds a request by hand — the session, if any, answers. Where some are and
+    nobody has asked them, there is no answer yet: that raises rather than passing a caller
+    with a valid credential off as anonymous.
     """
     ctx = getattr(request, "ctx", None)
     user = getattr(ctx, "user", None)
     if isinstance(user, RequestUser | AnonymousUser):
         return user
+    if getattr(getattr(getattr(request, "app", None), "ctx", None), "authentication", None) is not None:
+        raise RuntimeError(
+            "Nobody has asked who is calling: use a decorator of oldman.web.auth, or await "
+            "oldman.web.authentication.authenticate_request(request) before reading the user"
+        )
     return user_from_session(getattr(ctx, "session", None))
 
 
 def record_authentication(request: Any, authentication: Authentication | None) -> None:
-    """Set ``request.ctx.user`` and ``request.ctx.auth`` from one authentication, or anonymous."""
-    request.ctx.user = ANONYMOUS_USER if authentication is None else authentication.user
-    request.ctx.auth = authentication
+    """Set ``request.ctx.user`` and ``request.ctx.auth`` from one authentication, or anonymous.
+
+    To recognize callers in a way of its own, a project writes a method and lists it in
+    ``web.auth.authenticators``; without sessions the permission checks ask the methods and
+    do not look for what a middleware recorded here.
+    """
+    ctx = request.ctx
+    ctx.user = ANONYMOUS_USER if authentication is None else authentication.user
+    ctx.auth = authentication
+    ctx.authentication_asked = True  # the answer of every configured method, not only of the session
 
 
 def exempt_from_csrf(request: Any) -> bool:

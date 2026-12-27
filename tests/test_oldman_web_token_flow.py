@@ -74,7 +74,7 @@ class TokenFlowTest(unittest.IsolatedAsyncioTestCase):
 
     def build_app(self) -> OldmanServer:
         app = OldmanServer(f"token_flow_{uuid.uuid4().hex}")
-        install_authentication(app, (JWTAuthentication(),))
+        install_authentication(app, (JWTAuthentication(),), session_enabled=False)
         # Global CSRF enforcement is on: the token routes must work without a CSRF token.
         csrf = StatelessCSRFManager()
         app.ctx.csrf = csrf

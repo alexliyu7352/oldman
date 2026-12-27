@@ -24,7 +24,7 @@ from oldman.i18n import gettext, gettext_lazy
 from oldman.web.auth.permissions import has_perm
 from oldman.web.auth.tables import user_cell_value, user_row_actions
 from oldman.web.auth.user_management import user_change_text
-from oldman.web.authentication import request_user
+from oldman.web.authentication import authenticate_request, request_user
 from oldman.web.components.forms import BooleanField
 from oldman.web.components.forms.models import model_field_for_column
 from oldman.web.components.forms.validators import InputRequired
@@ -384,6 +384,7 @@ class ModelAdmin:
         another service) is still refused, whatever its roles grant.
         """
         superuser_only = self.require_superuser or bool(getattr(self.site, "require_superuser", False))
+        await authenticate_request(request)
         if not has_admin_permission(request, require_superuser=superuser_only):
             return False
         return superuser_only or await has_perm(request, self.permission(action), db_manager=getattr(self.site, "db_manager", None))

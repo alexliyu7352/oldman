@@ -5,7 +5,7 @@ from oldman_server import Request
 
 from oldman.i18n import gettext
 from oldman.utils.decorators import method_adaptor
-from oldman.web.authentication import exempt_from_csrf
+from oldman.web.authentication import authenticate_request, exempt_from_csrf
 from oldman.web.exceptions import CSRFFailure
 
 
@@ -18,7 +18,8 @@ def enforce_csrf(csrf_manager, request: Request) -> None:
 
     A request that authenticated with a credential the browser does not attach on its own
     — a bearer token, an API key header — cannot have been forged cross-site and is let
-    through; one riding on a signed-in browser session never is.
+    through; one riding on a signed-in browser session never is. The caller has asked who is
+    calling before this.
     """
     if exempt_from_csrf(request):
         return
@@ -49,6 +50,7 @@ def _csrf_protect():
         async def wrapper(view, request: Request, *args, **kwargs):
             csrf_manager = request.app.ctx.csrf
 
+            await authenticate_request(request)
             enforce_csrf(csrf_manager, request)
             if view is None:
                 return await func(request, *args, **kwargs)

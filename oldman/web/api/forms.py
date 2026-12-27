@@ -16,7 +16,7 @@ from oldman.i18n import LazyTranslation
 from oldman.web.api.actions import CloseModalAction, FeedbackAction, RedirectAction, ReloadTableAction, ResponseAction
 from oldman.web.api.enums import ApiErrorCode
 from oldman.web.api.responses import DefaultApiFormResponse
-from oldman.web.request import request_accepts_json
+from oldman.web.request import request_accepts_json, request_header
 
 # oldman.web.response builds on the payload types of this package, so the response constructors are
 # imported where they are used to keep the package importable in either order.
@@ -32,7 +32,7 @@ def accepts_json_form_response(request: Any) -> bool:
 
 def accepts_html_form_response(request: Any) -> bool:
     """A fragment consumer (Turbo, fetch) asks for HTML and not for JSON."""
-    accept = str((getattr(request, "headers", {}) or {}).get("accept", "")).lower()
+    accept = str(request_header(request, "accept") or "").lower()
     return "text/html" in accept and not accepts_json_form_response(request)
 
 

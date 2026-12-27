@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+from functools import lru_cache
 from typing import Any
 
 import oldman.conf as conf
@@ -11,6 +12,7 @@ from oldman.web.authentication.base import Authentication
 IP_ALLOWLIST_METHOD = "ip_allowlist"
 
 
+@lru_cache(maxsize=1024)
 def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     """An address as the server reports it, plain or IPv6 in brackets; a socket path or a proxy's obfuscated name is None."""
     if text.startswith("[") and text.endswith("]"):
@@ -52,16 +54,19 @@ class IPAllowlistAuthentication:
         entries = conf.settings.web.auth.ip_allowlist
         if not entries:
             raise ValueError("web.auth.authenticators lists 'ip_allowlist' but web.auth.ip_allowlist is empty")
-        self._entries = tuple((caller, tuple(ipaddress.ip_network(network) for network in networks)) for caller, networks in entries.items())
+        self._entries = tuple(
+            (tuple(ipaddress.ip_network(network) for network in networks), Authentication(method=self.name, caller=caller, ambient=True))
+            for caller, networks in entries.items()
+        )
 
-    async def authenticate(self, request: Any) -> Authentication | None:
+    def authenticate(self, request: Any) -> Authentication | None:
         peer = _address(str(getattr(request, "ip", None) or ""))
         client = _address(request.client_ip)
         if peer is None or client is None:
             return None
-        for caller, networks in self._entries:
+        for networks, authentication in self._entries:
             if any(peer in network for network in networks) and any(client in network for network in networks):
-                return Authentication(method=self.name, caller=caller, ambient=True)
+                return authentication
         return None
 
 

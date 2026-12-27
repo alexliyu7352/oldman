@@ -45,7 +45,7 @@ Members:
 value · defined in `oldman.web.auth.decorators`
 
 ```python
-api_login_required = method_adaptor(_api_login_required)
+api_login_required = optional_arguments(_api_login_required)
 ```
 
 ## `authenticate_credentials`
@@ -63,7 +63,7 @@ Return the User a sign-in credential belongs to, asking the configured login bac
 value · defined in `oldman.web.auth.decorators`
 
 ```python
-authenticated_by = method_adaptor(_authenticated_by)
+authenticated_by = optional_arguments(_authenticated_by)
 ```
 
 ## `authenticated_session`
@@ -159,7 +159,7 @@ Back to the login page with the error code and the pending next URL (the page re
 value · defined in `oldman.web.auth.decorators`
 
 ```python
-login_required = method_adaptor(_login_required)
+login_required = optional_arguments(_login_required)
 ```
 
 ## `login_settings`
@@ -451,7 +451,7 @@ SIGN_IN_AGAIN_DELAY_MS = 1500
 value · defined in `oldman.web.auth.decorators`
 
 ```python
-staff_required = method_adaptor(_staff_required)
+staff_required = optional_arguments(_staff_required)
 ```
 
 ## `superuser_required`
@@ -459,7 +459,7 @@ staff_required = method_adaptor(_staff_required)
 value · defined in `oldman.web.auth.decorators`
 
 ```python
-superuser_required = method_adaptor(_superuser_required)
+superuser_required = optional_arguments(_superuser_required)
 ```
 
 ## `TokenFlow`

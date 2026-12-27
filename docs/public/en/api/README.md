@@ -42,10 +42,10 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.tasks.distributed`](oldman.tasks.distributed.md) | 2 | Native task declaration and scheduling objects for the configured process. |
 | [`oldman.testing`](oldman.testing.md) | 55 | Local verification tools for real browsers, process trees, and PNG evidence. |
 | [`oldman.utils`](oldman.utils.md) | 14 | @author:alex |
-| [`oldman.web`](oldman.web.md) | 26 | What oldman adds to the server for applications: class views, route registration, the action protocol, templates. |
+| [`oldman.web`](oldman.web.md) | 28 | What oldman adds to the server for applications: class views, route registration, the action protocol, templates. |
 | [`oldman.web.api`](oldman.web.api.md) | 24 | Public browser response protocol. |
 | [`oldman.web.auth`](oldman.web.auth.md) | 69 | Public Web authentication adapters. |
-| [`oldman.web.authentication`](oldman.web.authentication.md) | 39 | Request authentication: who is calling, and how they proved it. |
+| [`oldman.web.authentication`](oldman.web.authentication.md) | 41 | Request authentication: who is calling, and how they proved it. |
 | [`oldman.web.components`](oldman.web.components.md) | 4 | @author:alex |
 | [`oldman.web.components.charts`](oldman.web.components.charts.md) | 11 | Backend Chart component entry point. |
 | [`oldman.web.components.forms`](oldman.web.components.forms.md) | 139 | Backend Form component package entry point. |

@@ -259,7 +259,7 @@ dashboard 的路径来自[账户页面地址](configuration.md#账户页面地�
 
 ## 请求认证：request.ctx.user
 
-服务开启了 Session，或在 `web.auth.authenticators` 里列了认证方式时，每个请求进入视图之前都会经过一条认证流水线，结果放在两个固定位置，不论请求凭什么认证：
+服务开启了 Session，或在 `web.auth.authenticators` 里列了认证方式时，“谁在请求”的答案放在两个固定位置，不论请求凭什么认证：
 
 - `request.ctx.user`：已登录用户的快照（`id`、`username`、`display_name`、`is_staff`、`is_superuser`、`role_ids`，`is_authenticated` 为真），或匿名用户（`is_authenticated` 为假，所有权限标志都为假）。它是认证那一刻的快照，不是数据库行，读它不查库；需要完整的 User 时按 `id` 自己查。
 - `request.ctx.auth`：认出这个请求的方式（`method`，例如 `"session"`），匿名时为 `None`。
@@ -271,7 +271,30 @@ async def me(request: Request):
     return json({"id": request.ctx.user.id, "via": request.ctx.auth.method})
 ```
 
-流水线按 `web.auth.authenticators` 的顺序逐个尝试，第一个认出凭据的说了算，都认不出就是匿名。不设置时，开启了 Session 就只用 `session`，否则什么都不用：没有流水线，也没有 `request.ctx.user` 和 `request.ctx.auth`，读它们会报 `AttributeError`；列出 `session` 却没有开启 Session 会在启动时报错。项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `async authenticate(request)`，认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。
+认证方式按 `web.auth.authenticators` 的顺序逐个尝试，第一个认出凭据的说了算，都认不出就是匿名。不设置时，开启了 Session 就只用 `session`，否则什么都不用；列出 `session` 却没有开启 Session 会在启动时报错。
+
+**有人问才去认。** 除了 `session`，其他方式不会在每个请求上先跑一遍，而是等接口来问，一个请求只认一次。框架里需要知道“谁在请求”的地方都会自己问：[权限入口](#权限入口)的装饰器、`HTTPMethodView`、`has_perm`、CSRF 校验、MCP 路由、登录和账户页、内置 Admin。所以加了权限检查的接口什么都不用写；没加的公开接口不为认证付出任何开销，但也要分清 `request.ctx.user` 有没有：
+
+| 服务 | 公开接口（没有任何权限检查）里的 `request.ctx.user` |
+| --- | --- |
+| 开启了 Session | 每个请求都有：已登录的 session 用户，否则是匿名用户 |
+| 没开 Session | 没有。读它会报 `AttributeError`，不会悄悄当成匿名 |
+
+公开接口也想知道是谁来了（例如带了 key 的人看到更多内容），先问一句，之后 `request.ctx.user` 和 `request.ctx.auth` 一定有值，没人认得出就是匿名和 `None`：
+
+```python
+from oldman.web.authentication import authenticate_request
+
+
+@router.get("/channels", name="channels")
+async def channels(request: Request):
+    auth = await authenticate_request(request)
+    return json({"caller": auth.caller if auth else None, "signed_in": request.ctx.user.is_authenticated})
+```
+
+Session 和其他方式同时启用时也一样：公开接口没问之前，`request.ctx.user` 只反映 session，带 Bearer 令牌来的用户在那里还是匿名。
+
+项目自己的认证方式写类的导入路径，这个类无参构造，提供 `name` 和 `authenticate(request)`（普通函数或 `async def` 都可以，不需要等待就写普通函数），认出凭据时返回 `oldman.web.authentication.Authentication`，认不出返回 `None`（不要在这里回应请求，拒绝与否是权限层的事）。
 
 ```yaml
 web:
@@ -437,7 +460,7 @@ async def internal_metrics(request: Request):
 
 ## 权限入口
 
-从 `oldman.web.auth` 导入，全部只读 `request.ctx.user`：
+从 `oldman.web.auth` 导入。它们先认出请求者，再决定放行还是拒绝，放行后视图里一定有 `request.ctx.user` 和 `request.ctx.auth`：
 
 | 装饰器 | 检查 |
 | --- | --- |
@@ -455,7 +478,7 @@ async def internal_metrics(request: Request):
 
 对象级权限仍由业务查询保证。不能因为用户已登录，就信任 URL 中任何记录 ID。ExampleProject 教程采用所有登录用户共用的项目数据，不暗示已实现个人或租户隔离；添加私有业务时，应在列表和保存/删除对象查询中同时限定访问范围，而不是只隐藏操作按钮。
 
-`HTTPMethodView` 从 `oldman.web` 导入，是服务器同名类（见[类视图](../oldman-server/blueprints-and-views.md#类视图)）的子类，在 `before_dispatch` 里加了登录协议与权限钩子：`require_authenticated` 为真时未登录走登录协议（401 或跳登录页），之后异步 `check_permission(request, *, method_name, route_kwargs)` 返回 `(allowed, message)`，拒绝时 403；`require_authenticated` 默认关闭、`check_permission` 默认允许，此时行为与服务器的原类相同。可使用 `as_view()` 注册。`check_permission` 在解析参数、打开数据库会话之前执行，放不查数据就能判断的规则：要 staff 就看 `request_user(request).is_staff`，要权限就 `await has_perm(...)`。Table、Chart 与 Select 的基类默认只要求登录，staff 或权限由端点自己加，组件里还有哪几层见[数据组件的权限分层](permissions.md#数据组件的权限分层)；内置 Admin 的表格把它的准入与模型权限写在 `check_permission`。直接调用实例 `get()` 不经过 `dispatch_request()` 的登录与 `check_permission` 检查，因此应用应使用 `as_view()`，或像内置 Admin 那样调用 `dispatch_request()`。
+`HTTPMethodView` 从 `oldman.web` 导入，是服务器同名类（见[类视图](../oldman-server/blueprints-and-views.md#类视图)）的子类，在 `before_dispatch` 里加了登录协议与权限钩子：先认出请求者，所以方法和钩子里一定有 `request.ctx.user`；`require_authenticated` 为真时未登录走登录协议（401 或跳登录页），之后异步 `check_permission(request, *, method_name, route_kwargs)` 返回 `(allowed, message)`，拒绝时 403；`require_authenticated` 默认关闭、`check_permission` 默认允许，此时行为与服务器的原类相同。可使用 `as_view()` 注册。`check_permission` 在解析参数、打开数据库会话之前执行，放不查数据就能判断的规则：要 staff 就看 `request_user(request).is_staff`，要权限就 `await has_perm(...)`。Table、Chart 与 Select 的基类默认只要求登录，staff 或权限由端点自己加，组件里还有哪几层见[数据组件的权限分层](permissions.md#数据组件的权限分层)；内置 Admin 的表格把它的准入与模型权限写在 `check_permission`。直接调用实例 `get()` 不经过 `dispatch_request()` 的登录与 `check_permission` 检查，因此应用应使用 `as_view()`，或像内置 Admin 那样调用 `dispatch_request()`。
 
 ## CSRF
 

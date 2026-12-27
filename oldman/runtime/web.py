@@ -164,11 +164,12 @@ class WebApplication(BaseApplication):
                 self._app,
                 session_model=self.SESSION_MODEL,
             )
-        # Right behind the Session middleware, whose session the session method reads. Without
-        # a session and without another method listed there is nobody to recognize: nothing runs.
+        # Right behind the Session middleware, whose user it puts on every request. The other
+        # methods wait until somebody asks them; without a method listed nothing is installed.
         install_authentication(
             self._app,
             resolve_authenticators(settings.web.auth.authenticators, session_enabled=settings.web.session.enabled),
+            session_enabled=settings.web.session.enabled,
         )
         # Sign-in resolves these on demand; building them now reports a misnamed backend at
         # startup instead of at the first login.

@@ -36,14 +36,28 @@ def iter_args(args: object) -> list[tuple[str, object]]:
     return [(key, first_arg_value(value)) for key, value in items()]
 
 
+def request_header(request: Any, name: str) -> str | None:
+    """One header of a request, or None; also for a request built by hand that has no headers.
+
+    不要写成 ``request.headers or {}``：判断一次真假，服务器就要把全部请求头复制一遍。
+    """
+    headers = getattr(request, "headers", None)
+    return None if headers is None else headers.get(name)
+
+
 def bearer_credential(request: Any) -> str | None:
-    """The token of an ``Authorization: Bearer`` header, or None.
+    """The token of the request's ``Authorization: Bearer`` header, or None."""
+    value = request_header(request, "authorization")
+    return None if value is None else bearer_token(value)
+
+
+def bearer_token(authorization: str) -> str | None:
+    """The token of one ``Authorization`` header value, or None when its scheme is not Bearer.
 
     头部由服务器的 ``parse_credentials`` 解析（方案名不分大小写）。不用 ``request.token``：它还接受 ``Token`` 方案和不带方案的裸值，
     oldman 只认 Bearer。
     """
-    headers = getattr(request, "headers", None) or {}
-    scheme, token = parse_credentials(headers.get("authorization"), ("Bearer",))
+    scheme, token = parse_credentials(authorization, ("Bearer",))
     return token if scheme == "Bearer" else None
 
 
@@ -53,8 +67,7 @@ def basic_credentials(request: Any) -> tuple[str, str] | None:
     解析与解码都是服务器的（``parse_credentials`` 与 ``Credentials``，RFC 7617）：方案名不分大小写，值必须是 UTF-8 文本的合法 base64，
     在第一个冒号处分开，所以密码里可以有冒号。任何格式不对都得到 None 而不是报错：读不懂的凭据认不出任何人。
     """
-    headers = getattr(request, "headers", None) or {}
-    scheme, encoded = parse_credentials(headers.get("authorization"), ("Basic",))
+    scheme, encoded = parse_credentials(request_header(request, "authorization"), ("Basic",))
     if scheme != "Basic" or encoded is None:
         return None
     try:
@@ -73,22 +86,23 @@ def request_sends_json(request: Any) -> bool:
 
     The server's ``request.json`` parses the body the moment it is read, so ask this first.
     """
-    content_type = str((getattr(request, "headers", None) or {}).get("content-type", "")).partition(";")[0].strip().lower()
+    content_type = str(request_header(request, "content-type") or "").partition(";")[0].strip().lower()
     return content_type == "application/json" or content_type.endswith("+json")
 
 
 def request_accepts_json(request: Request) -> bool:
     """Return whether the request Accept header includes JSON."""
-    accept = str((getattr(request, "headers", {}) or {}).get("accept", "")).lower()
-    return "application/json" in accept
+    return "application/json" in str(request_header(request, "accept") or "").lower()
 
 
 __all__ = [
     "basic_credentials",
     "bearer_credential",
+    "bearer_token",
     "first_arg_value",
     "get_arg",
     "iter_args",
     "request_accepts_json",
+    "request_header",
     "request_sends_json",
 ]

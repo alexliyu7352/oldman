@@ -36,6 +36,7 @@ from oldman.providers.redis import redis_key
 from oldman.web.auth.flows import PageRenderer, resolve_page_renderer, session_is_authenticated
 from oldman.web.auth.forms import UserPasswordForm
 from oldman.web.auth.session import revoke_user_logins
+from oldman.web.authentication import authenticate_request
 from oldman.web.components.forms import EmailField, TailwindForm
 from oldman.web.components.forms.validators import DataRequired
 from oldman.web.i18n.paths import localized_path, path_in_language
@@ -252,6 +253,7 @@ class PasswordResetFlow:
 
         @add_csrf_token()
         async def request_page(request: Any):
+            await authenticate_request(request)
             if self.home_path is not None and is_authenticated(request):
                 return redirect(localized_path(request, self.home_path))
             return await page(request, "request", form=PasswordResetRequestForm(request=request), action=localized_path(request, self.request_path))

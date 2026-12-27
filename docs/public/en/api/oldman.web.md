@@ -287,7 +287,17 @@ function · defined in `oldman.web.request`
 def bearer_credential(request: Any) -> str | None
 ```
 
-The token of an ``Authorization: Bearer`` header, or None.
+The token of the request's ``Authorization: Bearer`` header, or None.
+
+### `bearer_token`
+
+function · defined in `oldman.web.request`
+
+```python
+def bearer_token(authorization: str) -> str | None
+```
+
+The token of one ``Authorization`` header value, or None when its scheme is not Bearer.
 
 ### `first_arg_value`
 
@@ -308,6 +318,16 @@ def iter_args(args: object) -> list[tuple[str, object]]
 ```
 
 Walk request args as single-valued pairs.
+
+### `request_header`
+
+function · defined in `oldman.web.request`
+
+```python
+def request_header(request: Any, name: str) -> str | None
+```
+
+One header of a request, or None; also for a request built by hand that has no headers.
 
 ### `request_sends_json`
 

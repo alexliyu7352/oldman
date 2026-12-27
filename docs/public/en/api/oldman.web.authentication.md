@@ -91,7 +91,17 @@ APIKeyAuthentication() -> None
 
 Members:
 
-- `async def authenticate(request: Any) -> Authentication | None`
+- `def authenticate(request: Any) -> Authentication | None`
+
+## `authenticate_request`
+
+function · defined in `oldman.web.authentication.pipeline`
+
+```python
+async def authenticate_request(request: Any) -> Authentication | None
+```
+
+Ask who is calling, once per request; ``request.ctx.user`` and ``request.ctx.auth`` are set from here on.
 
 ## `Authentication`
 
@@ -124,7 +134,7 @@ One way of recognizing a request's credential.
 Members:
 
 - `name: str`
-- `async def authenticate(request: Any) -> Authentication | None`
+- `def authenticate(request: Any) -> Authentication | None | Awaitable[Authentication | None]`
 
 ## `BUILTIN_AUTHENTICATORS`
 
@@ -192,17 +202,17 @@ HTTPBasicAuthentication() -> None
 
 Members:
 
-- `async def authenticate(request: Any) -> Authentication | None`
+- `def authenticate(request: Any) -> Authentication | None`
 
 ## `install_authentication`
 
 function · defined in `oldman.web.authentication.pipeline`
 
 ```python
-def install_authentication(app: Any, authenticators: Sequence[Authenticator]) -> None
+def install_authentication(app: Any, authenticators: Sequence[Authenticator], *, session_enabled: bool) -> None
 ```
 
-Record ``request.ctx.user`` and ``request.ctx.auth`` before any handler runs.
+Give an application its methods; with sessions on, every request also gets its session's user.
 
 ## `IP_ALLOWLIST_METHOD`
 
@@ -230,7 +240,7 @@ IPAllowlistAuthentication() -> None
 
 Members:
 
-- `async def authenticate(request: Any) -> Authentication | None`
+- `def authenticate(request: Any) -> Authentication | None`
 
 ## `issue_access_token`
 
@@ -290,6 +300,16 @@ def read_access_token(token: str) -> Mapping[str, Any] | None
 
 The claims of a valid access token, or None for anything else.
 
+## `recognize`
+
+function · defined in `oldman.web.authentication.pipeline`
+
+```python
+def recognize(request: Any) -> Authentication | None | Awaitable[Authentication | None]
+```
+
+Who this request proves to be, or an awaitable of it when a method has to wait.
+
 ## `record_authentication`
 
 function · defined in `oldman.web.authentication.base`
@@ -333,7 +353,7 @@ function · defined in `oldman.web.authentication.base`
 def request_user(request: Any) -> RequestUser | AnonymousUser
 ```
 
-The user the authentication pipeline recorded for this request.
+The user recorded for this request, by the session or by whoever asked who is calling.
 
 ## `RequestUser`
 
@@ -452,7 +472,7 @@ The signed-in browser session, if the request has one.
 
 Members:
 
-- `async def authenticate(request: Any) -> Authentication | None`
+- `def authenticate(request: Any) -> Authentication | None`
 
 ## `user_from_access_token`
 

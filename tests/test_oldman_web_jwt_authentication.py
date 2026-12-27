@@ -195,7 +195,7 @@ class AccessTokenRequestTest(JWTSettingsTestCase):
         from oldman.web.security.csrf import StatelessCSRFManager, csrf_protect
 
         app = OldmanServer(name)
-        install_authentication(app, (JWTAuthentication(),))
+        install_authentication(app, (JWTAuthentication(),), session_enabled=False)
         # A manager with no key: requests exempt from CSRF never reach it, others fail on the missing token.
         app.ctx.csrf = StatelessCSRFManager()
 
@@ -243,7 +243,7 @@ class AccessTokenRequestTest(JWTSettingsTestCase):
         from oldman.web.security.csrf import StatelessCSRFManager
 
         app = OldmanServer("access_token_global_csrf")
-        install_authentication(app, (JWTAuthentication(),))
+        install_authentication(app, (JWTAuthentication(),), session_enabled=False)
         manager = StatelessCSRFManager()
         app.ctx.csrf = manager
         manager.register_enforcement(app)
