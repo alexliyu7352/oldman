@@ -143,6 +143,44 @@ After one `GET /` has been handled, `order` contains `request outer`, `request f
 
 A request that matches no route (404, 405) also goes through the middleware of the application: request middleware runs as usual, and the response that the error handler produces then goes through response middleware. When the application above handles `GET /missing`, `order` has the same order, only without `handler`.
 
+### Run only when needed
+
+Some middleware, such as session middleware, concerns only part of the requests. With `needs_cookie` and `needs_ctx`, the framework does not call it when a request has no use for it:
+
+```python
+from oldman_server import OldmanServer
+from oldman_server.response import text
+
+app = OldmanServer("shop")
+SESSIONS = {"abc": {"user": "alice"}}
+
+@app.on_request(needs_cookie="session_id")
+async def load_session(request):
+    session = SESSIONS.get(request.cookies.get("session_id"))
+    if session is not None:
+        request.ctx.session = session
+
+@app.on_response(needs_ctx="session")
+async def mark_private(request, response):
+    response.headers["cache-control"] = "private"
+
+@app.get("/")
+async def index(request):
+    session = getattr(request.ctx, "session", None)
+    return text(session["user"] if session else "visitor")
+```
+
+A request for `/` without a cookie returns `visitor`, and neither middleware function runs. With `Cookie: session_id=abc` it returns `alice`, and the response carries `cache-control: private`.
+
+- `needs_cookie` is for request middleware: it is not called when the request has no cookie with this name.
+- `needs_ctx` is for response middleware: it is not called when nobody has set this attribute of `request.ctx` by the time its turn comes. An attribute set in the handler counts too.
+
+They only save calls, so the middleware must still check for itself. It is also called when the `Cookie` header contains the name somewhere else, inside a value or as part of a longer name. A cookie that `request.cookies.get()` can find is never missed.
+
+Give `needs_cookie` the name that the client sends. `request.cookies.session_id` reads the cookie named `session-id`, so the matching form is `needs_cookie="session-id"`.
+
+`app.middleware()`, `app.register_middleware()`, and the methods of the same names on blueprints and blueprint groups all accept these two parameters. They cannot be used when the request class changes where cookies come from or defines `ctx` itself. Middleware that is not called does not send the `http.middleware.before` and `http.middleware.after` signals either.
+
 ### Exceptions in middleware
 
 An exception raised by request middleware goes to the error handler, just like one raised by a handler. An exception raised by response middleware also goes to the error handler, and the response that the error handler produces is sent. That response does not go through response middleware again. See [exceptions, error handling, and logging](errors-and-logging.md#exceptions-in-response-middleware).
@@ -463,4 +501,4 @@ Work that must not be lost even when the process is forcibly killed belongs in a
 
 When `add_task()` is called before the application runs, it returns None, and the task starts in each server process after it starts serving (at `after_server_start`). In this case it cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
 
-<!-- source: zh/oldman-server/middleware-and-listeners.md @ 6fc33835 -->
+<!-- source: zh/oldman-server/middleware-and-listeners.md @ a955d641 -->

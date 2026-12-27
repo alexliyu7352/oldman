@@ -35,7 +35,9 @@ async def me(request):
 | `CORS_EXPOSE_HEADERS` | Not set | `Access-Control-Expose-Headers`: the response headers that the page can read |
 | `CORS_MAX_AGE` | `600` | `Access-Control-Max-Age` (in seconds) in preflight answers. The browser sends no further preflight during this time. `0` omits it |
 
-Settings can be written as environment variables, such as `OLDMAN_SERVER_CORS_ORIGINS=https://app.example` (see [Application and configuration](application.md)). `"*"` sends `Access-Control-Allow-Origin: *` on every response and adds no `Vary`.
+Settings can be written as environment variables, such as `OLDMAN_SERVER_CORS_ORIGINS=https://app.example` (see [Application and configuration](application.md)). `"*"` sends `Access-Control-Allow-Origin: *` on every response and adds no `Vary`. These settings are read once at startup, and changing them while the service runs has no effect.
+
+With CORS on, the server handles about 2–5% fewer requests per second (measured with very small JSON responses, where every request carries `Origin`). If a reverse proxy is in front, it can add these headers instead, and CORS can stay off here. Do not let both add them: the response then carries duplicate headers, and browsers reject it.
 
 ### Requests with credentials
 
@@ -89,4 +91,4 @@ For a request that is not simple (such as a `POST` with JSON, or a request with 
 - With route-level policies, the answer uses the policy of the route that `Access-Control-Request-Method` would reach. When no route is found, the request is handled as an ordinary request.
 - When the origin is not allowed, or the route has `cors=False`, the preflight is handled as an ordinary `OPTIONS` request (middleware and routing as usual), and the automatic OPTIONS handling of a higher-level framework answers as before.
 
-<!-- source: zh/oldman-server/cors.md @ c6d10751 -->
+<!-- source: zh/oldman-server/cors.md @ a955d641 -->

@@ -92,6 +92,8 @@ When several middleware functions are registered at the same location, they foll
 
 The framework's own middleware demonstrates this mechanism. Session registers middleware to open and save sessions in `oldman/web/session/__init__.py`. Only a request with a session cookie makes it read Redis, and it returns 503 directly if that fails. Settings control its installation. Do not register it again in service classes.
 
+These two are registered with conditions (`needs_cookie`, `needs_ctx`). When a request has no session cookie and nothing uses the session, the server does not call them at all, so such a visitor costs almost nothing for Session. Your own middleware can be registered the same way when it concerns only part of the requests; see [Run only when needed](../oldman-server/middleware-and-listeners.md#run-only-when-needed).
+
 ### Worked out on the first reading: the values on request.ctx
 
 The language of a request (`locale`, `translations`), its session, its user (`user`, `auth`), and its one-time messages are worked out when somebody first reads them, and then stay on that request. A request that nobody asks for them pays nothing. Code that reads them sees no difference: they are there in request middleware, views, templates, error pages, and response middleware. The language comes only from the path, query parameters, cookies, and Accept-Language, independently of sign-in; see [which language a request uses](assets.md#which-language-a-request-uses).
@@ -592,4 +594,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ d229e5cc -->
+<!-- source: zh/developers/web.md @ a955d641 -->

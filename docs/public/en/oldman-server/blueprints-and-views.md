@@ -76,6 +76,8 @@ async def home(request):
 - For `GET /admin/users/2`, the handler raises `NotFound`, which goes to the handler of the blueprint and returns `no such admin object`. `GET /admin/nothing` matches no route, so it does not belong to this blueprint, and the error handler of the application answers with the default 404.
 - A listener receives only one argument, the application. For the full description of middleware, exception handling, and listeners, see [middleware, listeners, signals, and background tasks](middleware-and-listeners.md) and [exceptions, error handling, and logging](errors-and-logging.md).
 
+These methods accept anything that can be called: a function, a method of an object (`admin.on_request(limits.check)`), a `functools.partial`, or an object with `__call__`. Every decorator returns the function itself, so they can be stacked. A listener that is registered twice runs twice.
+
 ## Blueprint groups
 
 `Blueprint.group()` puts several blueprints (or other groups) together. The `url_prefix` of the group goes in front of the prefix of each blueprint in the group, and groups can be nested. Middleware and exception handlers on a group apply to the routes of all blueprints in the group.
@@ -191,6 +193,8 @@ app.blueprint(v2)
 
 - When the original blueprint is already registered on applications, the copy is automatically registered on them too (with `with_registration=False` it is not). If the original blueprint has static routes in this situation, copying raises `OldmanServerException`.
 - The `ctx` of the new blueprint is empty. The original one is copied only with `with_ctx=True`.
+
+When a handler, middleware, or listener is a method of an object, the object is copied too. The copy of the blueprint uses its own object, so later changes to the original object do not affect it. An object that cannot be copied, for example because it holds a lock, raises `TypeError`. To share one object, write an ordinary function that refers to it.
 
 ## Static files
 
@@ -349,4 +353,4 @@ app.add_route(ReportView.as_view(), "/report-view")
 
 `GET /audit` and `GET /report-view` both get 403 without `x-role: auditor`. `POST /report-view` is not checked and gets 201.
 
-<!-- source: zh/oldman-server/blueprints-and-views.md @ c6d10751 -->
+<!-- source: zh/oldman-server/blueprints-and-views.md @ a955d641 -->
