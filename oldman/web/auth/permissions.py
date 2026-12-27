@@ -29,16 +29,18 @@ ROLES_APP_LABEL = "roles"
 
 
 async def _held_permissions(request: Any, db_manager: DatabaseManager | None = None) -> frozenset[str]:
-    """The permission names the request's roles grant, read once per request.
+    """The permission names the roles of the request's user grant, read once per request and user.
 
     Roles missing from the cache are read through `db_manager`, the process's by default: a
     service whose roles live in another database (an Admin installed on its own manager)
     passes that one.
     """
-    held = getattr(request.ctx, "permissions", None)
-    if isinstance(held, frozenset):
+    user = request_user(request)
+    # Kept with the user it belongs to: a middleware may check a permission and then put somebody else on the request.
+    known_user, held = getattr(request.ctx, "permissions", (None, frozenset()))
+    if known_user is user:
         return held
-    role_ids = request_user(request).role_ids
+    role_ids = user.role_ids
     # A service without the roles App grants nothing through roles, even to a login that another
     # service sharing the session opened with role ids; it never reads the roles store or tables.
     if role_ids and roles_installed(getattr(request, "app", None)):
@@ -51,7 +53,7 @@ async def _held_permissions(request: Any, db_manager: DatabaseManager | None = N
             raise ServiceUnavailable(gettext("The permission store is unavailable", request=request)) from exc
     else:
         held = frozenset()
-    request.ctx.permissions = held
+    request.ctx.permissions = (user, held)
     return held
 
 

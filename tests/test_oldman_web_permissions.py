@@ -56,6 +56,14 @@ class HasPermTest(unittest.TestCase):
         # The roles are looked up once per request, through the process's database unless one is given.
         store.assert_awaited_once_with((3,), db_manager=None)
 
+    def test_the_permissions_are_those_of_whoever_is_on_the_request_now(self) -> None:
+        """A supporter may view the site as a customer: once that is decided, the customer's permissions count."""
+        request = request_for(staff(3))
+        with patch(STORE, AsyncMock(return_value=frozenset({"web_perm_reports.view"}))):
+            self.assertTrue(self.check(request, Reports.view))
+            request.ctx.user = RequestUser(id=42, username="customer")
+            self.assertFalse(self.check(request, Reports.view))
+
     def test_a_superuser_holds_every_permission_without_a_lookup(self) -> None:
         with patch(STORE, AsyncMock()) as store:
             self.assertTrue(self.check(request_for(RequestUser(id=1, username="root", is_staff=True, is_superuser=True)), Reports.export))
