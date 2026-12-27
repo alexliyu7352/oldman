@@ -96,6 +96,8 @@ The framework's own middleware demonstrates this mechanism. Session registers mi
 
 Each app has exactly one Jinja environment. `WebApplication.init()` builds it before it installs messages and Session and loads the views, so you do not need to enable anything. The project template directory (`settings.web.template.dir`) comes first and the framework's shared templates follow. Rendering is asynchronous, html, htm, and xml templates are autoescaped, and `url_for` is the app's `url_for` (replaced by the version with a language prefix when `i18n.use_i18n_path` is enabled). When `web.auto_reload` is enabled, changes in the template directory also reload the service.
 
+Templates may call async functions directly, and pay nothing for being able to: only a value that really has to be awaited is awaited, and everything else runs as fast as in synchronous Jinja. The one difference is that a `{% for %}` over an async iterator reads it to its end before entering the loop, so do not loop over a source that never ends.
+
 The service's `init()` calls `super().init()` first and then gets this environment with `app_template_environment(app)` (`from oldman.web.template import app_template_environment`) to register the project's own template globals. In `init()`, the demo's [WebService](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/services/web.py) installs CSRF, notifications, `install_dashboard_templates`, and the account pages, in that order. `install_dashboard_templates` gets the environment this way and then registers the globals used by translation, bundles, and menus. Do not instantiate a Jinja Environment yourself, and do not read `app.ctx.template_environment` directly.
 
 `settings.web.template.dir` selects the project template directory. Ordinary projects use one directory, without automatically searching every installed App's `templates/`. The demo organizes business templates under templates/pages and templates/partials.
@@ -297,7 +299,7 @@ The same applies when Session and other methods are enabled together: until a pu
 A request middleware that acts on who is calling also asks first and then reads `request.ctx.user`. It may replace the answer too: the permission checks, class-based views and `has_perm` that follow go by the user written on `request.ctx.user`, and no authentication method is asked again.
 
 ```python
-from oldman.web.authentication import ANONYMOUS_USER, authenticate_request
+from oldman.web.authentication import authenticate_request, record_authentication
 
 app = self.runtime_app  # in the service's init(), after super().init()
 
@@ -306,12 +308,14 @@ app = self.runtime_app  # in the service's init(), after super().init()
 async def turn_away_suspended(request: Request):
     await authenticate_request(request)
     if request.ctx.user.id in suspended_ids:  # a set the project maintains
-        request.ctx.user = ANONYMOUS_USER
+        record_authentication(request, None)
 ```
 
-`authenticated_by` looks at `request.ctx.auth` (the method that recognized the request), not at the user. To make it refuse as well, call `record_authentication(request, None)` instead, which makes both anonymous. Such a middleware has every request recognized first, including those to public endpoints.
+`record_authentication` replaces the user (`request.ctx.user`) and how the request was authenticated (`request.ctx.auth`) together. Changing only one is not enough: `authenticated_by` and MCP endpoints look at `request.ctx.auth`, every other check at `request.ctx.user`. Always ask before replacing the answer; otherwise the result depends on which methods are enabled. Such a middleware has every request recognized first, including those to public endpoints.
 
-Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `authenticate(request)` (a plain function or `async def`; write a plain function when nothing needs awaiting), and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer.
+A project may put an object of its own, such as the user's database row, on `request.ctx.user` for its views; permissions still go by whoever the methods recognized. To tell whether somebody is signed in, read `is_authenticated` and do not write `request.ctx.user is ANONYMOUS_USER`: until a public endpoint asks, the anonymous user there is another object.
+
+Custom authenticators use class import paths. Each class takes no constructor arguments, provides `name` and `authenticate(request)` (a plain function or `async def`; write a plain function when nothing needs awaiting), and returns `oldman.web.authentication.Authentication` when it recognizes credentials, otherwise `None`. Do not respond to the request here; rejection belongs to the permission layer. `authenticated_by` admits by `name`, so when a subclass of a built-in method changes its `name`, use the new name there too.
 
 ```yaml
 web:
@@ -562,4 +566,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 03797cf0 -->
+<!-- source: zh/developers/web.md @ 4e3f2db1 -->
