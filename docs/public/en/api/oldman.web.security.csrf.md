@@ -67,7 +67,6 @@ class Payload(MsgspecModel)
 Members:
 
 - `sid: str`
-- `exp: int`
 - `url: str`
 - `browser: str | None = None`
 
@@ -84,7 +83,7 @@ Stateless CSRF token manager.
 Constructor:
 
 ```python
-StatelessCSRFManager(app: OldmanServer | None=None, secret_key: str | None=None, ttl: int | None=None, anonymous_id: str='anonymous', session_name: str='session', check_referer: bool | None=None, check_url: bool | None=None, enforce: bool | None=None, cookie_name: str | None=None)
+StatelessCSRFManager(app: OldmanServer | None=None, secret_key: str | None=None, anonymous_id: str='anonymous', session_name: str='session', check_referer: bool | None=None, check_url: bool | None=None, enforce: bool | None=None, cookie_name: str | None=None)
 ```
 
 Members:

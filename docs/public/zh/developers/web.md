@@ -546,8 +546,8 @@ from oldman.web.security.csrf import (
 - 显示表单的 GET 用 `@add_csrf_token()`，把令牌写入 `request.ctx.csrf_token`。
 - 改数据的 POST 用 `@csrf_protect()`；它会重新渲染表单时（例如校验失败）再加 `@add_csrf_token()`，否则那张表单里没有令牌，由浏览器直接提交时再送一次就是 403。
 - Oldman Form 自动输出令牌隐藏字段。手写原生表单用 `{% csrf_token %}`。
-- 缺少令牌、过期、绑定不符、来源不是本站均为 403，不取消验证来修复久置登录页。抛出的是 `oldman.web.exceptions.CSRFFailure`（`Forbidden` 的子类，原有按 `Forbidden` 处理的代码不变）；HTML 错误页显示"页面已过期，或无法确认请求来自本站，请刷新后重试"，而不是"没有权限"，JSON 响应不变。
-- CSRF 默认有效期为 `settings.web.security.csrf.ttl`，当前为 3600 秒；密钥来自统一 Web security 配置。
+- 缺少令牌、绑定不符、来源不是本站均为 403。抛出的是 `oldman.web.exceptions.CSRFFailure`（`Forbidden` 的子类，原有按 `Forbidden` 处理的代码不变）；HTML 错误页显示"页面已过期，或无法确认请求来自本站，请刷新后重试"，而不是"没有权限"，JSON 响应不变。
+- 令牌自己没有期限（和 Django 一样），随它绑定的会话或 cookie 一起失效：表单开着多久都能提交，只要登录还在。密钥来自统一 Web security 配置。
 - 令牌绑定到谁：已登录的请求绑定会话中间件记下的 SID，同一用户的另一个会话、退出后再登录都拿不到可用的旧令牌；匿名访客绑定一个只装随机 id 的 cookie（名字是 `web.security.csrf.cookie_name`，默认 `csrf_id`，和 Django 的 CSRF cookie 同理），别的访客的令牌对他无效，已登录用户的令牌拿到匿名请求上也不通过。
 - 已登录时签发的令牌还同时记下浏览器的这个 cookie（和 Django 一样，CSRF cookie 比会话活得久）。表单一直开着、期间会话结束了（过期、在别处退出、被强制下线），提交时请求已是匿名，按 cookie 比对仍能认出是同一个浏览器，于是通过 CSRF，交给视图的登录检查，页面跳到登录页（接口回 401），而不是 CSRF 错误。已登录的请求只比对 SID，所以同一浏览器重新登录后，旧令牌照样失效；别的浏览器（cookie 不同）或不带 cookie 的请求不通过。代价是：不要求登录、但加了 CSRF 保护的接口，在会话结束后仍接受同一浏览器登录时打开的表单。
 - 这个 cookie 只在请求生成过令牌（匿名或已登录）、而浏览器还没有有效 id 时发一次，由会话中间件在响应阶段按会话 cookie 的同一套策略写出（Domain、Secure、SameSite 相同，HttpOnly，Path `/`，有效期一年）；不生成令牌的请求（接口、静态文件、SSE）不发。服务端不存任何东西，匿名访客也不会因此落地 session。

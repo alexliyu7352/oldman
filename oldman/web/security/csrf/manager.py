@@ -2,7 +2,6 @@ import base64
 import hashlib
 import re
 import secrets
-import time
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlparse
@@ -26,7 +25,6 @@ from oldman.web.template_globals import template_globals
 class Payload(MsgspecModel):
     #: What the token is bound to: see StatelessCSRFManager._binding.
     sid: str
-    exp: int
     url: str
     #: For a token issued to a signed-in session, also the browser's CSRF cookie (`cookie:<id>`),
     #: which outlives the session: see StatelessCSRFManager.validate_token.
@@ -45,8 +43,10 @@ class StatelessCSRFManager:
 
     无状态 CSRF Token 管理器
 
-    Token 组成: {绑定对象, expire_time, url_hash} -> 对称加密
-    验证: 同源检查 -> 解密 -> 检查有效期 -> 检查绑定对象
+    Token 组成: {绑定对象, url_hash} -> 对称加密
+    验证: 同源检查 -> 解密 -> 检查绑定对象
+
+    令牌自己没有期限(和 Django 一样):它随绑定的会话或 cookie 一起失效,页面开得再久也能提交。
 
     绑定对象(见 _binding):已登录绑定会话中间件记下的 SID;匿名访客绑定 CSRF cookie 里的随机 id,
     这个 cookie 由会话中间件按会话 cookie 的策略写出(Session.send_cookie)。已登录时签发的 token
@@ -58,7 +58,6 @@ class StatelessCSRFManager:
         self,
         app: OldmanServer | None = None,
         secret_key: str | None = None,
-        ttl: int | None = None,
         anonymous_id: str = "anonymous",
         session_name: str = "session",
         check_referer: bool | None = None,
@@ -66,7 +65,6 @@ class StatelessCSRFManager:
         enforce: bool | None = None,
         cookie_name: str | None = None,
     ):
-        self.ttl = 3600 if ttl is None else ttl
         self.cookie_name = "csrf_id" if cookie_name is None else cookie_name
         self._cookie_name_overridden = cookie_name is not None
         self.anonymous_id = anonymous_id
@@ -75,7 +73,6 @@ class StatelessCSRFManager:
         self.check_url = False if check_url is None else check_url
         self.enforce = False if enforce is None else enforce
         self._enforce_overridden = enforce is not None
-        self._ttl_overridden = ttl is not None
         self._check_referer_overridden = check_referer is not None
         self._check_url_overridden = check_url is not None
         self.cipher: Fernet | None = None
@@ -92,8 +89,6 @@ class StatelessCSRFManager:
         if secret is None:
             security_config = conf.settings.web.security
             csrf_config = security_config.csrf
-            if not self._ttl_overridden:
-                self.ttl = csrf_config.ttl
             if not self._check_referer_overridden:
                 self.check_referer = csrf_config.check_referer
             if not self._check_url_overridden:
@@ -188,7 +183,7 @@ class StatelessCSRFManager:
 
         生成 CSRF token
 
-        Token 结构: {session_id, expire_time, url_hash} -> 加密
+        Token 结构: {绑定对象, url_hash} -> 加密
         """
         binding = self._binding(request, issue=True)
         assert binding is not None  # issue=True always yields one
@@ -198,12 +193,10 @@ class StatelessCSRFManager:
         # The page now holds a token for one visitor or one session; cache_response must not
         # serve it to anyone else.
         request.ctx.csrf_token_issued = True
-        expire_time = int(time.time()) + self.ttl
         url_hash = self._get_url_hash(request.path)
 
         payload = Payload(
             sid=binding,
-            exp=expire_time,
             url=url_hash,
             browser=browser,
         )
@@ -338,19 +331,14 @@ class StatelessCSRFManager:
         if not payload:
             return False, "Invalid token format"
 
-        # 3. 验证有效期
-        expire_time = payload.exp
-        if time.time() > expire_time:
-            return False, "Token expired"
-
-        # 4. 验证 URL（可选）
+        # 3. 验证 URL（可选）
         if self.check_url:
             url_hash = self._get_url_hash(request.path)
             token_url_hash = payload.url
             if url_hash != token_url_hash:
                 return False, "Token URL mismatch"
 
-        # 5. 验证绑定对象:已登录比对 SID,匿名比对 CSRF cookie;没有会话中间件时不绑定。
+        # 4. 验证绑定对象:已登录比对 SID,匿名比对 CSRF cookie;没有会话中间件时不绑定。
         #    已登录时签发的 token 还记着浏览器的 CSRF cookie:会话结束(过期、退出、被强制下线)后,同一个
         #    浏览器的请求以匿名身份通过,交给视图的登录检查跳登录页,而不是 CSRF 错误。已登录的请求只比对
         #    SID(浏览器绑定是 cookie:,永远不等于 session:),同一浏览器重新登录后旧 token 照样失效。

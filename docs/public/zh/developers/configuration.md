@@ -352,7 +352,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 其他安全字段包括：
 
-- `web.security.csrf.ttl`：默认 3600 秒；`check_referer` 默认 true，`check_url` 默认 false。
+- `web.security.csrf.check_referer` 默认 true，`check_url` 默认 false。
 - `web.security.csrf.cookie_name`：默认 `csrf_id`，匿名访客的 CSRF 令牌绑定的随机 id 放在这个 cookie 里（见 [Web](web.md#csrf)）；不要改成 `csrftoken`，前端找不到隐藏字段时会把那个名字的 cookie 当作令牌读。
 - `web.security.csrf.enforce`：默认 **false**。打开后框架注册一个全局中间件，对每个状态改变请求(非 GET/HEAD/OPTIONS/TRACE)校验 CSRF token，被 `@csrf_exempt` 标注的 handler 跳过。
   默认关是因为打开会波及**现在没有被保护的路由**——webhook、回调这类不靠 `web.auth.authenticators` 识别调用方的接口。

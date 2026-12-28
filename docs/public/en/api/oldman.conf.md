@@ -382,7 +382,6 @@ Stateless Web CSRF policy.
 
 Members:
 
-- `ttl: int = Field(default=3600, gt=0, description='CSRF token lifetime in seconds')`
 - `check_referer: bool = Field(default=True, description='Enforce same-origin on unsafe requests via Origin (then Referer); …`
 - `check_url: bool = Field(default=False, description='Bind each CSRF token to its request path')`
 - `enforce: bool = Field(default=False, description='Validate every unsafe-method request, exempting handlers marked c…`

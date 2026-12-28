@@ -188,7 +188,6 @@ class ProcessConfig(ConfigModel):
 class CSRFConfig(ConfigModel):
     """Stateless Web CSRF policy."""
 
-    ttl: int = Field(default=3600, gt=0, description="CSRF token lifetime in seconds")
     check_referer: bool = Field(
         default=True,
         description="Enforce same-origin on unsafe requests via Origin (then Referer); reject when both are absent",

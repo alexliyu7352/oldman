@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 import unittest
 import uuid
 from pathlib import Path
@@ -56,7 +57,7 @@ class OldmanWebCsrfDependencyTest(unittest.TestCase):
             web=WebConfig(
                 security=WebSecurityConfig(
                     secret_key=root_secret,
-                    csrf=CSRFConfig(ttl=120, check_referer=False, check_url=True),
+                    csrf=CSRFConfig(check_referer=False, check_url=True),
                 ),
             ),
         )
@@ -64,7 +65,6 @@ class OldmanWebCsrfDependencyTest(unittest.TestCase):
             manager = StatelessCSRFManager(cast(Any, app))
 
         self.assertFalse(hasattr(app.ctx, "settings"))
-        self.assertEqual(120, manager.ttl)
         self.assertFalse(manager.check_referer)
         self.assertTrue(manager.check_url)
         request = SimpleNamespace(
@@ -339,6 +339,19 @@ class SessionBoundTokenTest(unittest.IsolatedAsyncioTestCase):
         token_again, cookie_again = await self.form({"csrf_id": cookie_a})
         self.assertIsNone(cookie_again)
         self.assertEqual(200, await self.submit(token_again, {"csrf_id": cookie_a}))
+
+    async def test_a_form_left_open_for_a_day_is_still_accepted(self) -> None:
+        """Tokens ended after an hour of their own: a form open longer was a 403, and sending it again was one too."""
+        sid = await self.interface.login(SessionData(user_id=7, username="ops", is_active=True))
+        token, csrf_cookie = await self.form({"sid": sid})
+        assert csrf_cookie is not None
+        anonymous_token, anonymous_cookie = await self.form({})
+        assert anonymous_cookie is not None
+
+        tomorrow = time.time() + 24 * 3600
+        with patch("time.time", return_value=tomorrow):
+            self.assertEqual(200, await self.submit(token, {"sid": sid, "csrf_id": csrf_cookie}))
+            self.assertEqual(200, await self.submit(anonymous_token, {"csrf_id": anonymous_cookie}))
 
     async def test_a_signed_in_token_holds_only_in_its_own_session(self) -> None:
         """Tokens were bound to the user id: another session of the same user, or signing out, kept them valid."""
