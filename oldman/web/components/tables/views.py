@@ -795,8 +795,11 @@ class SQLAlchemyTableView(BaseTableView):
         for field, descending in ordering:
             query, sql_field = self.resolve_sql_field(query, field, terminal_relationship_local_key=True)
             query = query.order_by(sql_field.desc() if descending else sql_field.asc())
-        # Only for rows of the model itself: the key of a table that the query does not read would join that table to every row.
-        if self.model is None or query.column_descriptions[0]["entity"] is not self.model or (not ordering and query._order_by_clauses):
+        # Only for a query of whole model rows. The key of a table that the query does not read would join that table to
+        # every row, and a query of single columns may be grouped or distinct, where the key cannot be ordered by.
+        # A UNION has no column descriptions.
+        rows = getattr(query, "column_descriptions", None)
+        if self.model is None or not rows or rows[0]["expr"] is not self.model or (not ordering and query._order_by_clauses):
             return query
         mapper: Mapper[Any] = inspect(self.model)
         ordered = {field for field, _ in ordering}

@@ -13,7 +13,7 @@ from typing import Any, Literal, cast
 
 from jinja2 import DictLoader, Environment
 from markupsafe import Markup
-from sqlalchemy import ForeignKey, Integer, String, select
+from sqlalchemy import ForeignKey, Integer, String, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, aliased, mapped_column, relationship
 
 from oldman.web.api.enums import ApiErrorCode
@@ -813,6 +813,14 @@ class TableStructuredDataTest(unittest.TestCase):
         other = aliased(Item, name="other")
         self.assertNotIn("table_order_item,", str(select(other)))
         self.assertEqual("", order_by(select(other)), "the table itself is not in this query")
+        for summary in (
+            select(Item.name).distinct(),
+            select(Item.name, func.count()).group_by(Item.name),
+            select(Item.__table__.c.name),
+            select(Item.name).union_all(select(Item.name)),
+        ):
+            with self.subTest(query=str(summary)):
+                self.assertEqual("", order_by(summary), "a key that is not among the selected columns")
 
     def test_structured_rows_are_ordered_by_every_field(self) -> None:
         class Rows(BaseTableView):
