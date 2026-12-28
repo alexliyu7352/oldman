@@ -47,7 +47,7 @@ def existing_context(request: Any) -> Any:
     """``request.ctx`` if somebody has already put something there, else None; looking does not make one.
 
     没有 ``ctx`` 就没有人写过什么。只为了看一眼就读 ``request.ctx`` 会当场建立一个，比查请求头还贵，
-    而没带凭据的请求多半只为得到 401。oldman-server 有了公开的查法之后，``_ctx`` 换成那个。
+    而没带凭据的请求多半只为得到 401。公开的 ``has_ctx`` 是 Python 的 property，每次多一层调用，这里每个被拒绝的请求都要走，所以看 ``_ctx``。
     """
     return request._ctx if isinstance(request, Request) else getattr(request, "ctx", None)
 
