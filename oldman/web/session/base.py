@@ -280,6 +280,8 @@ def attached_session(request: Any) -> Any:
     看一眼不算读过：不会为访客新建空会话，回应时也不必比较它有没有改动。要读写会话内容，用 ``request.ctx.session``。
     """
     ctx = existing_context(request)
+    if ctx is None and isinstance(request, Request) and request.headers.get("cookie") is None:
+        return None  # nobody has put a session here, and no cookie came that could name a stored one
     written = {} if ctx is None else vars(ctx)
     session = written.get("session")
     if session is not None:

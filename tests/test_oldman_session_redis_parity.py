@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import msgspec
 from oldman_server import OldmanServer, Request
-from oldman_server.response import BaseHTTPResponse, empty, text
+from oldman_server.response import BaseHTTPResponse, empty, json, text
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings, RedisConfig
@@ -23,6 +23,8 @@ from oldman.providers.redis import RedisClientRegistry
 from oldman.serializers import MsgspecModel
 from oldman.web.auth import login_required
 from oldman.web.authentication import SessionAuthentication, authenticate_request, install_authentication
+from oldman.web.authentication.pipeline import recognize
+from oldman.web.request import existing_context
 from oldman.web.session import DefaultSessionInterface, Session, SessionData, get_session_data
 from tests.redis_support import RedisProcess, require_redis_server
 
@@ -303,6 +305,23 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 answers = [(await app.async_test_client.get("/mine", headers={"cookie": cookie}))[1].text for cookie in (member, visitor)]
                 self.assertEqual((["mia", "visitor"], True), (answers, seen[0]))
                 self.assertIn(seen[1], (None, ""))
+
+    async def test_a_request_without_a_cookie_is_not_searched_for_a_session(self) -> None:
+        """Programs send none: asking whether a session is signed in reads nothing further and leaves nothing on the request."""
+        app = OldmanServer("no_cookie_no_session")
+        self.addCleanup(OldmanServer.unregister_app, app)
+        Session(app, self.interface)
+        install_authentication(app, (SessionAuthentication(),), session_enabled=True)
+
+        @app.get("/who")
+        async def who(request):
+            found = recognize(request)
+            return json([found is not None, request.parsed_cookies is not None, existing_context(request) is None])
+
+        _request, program = await app.async_test_client.get("/who")
+        _request, visitor = await app.async_test_client.get("/who", headers={"cookie": "theme=dark"})
+
+        self.assertEqual([[False, False, True], [False, True, True]], [program.json, visitor.json])
 
     async def test_after_signing_out_the_same_request_belongs_to_nobody(self) -> None:
         app = OldmanServer("signed_out_in_the_request")
