@@ -122,6 +122,7 @@ Taskiq Worker/Scheduler 另见[任务部署与停止](distributed-tasks.md#7-停
 - 一条长连接占一个文件描述符，一个 worker 能开着的连接数约为进程软上限（`ulimit -n`）的九成，满了之后新连接要排队，日志里有警告。systemd 服务的软上限默认是 1024，长连接多时在单元里用 `LimitNOFILE=` 调高；`/etc/security/limits.conf` 只对登录后启动的程序有效，对 systemd 系统服务无效。见[文件描述符](../oldman-server/native-host.md#文件描述符)。
 - WebSocket 路径还要正确转发 Upgrade。SSE 与 WebSocket 不是同一种代理协议。
 - 静态目录可以公开；附件目录不能一概公开。框架默认 media 路由不替你验证下载权限，私有附件应使用受保护视图。
+- 上传的文件默认照服务的 umask 决定权限，由 nginx 直接发送媒体目录时，nginx 的账号要读得到文件、进得了每一层目录；不想让本机其他账号读的附件，给它的存储写 `file_mode: 0o600`。见[文件的权限](../developers/storage.md#文件的权限)。
 
 框架不会根据一份代理示例自动验证你的公网边界。上线前从实际外网路径验证登录、Cookie、上传、SSE/WS，而不只在服务器 curl 回环地址。
 

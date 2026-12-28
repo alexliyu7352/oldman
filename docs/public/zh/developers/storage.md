@@ -26,7 +26,29 @@ WebApplication/SimpleApplication 初始化时已调用 storages.init_app，业�
 
 default_storage 和 media_storage 当前都指向 default alias；media_storage 不是自动跟随 web.media.storage 的解析器。需要其他 alias 就用 storages.using，避免从对象名猜配置关联。
 
-FileSystemStorage(location, alias=None, chunk_size=262144) 的相对 location 按项目根解析。文件分块读写，保存先写临时文件再发布最终名称；不覆盖模式下同名另取名称，必须使用 save 的返回值。InMemoryStorage 使用同样接口，但数据只在本进程、无容量上限、重启丢失，不适合作为多个 worker 共用的持久存储。
+FileSystemStorage(location, alias=None, chunk_size=262144, file_mode=None) 的相对 location 按项目根解析。文件分块读写，保存先写临时文件再发布最终名称；不覆盖模式下同名另取名称，必须使用 save 的返回值。InMemoryStorage 使用同样接口，但数据只在本进程、无容量上限、重启丢失，不适合作为多个 worker 共用的持久存储。
+
+### 文件的权限
+
+存下来的文件默认照进程的 umask，和直接写文件一样：umask 是 0022 时得到 0644，nginx 或别的账号读得到。要固定权限，在这个 alias 的 options 里写 `file_mode`，按八进制写，不受 umask 影响：
+
+```yaml
+storages:
+  default:
+    backend: oldman.storage.backends.filesystem.FileSystemStorage
+    options:
+      location: media
+  attachments:
+    backend: oldman.storage.backends.filesystem.FileSystemStorage
+    options:
+      location: attachments
+      file_mode: 0o600
+```
+
+- 可以写成 `0o600`、`"0o600"` 或 `"600"`。不加引号的 `644` 在 YAML 里是十进制，会报错。
+- 覆盖已有文件时，新文件用这个 alias 的权限，不保留旧文件的。
+- 新建的子目录总是照 umask，没有选项。umask 是 0077 时别的账号进不了子目录，`file_mode` 写成 `0o644` 也读不到。
+- 文件系统不支持设置权限时保存失败，不会存下权限不对的文件。
 
 ## 最小读写
 
