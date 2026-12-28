@@ -116,7 +116,7 @@ app = self.runtime_app  # in the service's init(), after super().init()
 on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host))  # a dictionary the project maintains
 ```
 
-`request.ctx.tenant` is then worked out once, when it is first read. Middleware or a view may also write `request.ctx.tenant = ...` itself; what is written takes precedence.
+`request.ctx.tenant` is then worked out once, when it is first read. Middleware or a view may also write `request.ctx.tenant = ...` itself; what is written takes precedence. Register it in a `before_server_start` listener at the latest: requests may not see a value that is first registered after the server has started.
 
 ## Template environment
 
@@ -504,7 +504,8 @@ async def internal_metrics(request: Request):
 - `callers` restricts caller names (keys), not users: signed-in users still pass when `session` or `jwt` is included.
 - If no authenticator recognizes the request, the response is 401. If another authenticator recognizes it, or the caller is not listed, the response is 403. When `session` is listed, responses follow the page's response mode, using the same protocol as `login_required`.
   Browser pages therefore redirect to sign-in. Without session authentication, responses are always JSON because the callers are programs. When `http_basic` is listed, 401 responses include a `WWW-Authenticate` challenge.
-- The JSON 401 of these checks is text prepared once per language, an `HTTPResponse` and not a `JSONResponse`: a response middleware that rewrites it tests `response.status` and replaces the whole body; `update()` is not available.
+- A program's 401 is not translated: `error_code` is 1401 and `message` is the text of the setting `web.auth.unauthenticated_message` (default `Authentication required`). Clients go by the error code and decide themselves what to show a person. `api_login_required` does the same; `login_required` and endpoints that list `session` are still translated. Endpoints that a page's own scripts call use `login_required(response_mode="json")`: the framework's front-end components show `message` to the person.
+- The JSON 401 of these checks is text prepared beforehand, an `HTTPResponse` and not a `JSONResponse`: a response middleware that rewrites it tests `response.status` and replaces the whole body; `update()` is not available.
 
 ## Permission entry points
 
@@ -515,7 +516,7 @@ Import from `oldman.web.auth`. They identify the caller first, then decide wheth
 | `login_required(login_url=None, response_mode="auto")` | Signed-in user, regardless of authenticator |
 | `staff_required(login_url=None, response_mode="auto")` | Authenticated staff |
 | `superuser_required(login_url=None, response_mode="auto")` | Authenticated staff superuser |
-| `api_login_required()` | Authenticated; JSON unauthenticated responses |
+| `api_login_required()` | Authenticated; for programs: the unauthenticated response is JSON with a fixed text, see [authenticated_by](#authenticated_by) |
 | `authenticated_by(*methods, callers=None)` | One listed authenticator; `callers` restricts caller names; see [caller authentication](#service-and-internal-tool-caller-authentication) |
 
 Without explicit `login_url`, anonymous browsers use `web.account.login_url` (default `/login`). Only hosts with independent sign-in paths, such as prefixed Admin, need explicit values.
@@ -594,4 +595,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ a955d641 -->
+<!-- source: zh/developers/web.md @ 2a070dde -->

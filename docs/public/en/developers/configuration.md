@@ -374,6 +374,7 @@ Security token and Session expiry are separate settings. Do not substitute one f
 | `web.session.cookie_name` | `session_id` |
 | `web.session.cookie_httponly` / `cookie_secure` / `cookie_samesite` | true / false / `Lax`; adjust Secure for HTTPS |
 | `web.auth.authenticators` | Unset: `[session]` with Session enabled, otherwise empty. Request authenticators, tried in order only when an endpoint needs to know who is calling; the first recognizing credentials decides. Built-ins: `session`, `jwt`, `api_key`, `http_basic`, `ip_allowlist` (last only); project classes use import paths. See [request authentication](web.md#request-authentication-requestctxuser) |
+| `web.auth.unauthenticated_message` | `Authentication required`. The `message` of the 401 that `authenticated_by` and `api_login_required` give a program: one text for the whole service, not translated. The error code beside it, 1401, cannot be changed; see [authenticated_by](web.md#authenticated_by) |
 | `web.auth.jwt.secret` | Unset. Access-token signing key, separate from `web.security.secret_key`, at least 32 characters. Services sharing tokens share it. Listing `jwt` in `web.auth.authenticators` without it fails startup; settings sync does not generate it |
 | `web.auth.jwt.access_token_ttl` | 900 seconds. Access-token lifetime; validation rejects tokens signed for longer |
 | `web.auth.jwt.revocation_check_interval` | 1 second. After a worker confirms that a token is not revoked, how long it goes without asking Redis again; 0 asks on every request. The worker that performs the revocation applies it immediately; other workers lag by at most this long |
@@ -612,4 +613,4 @@ Both remain usable but emit `DeprecationWarning` on construction. New code shoul
 | `RedisSettings` set methods | `RedisSet` |
 | `RedisSettings` list methods, `set_value(..., ttl=)` | Not provided |
 
-<!-- source: zh/developers/configuration.md @ 7e219392 -->
+<!-- source: zh/developers/configuration.md @ 3b3a01ea -->
