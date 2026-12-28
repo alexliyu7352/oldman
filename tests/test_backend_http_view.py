@@ -407,8 +407,11 @@ class DenialMessageTranslationTest(unittest.TestCase):
 
         self.assertEqual("需要登录", self.message(authentication_required_response(make_request(headers=json_headers), "json")))
         self.assertEqual("没有权限", self.message(asyncio.run(permission_denied_response(make_request(headers=json_headers), "json"))))
-        view = StaffOnlyView.as_view()
-        self.assertEqual("没有权限", self.message(asyncio.run(view(make_request(headers=json_headers, session=ordinary)))))
+
+        async def open_staff_view():
+            return await StaffOnlyView.as_view()(make_request(headers=json_headers, session=ordinary))
+
+        self.assertEqual("没有权限", self.message(asyncio.run(open_staff_view())))
         self.assertEqual("没有权限", self.message(asyncio.run(DeniedTable().get(make_request(headers=json_headers)))))
         self.assertEqual("没有权限", self.message(asyncio.run(DeniedChartView().get(make_chart_request()))))
 
