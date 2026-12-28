@@ -10,6 +10,7 @@ import {
   type StartActionsOptions
 } from "./actions";
 import type { DefaultApiResponse } from "./response-actions";
+import * as responseActions from "./response-actions";
 import type { HttpClient } from "../http/client";
 
 class ActionTestPage extends Page {}
@@ -1143,6 +1144,99 @@ describe("startActions", () => {
       await vi.advanceTimersByTimeAsync(2000);
       expect(requestJsonCalls).toHaveLength(2);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts the intervals of a page that is mounted later and ends those of the page before", async () => {
+    vi.useFakeTimers();
+    try {
+      const page = (name: string) => `
+        <main data-om-page="${name}">
+          <span data-om-action="refresh" data-om-refresh-interval="1000" data-om-url="/${name}" data-om-target="#state"></span>
+          <p id="state"></p>
+        </main>`;
+      const asked: string[] = [];
+      const requestJson = async <T>(...[, url]: Parameters<NonNullable<HttpClient["requestJson"]>>) => {
+        asked.push(url);
+        return apiResponse("new") as T;
+      };
+      const pageRegistry = new PageRegistry();
+      pageRegistry.register("first", ActionTestPage);
+      pageRegistry.register("second", ActionTestPage);
+      document.body.innerHTML = page("first");
+      const cleanup = startCoreActions({ http: createEmptyHttp({ requestJson }), pageRegistry });
+      await pageRegistry.mount(document);
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(asked).toEqual(["/first"]);
+
+      await pageRegistry.unmount();
+      document.body.innerHTML = page("second");
+      await pageRegistry.mount(document);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(asked).toEqual(["/first", "/second", "/second"]);
+
+      cleanup();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(asked).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the intervals outside the replaced page alone and does not ask while no page is mounted", async () => {
+    vi.useFakeTimers();
+    try {
+      const asked: string[] = [];
+      const requestJson = async <T>(...[, url]: Parameters<NonNullable<HttpClient["requestJson"]>>) => {
+        asked.push(url);
+        return apiResponse("new") as T;
+      };
+      const pageRegistry = new PageRegistry();
+      pageRegistry.register("any", ActionTestPage);
+      document.body.innerHTML = `
+        <div data-om-page="any">
+          <span data-om-action="refresh" data-om-refresh-interval="3000" data-om-url="/unread" data-om-target="#unread"></span>
+          <p id="unread"></p>
+          <main></main>
+        </div>`;
+      const cleanup = startCoreActions({ http: createEmptyHttp({ requestJson }), pageRegistry });
+      for (let visit = 0; visit < 6; visit += 1) {
+        await pageRegistry.mount(document);
+        await vi.advanceTimersByTimeAsync(2000);
+        await pageRegistry.unmount();
+      }
+      expect(asked).toEqual(["/unread", "/unread", "/unread", "/unread"]);
+
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(asked).toHaveLength(4);
+      cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("logs a failed refresh instead of opening a dialog, and asks again", async () => {
+    vi.useFakeTimers();
+    const showAlert = vi.spyOn(responseActions, "showResponseActionFailure").mockResolvedValue();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      document.body.innerHTML = `<span data-om-action="refresh" data-om-refresh-interval="1000" data-om-url="/state"></span>`;
+      const requestJson = vi.fn(async () => {
+        throw new Error("503");
+      });
+      const cleanup = startActions({ http: createEmptyHttp({ requestJson }) });
+      await vi.advanceTimersByTimeAsync(2000);
+
+      expect(requestJson).toHaveBeenCalledTimes(2);
+      expect(showAlert).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(document.querySelector("span")!.dataset.omError).toBe("true");
+      cleanup();
+    } finally {
+      showAlert.mockRestore();
+      warn.mockRestore();
       vi.useRealTimers();
     }
   });

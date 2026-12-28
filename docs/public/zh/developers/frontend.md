@@ -192,6 +192,35 @@ DashboardModal 提供主题选择器、焦点、动画与遮罩适配。`data-om
 
 通用 `data-om-action` 用于少量 HTML 声明式请求，远程成功响应固定为 actions JSON。URL 从 data-om-url、href 或表单 action 等明确来源取得，更新目标按响应协议处理。不要在同一个 Form 上叠加 Form 提交与 data-om-action 两套提交监听。
 
+区块要每隔几秒自己更新一次（例如后台任务的状态）时，用 `data-om-action="refresh"` 加 `data-om-refresh-interval`（毫秒），不必写 Page 代码。它发 GET 请求，响应同样是 actions JSON：
+
+```jinja
+<div id="export">
+  {% if job.status in ("queued", "running") %}
+    <span hidden data-om-action="refresh" data-om-refresh-interval="2000" data-om-url="/exports/{{ job.id }}/state"></span>
+  {% endif %}
+  <div id="export-state">{% include "exports/state.html" %}</div>
+</div>
+```
+
+```python
+from oldman.web import router
+from oldman.web.auth import login_required
+from oldman.web.response import replace_html_response
+from oldman.web.template import render_fragment
+
+
+@router.get("/exports/<job_id:int>/state", name="exports_state")
+@login_required()
+async def exports_state(request, job_id: int):
+    job = await load_job(request, job_id)  # 你自己的查询：不存在或不属于这个用户时抛 NotFound
+    html = await render_fragment(request, "exports/state.html", job=job)
+    running = job.status in ("queued", "running")
+    return replace_html_response(html, target="#export-state" if running else "#export")
+```
+
+发起元素放在要替换的区块外面。工作结束时，响应换掉连它在内的外层；它离开了页面，询问就停止。计时从页面挂载时开始，只算那时已经在页面里的元素，之后才插入的不算；元素离开页面，它的计时就停止，侧栏和顶栏里的不受换页影响。询问失败时不弹框，只在控制台记一条，下一次照常再问。
+
 `data-om-confirm` 在请求前确认，startOldman 默认使用浏览器原生 confirm，取消不发请求。需要主题确认框时可通过 startOldman 的 actions.confirm 扩展，但 EPG 项目删除示例采用[普通确认 Modal Form](../users/tutorial-dashboard.md#6-成功后按顺序执行界面动作)，不假称该 Demo 已配置另一条确认回调。不要为复制示例额外调用第二次 startOldman。
 
 Turbo 整页访问和 `#oldman-main` 的业务页面导航都会清理旧 Page、创建新 Page。主 Frame 收到响应后，统一生命周期通过 Turbo 的暂停/恢复渲染入口等待旧 Page 的异步清理，然后允许替换 DOM，加载并挂载目标 Page。侧栏和顶栏 DOM 可以保留，但它们所属的旧 Page、组件事件、计时器和 SSE 会正常释放，新 Page 重新建立自己的资源；不是“常驻壳 Page＋业务子 Page”两层实例。

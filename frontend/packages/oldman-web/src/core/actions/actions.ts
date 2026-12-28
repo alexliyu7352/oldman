@@ -1,6 +1,7 @@
 import type { AxiosRequestConfig } from "axios";
 import { closest, collectIncludedParams, queryAllSelfOrDescendants, querySelfOrDescendant } from "../dom/helpers";
 import type { HttpClient, HttpMethod } from "../http/client";
+import { onCoreEvent } from "../events";
 import type { Page } from "../page/page";
 import type { PageRegistry } from "../page/registry";
 import { TransitionService, type TransitionName } from "../services/transitions";
@@ -95,6 +96,8 @@ interface ActionContext {
   submitter?: HTMLElement | null;
   transition?: TransitionName;
   transitions: TransitionService;
+  /** Started by a timer: nobody waits for the answer, so a failure is logged and not shown in a dialog. */
+  unattended?: boolean;
   validate: boolean;
 }
 
@@ -103,7 +106,7 @@ export function startActions(options: StartActionsOptions): () => void {
   const confirmFn = options.confirm ?? window.confirm.bind(window);
   const transitions = options.transitions ?? new TransitionService();
   const activeActions = new Map<HTMLElement, ActiveAction>();
-  const activeTimers = new Set<number>();
+  const activeTimers = new Map<HTMLElement, number>();
   let stopped = false;
   const context: ActionContext = {
     activeActions,
@@ -157,6 +160,11 @@ export function startActions(options: StartActionsOptions): () => void {
     });
   };
 
+  // Turbo brings in most pages without a new document: their elements are found when the Page has been mounted.
+  const stopPageStateListener = onCoreEvent(root, "om:page:state", ({ detail }) => {
+    if (detail.state === "mounted") startRefreshIntervals(root, context, activeTimers);
+  });
+
   root.addEventListener("click", clickListener);
   root.addEventListener("submit", submitCaptureListener, true);
   root.addEventListener("submit", submitListener);
@@ -167,7 +175,8 @@ export function startActions(options: StartActionsOptions): () => void {
     root.removeEventListener("click", clickListener);
     root.removeEventListener("submit", submitCaptureListener, true);
     root.removeEventListener("submit", submitListener);
-    for (const timer of activeTimers) {
+    stopPageStateListener();
+    for (const timer of activeTimers.values()) {
       window.clearInterval(timer);
     }
     activeTimers.clear();
@@ -256,7 +265,7 @@ async function executeAction(trigger: HTMLElement, context: ActionContext): Prom
       );
     } catch (error) {
       if (controller.signal.aborted || context.isStopped?.()) return null;
-      await showResponseActionFailure(originPage, trigger, error);
+      await reportActionFailure(originPage, trigger, error, context);
       trigger.dataset.omError = "true";
       dispatchActionEvent(trigger, "om:action:error", { ...detailContext, error });
       dispatchActionEvent(trigger, "om:action:complete", { ...detailContext, error });
@@ -276,7 +285,7 @@ async function executeAction(trigger: HTMLElement, context: ActionContext): Prom
       await originPage.responseActions.run(response, trigger, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return null;
-      await showResponseActionFailure(originPage, trigger, error);
+      await reportActionFailure(originPage, trigger, error, context);
       trigger.dataset.omError = "true";
       dispatchActionEvent(trigger, "om:action:error", { ...detailContext, error });
       dispatchActionEvent(trigger, "om:action:complete", { ...detailContext, error });
@@ -294,6 +303,11 @@ async function executeAction(trigger: HTMLElement, context: ActionContext): Prom
     context.signal?.removeEventListener("abort", abortController);
     context.activeActions?.delete(trigger);
   }
+}
+
+async function reportActionFailure(page: Page, trigger: HTMLElement, error: unknown, context: ActionContext): Promise<void> {
+  if (context.unattended) page.logger.warn("Oldman refresh failed", error);
+  else await showResponseActionFailure(page, trigger, error);
 }
 
 function actionMethod(action: string, trigger: HTMLElement, submitter?: HTMLElement | null): HttpMethod {
@@ -345,22 +359,24 @@ function actionUrl(trigger: HTMLElement, submitter?: HTMLElement | null): string
 function startRefreshIntervals(
   root: Document | HTMLElement,
   context: ActionContext,
-  activeTimers: Set<number>
+  activeTimers: Map<HTMLElement, number>
 ): void {
   for (const trigger of queryAllSelfOrDescendants<HTMLElement>(root, "[data-om-action][data-om-refresh-interval]")) {
     const interval = refreshInterval(trigger);
-    if (interval === undefined) continue;
+    // The sidebar and the header stay when a page is replaced, and so do their timers.
+    if (interval === undefined || activeTimers.has(trigger)) continue;
 
     const timer = window.setInterval(() => {
       if (!rootContains(context.root, trigger)) {
         window.clearInterval(timer);
-        activeTimers.delete(timer);
+        activeTimers.delete(trigger);
         return;
       }
 
-      void executeAction(trigger, context);
+      const page = context.pageRegistry.current;
+      if (page && pageContains(page, trigger)) void executeAction(trigger, { ...context, unattended: true });
     }, interval);
-    activeTimers.add(timer);
+    activeTimers.set(trigger, timer);
   }
 }
 
