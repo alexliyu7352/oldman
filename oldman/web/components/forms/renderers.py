@@ -1129,7 +1129,7 @@ class TailwindFormRenderer(FormRenderer):
     fields_wrapper_class = "om-form-grid"
     field_wrapper_extra_class = "om-form-field min-w-0"
     status_class = "text-xs text-default-500"
-    error_class = "om-alert-danger"
+    error_class = "om-alert-danger mb-3"
     actions_class = "om-form-actions om-form-actions-end"
     submit_button_class = "om-button om-button-primary"
     cancel_button_class = "om-button om-button-light"
