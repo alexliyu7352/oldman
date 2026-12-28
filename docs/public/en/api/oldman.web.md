@@ -153,7 +153,7 @@ class · defined in `oldman.web.context`
 class Request(ServerRequest)
 ```
 
-The server's request with a context of ours; nothing else may be added, or the server leaves its fast path.
+The server's request with a context of ours; overriding anything but ``make_context()`` and ``generate_id()`` would leave its fast path.
 
 Members:
 
