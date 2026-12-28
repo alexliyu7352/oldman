@@ -137,7 +137,7 @@ The first command builds Admin and then creates the wheel and sdist. The second 
 
 Prerelease Python filenames may be normalized. Maintenance tools calculate paths through `scripts/release_artifacts.py`, rather than guessing from modification times or globs. Installation checks must use the actual intended release files and hashes. An editable installation does not verify a wheel.
 
-The Python package includes runtime code, templates, Admin builds, migrations, scaffolds, and required MO files. Licensing material ships with it. The sdist has explicit content rules; a file's presence in the source directory does not guarantee inclusion in release artifacts.
+The Python package includes runtime code, templates, Admin builds, migrations, scaffolds, and required MO files. Licensing material ships with it. So does the English documentation, `docs/public/en/`, installed as `oldman/docs/`, so that a user's coding agent can read the pages of the installed version; like `oldman/`, this directory must be committed before release artifacts are built. The sdist has explicit content rules; a file's presence in the source directory does not guarantee inclusion in release artifacts.
 
 ## Full verification in serial stages
 
@@ -177,4 +177,4 @@ Building and verification do not upload automatically. Before publication, expli
 
 Report stages not run, known failures, deprecation warnings, and manual operations not performed. Rewritten documentation or a few passing targeted checks do not establish full acceptance for that invocation, nor prove that an external package registry contains the version.
 
-<!-- source: zh/developers/maintenance.md @ f322d19e -->
+<!-- source: zh/developers/maintenance.md @ ef92eac7 -->
