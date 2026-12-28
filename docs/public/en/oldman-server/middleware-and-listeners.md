@@ -179,7 +179,7 @@ They only save calls, so the middleware must still check for itself. It is also 
 
 Give `needs_cookie` the name that the client sends. `request.cookies.session_id` reads the cookie named `session-id`, so the matching form is `needs_cookie="session-id"`.
 
-`app.middleware()`, `app.register_middleware()`, and the methods of the same names on blueprints and blueprint groups all accept these two parameters. They cannot be used when the request class changes where cookies come from or defines `ctx` itself. Middleware that is not called does not send the `http.middleware.before` and `http.middleware.after` signals either.
+`app.middleware()` and `app.register_middleware()`, and `middleware()`, `on_request()` and `on_response()` of blueprints and blueprint groups, all accept these two parameters. They cannot be used when the request class changes where cookies come from or defines `ctx` itself. Middleware that is not called does not send the `http.middleware.before` and `http.middleware.after` signals either.
 
 ### Exceptions in middleware
 
@@ -219,7 +219,7 @@ async def products(request):
 
 A rewrite function is an ordinary function and cannot be a coroutine. When the returned path does not start with `/`, the request ends with 500. An exception raised by a rewrite function goes to the error handler.
 
-For needs such as telling languages or tenants apart by path prefix, rewrite the path instead of using a custom request class: an application that replaces `request_class` does not take the fast path of the native host, while rewriting the path does not affect the fast path; see [native host](native-host.md).
+For needs such as telling languages or tenants apart by path prefix, rewrite the path instead of using a custom request class: rewriting the path in a request class takes the application off the fast path of the native host, and `@app.rewrite_path` does not; see [native host](native-host.md).
 
 ## Listeners
 
@@ -501,4 +501,4 @@ Work that must not be lost even when the process is forcibly killed belongs in a
 
 When `add_task()` is called before the application runs, it returns None, and the task starts in each server process after it starts serving (at `after_server_start`). In this case it cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
 
-<!-- source: zh/oldman-server/middleware-and-listeners.md @ a955d641 -->
+<!-- source: zh/oldman-server/middleware-and-listeners.md @ 66cf0bdc -->

@@ -331,7 +331,7 @@ Three consecutive requests on the same connection get `1`, `2` and `3` in turn.
 
 ### A custom request class
 
-When you create the application, you can pass `request_class=` to use a subclass of `Request`, for example to override the static method `make_context()` so that `request.ctx` is an object with type annotations. The cost is that the native host no longer takes the fast path (an INFO record in `oldman_server.server` at startup says why), and each request takes a few microseconds longer. If you only need to put data on the request, use `request.ctx` with request middleware, and to rewrite the path, use `@app.rewrite_path`; both keep the fast path. For the fast path, see [Native host](native-host.md).
+When you create the application, you can pass `request_class=` to use a subclass of `Request`, for example to override the static method `make_context()` so that `request.ctx` is an object with type annotations. A class that only overrides `make_context()` or `generate_id()`, or only adds names that `Request` does not have, keeps the fast path of the native host; overriding anything else leaves it (an INFO record in `oldman_server.server` at startup says why), and each request takes a few microseconds longer. If you only need to put data on the request, use `request.ctx` with request middleware, and to rewrite the path, use `@app.rewrite_path`; both keep the fast path. For the fast path, see [Native host](native-host.md).
 
 ```python
 from dataclasses import dataclass
@@ -358,4 +358,4 @@ async def me(request: AppRequest):
     return json({"user_id": request.ctx.user_id})
 ```
 
-<!-- source: zh/oldman-server/request.md @ c6d10751 -->
+<!-- source: zh/oldman-server/request.md @ 66cf0bdc -->

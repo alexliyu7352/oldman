@@ -128,17 +128,19 @@ At startup, the native host builds a table from the application's routes and loo
 Requests of an ordinary application take the fast path: the native host builds the request object in one step, native code also does the completion and bookkeeping of an ordinary response, and each request takes a few microseconds less than on the full path. The following cases take the full path, which behaves the same and is only slower. At startup, an INFO record is logged to `oldman_server.server` with the first reason:
 
 - debug mode (it turns TOUCHUP off);
-- a replaced `request_class` (including a subclass of `Request`) or router;
+- a replaced router, or a `request_class` that changes what `Request` does (see below);
 - an application class that overrides `handle_request`, `handle_exception`, `dispatch`, `_run_request_middleware`, or `_run_response_middleware`;
 - a registered `http.*` signal with parameters.
 
 The log record looks like this:
 
 ```text
-The native host serves app without its fast path: its request class is myapp.I18nRequest, not Request
+The native host serves app without its fast path: its request class <class 'myapp.I18nRequest'> replaces __init__
 ```
 
-To rewrite the request path before routing, use `@app.rewrite_path` (see [Middleware, listeners, and signals](middleware-and-listeners.md)) instead of replacing the request class, because replacing the request class takes every request off the fast path.
+A subclass of `Request` keeps the fast path as long as it leaves what `Request` has unchanged: it can add new attributes, methods, properties, and `__slots__`, and it can override `make_context()` and `generate_id()`. Overriding any other member of `Request`, defining special methods such as `__init__` or `__getattr__`, or using a metaclass (`abc.ABC` has one) leaves the fast path, and the log record names the first of them. The request class is examined once at startup; changing it later is not supported.
+
+To rewrite the request path before routing, use `@app.rewrite_path` (see [Middleware, listeners, and signals](middleware-and-listeners.md)) instead of overriding the request class, which would take every request off the fast path.
 
 ## Answers without Python
 
@@ -320,4 +322,4 @@ When `app.run()` (and `app.prepare()`) finds that `LD_PRELOAD` lacks these libra
 
 For comparisons with other Python frameworks, and the throughput and CPU per request in each scenario, see the [performance comparison](https://github.com/alexliyu7352/oldman-server/blob/main/docs/en/benchmarks.md) in the oldman-server repository.
 
-<!-- source: zh/oldman-server/native-host.md @ ee8ed455 -->
+<!-- source: zh/oldman-server/native-host.md @ 66cf0bdc -->

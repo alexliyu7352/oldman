@@ -31,7 +31,7 @@ Constructor arguments:
 | `dumps` and `loads` | Functions that encode and parse JSON, see [JSON functions](#json-functions) |
 | `router` and `signal_router` | Replace the router or the signal router with your own |
 
-After you replace `request_class` or `router`, the native host cannot use the fast path for this application and handles each request on the full path instead. The behavior is the same, but each request takes a few microseconds longer. At startup, `oldman_server.server` logs an INFO record that says why (see [Native host](native-host.md)).
+After you replace `router`, or pass a `request_class` that changes what `Request` does (one that only adds new names, or only overrides `make_context()` or `generate_id()`, does not), the native host cannot use the fast path for this application and handles each request on the full path instead. The behavior is the same, but each request takes a few microseconds longer. At startup, `oldman_server.server` logs an INFO record that says why (see [Native host](native-host.md)).
 
 ## Getting an existing application
 
@@ -287,7 +287,7 @@ async def index(request: NanoRequest):
     return text(str(request.id))
 ```
 
-A custom request class puts this application on the full path (see [Creating an application](#creating-an-application) above). If you only want to rewrite the request path before routing, use `@app.rewrite_path` (see [Middleware and listeners](middleware-and-listeners.md)), which does not affect the fast path.
+Such a request class keeps the fast path; overriding any other method or attribute of `Request` leaves it (see [Native host](native-host.md)). If you only want to rewrite the request path before routing, use `@app.rewrite_path` (see [Middleware and listeners](middleware-and-listeners.md)), which does not affect the fast path.
 
 ## JSON functions
 
@@ -310,4 +310,4 @@ pretty = OldmanServer("pretty", dumps=partial(json.dumps, ensure_ascii=False, in
 
 For orjson's encoding rules (`datetime`, `UUID` and `dataclass` values encode directly, and `Decimal` encodes as a number) and the other arguments of `json()`, see [Responses](response.md).
 
-<!-- source: zh/oldman-server/application.md @ c6d10751 -->
+<!-- source: zh/oldman-server/application.md @ 66cf0bdc -->
