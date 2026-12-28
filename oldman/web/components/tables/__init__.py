@@ -9,7 +9,7 @@ from .filters import parse_boolean_filter, parse_filter_datetime, parse_int_filt
 from .renderers import TableRenderer, TailwindTableRenderer
 from .request import TableRequest
 from .results import TableResult
-from .views import BaseTableView, SQLAlchemyTableView, TableInvalidRequest, TableValidationError
+from .views import BaseTableView, SQLAlchemyTableView, TableInvalidRequest, TableValidationError, csv_safe_text
 
 __all__ = [
     "BaseTableView",
@@ -26,6 +26,7 @@ __all__ = [
     "TableValidationError",
     "TailwindTableRenderer",
     "badge",
+    "csv_safe_text",
     "date_cell",
     "link",
     "muted",

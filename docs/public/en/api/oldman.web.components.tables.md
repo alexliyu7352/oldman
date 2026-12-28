@@ -145,6 +145,16 @@ Members:
 - `def normalized(*, search_fields: set[str], unsortable_columns: set[str]) -> Column` — Return a column with resolved field_path, label, sorting, and search capabilities.
 - `def with_metadata(*, sortable: bool, searchable: bool) -> Column` — Return a column with internal sorting and search metadata.
 
+## `csv_safe_text`
+
+function · defined in `oldman.web.components.tables.views`
+
+```python
+def csv_safe_text(text: str) -> str
+```
+
+Neutralise spreadsheet formula triggers (OWASP CSV injection) without touching plain numbers.
+
 ## `date_cell`
 
 function · defined in `oldman.web.components.tables.cells`

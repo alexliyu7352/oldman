@@ -50,7 +50,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.web.components.charts`](oldman.web.components.charts.md) | 11 | Backend Chart component entry point. |
 | [`oldman.web.components.forms`](oldman.web.components.forms.md) | 139 | Backend Form component package entry point. |
 | [`oldman.web.components.selects`](oldman.web.components.selects.md) | 13 | Backend Oldman Select/Autocomplete component entry point. |
-| [`oldman.web.components.tables`](oldman.web.components.tables.md) | 26 | Backend Oldman Table component entry point. |
+| [`oldman.web.components.tables`](oldman.web.components.tables.md) | 27 | Backend Oldman Table component entry point. |
 | [`oldman.web.i18n`](oldman.web.i18n.md) | 24 | Web internationalization service. |
 | [`oldman.web.messages`](oldman.web.messages.md) | 17 | Public browser user-message APIs. |
 | [`oldman.web.messages.notifications`](oldman.web.messages.notifications.md) | 20 | Public strong types for persistent and realtime user notifications. |

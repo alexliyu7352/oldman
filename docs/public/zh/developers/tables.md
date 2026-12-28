@@ -207,6 +207,8 @@ Demo `/examples/tables/realtime` 是手写 HTML table 配合页面私有 Realtim
 
 导出走同一个数据接口：`export_formats = ("csv",)` 后，前端把当前请求参数去掉分页、加上 `export=csv` 发起下载，后端 `query_export()` 跑同一套筛选、搜索、排序但不分页，行数上限 `max_export_rows`（默认 10000），只写 `Column(exportable=True)` 的列：数字和布尔写 raw value（布尔为 `true`/`false`），其余列写用户看到的文本（去掉标签，块级标签之间补空格；回调以 `(markup, raw)` 形式给出 raw 文本的列直接写 raw），显示为空时才回退到 raw value；以 `=`、`+`、`-`、`@`、Tab 或回车开头的文本前面会加一个单引号，防止 Excel 把用户输入当公式执行（负数等纯数字不受影响）。文件名由 `export_filename(format)` 决定（默认路由名加日期），UTF-8 带 BOM，Excel 直接打开不乱码。权限与数据范围沿用 `check_permission()`、`check_auth()` 和 `get_queryset()`/`apply_base_filters()`；ModelAdmin 默认开启 CSV，不需要的模型设 `export_formats = ()`。
 
+行数超过上限，或要在后台任务里自己写 CSV 时，来自用户的文本用同一个函数处理：`from oldman.web.components.tables import csv_safe_text`，`csv_safe_text(text)` 返回可以安全写进单元格的文本。
+
 表内空状态有两种：没有任何记录时显示 `empty_message`（可加 `empty_description`），有记录但被搜索或筛选全部挡掉时显示 `empty_filtered_message` 和 `empty_filtered_description`，并带一个“重置筛选”按钮，它清掉表格自己的搜索和初始筛选，再触发同一页面里 `data-om-table-target` 指向本表的筛选表单的重置（没有筛选表单时直接重新加载）。JSON 模式的两种空状态随外壳以 `<template>` 输出，浏览器端按 `filtered_total < total` 选用。
 
 批量动作由页面自己提供：`render_shell(bulk_actions_html=...)` 接收一段 HTML，放进 `data-om-table-bulk-actions` 容器，只在有选中行时显示。前端 Table 实例提供 `selectedIds()` 和 `clearSelection()`，并在选中集合变化时派发 `om:table:selection` 事件（`detail.ids`）。框架不内置批量删除，动作提交仍要走项目自己的接口和权限检查。
