@@ -744,8 +744,8 @@ class DefaultSessionInterface:
         )
 
     def _delete_cookie(self, response: BaseHTTPResponse) -> None:
-        """Delete the browser cookie using the same domain as writes."""
-        response.delete_cookie(self.cookie_name, domain=self.domain)
+        """Delete the browser cookie using the same domain and Secure as writes: over plain HTTP a browser refuses a Secure one."""
+        response.cookies.delete_cookie(self.cookie_name, domain=self.domain, secure=self.secure)
 
     def _get_user_key(self, user_id: int) -> str:
         """Build the Redis key for a user's active-session index."""

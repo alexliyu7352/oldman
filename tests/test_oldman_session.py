@@ -176,6 +176,19 @@ class SessionPublicBehaviorTest(unittest.IsolatedAsyncioTestCase):
         self.assertIs(manager, app.ctx.session)
         self.assertEqual([], app.listeners)
 
+    def test_the_deletion_carries_the_secure_of_the_writes(self) -> None:
+        """Over plain HTTP a browser refuses a Secure cookie, a deletion too: the old cookie would stay."""
+        for secure in (True, False):
+            with self.subTest(secure=secure):
+                interface = DefaultSessionInterface(domain="example.test", secure=secure)
+                response = empty()
+
+                interface._delete_cookie(response)
+
+                deleted = response.cookies.get_cookie(interface.cookie_name, domain="example.test")
+                assert deleted is not None
+                self.assertEqual((0, secure), (deleted.max_age, deleted.secure))
+
     async def test_manager_methods_fail_before_init_app(self) -> None:
         """Using an uninstalled manager returns one explicit lifecycle error."""
         manager = Session()

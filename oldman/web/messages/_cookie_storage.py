@@ -323,11 +323,12 @@ class _CookieFlashRuntime:
         )
 
     def _delete_cookie(self, response: BaseHTTPResponse) -> None:
-        """Remove the flash Cookie with the same path and domain as writes."""
-        response.delete_cookie(
+        """Remove the flash Cookie with the same path, domain and Secure as writes: over plain HTTP a browser refuses a Secure one."""
+        response.cookies.delete_cookie(
             FLASH_COOKIE_NAME,
             path="/",
             domain=self.policy.domain,
+            secure=self.policy.secure,
         )
 
 

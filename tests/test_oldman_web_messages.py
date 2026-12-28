@@ -16,7 +16,7 @@ from unittest.mock import Mock, patch
 
 import msgspec
 from oldman_server import OldmanServer, Request
-from oldman_server.response import BaseHTTPResponse, html, redirect, text
+from oldman_server.response import BaseHTTPResponse, empty, html, redirect, text
 from oldman_server.testing.testing import TestingResponse
 
 import oldman.conf as conf
@@ -25,7 +25,9 @@ from oldman.web import messages
 from oldman.web.messages._cookie_storage import (
     FLASH_COOKIE_NAME,
     FLASH_COOKIE_VALUE_LIMIT,
+    _CookieFlashRuntime,
     _FlashCookieCodec,
+    _FlashCookiePolicy,
     _InvalidFlashCookie,
 )
 from oldman.web.messages.flash import _FlashRequestStorage, _get_request_storage
@@ -438,6 +440,19 @@ class FlashServerLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(cookie["httponly"])
         self.assertTrue(cookie["secure"])
         self.assertEqual("Strict", cookie["samesite"])
+
+    def test_the_deletion_carries_the_secure_of_the_writes(self) -> None:
+        """Over plain HTTP a browser refuses a Secure cookie, a deletion too: the message would show on every page."""
+        for secure in (True, False):
+            with self.subTest(secure=secure):
+                policy = _FlashCookiePolicy(domain="example.test", httponly=True, secure=secure, samesite="Lax")
+                response = empty()
+
+                _CookieFlashRuntime(_FlashCookieCodec(_CODEC_KEY), policy)._delete_cookie(response)
+
+                deleted = response.cookies.get_cookie(FLASH_COOKIE_NAME, domain="example.test")
+                assert deleted is not None
+                self.assertEqual((0, secure), (deleted.max_age, deleted.secure))
 
     async def test_truth_and_length_do_not_consume_or_renew(self) -> None:
         _request, added = await self.app.async_test_client.get("/add-one")
