@@ -12,7 +12,7 @@ Common responses have helper functions, which you can import from `oldman_server
 | `html(body)` | 200 | `text/html; charset=utf-8` | HTML. `body` is a str, bytes, or an object with `__html__()` / `_repr_html_()` |
 | `json(body)` | 200 | `application/json` | JSON encoded with orjson, described below |
 | `raw(body)` | 200 | `application/octet-stream` | Bytes sent as they are |
-| `redirect(to)` | 302 | `text/html; charset=utf-8` | Redirect. `Location` is `to` (a relative path or a full URL; unsafe characters are escaped with `urllib.parse.quote_plus`, so a space becomes `+`) |
+| `redirect(to)` | 302 | `text/html; charset=utf-8` | Redirect. `Location` is `to` (a relative path or a full URL; characters that a URL cannot contain are escaped as `%xx`, so a space becomes `%20`) |
 | `empty()` | 204 | None | Empty response |
 | `await file(path)` | 200 | Guessed from the extension | A file, described below |
 | `await file_stream(path)` | 200 | Guessed from the extension | A file sent in chunks, described below |
@@ -129,7 +129,7 @@ async def pretty(request: Request):
     return json({"a": 1}, dumps=stdlib_json.dumps, indent=2)
 ```
 
-`json()` returns a `JSONResponse`. It remembers the object as it was before encoding (`raw_body`). In middleware, you can replace it with `set_body(obj)` or by assigning to `raw_body`, or modify it according to the type of the root object with `update()` (objects), `append()`, `extend()` (arrays), and `pop()`. The response body is then encoded again. Do not modify the object inside `raw_body` directly, because the response body is not updated that way.
+`json()` returns a `JSONResponse`. It remembers the object as it was before encoding (`raw_body`). In middleware, you can replace it with `set_body(obj)` (other keyword arguments go to the encoder, such as `option=` of orjson) or by assigning to `raw_body`, or modify it according to the type of the root object with `update()` (objects), `append()`, `extend()` (arrays), and `pop()`. The response body is then encoded again. Do not modify the object inside `raw_body` directly, because the response body is not updated that way.
 
 ```python
 from oldman_server import OldmanServer, Request, json
@@ -180,7 +180,7 @@ async def report(request: Request):
 
 On the native host, the file threads of the native host do the stat and the reading of the file (they run on the CPUs available to the shard, and reading from disk does not block the shard). The content of a file of 128 KiB or more is not read into Python: the handler only opens the file (if it cannot be opened, the exception is still raised in the handler), and when the response is sent, the native host reads from the file and writes straight to the connection. In this case response middleware sees `response.body` as `None`. If middleware sets a different body, that body is sent. `Content-Length` is the size of the file when it was opened. If the file becomes shorter afterwards, the connection is closed after the data that has already been sent. Such a response is not limited by `NATIVE_MAX_RESPONSE_SIZE`. Smaller files are read into `response.body`, which is cheaper.
 
-`await file_stream(path)` (`from oldman_server.response import file_stream`) sends a file in chunks, without `Content-Length` and with chunked encoding. It suits large files and cases where the client should start receiving as early as possible. `chunk_size=` is the number of bytes in each chunk (4096 by default). `mime_type=`, `filename=`, and `headers=` work as they do in `file()`, and when the type cannot be guessed it is `text/plain`. On the native host, the file threads read the file and the shard writes it straight to the connection, with the same chunk size. The function returns a `ResponseStream` (`from oldman_server.response import ResponseStream`). Response middleware can change its status and response headers. Its `body` is None (the content is read from the file only when it is sent), and `processed_headers` holds the response headers that it is going to send.
+`await file_stream(path)` (`from oldman_server.response import file_stream`) sends a file in chunks, without `Content-Length` and with chunked encoding. It suits large files and cases where the client should start receiving as early as possible. `chunk_size=` is the number of bytes in each chunk (4096 by default). `mime_type=`, `filename=`, and `headers=` work as they do in `file()`, and so do the rules for the Content-Type. On the native host, the file threads read the file and the shard writes it straight to the connection, with the same chunk size. The function returns a `ResponseStream` (`from oldman_server.response import ResponseStream`). Response middleware can change its status and response headers. Its `body` is None (the content is read from the file only when it is sent), and `processed_headers` holds the response headers that it is going to send.
 
 ```python
 import tempfile
@@ -268,7 +268,7 @@ The client receives `part 1` and then the connection is closed. The chunked resp
 | `secure` | `True` | Sent only over HTTPS (browsers also send it over HTTP to `localhost`) |
 | `httponly` | `False` | Keeps page scripts from reading it |
 | `samesite` | `"Lax"` | `"Lax"`, `"Strict"`, or `"None"`; `None` means the attribute is not written |
-| `max_age` / `expires` | `None` | Lifetime in seconds / expiry time (a `datetime`); with neither, it is a session cookie |
+| `max_age` / `expires` | `None` | Lifetime in seconds / expiry time (a `datetime`; one with a time zone is converted to UTC, one without is taken as UTC); with neither, it is a session cookie |
 | `partitioned` | `False` | A partitioned cookie; `host_prefix=True` must be set as well |
 | `host_prefix` / `secure_prefix` | `False` | Adds the `__Host-` / `__Secure-` prefix to the name; `__Host-` requires `path="/"`, no `domain`, and `secure=True` |
 | `comment` | `None` | A comment |
@@ -295,4 +295,4 @@ async def logout(request: Request):
 
 The response header of `/login` is `Set-Cookie: session=abc123; Path=/; Max-Age=3600; SameSite=Lax; Secure; HttpOnly`, and that of `/logout` is `Set-Cookie: session=""; Path=/; Max-Age=0; Secure`.
 
-<!-- source: zh/oldman-server/response.md @ daefe689 -->
+<!-- source: zh/oldman-server/response.md @ 24ef9d98 -->

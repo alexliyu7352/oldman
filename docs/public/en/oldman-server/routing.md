@@ -369,7 +369,7 @@ When the native host serves, its file threads do the stat and reading of files, 
 
 ### Custom directory responses
 
-`directory_handler=` accepts an instance of `DirectoryHandler` (`from oldman_server.handlers.directory import DirectoryHandler`) or of a subclass of it, to change what happens when a directory is requested. In this case, `index` is written in `DirectoryHandler(uri, directory, index=...)`, and giving it together with the `index` of `app.static()` raises `ValueError`. When the requested path is a directory, the static route calls its `handle(request, path)`, and the returned response is the answer. To give a directory a different answer (such as 403), override `handle`.
+`directory_handler=` accepts an instance of `DirectoryHandler` (`from oldman_server.handlers.directory import DirectoryHandler`) or of a subclass of it, to change what happens when a directory is requested. In this case, `index` is written in `DirectoryHandler(uri, directory, index=...)`, and giving it together with the `index` of `app.static()` raises `ValueError`. An `index` file that a symbolic link leads out of the directory is not served by default. To allow it, set `follow_external_symlink_files=True` or `follow_external_symlink_dirs=True` here as well. When the requested path is a directory, the static route calls its `handle(request, path)`, and the returned response is the answer. To give a directory a different answer (such as 403), override `handle`.
 
 ## Fixed redirects
 
@@ -397,4 +397,4 @@ for number, (source, target) in enumerate(REDIRECTS.items()):
 
 `GET /old-home` gets 302 with `Location: /`.
 
-<!-- source: zh/oldman-server/routing.md @ ee8ed455 -->
+<!-- source: zh/oldman-server/routing.md @ 24ef9d98 -->

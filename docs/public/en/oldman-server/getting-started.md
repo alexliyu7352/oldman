@@ -56,7 +56,7 @@ curl http://127.0.0.1:8000/          # {"hello":"world"}
 When serving starts, the main process logs one INFO line to `oldman_server.root`:
 
 ```
-oldman-server 0.1.7: hello on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.1.8: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 When you run it in a terminal without debug turned on, it also warns that it is running in production mode. To stop the service, press Ctrl+C or send SIGTERM to the main process. The server then stops accepting new connections and closes idle ones, waits up to `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) for in-flight requests to finish, and cancels the remaining ones.
@@ -68,7 +68,7 @@ When you run it in a terminal without debug turned on, it also warns that it is 
 | Argument | Default | Meaning |
 |---|---|---|
 | `host` | `"127.0.0.1"` | Address to listen on. `"0.0.0.0"` accepts all IPv4 addresses |
-| `port` | `8000` | Port to listen on |
+| `port` | `8000` | Port to listen on. With `0`, the system picks a free one, and the actual address is in `app.serve_location` |
 | `unix` | `None` | Listen on the unix socket at this path instead. `UNIX_SOCKET_MODE` sets its permissions (see [Deployment](deployment.md)) |
 | `sock` | `None` | Accept connections on a socket that is already bound and listening |
 | `backlog` | `2048` | Length of the listening socket's pending connection queue, capped by the kernel at `net.core.somaxconn` |
@@ -82,7 +82,7 @@ When you run it in a terminal without debug turned on, it also warns that it is 
 | `noisy_exceptions` | `None` | Whether to log exceptions that are normally not logged. When not given, the setting `NOISY_EXCEPTIONS` applies |
 | `single_process` | `False` | Serve in the current process without starting worker processes. Cannot be used together with multiple workers, `fast` or automatic restarts |
 | `verbosity` | `0` | How detailed the logs are in debug mode, 0–2 |
-| `register_sys_signals` | `True` | Whether the server handles SIGINT and SIGTERM. Only a single-process run can set it to `False` |
+| `register_sys_signals` | `True` | Whether the server handles SIGINT and SIGTERM. Only a single-process run can set it to `False`. The server then leaves both signals alone: if your program does not handle them, SIGINT runs the stop listeners and then raises `KeyboardInterrupt`, and SIGTERM ends the process at once, without the stop listeners |
 
 Conflicting arguments raise `RuntimeError` at startup: giving both `fast=True` and `workers=N`, or giving `single_process=True` together with multiple workers, `fast` or `auto_reload`.
 
@@ -243,4 +243,4 @@ python server.py billing
 - `factory` must be picklable: a function at the top level of a module, or such a function with arguments bound by `functools.partial`.
 - `AppLoader("myapp.server:app")` imports the application at the top level of a module, written as "module:variable". When the variable is a function (such as `"myapp.server:create_app"`), it is called to create the application. The module is imported from the current directory at the time the `AppLoader` is created.
 
-<!-- source: zh/oldman-server/getting-started.md @ 8176e744 -->
+<!-- source: zh/oldman-server/getting-started.md @ 24ef9d98 -->
