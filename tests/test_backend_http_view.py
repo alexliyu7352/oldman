@@ -367,7 +367,7 @@ class DenialMessageTranslationTest(unittest.TestCase):
 
         table = Articles()
         with self.assertRaisesRegex(TableInvalidRequest, "未知的表格排序字段：nope"):
-            table.resolve_sort_field(table.build_table_request(make_request(args={"sort": "nope"}), route_kwargs={}))
+            table.resolve_ordering(table.build_table_request(make_request(args={"sort": "nope"}), route_kwargs={}))
         chart_request = DemoChartView().build_chart_request(make_chart_request(args={"range": ["week"]}), route_kwargs={})
         with self.assertRaisesRegex(ChartInvalidRequest, "未知的图表时间范围：week"):
             chart_request.range_days()

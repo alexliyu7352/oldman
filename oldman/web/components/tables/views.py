@@ -201,7 +201,7 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
             q=str(get_arg(args, "q", "") or ""),
             page=page,
             page_size=page_size,
-            sort=str(get_arg(args, "sort", self.initial_sort) or ""),  # not `ordering`: resolve_sort_field() applies that
+            sort=str(get_arg(args, "sort", self.initial_sort) or ""),  # not `ordering`: resolve_ordering() applies that
             filters=filters,
             route_kwargs=dict(route_kwargs),
         )
@@ -319,7 +319,7 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
             return rows
         return [row for row in rows if any(term in stringify(resolve_field_path(row, field)).lower() for field in fields)]
 
-    def resolve_sort_field(self, table_request: TableRequest) -> tuple[str, bool] | None:
+    def resolve_ordering(self, table_request: TableRequest) -> list[tuple[str, bool]]:
         """Resolve the ordering to apply, refusing a sort the client may not ask for.
 
         Client-supplied `sort` and the developer's `ordering` are not the same kind of
@@ -335,40 +335,39 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
         on the framework's own user table, which puts that column in `exclude`, and an
         undeclared dotted path could emit a JOIN nobody asked for.
 
-        Returns the field path and direction, or None when there is nothing to order by.
+        Returns field paths with their direction, the most important first; empty when there is nothing to order by.
+        A visitor's sort replaces the whole of `ordering`.
         """
         columns = {column.name: column for column in self.get_columns()}
 
         requested = table_request.sort
         if requested:
-            descending = requested.startswith("-")
-            name = requested[1:] if descending else requested
+            name = requested.removeprefix("-")
             column = columns.get(name)
             if column is None:
                 raise TableInvalidRequest(gettext("Unknown table sort: %(name)s", name=name))
             if not column.sortable:
                 raise TableInvalidRequest(gettext("Table column is not sortable: %(name)s", name=name))
-            return str(column.field_path), descending
+            return [(str(column.field_path), requested.startswith("-"))]
 
-        fallback = first_ordering(self.ordering)
-        if not fallback:
-            return None
-        descending = fallback.startswith("-")
-        name = fallback[1:] if descending else fallback
-        column = columns.get(name)
-        # `unsortable_columns` limits the visitor, and a virtual column has no field of its own.
-        return name if column is None or column.field_path is None else str(column.field_path), descending
+        ordering = []
+        for item in self.ordering:
+            name = item.removeprefix("-")
+            column = columns.get(name)
+            # `unsortable_columns` limits the visitor, and a virtual column has no field of its own.
+            field = name if column is None or column.field_path is None else str(column.field_path)
+            ordering.append((field, item.startswith("-")))
+        return ordering
 
     async def apply_ordering(self, rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]:
         """Sort structured data according to the sort parameter.
 
         按 sort 参数对结构化数据排序。
         """
-        resolved = self.resolve_sort_field(table_request)
-        if resolved is None:
-            return rows
-        field, descending = resolved
-        return sorted(rows, key=lambda row: sort_key(resolve_field_path(row, field)), reverse=descending)
+        # The least important field first: sorted() leaves equal rows in the order they already have.
+        for field, descending in reversed(self.resolve_ordering(table_request)):
+            rows = sorted(rows, key=lambda row, field=field: sort_key(resolve_field_path(row, field)), reverse=descending)
+        return rows
 
     async def paginate(self, rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]:
         """Return current-page data by page number and page size.
@@ -787,20 +786,25 @@ class SQLAlchemyTableView(BaseTableView):
         return current_query.where(or_(*expressions))
 
     async def apply_ordering(self, query: Any, /, table_request: TableRequest) -> Any:
-        """Convert sort or default ordering to SQL ORDER BY.
+        """Convert sort or default ordering to SQL ORDER BY, with the primary key as the last word.
 
-        把 sort 或默认 ordering 转换为 SQL ORDER BY。
+        值相同的行，数据库每次可以给不同的次序，换页时就会重复或漏掉几行，所以最后总是按主键排。主键的方向跟着最后一个字段：
+        方向一致时数据库可以沿着索引读，不必先把所有行排一遍。没有 sort 也没有 ordering 时，`get_queryset()` 自己写的 order_by 原样保留。
         """
-        resolved = self.resolve_sort_field(table_request)
-        if resolved is None:
+        ordering = self.resolve_ordering(table_request)
+        for field, descending in ordering:
+            query, sql_field = self.resolve_sql_field(query, field, terminal_relationship_local_key=True)
+            query = query.order_by(sql_field.desc() if descending else sql_field.asc())
+        # Only for rows of the model itself: the key of a table that the query does not read would join that table to every row.
+        if self.model is None or query.column_descriptions[0]["entity"] is not self.model or (not ordering and query._order_by_clauses):
             return query
-        field, descending = resolved
-        joined_query, sql_field = self.resolve_sql_field(
-            query,
-            field,
-            terminal_relationship_local_key=True,
-        )
-        return joined_query.order_by(sql_field.desc() if descending else sql_field.asc())
+        mapper: Mapper[Any] = inspect(self.model)
+        ordered = {field for field, _ in ordering}
+        for name in (mapper.get_property_by_column(column).key for column in mapper.primary_key):
+            if name not in ordered:
+                key = getattr(self.model, name)
+                query = query.order_by(key.desc() if ordering and ordering[-1][1] else key.asc())
+        return query
 
     async def paginate(self, query: Any, /, table_request: TableRequest) -> list[object]:
         """Execute a paginated query.

@@ -64,7 +64,7 @@ Members:
 - `async def apply_base_filters(rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]` — Apply fixed server-side restrictions using a positional-only first argument that SQLAlchemy subclasses may name query.
 - `async def apply_filters(rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]` — Apply requested filters through filter_xxx methods.
 - `async def apply_search(rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]` — Search structured data case-insensitively using search_fields.
-- `def resolve_sort_field(table_request: TableRequest) -> tuple[str, bool] | None` — Resolve the ordering to apply, refusing a sort the client may not ask for.
+- `def resolve_ordering(table_request: TableRequest) -> list[tuple[str, bool]]` — Resolve the ordering to apply, refusing a sort the client may not ask for.
 - `async def apply_ordering(rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]` — Sort structured data according to the sort parameter.
 - `async def paginate(rows: Sequence[object], /, table_request: TableRequest) -> Sequence[object]` — Return current-page data by page number and page size.
 - `async def preload_record_data(row: object) -> dict[str, object]` — Preload derived data shared by several columns in the current row.
@@ -289,7 +289,7 @@ Members:
 - `async def query_export(table_request: TableRequest) -> TableResult` — Same lifecycle as query_result without OFFSET; LIMIT is max_export_rows.
 - `def apply_loader_options(query: Any) -> Any` — Apply relationship-preloading configuration centrally without repeated options in business get_queryset methods.
 - `async def apply_search(query: Any, /, table_request: TableRequest) -> Any` — Convert search_fields to SQL LIKE conditions.
-- `async def apply_ordering(query: Any, /, table_request: TableRequest) -> Any` — Convert sort or default ordering to SQL ORDER BY.
+- `async def apply_ordering(query: Any, /, table_request: TableRequest) -> Any` — Convert sort or default ordering to SQL ORDER BY, with the primary key as the last word.
 - `async def paginate(query: Any, /, table_request: TableRequest) -> list[object]` — Execute a paginated query.
 - `async def get_total_count(query: Any) -> int` — Execute a count query without ordering or pagination.
 - `def resolve_sql_field(query: Any, field_path: str, *, terminal_relationship_local_key: bool=False, isouter: bool=True) -> tuple[Any, Any]` — Resolve field paths and add explicit JOINs for relationship fields.

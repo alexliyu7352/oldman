@@ -93,7 +93,7 @@ SQLAlchemyTableView 在一个只读 Session 内查询和渲染，顺序为：
 1. `get_queryset()` 和 `loader_options`。
 2. `apply_base_filters(query, table_request)`，然后计算基础 total。
 3. `filter_<name>(query, value, table_request)` 及搜索，计算 filtered_total；没有筛选也没有搜索时它就是 total，不再查一次。
-4. 排序和数据库 limit/offset。
+4. 排序和数据库 limit/offset。排序的最后总是主键：值相同的行次序固定，换页不会重复或漏掉。只有 `get_queryset()` 自己写了 `order_by`、表格又没有 `ordering` 时，次序完全照查询写的，要自己把主键加在最后。
 5. `build_row_contexts(rows)` 为整页行准备渲染上下文（默认逐行调用 `preload_record_data(row)`；要一次查询补齐整页数据就重写它，页面和导出共用同一个钩子），再渲染各列。
 
 使用 `self.require_db_session()` 取得该请求的 Session；不能把它放成跨请求全局变量。需要关联显示时用 `loader_options`，例如 SQLAlchemy selectinload，避免在每个单元格里惰性加载关系或重复查询。
@@ -122,7 +122,7 @@ SQLAlchemyTableView 在一个只读 Session 内查询和渲染，顺序为：
 - name 是稳定的前端列名；label 只负责展示，可翻译。
 - 未指定 field_path 时使用 name；指定 None 表示虚拟列，默认不排序/搜索。
 - callback 指定方法名，普通方法或 `async def` 都可以；否则字段列查找 `get_column_<字段路径>_data`，点号变下划线。
-- `ordering` 是没有人点表头时的默认排序，只取第一项，前缀 `-` 为降序。它由代码决定，可以写表格没有显示的模型字段（例如 `-updated_at`），也可以写在 `unsortable_columns` 里的列；访客传来的 `sort` 只能是表格声明过、允许排序的列，否则返回 400。
+- `ordering` 是没有人点表头时的默认排序，可以写几个字段，前面的先比；前缀 `-` 为降序。访客点了表头，就只按那一列排，不再看 `ordering`。它由代码决定，可以写表格没有显示的模型字段（例如 `-updated_at`），也可以写在 `unsortable_columns` 里的列；访客传来的 `sort` 只能是表格声明过、允许排序的列，否则返回 400。
 - `Column("cost", visible=False)` 的列照常返回数据，只是一开始不显示，使用者可以在工具条的“列”菜单里打开，见[列的显示与隐藏](#列的显示与隐藏)。
 - `unsortable_columns` 不让访客按这些列排序；`search_fields` 是明确的数据库字段搜索清单。
 - 回调会收到 row 以及 column、field_path、default_value、row_context、行列序号、table、request 等关键字参数；不需要的参数可用 `**kwargs` 接受。

@@ -14,7 +14,7 @@ from typing import Any, Literal, cast
 from jinja2 import DictLoader, Environment
 from markupsafe import Markup
 from sqlalchemy import ForeignKey, Integer, String, select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, aliased, mapped_column, relationship
 
 from oldman.web.api.enums import ApiErrorCode
 from oldman.web.components.tables import BaseTableView, Column, SQLAlchemyTableView, TableRenderer, TableResult
@@ -778,6 +778,54 @@ class TableStructuredDataTest(unittest.TestCase):
 
         self.assertIn("ORDER BY table_sort_project.team_id DESC", str(default_query))
 
+    def test_every_field_of_the_ordering_counts_and_the_primary_key_has_the_last_word(self) -> None:
+        """Rows that the database may put in any order would appear on two pages, or on none."""
+
+        class Base(DeclarativeBase):
+            pass
+
+        class Item(Base):
+            __tablename__ = "table_order_item"
+
+            shop: Mapped[int] = mapped_column(Integer, primary_key=True)
+            number: Mapped[int] = mapped_column(Integer, primary_key=True)
+            name: Mapped[str] = mapped_column(String)
+            price: Mapped[int] = mapped_column(Integer)
+
+        class ItemTable(SQLAlchemyTableView):
+            model = Item
+            columns = (Column("name", "Name"), Column("price", "Price"))
+
+        def order_by(query, *ordering: str, sort: str = "") -> str:
+            table = ItemTable()
+            table.ordering = ordering
+            request = table.build_table_request(make_request(args={"sort": sort}), route_kwargs={})
+            sql = str(asyncio.run(table.apply_ordering(query, request)))
+            return sql.partition("ORDER BY ")[2].replace("table_order_item.", "")
+
+        rows = select(Item)
+        self.assertEqual("price DESC, name ASC, shop ASC, number ASC", order_by(rows, "-price", "name"))
+        self.assertEqual("name ASC, price DESC, shop DESC, number DESC", order_by(rows, "name", "-price"))
+        self.assertEqual("name DESC, shop DESC, number DESC", order_by(rows, "price", "name", sort="-name"), "a visitor's sort replaces the ordering")
+        self.assertEqual("number DESC, price ASC, shop ASC", order_by(rows, "-number", "price"), "a key field is not repeated")
+        self.assertEqual("shop ASC, number ASC", order_by(rows))
+        self.assertEqual("price DESC", order_by(rows.order_by(Item.price.desc())), "the order that get_queryset() chose")
+        other = aliased(Item, name="other")
+        self.assertNotIn("table_order_item,", str(select(other)))
+        self.assertEqual("", order_by(select(other)), "the table itself is not in this query")
+
+    def test_structured_rows_are_ordered_by_every_field(self) -> None:
+        class Rows(BaseTableView):
+            columns = ("group", "name")
+            ordering = ("-group", "name")
+
+        table = Rows()
+        rows = [{"group": group, "name": name} for group, name in ((1, "b"), (2, "d"), (1, "a"), (2, "c"))]
+
+        ordered = asyncio.run(table.apply_ordering(rows, table.build_table_request(make_request(), route_kwargs={})))
+
+        self.assertEqual(["c", "d", "a", "b"], [cast(dict, row)["name"] for row in ordered])
+
     def test_relationship_search_keeps_rows_without_a_related_record(self) -> None:
         """搜索关联字段时用 LEFT OUTER JOIN：没有关联记录的行不能被 JOIN 过滤掉。"""
 
@@ -947,7 +995,7 @@ class SortAllowlistTest(unittest.TestCase):
         """Build a real TableRequest rather than a duck-typed stand-in.
 
         `apply_ordering` declares `TableRequest`, and a look-alike class only satisfies the
-        runtime, not the type checker. `resolve_sort_field` reads `sort` with a plain truth
+        runtime, not the type checker. `resolve_ordering` reads `sort` with a plain truth
         test, so "" and None take the same branch.
         """
         return TableRequest(request=None, q="", page=1, page_size=10, sort=sort or "", filters={}, route_kwargs={})
@@ -1028,10 +1076,10 @@ class SortAllowlistTest(unittest.TestCase):
             request = table.build_table_request(SimpleNamespace(args=args), route_kwargs={})
             return str(asyncio.run(table.apply_ordering(select(User), request))).partition("ORDER BY oldman_user.")[2]
 
-        self.assertEqual("updated_at DESC", order_by("-updated_at"), "not a column of the table")
-        self.assertEqual("last_login_at DESC", order_by("-seen"), "a column the visitor may not sort by")
+        self.assertEqual("updated_at DESC, oldman_user.id DESC", order_by("-updated_at"), "not a column of the table")
+        self.assertEqual("last_login_at DESC, oldman_user.id DESC", order_by("-seen"), "a column the visitor may not sort by")
         self.assertEqual("id ASC", order_by("id"), "a column that shows something else than the field")
-        self.assertEqual("username ASC", order_by("-updated_at", sort="username"))
+        self.assertEqual("username ASC, oldman_user.id ASC", order_by("-updated_at", sort="username"))
         for sort in ("-updated_at", "seen", "id"):
             with self.subTest(sort=sort), self.assertRaises(TableInvalidRequest):
                 order_by("-updated_at", sort=sort)

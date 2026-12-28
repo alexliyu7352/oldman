@@ -75,7 +75,7 @@ Admin Demo 同样不在启动钩子写数据：其25条项目在 `apps/demo/fixt
 | --- | --- |
 | `list_display` | 空时取主键及普通列，总计最多五项，跳过 password_hash |
 | `search_fields` | 空时使用可搜索的文本列，跳过 password_hash |
-| `ordering` | 空时按主键；可用 `("-id",)` |
+| `ordering` | 空时按主键；可写几个字段，如 `("-created_at", "name")`，最后总是主键 |
 | `readonly_fields` | 不生成可编辑字段 |
 | `exclude` | 从通用字段处理中排除的列 |
 | `page_size` | 20 |
