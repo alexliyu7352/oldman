@@ -44,7 +44,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.utils`](oldman.utils.md) | 14 | Small helpers: encryption, sealed URL tokens, random tokens, naive UTC time, import by dotted path. |
 | [`oldman.web`](oldman.web.md) | 32 | What oldman adds to the server for applications: class views, route registration, the action protocol, templates. |
 | [`oldman.web.api`](oldman.web.api.md) | 24 | Public browser response protocol. |
-| [`oldman.web.auth`](oldman.web.auth.md) | 68 | Public Web authentication adapters. |
+| [`oldman.web.auth`](oldman.web.auth.md) | 70 | Public Web authentication adapters. |
 | [`oldman.web.authentication`](oldman.web.authentication.md) | 41 | Request authentication: who is calling, and how they proved it. |
 | [`oldman.web.components`](oldman.web.components.md) | 4 | Server-rendered modals; the packages below hold forms, tables, charts and remote selects. |
 | [`oldman.web.components.charts`](oldman.web.components.charts.md) | 11 | Backend Chart component entry point. |

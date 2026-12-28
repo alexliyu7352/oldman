@@ -8,6 +8,7 @@ from oldman.web.auth.decorators import (
     staff_required,
     superuser_required,
 )
+from oldman.web.auth.flows import ChangeHook
 from oldman.web.auth.forms import (
     LoginForm,
     SessionPasswordForm,
@@ -59,6 +60,7 @@ __all__ = [
     "RATE_LIMITED",
     "SIGN_IN_AGAIN_DELAY_MS",
     "AccountFlow",
+    "ChangeHook",
     "LoginFlow",
     "LoginForm",
     "LoginRateLimit",

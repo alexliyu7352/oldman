@@ -185,6 +185,31 @@ class RoleManagementFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.role_named("Analysts"))
         self.assertIsNone(await self.cached(role.id))
 
+    async def test_every_change_reaches_the_sites_hook_and_is_undone_with_it(self) -> None:
+        """The same hook as for accounts: what it writes and the change are in one transaction."""
+        seen: list[tuple[str, str, list[str]]] = []
+
+        async def log(request: Any, session: Any, change: str, role: Any) -> None:
+            self.assertIsNotNone(role.id)
+            self.assertTrue(session.in_transaction())
+            seen.append((change, role.name, list(role.permissions)))
+            if role.name == "Refused":
+                raise RuntimeError("no line, no change")
+
+        self.flow.on_change = log
+        view = ["role_flow_test.view"]
+        await self.call("/team-roles/new", "POST", self.post("/x", {"name": "Analysts", "permissions": view}))
+        role = await self.role_named("Analysts")
+        assert role is not None
+        await self.call("/team-roles/<role_id:int>/edit", "POST", self.post("/x", {"name": "Readers", "permissions": view}), role_id=role.id)
+        with self.assertRaisesRegex(RuntimeError, "no line, no change"):
+            await self.call("/team-roles/<role_id:int>/edit", "POST", self.post("/x", {"name": "Refused", "permissions": []}), role_id=role.id)
+        self.assertEqual(view, await self.cached(role.id))
+        self.assertIsNotNone(await self.role_named("Readers"))
+        await self.call("/team-roles/<role_id:int>/delete", "POST", self.post("/x", {}), role_id=role.id)
+
+        self.assertEqual([("created", "Analysts", view), ("saved", "Readers", view), ("saved", "Refused", []), ("deleted", "Readers", view)], seen)
+
     async def test_the_key_is_dropped_before_the_row_and_again_after_the_commit(self) -> None:
         role_id = await self.add_role("Analysts", ["role_flow_test.view"])
         forget = AsyncMock(side_effect=[None, RedisConnectionError("down")])

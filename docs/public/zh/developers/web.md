@@ -252,6 +252,19 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
 | `UserManagementFlow(base_path, login_path, user_model=None, ...)` | 列表 `base_path`、表格数据 `<base_path>/table`、新建 `<base_path>/new`，每个账户 `<base_path>/<id>/edit`、`/password`、`/status`、`/delete`，以及装入弹窗内容的 `/password-modal`、`/status-modal`、`/delete-modal`；表格数据接口的路由名是 `users_table` | `users/index`：`table`、`filter_form`、`users_url`、`new_url`；`users/form`：`form`、`user`（新建时 None）、`action`、`users_url` | 查看、新建、修改（编辑、改密、启停）、删除分别要求 `auth.users.view`、`.add`、`.change`、`.delete`（超级用户都有），之上再套 `can_manage_user` |
 | `RoleManagementFlow(base_path, login_path, db_manager=None)` | 列表 `base_path`、表格数据 `<base_path>/table`、新建 `<base_path>/new`，每个角色 `<base_path>/<id>/edit`、`/delete`，以及装入删除弹窗内容的 `/delete-modal`；表格数据接口的路由名是 `roles_table` | `roles/index`：`table`、`roles_url`、`new_url`；`roles/form`：`form`、`role`（新建时 None）、`action`、`roles_url` | 查看、新建、修改、删除分别要求 `roles.view`、`.add`、`.change`、`.delete`（超级用户都有）；表单用 `RoleForm`，不是超级用户的人新加的权限必须自己持有。保存、删除按 Admin 的顺序维护角色的缓存键，Redis 不可用时回 503 和「权限存储暂时不可用」，删除时什么都不删。删除角色不结束任何人的登录。传入的 `app` 没装 roles App 时 `register_routes` 报错 |
 
+要给用户管理和角色管理加操作日志，或在变更时顺便写别的表，两个流程都接受 `on_change`：
+
+```python
+async def log_change(request, session, change, target) -> None:
+    session.add(OperationLog(operator_id=request.ctx.user.id, action=change, target=f"{type(target).__name__}:{target.id}"))
+
+
+UserManagementFlow(base_path=users_url, login_path=login_url, on_change=log_change).register_routes(app, template_prefix=...)
+RoleManagementFlow(base_path=roles_url, login_path=login_url, on_change=log_change).register_routes(app, template_prefix=...)
+```
+
+`OperationLog` 是项目自己的模型。`change` 是 `created`、`saved`、`deleted`，用户还有 `password`、`enabled`、`disabled`；`target` 是那个用户或角色，新建的已经有 id。它在变更自己的事务里、提交之前执行，用的是同一个 `session`：变更没有提交，它写的也不会留下；它抛出异常，变更就一起撤销。表单没通过或没有权限时不会调用。类型是 `oldman.web.auth.ChangeHook`。内置 Admin 的用户和角色页不走这两个流程，不会调用它。
+
 谁能登录：所有登录的底线是启用的账户。内置 Admin 在此之上要求 staff（`accept_user` 传 staff 规则）；dashboard 默认让所有启用的用户登录，某个页面要 staff 就用 `staff_required`，要某个权限就用 `require_perm`（见[权限入口](#权限入口)）。
 
 内置 Admin、dashboard 骨架和 EPG Demo 都用这几个流程。内置 Admin（[oldman/apps/admin/site.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/apps/admin/site.py)）的路径都在自己的前缀下，并用 `render=` 带上 Admin 的菜单上下文。登录流程原文：

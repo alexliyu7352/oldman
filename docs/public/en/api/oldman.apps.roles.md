@@ -118,6 +118,7 @@ Members:
 - `base_path: str`
 - `login_path: str`
 - `db_manager: DatabaseManager | None = None`
+- `on_change: ChangeHook = no_change_hook`
 - `def database() -> DatabaseManager` — Where the roles live, the process's database by default.
 - `def object_url(role: Any, action: str) -> str` — `edit`, `delete-modal` or `delete` for one role.
 - `def table_class(name_prefix: str='') -> type[RoleTable]` — The role table data endpoint at `<base_path>/table`; `RoleTable` itself asks for `roles.view`.

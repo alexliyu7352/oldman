@@ -9,7 +9,7 @@ answer says (`user_change_text`).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from markupsafe import escape
 from oldman_server import OldmanServer, json, redirect
@@ -39,7 +39,7 @@ from oldman.web.api import (
     modal_not_found_response,
     modal_response,
 )
-from oldman.web.auth.flows import PageRenderer, resolve_page_renderer
+from oldman.web.auth.flows import ChangeHook, PageRenderer, UserChange, no_change_hook, resolve_page_renderer
 from oldman.web.auth.forms import UserFilterForm, UserPasswordForm, user_create_form_class, user_edit_form_class
 from oldman.web.auth.login import form_value
 from oldman.web.auth.modals import user_delete_modal_response, user_status_modal_response
@@ -54,8 +54,6 @@ from oldman.web.messages.actions import DashboardActivityAction, recent_activity
 from oldman.web.routing import Router, router
 from oldman.web.security.csrf import add_csrf_token, csrf_protect
 from oldman.web.template import render_fragment
-
-UserChange = Literal["created", "saved", "password", "enabled", "disabled", "deleted"]
 
 
 async def finish_user_change(request: Any, user_id: int, *, login_url: str) -> BaseHTTPResponse | None:
@@ -106,6 +104,7 @@ class UserManagementFlow:
     rules of `can_manage_user` apply on top, and the roles the operator may hand on are
     checked by the user form. The pages sit at `base_path` (a dashboard's
     `settings.web.account.users_url`); `user_model` is the configured User model by default.
+    `on_change` runs in the transaction of each change (see `ChangeHook`).
     """
 
     base_path: str
@@ -113,6 +112,7 @@ class UserManagementFlow:
     user_model: type[Any] | None = None
     auth_settings: AuthSettings | None = None
     db_manager: DatabaseManager | None = None
+    on_change: ChangeHook = no_change_hook
 
     def model(self) -> type[Any]:
         """The User model the pages manage."""
@@ -214,6 +214,7 @@ class UserManagementFlow:
                 user = await form.save(commit=True, session=session)
                 # The new user has an id only now; the checked roles are written with it.
                 await form.save_roles(session, user)
+                await self.on_change(request, session, "created", user)
                 username = str(user.username)
                 user_id = user_identity(user)
             title = gettext("User created", request=request)
@@ -254,6 +255,7 @@ class UserManagementFlow:
                 await form.save(commit=True, session=session)
                 roles_changed = await form.save_roles(session, user)
                 access_changed = user_access_flags(user) != access_before or roles_changed
+                await self.on_change(request, session, "saved", user)
                 username = str(user.username)
             # The form never lets operators take their own access away; giving themselves more
             # ends their own session, and the answer then sends them to sign in again.
@@ -301,6 +303,7 @@ class UserManagementFlow:
                     return json(form.to_api_response().to_dict())
                 await set_user_password(user, str(form.cleaned_data["password"]))
                 session.add(user)
+                await self.on_change(request, session, "password", user)
                 username = str(user.username)
             signed_out = await finish_user_change(request, user_id, login_url=self.login_path)
             if signed_out is not None:
@@ -348,6 +351,7 @@ class UserManagementFlow:
                 except UserManagementError as exc:
                     return form_error_response(gettext(str(exc), request=request))
                 session.add(user)
+                await self.on_change(request, session, "enabled" if target_active else "disabled", user)
                 username = str(user.username)
             # Every disable ends the logins, not only a change of state: one disabled earlier may still hold some.
             if not target_active:
@@ -378,6 +382,7 @@ class UserManagementFlow:
                     return form_error_response(gettext(str(exc), request=request))
                 username = str(user.username)
                 await session.delete(user)
+                await self.on_change(request, session, "deleted", user)
             await finish_user_change(request, user_id, login_url=self.login_path)
             return list_change_response(request, "deleted", username, tone="danger", icon="ri-delete-bin-line")
 

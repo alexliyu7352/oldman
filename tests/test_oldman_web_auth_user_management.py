@@ -226,6 +226,46 @@ class UserManagementFlowTest(unittest.IsolatedAsyncioTestCase):
         async with self.manager.get_read_session() as session:
             self.assertIsNotNone((await session.execute(select(User).where(User.username == "newbie"))).scalar_one_or_none())
 
+    async def test_every_change_reaches_the_sites_hook_and_is_undone_with_it(self) -> None:
+        """A site keeps its operation log this way: the line and the change are in one transaction."""
+        seen: list[tuple[str, str]] = []
+
+        async def log(request: Any, session: Any, change: str, user: Any) -> None:
+            self.assertEqual(self.ids["root"], request.ctx.session.user_id)
+            self.assertIsNotNone(user.id)
+            if user.username == "refused":
+                raise RuntimeError("no line, no change")
+            seen.append((change, user.username))
+            session.add(User(username=f"log-{len(seen)}", display_name="", password_hash="", is_active=False))
+
+        self.app = RoutesApp()
+        StatelessCSRFManager(cast(Any, self.app))
+        UserManagementFlow(
+            base_path="/people", login_path="/signin", user_model=User, auth_settings=AuthSettings(), db_manager=self.manager, on_change=log
+        ).register_routes(cast(Any, self.app), template_prefix="account")
+        root = operator(self.ids["root"], is_staff=True, is_superuser=True)
+        password = {"password": "Welcome2026", "confirm_password": "Welcome2026"}
+        profile = {"email": "", "display_name": "", "is_active": "y"}
+
+        await self.call("/people/new", "POST", self.post("/people/new", root, {**profile, **password, "username": "newbie"}))
+        for path, form in (
+            ("edit", {**profile, "username": "member"}),
+            ("password", password),
+            ("status", {"is_active": "false"}),
+            ("status", {"is_active": "true"}),
+            ("delete", {}),
+        ):
+            await self.call(f"/people/<user_id:int>/{path}", "POST", self.post("/x", root, form), user_id=self.ids["member"])
+        # Refused by the form: nothing was changed, so there is nothing to log.
+        await self.call("/people/new", "POST", self.post("/people/new", root, {**profile, "username": "nobody"}))
+        with self.assertRaisesRegex(RuntimeError, "no line, no change"):
+            await self.call("/people/new", "POST", self.post("/people/new", root, {**profile, **password, "username": "refused"}))
+
+        self.assertEqual([("created", "newbie"), *((change, "member") for change in ("saved", "password", "disabled", "enabled", "deleted"))], seen)
+        async with self.manager.get_read_session() as session:
+            names = set((await session.execute(select(User.username))).scalars())
+        self.assertEqual({"root", "staffer", "newbie", *(f"log-{number}" for number in range(1, 7))}, names)
+
     async def test_the_shared_pages_render_inside_the_project_base(self) -> None:
         root = operator(self.ids["root"], is_staff=True, is_superuser=True)
         with tempfile.TemporaryDirectory() as tmp_dir:

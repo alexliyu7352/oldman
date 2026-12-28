@@ -86,6 +86,16 @@ def can_manage_user(request: Any, target: Any=None, *, makes_privileged: bool=Fa
 
 Whether the request's user may change this account.
 
+## `ChangeHook`
+
+class · defined in `oldman.web.auth.flows`
+
+```python
+class ChangeHook(Protocol)
+```
+
+What a site adds to each change made on a management page, such as a line in its operation log.
+
 ## `end_user_logins`
 
 function · defined in `oldman.web.auth.session`
@@ -589,6 +599,7 @@ Members:
 - `user_model: type[Any] | None = None`
 - `auth_settings: AuthSettings | None = None`
 - `db_manager: DatabaseManager | None = None`
+- `on_change: ChangeHook = no_change_hook`
 - `def model() -> type[Any]` — The User model the pages manage.
 - `def database() -> DatabaseManager` — Where the users live, the process's database by default.
 - `def object_url(user: Any, action: str) -> str` — `edit`, `password`, `password-modal`, `status`, `status-modal`, `delete` or `delete-modal` for one user.
@@ -704,6 +715,16 @@ Members:
 What the auth flows share: how a page is rendered and who counts as signed in by default.
 
 Import with `from oldman.web.auth.flows import <name>`.
+
+### `no_change_hook`
+
+function · defined in `oldman.web.auth.flows`
+
+```python
+async def no_change_hook(request: Any, session: Any, change: UserChange, target: Any, /) -> None
+```
+
+The hook of a site that adds nothing.
 
 ### `PageRenderer`
 
@@ -850,7 +871,7 @@ Import with `from oldman.web.auth.user_management import <name>`.
 
 ### `UserChange`
 
-value · defined in `oldman.web.auth.user_management`
+value · defined in `oldman.web.auth.flows`
 
 ```python
 UserChange = Literal['created', 'saved', 'password', 'enabled', 'disabled', 'deleted']

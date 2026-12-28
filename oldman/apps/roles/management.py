@@ -41,7 +41,7 @@ from oldman.web.api import (
     modal_not_found_response,
     modal_response,
 )
-from oldman.web.auth.flows import PageRenderer, resolve_page_renderer
+from oldman.web.auth.flows import ChangeHook, PageRenderer, no_change_hook, resolve_page_renderer
 from oldman.web.auth.permissions import has_perm, roles_installed
 from oldman.web.components.tables import Column, RowAction, SQLAlchemyTableView, TailwindTableRenderer, link, row_actions
 from oldman.web.http import access_denied_response
@@ -164,12 +164,14 @@ class RoleManagementFlow:
     adds its own rule: someone who is not a superuser adds only permissions they hold. Saving
     and deleting keep the role's cache key in step, as the Admin does. Deleting a role ends
     nobody's logins; those still carrying its id get nothing from it. The pages sit at
-    `base_path` (a dashboard's `settings.web.account.roles_url`).
+    `base_path` (a dashboard's `settings.web.account.roles_url`). `on_change` runs in the
+    transaction of each change (see `oldman.web.auth.ChangeHook`).
     """
 
     base_path: str
     login_path: str
     db_manager: DatabaseManager | None = None
+    on_change: ChangeHook = no_change_hook
 
     def database(self) -> DatabaseManager:
         """Where the roles live, the process's database by default."""
@@ -269,6 +271,7 @@ class RoleManagementFlow:
                 if not await form.validate():
                     return json(form.to_api_response().to_dict())
                 role = await form.save(commit=True, session=session)
+                await self.on_change(request, session, "created", role)
             try:
                 await publish_saved_role(role)
             except ServiceUnavailable as exc:
@@ -298,6 +301,7 @@ class RoleManagementFlow:
                 if not await form.validate():
                     return json(form.to_api_response().to_dict())
                 await form.save(commit=True, session=session)
+                await self.on_change(request, session, "saved", role)
             try:
                 await publish_saved_role(role)
             except ServiceUnavailable as exc:
@@ -329,8 +333,9 @@ class RoleManagementFlow:
                         return form_error_response(gettext("Role not found", request=request), status=404)
                     name = str(role.name)
                     await delete_role(session, role)
+                    await self.on_change(request, session, "deleted", role)
             except ServiceUnavailable as exc:
-                # Raised inside the transaction, so it rolled back: the role and its key are both still there.
+                # Raised inside the transaction, so it rolled back: the role is still there.
                 return unavailable(exc)
             await forget_deleted_role(role_id)
             title = gettext("Role deleted", request=request)
