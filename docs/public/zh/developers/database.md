@@ -157,7 +157,7 @@ flush 发送 SQL、取得数据库分配的 id，但事务仍可能回滚。不�
 | `get_by_fields(session, options=None, **kwargs)` | 单个匹配对象或 None；多行匹配仍是查询错误 |
 | `get_many_by_ids(session, ids)` | 主键到对象的字典；空输入返回空字典，只支持单列主键 |
 | `get_many(session, **kwargs)` | 所有匹配对象；不会替你限制数据量 |
-| `execute_query(session, *conditions, page=None, page_size=None)` | 不分页返回列表；分页返回 PageResult |
+| `execute_query(session, *conditions, page=None, page_size=None)` | 不分页返回列表；分页返回 PageResult。它没有排序，分页时行可能重复或漏掉；要分页就用下一个，`order_by` 最后写主键 |
 | `execute_query_with_select(session, query, page=None, page_size=None)` | 同上，接收自定义 Select |
 | `add_to_session(session)` | 只 add，返回实例，不提交 |
 | `save(session)`、`update(session, **kwargs)`、`delete(session)` | **会自行提交**；不适合混进上面的组合事务。`update()` 遇到模型上不存在的字段名会抛 `AttributeError`,不会静默跳过 |
