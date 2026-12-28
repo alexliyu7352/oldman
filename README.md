@@ -65,7 +65,7 @@ The built-in Admin and your dashboards use the same components, styles and respo
 ### Built for the AI era
 
 - **A built-in MCP server.** Apps declare tools, resources and prompts with decorators, and the Web service offers them to AI agents such as Claude Code and Cursor behind the same authentication, permissions and rate limits. It is a route in your Web service: no second server and no dependency on the official SDK.
-- **Material written for coding agents.** A project created by `oldman startproject` has an `AGENTS.md`; an existing project pastes a ready-made section into its own `AGENTS.md` or `CLAUDE.md`. The framework has English agent guides and an API index generated from the source, so an agent can wire new features correctly.
+- **Material written for coding agents.** A project created by `oldman startproject` has an `AGENTS.md`; an existing project gets the same section with `oldman agents sync`, which also updates it after an upgrade. The section lists what you need, what to use, and which page explains it, and points to the English documentation installed with the package, so an agent can wire new features correctly.
 
 ```python
 @mcp.tool(permission=ReportPermissions.view)

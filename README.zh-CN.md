@@ -65,7 +65,7 @@ class ChannelsEpgTable(SQLAlchemyTableView):
 ### 为 AI 时代设计
 
 - **内置 MCP 服务端**：App 用装饰器声明工具、resource 和 prompt，Web 服务在同一套认证、权限和限流之后，把它们提供给 Claude Code、Cursor 等 AI agent。它是 Web 服务里的一个路由，不另起服务器，也不依赖官方 SDK。
-- **写给编码 agent 的资料**：`oldman startproject` 生成的项目自带 `AGENTS.md`，已有项目把一段现成的说明贴进自己的 `AGENTS.md` 或 `CLAUDE.md`；框架有英文的 agent 开发指南和从源码生成的 API 索引，agent 照着就能把新功能接对。
+- **写给编码 agent 的资料**：`oldman startproject` 生成的项目自带 `AGENTS.md`，已有项目用 `oldman agents sync` 加上同一段说明，升级后再运行一次就更新；里面有“需要什么 → 用什么 → 看哪一页”的表，指向随包安装的英文文档，agent 照着就能把新功能接对。
 
 ```python
 @mcp.tool(permission=ReportPermissions.view)
