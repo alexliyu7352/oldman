@@ -179,6 +179,17 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(site_topbar.headers["location"].startswith("/signin?next="))
         self.assertTrue(admin_topbar.headers["location"].startswith("/admin/login?next="))
 
+    async def test_a_signed_out_person_is_told_in_words_for_people(self) -> None:
+        """The page's own scripts call these two and show what they answer, before going to the host's login page."""
+        headers = {"x-test-anonymous": "1", "x-csrftoken": "token"}
+        for url in (self.admin_routes.read_url, self.admin_routes.delete_url):
+            with self.subTest(url=url):
+                _request, response = await self.app.async_test_client.post(url, json={"all": True}, headers=headers)
+
+                self.assertEqual(401, response.status)
+                self.assertEqual("Authentication required", response.json["message"])
+                self.assertEqual({"login_url": "/admin/login"}, response.json["data"])
+
     async def test_read_and_delete_accept_only_exact_json_shapes(self) -> None:
         """Body IDs are deduplicated and a caller can never select a user ID."""
         with (

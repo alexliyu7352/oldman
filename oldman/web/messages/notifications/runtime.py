@@ -15,7 +15,7 @@ import oldman.conf as conf
 from oldman.apps.config import AppNotInstalledError
 from oldman.i18n import gettext
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
-from oldman.web.auth import api_login_required, login_required
+from oldman.web.auth import login_required
 from oldman.web.messages.notifications.payloads import NotificationPayload
 from oldman.web.messages.notifications.rendering import (
     _ROUTES_CONTEXT_ATTRIBUTE,
@@ -148,7 +148,7 @@ def init_app(app: OldmanServer, *, url_prefix: str = "", login_url: str | None =
         fragment = await render_topbar_fragment(request, user_id=user_id)
         return html(fragment)
 
-    @api_login_required(user_keyword="user_id")
+    @login_required(login_url=login_url, user_keyword="user_id", response_mode="json")
     @csrf_protect()
     async def read(request: Request, *, user_id: int) -> BaseHTTPResponse:
         try:
@@ -158,7 +158,7 @@ def init_app(app: OldmanServer, *, url_prefix: str = "", login_url: str | None =
         changed = await notifications.mark_all_read(user_id) if operation == "all" else await notifications.mark_read(user_id, notification_ids)
         return api_response(DefaultApiResponse(data={"changed": changed}))
 
-    @api_login_required(user_keyword="user_id")
+    @login_required(login_url=login_url, user_keyword="user_id", response_mode="json")
     @csrf_protect()
     async def delete(request: Request, *, user_id: int) -> BaseHTTPResponse:
         try:
