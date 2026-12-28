@@ -571,7 +571,7 @@ class StartProjectGeneratedSourceTests(unittest.TestCase):
                     self.assertEqual(project_type == ProjectType.DASHBOARD, "en/agents/dashboard-crud.md" in agents)
                     self.assertEqual(project_type == ProjectType.DASHBOARD, "./run.sh dashboard templates copy" in agents)
                     # The Admin's guide and first account only when it was included; a dashboard always signs users in.
-                    self.assertEqual(admin, "zh/agents/admin.md" in agents)
+                    self.assertEqual(admin, "en/agents/admin.md" in agents)
                     self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "createsuperuser" in agents)
                     self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "`apps/accounts/models.py`" in agents)
                     # Agents guessed `await request.json()` and created users from `shell`; the rules answer both.

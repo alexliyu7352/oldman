@@ -1,8 +1,7 @@
 # Agent guide: work that runs in the background
 
 Use this guide whenever work should continue after a request has been answered, run on a schedule, run in another process,
-or start an external program. Paths such as `docs/public/en/developers/background.md` are relative to the framework
-repository (your `.oldman-docs/` clone). Look up every `oldman` import in the [API index](../api/README.md).
+or start an external program. Look up every `oldman` import in the [API index](../api/README.md).
 
 ## Choose by what the work needs
 
@@ -15,7 +14,7 @@ repository (your `.oldman-docs/` clone). Look up every `oldman` import in the [A
 | is an external program nobody answers (a web service, a Taskiq worker, a machine job) | `run_subprocess_exec` / `create_subprocess_exec` — [Other background work](#other-background-work) |
 | is an external program a person may answer (`sudo` asking for a password, a script with `read`) | `run_foreground` — [Other background work](#other-background-work) |
 | needs several long-lived workers taking start/stop instructions | `BaseManager`, `BaseWorker`, `BaseTask` — [Other background work](#other-background-work) |
-| is a message or RPC between separate services | the NATS provider (`docs/public/en/developers/providers.md`) |
+| is a message or RPC between separate services | NATS: [agents/cache-and-network.md](cache-and-network.md#nats-between-services) |
 
 Never call `asyncio.create_task` in a view and never keep job state in a module-level dict: the task is not tracked,
 nothing reports its failure, the state disappears on restart, and each worker process has its own copy. Do not add Redis,
@@ -206,13 +205,12 @@ Start the worker and the web service in separate processes (`./run.sh worker sta
 poll the record until it is `done`; make the work raise once to see `failed`. Stop both with `./run.sh worker stop` and
 `./run.sh api stop`.
 
-Queues, schedules, retries, results kept in Redis (`broker.result_backend.get_result(task_id)`, 24 hours by default) and
-the EPG Demo's complete task pages are in `docs/public/en/users/distributed-tasks.md`,
-`docs/public/en/developers/distributed-tasks.md` and `docs/public/zh/agents/distributed-tasks.md`.
+Queues, schedules, retries, results kept in Redis and the EPG Demo's complete task pages are in
+[agents/distributed-tasks.md](distributed-tasks.md).
 
 ## Other background work
 
-Read `docs/public/en/developers/background.md` for the entry point you chose. The EPG Demo
+Read [developers/background.md](../developers/background.md) for the entry point you chose. The EPG Demo
 (`https://github.com/alexliyu7352/oldman-epg-dashboard`) has a finished, runnable example of each; take the shape from
 there instead of building a collector or reporter service from scratch.
 

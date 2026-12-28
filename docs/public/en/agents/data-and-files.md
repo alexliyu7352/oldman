@@ -1,17 +1,16 @@
 # Agent guide: model changes, fixtures and file uploads
 
 Use this guide to change an existing model, load example records, or add file fields. It does not cover a new migration
-engine, a storage implementation, background cleanup workers or a permission system. Paths such as
-`docs/public/en/developers/migrations.md` are relative to the framework repository (your `.oldman-docs/` clone). Look up
-every `oldman` import in the [API index](../api/README.md). Creating a model and its first migration is the first
-section of [the create-service guide](create-service.md).
+engine, a storage implementation, background cleanup workers or a permission system. Look up every `oldman` import in
+the [API index](../api/README.md). Creating a model and its first migration is the first section of
+[the create-service guide](create-service.md).
 
 | Task | Reference to check, and the application files involved |
 | --- | --- |
-| Models and transactions | `docs/public/en/developers/database.md`; the App's `models.py`, the service's `apps`, the real `database.url` |
-| Change, rename or take over tables | `docs/public/en/developers/migrations.md`; the project `pyproject.toml`, every service's default YAML, the App's `migrations/` |
-| Example data | `docs/public/en/developers/fixtures.md`; the App's `fixtures/*.json`, which service registers it |
-| File upload and deletion | `docs/public/en/developers/storage.md`; the `storages` settings, the model's `file_column`, the Form, the authorized view |
+| Models and transactions | [developers/database.md](../developers/database.md); the App's `models.py`, the service's `apps`, the real `database.url` |
+| Change, rename or take over tables | [developers/migrations.md](../developers/migrations.md); the project `pyproject.toml`, every service's default YAML, the App's `migrations/` |
+| Example data | [developers/fixtures.md](../developers/fixtures.md); the App's `fixtures/*.json`, which service registers it |
+| File upload and deletion | [developers/storage.md](../developers/storage.md); the `storages` settings, the model's `file_column`, the Form, the authorized view |
 
 ## Change a model: add a field
 
@@ -112,7 +111,7 @@ there is no global file URL API.
 
 The EPG Demo (`https://github.com/alexliyu7352/oldman-epg-dashboard`) has a complete example: the `ExampleAsset` model
 with two file columns (`document_path`, `preview_path`), `ExampleAssetForm`, and the create, edit and rollback views in
-`apps/examples/views/storage.py`. The user-side steps are in `docs/public/zh/users/data-and-files.md`.
+`apps/examples/views/storage.py`. The user-side steps are in [users/data-and-files.md](../users/data-and-files.md).
 
 ## Checks for the task at hand
 

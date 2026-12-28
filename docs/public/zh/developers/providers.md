@@ -2,7 +2,7 @@
 
 Provider 管理外部基础设施连接，不定义业务消息含义。缓存使用 Redis provider；Session、SSE 也可以使用它，但不是缓存子模块。NATS provider 提供服务之间的发布、订阅和请求响应，不是浏览器通知中心，也不是持久任务调度器。
 
-Agent 写代码前先读[缓存与网络指南](../agents/cache-and-network.md)，它按任务给出该用的接口、接线步骤和完成标准。
+Agent 写代码前先读[缓存与网络指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/cache-and-network.md)（`docs/public/en/agents/cache-and-network.md`），它按任务给出该用的接口、接线步骤和完成标准。
 
 ## Redis 连接
 

@@ -38,6 +38,6 @@ Admin 已接好中心、顶栏与用户事件路由。业务 Dashboard 使用共
 
 服务器带宽、任务状态或图表数值使用普通 `MsgspecModel` 事件，通过 SSE 到达页面。Page 按业务字段更新 DOM/图表，不创建 Notification。后台独立进程使用 `SSEPublisher`，当前请求内计算的简单数据直接 `stream.send()`。
 
-先看[最小 SSE 例子](../developers/sse.md#当前请求直接输出)，需要更新 Table 时使用[实时页面任务指南](../agents/realtime.md)。Table 已输出稳定主键和列名，不需要为了改一个数字重刷整表，也没有另一套 SSE Table 组件。
+先看[最小 SSE 例子](../developers/sse.md#当前请求直接输出)，需要更新 Table 时使用[实时页面任务指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)。Table 已输出稳定主键和列名，不需要为了改一个数字重刷整表，也没有另一套 SSE Table 组件。
 
 SSE 是尽力投递，重连要获取当前快照；不要使用它传递唯一一份重要业务结果。打开多个相同连接、给每行分别建立 EventSource 都是不必要的开销。

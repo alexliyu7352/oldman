@@ -2,7 +2,7 @@
 
 SSE 是浏览器接收服务器事件的单向连接，不是可靠消息队列，也不是通知业务本身。`oldman.web.sse` 同时支持当前请求直接产生数据、以及其他进程通过 Redis 发布数据。普通通知只是其消费者之一。
 
-Agent 写代码前先读[实时页面指南](../agents/realtime.md)，它按任务给出该用的接口、接线步骤和完成标准。
+Agent 写代码前先读[实时页面指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)（`docs/public/en/agents/realtime.md`），它按任务给出该用的接口、接线步骤和完成标准。
 
 ## 当前请求直接输出
 
@@ -24,7 +24,7 @@ async def example_realtime_table_events(request: Request, stream: SSEStream) -> 
         await asyncio.sleep(1)
 ```
 
-`services._realtime_payload()` 返回 Demo 自己的 `_RealtimeTablePayload(MsgspecModel)`，包含 `rows: list[_RealtimeTableRow]`，每行有 `id: int` 和 `cells: dict[str, str]`。完整负载、DOM 与页面组件在[实时页面任务指南](../agents/realtime.md)。循环回放已有数据库样本，不因打开页面写库；只在连接开始查询，循环里不持有数据库 Session。
+`services._realtime_payload()` 返回 Demo 自己的 `_RealtimeTablePayload(MsgspecModel)`，包含 `rows: list[_RealtimeTableRow]`，每行有 `id: int` 和 `cells: dict[str, str]`。完整负载、DOM 与页面组件在[实时页面任务指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)。循环回放已有数据库样本，不因打开页面写库；只在连接开始查询，循环里不持有数据库 Session。
 
 直接 `stream.send()` 不经过 Redis Pub/Sub，不要求 `web.sse.enabled=true`；该开关只启用**跨进程**发布订阅。但这条实际 Demo 路由启用了 Session 身份检查，因此仍需要 Session 的 Redis。不能把“不使用 Redis transport”说成“整个 Demo 无需 Redis”。
 

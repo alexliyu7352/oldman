@@ -2,7 +2,7 @@
 
 三种方式服务不同场景，不需要三个后端业务实现。
 
-Agent 写代码前先读[Dashboard CRUD 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/dashboard-crud.md)（`docs/public/en/agents/dashboard-crud.md`），它按任务给出该用的接口、接线步骤和完成标准；表格要用 SSE 实时更新时读[实时页面指南](../agents/realtime.md)。
+Agent 写代码前先读[Dashboard CRUD 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/dashboard-crud.md)（`docs/public/en/agents/dashboard-crud.md`），它按任务给出该用的接口、接线步骤和完成标准；表格要用 SSE 实时更新时读[实时页面指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)（`docs/public/en/agents/realtime.md`）。
 
 | 方式 | 适用场景 | 数据在哪里处理 |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ Demo `/examples/tables/realtime` 是手写 HTML table 配合页面私有 Realtim
           </tr>
 ```
 
-这里用 server.id 而不是 metric.id，是因为一行代表一台服务器，连续采样只更改这一行的数值。初值和 SSE 批次来自数据库，连接只回放已有批次，不因每次打开浏览器持续增加记录。完整后端、前端接线见[实时界面示例](../agents/realtime.md)。
+这里用 server.id 而不是 metric.id，是因为一行代表一台服务器，连续采样只更改这一行的数值。初值和 SSE 批次来自数据库，连接只回放已有批次，不因每次打开浏览器持续增加记录。完整后端、前端接线见[实时界面示例](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)。
 
 ## 工具条
 

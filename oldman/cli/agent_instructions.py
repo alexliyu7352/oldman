@@ -48,12 +48,12 @@ GUIDES: tuple[tuple[Applies, str], ...] = (
     (services, "| Add an App, a route or an API endpoint | `en/agents/create-service.md` |"),
     (services, "| Add or change a database model | `en/agents/data-and-files.md` |"),
     (services, "| Work that continues after the response is sent | `en/agents/background-work.md` |"),
-    (services, "| Persistent queue, job results, schedules | `zh/agents/distributed-tasks.md` |"),
-    (services, "| Cache, Redis, outbound HTTP, NATS | `zh/agents/cache-and-network.md` |"),
-    (services, "| Server-sent events, notifications | `zh/agents/realtime.md` |"),
+    (services, "| Persistent queue, job results, schedules | `en/agents/distributed-tasks.md` |"),
+    (services, "| Cache, Redis, outbound HTTP, NATS | `en/agents/cache-and-network.md` |"),
+    (services, "| Server-sent events, notifications | `en/agents/realtime.md` |"),
     (types("dashboard"), "| A dashboard page: table, form, create/edit/delete | `en/agents/dashboard-crud.md` |"),
     (http_services, "| Offer tools, resources or prompts to AI agents over MCP | `en/agents/mcp.md` |"),
-    (with_admin, "| Show a model in the built-in Admin, or change how it does | `zh/agents/admin.md` |"),
+    (with_admin, "| Show a model in the built-in Admin, or change how it does | `en/agents/admin.md` |"),
 )
 
 RULES: tuple[tuple[Applies, str], ...] = (
@@ -87,14 +87,14 @@ RULES: tuple[tuple[Applies, str], ...] = (
         http_services,
         "- Work after the response: fire-and-forget inside a web handler uses `request.app.ctx.tasks.spawn(...)`.\n"
         "  Work whose status or result someone will query, or that must survive a restart, uses Taskiq\n"
-        "  (`zh/agents/distributed-tasks.md`). Never call `asyncio.create_task` in a view, never keep job state\n"
+        "  (`en/agents/distributed-tasks.md`). Never call `asyncio.create_task` in a view, never keep job state\n"
         "  in a module-level dict.",
     ),
     (
         types("service"),
         "- Background work in this service uses its own `self.task_manager.spawn(...)` (a coroutine function and\n"
         "  its arguments). Work whose status or result someone will query, or that must survive a restart, uses\n"
-        "  Taskiq (`zh/agents/distributed-tasks.md`). Never call `asyncio.create_task` yourself, never keep job\n"
+        "  Taskiq (`en/agents/distributed-tasks.md`). Never call `asyncio.create_task` yourself, never keep job\n"
         "  state in a module-level dict.",
     ),
     (

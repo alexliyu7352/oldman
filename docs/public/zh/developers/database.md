@@ -129,7 +129,7 @@ async def example_realtime_chart_publish(request: Request):
     )
 ```
 
-路由经 `oldman.web` 的 `router` 注册，Request、BadRequest、CSRF、`login_required`（`oldman.web.auth`）和响应类型从框架导入；`_server_id()`、CHART_EVENT 在同文件，services 指向 apps.examples.services。SSE 使用配置里的 Redis，初始化与浏览器接线见[实时示例](../agents/realtime.md)。不要为了抄这个数据库例子而给不需要实时推送的业务强加 SSE。
+路由经 `oldman.web` 的 `router` 注册，Request、BadRequest、CSRF、`login_required`（`oldman.web.auth`）和响应类型从框架导入；`_server_id()`、CHART_EVENT 在同文件，services 指向 apps.examples.services。SSE 使用配置里的 Redis，初始化与浏览器接线见[实时示例](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)。不要为了抄这个数据库例子而给不需要实时推送的业务强加 SSE。
 
 `create_server_metric()` 在调用方 Session 中读取服务器和最近样本，构建 ExampleServerMetric，最后 `session.add(metric)`、`await session.flush()`，返回强类型 payload；它不自己 commit。值是用于展示的确定性下一条样本，不是实际服务器监控采集。只有显式点击发布才写一条记录。事务退出后才 publish，Redis 发布失败不撤销已经提交的样本，也不能据此自动重试数据库写入。
 

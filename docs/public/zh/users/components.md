@@ -402,7 +402,7 @@ Request 来自 oldman.web.request，ExampleChartData 从同 App 的 chart_views 
 
 `/examples/charts/states` 的 Normal、Empty、Slow 90 days、Latest 7 days、Error、Permission denied 按钮，由 [realtime-chart.ts](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/frontend/src/components/examples/realtime-chart.ts) 的 ExampleChart 调用已挂载 ApexChart.load。它是 ExamplesPage 的私有 loader，不要将 example-chart 误当框架默认组件。错误和 403 是页面主动提供的测试场景；需要在实际浏览器操作后判断效果，模板存在不等于已经验收。
 
-SSE 示例在 `/examples/charts/realtime`：先读取数据库样本，再接收推送；发布按钮会写一条样本。它与只读实时表格回放不同，具体见[实时接线](../agents/realtime.md)，不把示意 CPU 数据描述成已经采集真实服务器。
+SSE 示例在 `/examples/charts/realtime`：先读取数据库样本，再接收推送；发布按钮会写一条样本。它与只读实时表格回放不同，具体见[实时接线](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)，不把示意 CPU 数据描述成已经采集真实服务器。
 
 ## Feedback 和其他组件
 

@@ -2,7 +2,7 @@
 
 `oldman.contrib.http.MultiHttpClient` 用于 Python 服务主动请求其他 HTTP 服务。它不是服务器的入站请求处理，也不解释浏览器 DefaultApiResponse.actions。业务选择一个 backend，但读取统一的 HttpResponse/HttpStreamResponse。
 
-Agent 写代码前先读[缓存与网络指南](../agents/cache-and-network.md)，它按任务给出该用的接口、接线步骤和完成标准。
+Agent 写代码前先读[缓存与网络指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/cache-and-network.md)（`docs/public/en/agents/cache-and-network.md`），它按任务给出该用的接口、接线步骤和完成标准。
 
 ## Demo 中的实际使用
 
