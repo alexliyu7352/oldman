@@ -54,6 +54,9 @@ REQUIRED_DIR_PREFIXES = (
     "oldman/web/templates/oldman/forms/default/",
 )
 REQUIRED_FILES = (
+    "oldman/docs/.ignore",
+    "oldman/docs/agents/README.md",
+    "oldman/docs/api/README.md",
     "oldman/locales/zh_Hans/LC_MESSAGES/messages.mo",
     "oldman/locales/zh_Hant/LC_MESSAGES/messages.mo",
     "oldman/py.typed",

@@ -22,6 +22,8 @@ from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
 try:
     from scripts.python_release_inventory import (
+        DOCS_PREFIX,
+        SOURCE_PREFIXES,
         committed_oldman_inventory,
         compare_package_inventories,
         require_clean_oldman_tree,
@@ -44,6 +46,8 @@ except ModuleNotFoundError:  # pragma: no cover - direct/build-hook execution
     inventory_module = importlib.util.module_from_spec(inventory_spec)
     sys.modules[inventory_spec.name] = inventory_module
     inventory_spec.loader.exec_module(inventory_module)
+    DOCS_PREFIX = inventory_module.DOCS_PREFIX
+    SOURCE_PREFIXES = inventory_module.SOURCE_PREFIXES
     committed_oldman_inventory = inventory_module.committed_oldman_inventory
     compare_package_inventories = inventory_module.compare_package_inventories
     require_clean_oldman_tree = inventory_module.require_clean_oldman_tree
@@ -72,6 +76,9 @@ REQUIRED_PATHS = {
     "LICENSES/WTForms-BSD-3-Clause.txt",
     "PKG-INFO",
     "README.md",
+    "docs/public/en/.ignore",
+    "docs/public/en/agents/README.md",
+    "docs/public/en/api/README.md",
     "oldman/__init__.py",
     "oldman/locales/messages.pot",
     "oldman/locales/zh_Hans/LC_MESSAGES/messages.mo",
@@ -367,7 +374,7 @@ def verify_sdist(
         names = {archive_relative_path(member.name) for member in members if member.isfile()}
         errors.extend(sdist_metadata_errors(archive, root, expected_source_files))
 
-    package_names = set(expected_inventory) if expected_inventory is not None else {name for name in names if name.startswith("oldman/")}
+    package_names = set(expected_inventory) if expected_inventory is not None else {name for name in names if name.startswith(SOURCE_PREFIXES)}
     allowed_names = package_names | set(RELEASE_SOURCE_FILES) | {"PKG-INFO"}
     errors.extend(f"Source distribution contains unexpected member: {name}" for name in sorted(names - allowed_names))
     errors.extend(f"Source distribution is missing expected member: {name}" for name in sorted(allowed_names - names))
@@ -376,7 +383,7 @@ def verify_sdist(
     for name in sorted(names):
         if name in FORBIDDEN_ROOT_FILES:
             errors.append(f"Source distribution contains repository-only file: {name}")
-        if name.startswith(FORBIDDEN_PREFIXES) and name != "scripts/hatch_sdist_hook.py":
+        if name.startswith(FORBIDDEN_PREFIXES) and not name.startswith(DOCS_PREFIX) and name != "scripts/hatch_sdist_hook.py":
             errors.append(f"Source distribution contains non-package tree: {name}")
     return errors
 

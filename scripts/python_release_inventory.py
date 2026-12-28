@@ -1,4 +1,4 @@
-"""Committed and archived ``oldman/**`` release inventories."""
+"""Committed and archived release inventories: ``oldman/**`` and the documentation installed with it."""
 
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 PACKAGE_PREFIX = "oldman/"
+#: The English documentation, which a wheel has as ``oldman/docs/**`` and a source distribution where it is written.
+DOCS_PREFIX = "docs/public/en/"
+SOURCE_PREFIXES = (PACKAGE_PREFIX, DOCS_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -50,7 +53,7 @@ def _git(root: Path, *args: str, text: bool = False) -> subprocess.CompletedProc
 
 
 def require_clean_oldman_tree(root: Path) -> None:
-    """Reject package builds that are not sourced from committed ``oldman/**`` files."""
+    """Reject package builds that are not sourced from committed ``oldman/**`` and documentation files."""
     completed = _git(
         root,
         "status",
@@ -58,7 +61,7 @@ def require_clean_oldman_tree(root: Path) -> None:
         "--untracked-files=all",
         "--ignore-submodules=none",
         "--",
-        "oldman",
+        *SOURCE_PREFIXES,
         text=True,
     )
     status = str(completed.stdout).splitlines()
@@ -71,7 +74,7 @@ def committed_oldman_inventory(root: Path, revision: str = "HEAD") -> CommittedP
     """Read every committed package blob through ``git archive``."""
     root = root.resolve()
     resolved_revision = str(_git(root, "rev-parse", f"{revision}^{{commit}}", text=True).stdout).strip()
-    archive = _git(root, "archive", "--format=tar", resolved_revision, "oldman")
+    archive = _git(root, "archive", "--format=tar", resolved_revision, *SOURCE_PREFIXES)
     if not isinstance(archive.stdout, bytes):  # pragma: no cover - guarded by the binary subprocess call
         raise RuntimeError("Git archive unexpectedly returned text output")
     archive_bytes = archive.stdout
@@ -81,7 +84,7 @@ def committed_oldman_inventory(root: Path, revision: str = "HEAD") -> CommittedP
         for member in package_archive.getmembers():
             if member.isdir():
                 continue
-            path = safe_package_path(member.name)
+            path = safe_package_path(member.name, SOURCE_PREFIXES)
             if path is None:
                 unsupported.append(member.name)
                 continue
@@ -102,9 +105,9 @@ def committed_oldman_inventory(root: Path, revision: str = "HEAD") -> CommittedP
     return CommittedPackageInventory(revision=resolved_revision, files=files)
 
 
-def safe_package_path(value: str) -> str | None:
+def safe_package_path(value: str, prefixes: tuple[str, ...] = (PACKAGE_PREFIX,)) -> str | None:
     path = PurePosixPath(value)
-    if path.is_absolute() or ".." in path.parts or not value.startswith(PACKAGE_PREFIX):
+    if path.is_absolute() or ".." in path.parts or not value.startswith(prefixes):
         return None
     normalized = path.as_posix()
     return normalized if normalized != "oldman" else None
@@ -137,11 +140,11 @@ def sdist_oldman_inventory(path: Path) -> dict[str, str]:
                 continue
             roots.add(member_path.parts[0])
             relative = PurePosixPath(*member_path.parts[1:]).as_posix()
-            if not relative.startswith(PACKAGE_PREFIX):
+            if not relative.startswith(SOURCE_PREFIXES):
                 continue
             if member.isdir():
                 continue
-            package_path = safe_package_path(relative)
+            package_path = safe_package_path(relative, SOURCE_PREFIXES)
             if package_path is None or not member.isfile():
                 raise RuntimeError(f"Source distribution contains an unsupported oldman package entry: {member.name}")
             extracted = archive.extractfile(member)

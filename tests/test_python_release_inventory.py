@@ -45,13 +45,14 @@ class PythonReleaseInventoryTest(unittest.TestCase):
         files = {
             "oldman/__init__.py": b'__version__ = "1.2.3"\n',
             "oldman/tasks/base.py": b"class BaseTask:\n    pass\n",
+            "docs/public/en/README.md": b"# Oldman\n",
         }
         for name, payload in files.items():
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(payload)
         git(root, "init", "-q")
-        git(root, "add", "oldman")
+        git(root, "add", "oldman", "docs")
         git(root, "-c", "user.name=Oldman Gate", "-c", "user.email=gate@example.invalid", "commit", "-qm", "fixture")
         return files
 
@@ -80,6 +81,20 @@ class PythonReleaseInventoryTest(unittest.TestCase):
             (root / "oldman" / "tasks" / "base.py").write_bytes(b"class BaseTask:\n    pass\n")
             (root / "oldman" / "new_module.py").write_text("value = 1\n", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "new_module.py"):
+                require_clean_oldman_tree(root)
+
+    def test_clean_tree_guard_covers_the_documentation_in_the_package(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.create_repository(root)
+
+            # Only the English pages are installed; the others may change during a release check.
+            (root / "docs" / "private").mkdir()
+            (root / "docs" / "private" / "note.md").write_text("draft\n", encoding="utf-8")
+            require_clean_oldman_tree(root)
+
+            (root / "docs" / "public" / "en" / "README.md").write_text("# Changed\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "clean commit"):
                 require_clean_oldman_tree(root)
 
     def test_wheel_and_sdist_readers_preserve_exact_file_sets_and_content(self) -> None:

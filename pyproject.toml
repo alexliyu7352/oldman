@@ -150,12 +150,15 @@ exclude = [
 
 [tool.hatch.build.targets.wheel.force-include]
 "LICENSES" = "oldman/licenses"
+# The English documentation of this very version: a coding agent reads it there, without a clone of the repository.
+"docs/public/en" = "oldman/docs"
 
 [tool.hatch.build.targets.sdist]
 include = [
     "/LICENSE",
     "/LICENSES",
     "/README.md",
+    "/docs/public/en",
     "/oldman",
     "/pyproject.toml",
     "/scripts/hatch_sdist_hook.py",

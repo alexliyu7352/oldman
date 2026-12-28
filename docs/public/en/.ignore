@@ -1,0 +1,3 @@
+# These pages are also installed with the package, as oldman/docs. uv writes a .gitignore with "*" into the virtual
+# environment, so a search there finds nothing, silently. ripgrep reads this file as well, and it shows the pages.
+!*

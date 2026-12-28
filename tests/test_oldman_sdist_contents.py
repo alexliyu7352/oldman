@@ -134,7 +134,7 @@ class OldmanSdistContentsTest(unittest.TestCase):
                 members,
                 payloads={**source_files, "PKG-INFO": core_metadata_fixture(source_files)},
             )
-            expected = {name: hashlib.sha256(b"fixture\n").hexdigest() for name in members if name.startswith("oldman/")}
+            expected = {name: hashlib.sha256(b"fixture\n").hexdigest() for name in members if name.startswith(self.verifier.SOURCE_PREFIXES)}
 
             self.assertEqual(
                 [],
@@ -161,7 +161,7 @@ class OldmanSdistContentsTest(unittest.TestCase):
             write_archive(path, members, payloads={**source_files, "PKG-INFO": core_metadata_fixture(source_files)}, root=root)
             with tarfile.open(path, "r:gz") as archive:
                 self.assertTrue(any(member.pax_headers for member in archive.getmembers()))
-            expected = {name: hashlib.sha256(b"fixture\n").hexdigest() for name in members if name.startswith("oldman/")}
+            expected = {name: hashlib.sha256(b"fixture\n").hexdigest() for name in members if name.startswith(self.verifier.SOURCE_PREFIXES)}
 
             self.assertEqual([], self.verifier.verify_sdist(path, expected_inventory=expected, expected_source_files=source_files))
 
@@ -170,13 +170,18 @@ class OldmanSdistContentsTest(unittest.TestCase):
             path = Path(temp_dir) / f"{archive_root()}.tar.gz"
             write_archive(
                 path,
-                sorted(self.verifier.REQUIRED_PATHS) + ["consumer/main.py", "frontend/packages/oldman-web/package.json"],
+                sorted(self.verifier.REQUIRED_PATHS)
+                + ["consumer/main.py", "docs/private/note.md", "docs/public/zh/README.md", "frontend/packages/oldman-web/package.json"],
             )
 
             errors = self.verifier.verify_sdist(path)
 
         self.assertIn("Source distribution contains unexpected member: consumer/main.py", errors)
         self.assertTrue(any("frontend/" in error for error in errors))
+        # Only the English documentation belongs in the package.
+        self.assertIn("Source distribution contains non-package tree: docs/private/note.md", errors)
+        self.assertIn("Source distribution contains non-package tree: docs/public/zh/README.md", errors)
+        self.assertFalse(any("docs/public/en/" in error for error in errors))
 
     def test_sdist_rejects_arbitrary_root_files_and_gitignore(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
