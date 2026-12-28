@@ -157,7 +157,7 @@ Let business exceptions propagate through the write context to trigger rollback.
 | `get_by_fields(session, options=None, **kwargs)` | One matching object or None; multiple matches remain a query error |
 | `get_many_by_ids(session, ids)` | A dictionary mapping primary keys to objects; empty input returns an empty dictionary; supports single-column primary keys only |
 | `get_many(session, **kwargs)` | All matching objects; does not limit the amount of data for you |
-| `execute_query(session, *conditions, page=None, page_size=None)` | A list without pagination, or PageResult with pagination |
+| `execute_query(session, *conditions, page=None, page_size=None)` | A list without pagination, or PageResult with pagination. It has no ordering, so pages may repeat or skip rows; to page, use the next one with an `order_by` that ends with the primary key |
 | `execute_query_with_select(session, query, page=None, page_size=None)` | As above, accepting a custom Select |
 | `add_to_session(session)` | Only adds the instance and returns it; does not commit |
 | `save(session)`, `update(session, **kwargs)`, `delete(session)` | **Commit themselves**; unsuitable for the composite transactions above. `update()` raises `AttributeError` for a field absent from the model rather than silently skipping it |
@@ -186,4 +186,4 @@ The creator of an explicit DatabaseManager likewise owns its shutdown. `enable_s
 
 `create_db_and_tables()` only creates current managed metadata for isolated low-level tests. It neither upgrades existing tables nor establishes migration history. Production and tutorial deployments use db migrate. For additional handling of file replacement, deletion, and rollback, see [the file lifecycle](storage.md#model-file-replacement-and-deletion).
 
-<!-- source: zh/developers/database.md @ 13d836f0 -->
+<!-- source: zh/developers/database.md @ a3eef430 -->

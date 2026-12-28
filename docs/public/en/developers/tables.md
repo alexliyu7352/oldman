@@ -93,7 +93,7 @@ SQLAlchemyTableView queries and renders in one read Session, in this order:
 1. `get_queryset()` and `loader_options`.
 2. `apply_base_filters(query, table_request)`, then calculate the base total.
 3. `filter_<name>(query, value, table_request)` and search, then calculate filtered_total; with no filter and no search it is the total, and the database is not asked again.
-4. Ordering and database limit/offset. The primary key always comes last in the ordering, so rows with equal values keep a fixed order and paging neither repeats nor skips any. The one exception is a table without `ordering` whose `get_queryset()` has its own `order_by`: the order is then exactly what the query says, and you add the primary key at the end yourself.
+4. Ordering and database limit/offset. The primary key always comes last in the ordering, so rows with equal values keep a fixed order and paging neither repeats nor skips any. In two cases it is not added and you put it at the end yourself: `get_queryset()` has its own `order_by` while the table has no `ordering` and the visitor has not clicked a header; or the query does not return whole rows of this model (an alias, a subclass, only some columns).
 5. `build_row_contexts(rows)` prepares rendering context for the whole page (calling `preload_record_data(row)` per row by default; override it to fetch additional page-wide data in one query; pages and exports share this hook), then columns render.
 
 Use `self.require_db_session()` for this request's Session. Do not store it globally across requests. Load relationships through `loader_options`, such as SQLAlchemy selectinload, rather than lazy-loading or repeating queries in every cell.
@@ -122,7 +122,7 @@ The demo columns above include ordinary fields, relationships, formatted fields,
 - name is the stable browser column identifier; label is translatable display text only.
 - An omitted field_path uses name. Explicit None creates a virtual column, without sorting/searching by default.
 - callback names an ordinary or `async def` method. Otherwise, field columns look for `get_column_<field_path>_data`, replacing dots with underscores.
-- `ordering` is the default ordering when nobody has clicked a header. It can name several fields, compared in the order given, and a `-` prefix means descending. Once a visitor clicks a header, only that column counts and `ordering` is not used. The code decides it, so it may name a model field the table does not show (such as `-updated_at`) or a column listed in `unsortable_columns`; a visitor's `sort` may only be a column the table declares and allows sorting on, otherwise the response is 400.
+- `ordering` is the default ordering when nobody has clicked a header. It can name several fields, compared in the order given, and a `-` prefix means descending. Once a visitor clicks a header, only that column counts and `ordering` is not used. Write the default order here, not as an `order_by` in `get_queryset()`: the query's own `order_by` always comes first, and a clicked header only counts after it. The code decides it, so it may name a model field the table does not show (such as `-updated_at`) or a column listed in `unsortable_columns`; a visitor's `sort` may only be a column the table declares and allows sorting on, otherwise the response is 400.
 - A `Column("cost", visible=False)` column returns data as usual but starts hidden; users can turn it on in the toolbar's Columns menu. See [Showing and hiding columns](#showing-and-hiding-columns).
 - `unsortable_columns` stops visitors sorting by those columns; `search_fields` explicitly lists searchable database fields.
 - Callbacks receive row plus keyword arguments including column, field_path, default_value, row_context, row/column indexes, table, and request. Accept unused arguments through `**kwargs`.
@@ -271,4 +271,4 @@ Ordinary Forms and Modals handle creation/editing. Demo success emits feedback, 
 
 Actually verify search, ascending/descending sorting, pagination, refresh after editing, empty data, and request failure in both HTML/JSON modes. Checking only initial shells or rows arrays is insufficient. Complete runnable wiring is in [Demo HTML/JSON tables and Modal forms](../users/tutorial-dashboard.md). These are developer verification steps, not a claim that this documentation change reran browser acceptance tests.
 
-<!-- source: zh/developers/tables.md @ 962a5efd -->
+<!-- source: zh/developers/tables.md @ 1eb7ce35 -->
