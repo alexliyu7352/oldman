@@ -528,6 +528,33 @@ class SteppedRenameTests(MigrationProjectTestCase):
             """generate(); migrate(project, Answers("first use", "all")); assert differences() == set(), differences()""",
         )
 
+    def test_removed_columns_are_asked_about_in_the_order_of_the_table(self) -> None:
+        """Alembic keeps them in a set, so the questions and the file were in another order in every run."""
+        names = ("size", "colour", "weight", "brand", "origin", "shelf")
+        columns = "".join(f"\n                {name}: Mapped[int | None]" for name in names)
+        models = """
+            class Shop(DatabaseModel):
+                __tablename__ = "shop"
+                id: Mapped[int] = mapped_column(primary_key=True)
+        """
+        self.step(models.rstrip() + columns, """generate(); migrate(project, Answers("first use", "all"))""")
+        self.step(
+            models,
+            f"""
+            import re
+            asked = []
+            class Asked(Answers):
+                def enter(self, prompt):
+                    asked.append(re.search("Enter ([^ ]+) to confirm", prompt)[1])
+                    return asked[-1]
+            source = make_migration(project, Asked("shop")).path.read_text(encoding="utf-8")
+            wanted = {list(names)}
+            assert asked == ["shop." + name for name in wanted], asked
+            dropped = re.findall(r"drop_column[(]'([a-z]+)'", source.partition("def downgrade")[0])
+            assert dropped == wanted, dropped
+            """,
+        )
+
     PRICED = """
         class Shop(DatabaseModel):
             __tablename__ = "shop"

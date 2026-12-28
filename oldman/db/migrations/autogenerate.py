@@ -1304,10 +1304,13 @@ def _resolve_column_intent(
             resolved.append(operation)
             continue
         adds = [child for child in operation.ops if isinstance(child, ops.AddColumnOp)]
-        drops = [child for child in operation.ops if isinstance(child, ops.DropColumnOp)]
+        drops = sorted((child for child in operation.ops if isinstance(child, ops.DropColumnOp)), key=_position_in_table)
         if not drops:
             resolved.append(operation)
             continue
+        # Alembic collects removed columns in a set: without this the questions and the file have another order in every run.
+        in_order = iter(drops)
+        operation.ops = [next(in_order) if isinstance(child, ops.DropColumnOp) else child for child in operation.ops]
 
         mappings: dict[str, ops.AddColumnOp] = {}
         available_adds = list(adds)
@@ -1406,6 +1409,12 @@ def _resolve_column_intent(
             [*dependency_drops, *column_renames, *remaining_children],
         )
     return resolved
+
+
+def _position_in_table(drop: ops.DropColumnOp) -> int:
+    """Where the database has the column that is going to be dropped."""
+    column = drop.to_column()
+    return list(column.table.columns.keys()).index(column.name)
 
 
 def _enter_exact(
