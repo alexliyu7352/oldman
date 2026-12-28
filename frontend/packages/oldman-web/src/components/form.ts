@@ -15,6 +15,8 @@ const FORM_MESSAGE_SELECTOR = "[data-om-form-message]";
 const FORM_STATUS_SELECTOR = "[data-om-form-status]";
 const FIELD_ERROR_SELECTOR = "[data-om-error-for]";
 const FORM_INVALID = 1100;
+// What an enhanced field shows in place of its hidden native control, the part to write or choose in first.
+const SHOWN_CONTROL_SELECTORS = ["[contenteditable='true']", "[tabindex='0']", "input, select, textarea", "button"];
 
 export type FormErrors = Record<string, string>;
 export type FormStatus = "idle" | "loading" | "success" | "error";
@@ -115,6 +117,8 @@ export class Form extends Component {
         });
       } else {
         this.emitFormError(form, submitter, { response });
+        // After the event: a multi-step form shows the step with the error on it.
+        focusFirst(form.querySelectorAll<HTMLElement>("[aria-invalid='true']"), form);
       }
     } finally {
       cleanupOperation();
@@ -274,7 +278,7 @@ export class Form extends Component {
       this.showFormErrors(errors, form);
       this.showMessage(form, this.i18n.t("Form validation failed"), false);
       this.setStatus("error", "", form);
-      invalidFields[0]?.focus();
+      focusFirst(invalidFields, form);
     }
     return valid;
   }
@@ -286,4 +290,31 @@ export class Form extends Component {
 
 function pageContains(page: { root: HTMLElement }, source: HTMLElement): boolean {
   return page.root !== source && page.root.contains(source);
+}
+
+/** Focus the first field that takes it: a field may be hidden on its own, or replaced by an enhanced control. */
+function focusFirst(fields: Iterable<HTMLElement>, form: HTMLFormElement): void {
+  for (const field of fields) {
+    if (!shownControls(field, form).some(focusElement)) continue;
+    // A calendar or a list that opens on focus stays shut, or it would cover the error.
+    field.dispatchEvent(new CustomEvent("om:form:focus", { bubbles: true }));
+    return;
+  }
+}
+
+/** The field, then what may stand in for it in its own part of the form: that is where its error is shown. */
+function shownControls(field: HTMLElement, form: HTMLFormElement): HTMLElement[] {
+  const errorSelector = `[data-om-error-for="${cssEscape(field.getAttribute("name") ?? "")}"]`;
+  let part = field.parentElement;
+  while (part && part !== form && !part.querySelector(errorSelector)) part = part.parentElement;
+  if (!part || part === form) return [field];
+  const controls = SHOWN_CONTROL_SELECTORS.map((selector) => Array.from(part.querySelectorAll<HTMLElement>(selector)));
+  return [field, ...controls.flat()];
+}
+
+/** Whether the focus went to the element or, as an enhanced field may pass it on, to its control. */
+function focusElement(element: HTMLElement): boolean {
+  const before = document.activeElement;
+  element.focus();
+  return document.activeElement === element || document.activeElement !== before;
 }

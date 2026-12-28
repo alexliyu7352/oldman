@@ -355,6 +355,85 @@ describe("Form", () => {
     expect(operationSignal?.aborted).toBe(false);
   });
 
+  it.each(["html", "json"])("moves to the first field with an error the server found, %s mode", async (mode) => {
+    const http = createHttp();
+    const fields = (invalid: string) => '<div data-om-form-message hidden></div><input name="name" value="ok">'
+      + `<input name="email" value="taken"${invalid}><p data-om-error-for="email" hidden></p>`
+      + `<input name="slug" value="taken"${invalid}><p data-om-error-for="slug" hidden></p>`;
+    vi.mocked(http.postForm).mockResolvedValue(mode === "json"
+      ? { data: { error_code: 1100, message: "", data: {}, errors: { slug: "Taken", email: "Taken" }, actions: [] }, status: 200 }
+      : { data: `<form data-om-component="form" data-om-form>${fields(' aria-invalid="true"')}</form>`, status: 422 });
+    const { component, form } = await mountForm(
+      `<form data-om-component="form" data-om-form data-om-form-mode="${mode}">${fields("")}</form>`,
+      http
+    );
+
+    await component.submitForm(form);
+
+    expect(document.activeElement).toBe(form.querySelector("[name='email']"));
+  });
+
+  it("moves to the control shown for a field whose own control is hidden", async () => {
+    const http = createHttp();
+    vi.mocked(http.postForm).mockResolvedValue({
+      data: { error_code: 1100, message: "", data: {}, errors: { body: "Required" }, actions: [] },
+      status: 200
+    });
+    const { component, form } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-mode="json"><div><input name="title"></div>'
+      + '<div id="body"><div><input type="hidden" name="body"><button type="button">Bold</button>'
+      + '<div contenteditable="true" tabindex="0"></div></div><p data-om-error-for="body" hidden></p></div></form>',
+      http
+    );
+
+    await component.submitForm(form);
+
+    expect(document.activeElement).toBe(form.querySelector("[contenteditable]"));
+  });
+
+  it("passes over a hidden field and names the field that got the focus", async () => {
+    const http = createHttp();
+    vi.mocked(http.postForm).mockResolvedValue({
+      data: { error_code: 1100, message: "", data: {}, errors: { version: "Stale", note: "Required" }, actions: [] },
+      status: 200
+    });
+    const { component, form } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-mode="json"><input type="hidden" name="version">'
+      + '<div><input name="note"><p data-om-error-for="note" hidden></p></div>'
+      + '<div><div contenteditable="true" tabindex="0"></div><p data-om-error-for="body" hidden></p></div></form>',
+      http
+    );
+    const named = vi.fn();
+    form.addEventListener("om:form:focus", (event) => named((event.target as HTMLInputElement).name, document.activeElement));
+
+    await component.submitForm(form);
+
+    const note = form.querySelector("[name='note']");
+    expect(document.activeElement).toBe(note);
+    expect(named.mock.calls).toEqual([["note", note]]);
+  });
+
+  it("moves the focus after the listeners of the error have shown the field", async () => {
+    const http = createHttp();
+    vi.mocked(http.postForm).mockResolvedValue({
+      data: { error_code: 1100, message: "", data: {}, errors: { email: "Taken" }, actions: [] },
+      status: 200
+    });
+    const { component, form } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-mode="json"><section hidden><input name="email">'
+      + '<p data-om-error-for="email" hidden></p></section></form>',
+      http
+    );
+    const step = form.querySelector("section")!;
+    const shown = vi.fn();
+    form.addEventListener("om:form:error", () => { step.hidden = false; });
+    form.querySelector("input")!.addEventListener("focus", () => shown(!step.hidden));
+
+    await component.submitForm(form);
+
+    expect(shown.mock.calls).toEqual([[true]]);
+  });
+
   it("uses native constraint validation before sending a request", async () => {
     const http = createHttp();
     const { form } = await mountForm(

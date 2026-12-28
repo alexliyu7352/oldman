@@ -474,6 +474,8 @@ export class Select extends Component {
     if (!element || this.choices) return;
 
     this.choices = new Choices(element, this.choicesOptionsFor(element));
+    // The form moved the focus here to show an error. Choices opens its list in the next frame, so it is shut after that.
+    this.listen(this.root, "om:form:focus", () => requestAnimationFrame(() => this.choices?.hideDropdown(true)));
     this.setOptions(this.options);
     if (this.hasChoicesFlag(element, "data-choices-text-disabled-true")) {
       this.choices.disable();

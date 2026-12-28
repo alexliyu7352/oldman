@@ -4,6 +4,7 @@ import { DateTimePicker } from "./date-time-picker";
 
 const flatpickrMock = vi.mocked(flatpickr);
 const flatpickrState = vi.hoisted(() => ({
+  close: vi.fn(),
   destroyCalls: [] as ReturnType<typeof vi.fn>[]
 }));
 
@@ -11,7 +12,7 @@ vi.mock("flatpickr", () => ({
   default: vi.fn(() => {
     const destroy = vi.fn();
     flatpickrState.destroyCalls.push(destroy);
-    return { destroy };
+    return { close: flatpickrState.close, destroy };
   })
 }));
 
@@ -153,6 +154,17 @@ describe("DateTimePicker", () => {
 
     expect(flatpickrMock).toHaveBeenCalledWith(input, expect.objectContaining({ defaultDate: "2026-01-02" }));
 
+    await component.stop();
+  });
+
+  it("stays shut when the form moves the focus to it to show an error", async () => {
+    document.body.innerHTML = '<div><input name="start" data-provider="flatpickr"></div>';
+    const component = new DateTimePicker(document.querySelector<HTMLElement>("div")!);
+    await component.start();
+
+    document.querySelector("input")!.dispatchEvent(new CustomEvent("om:form:focus", { bubbles: true }));
+
+    expect(flatpickrState.close).toHaveBeenCalledTimes(1);
     await component.stop();
   });
 });

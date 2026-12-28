@@ -21,6 +21,8 @@ export class DateTimePicker extends Component {
 
     const options = input.getAttribute("data-provider") === "timepickr" ? this.readTimeOptions(input) : this.readDateOptions(input);
     this.instance = flatpickr(input, options) as FlatpickrInstance;
+    // The form moved the focus here to show an error.
+    this.listen(this.root, "om:form:focus", () => this.instance?.close());
   }
 
   /**

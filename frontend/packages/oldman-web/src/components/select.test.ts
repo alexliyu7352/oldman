@@ -805,4 +805,33 @@ describe("Select", () => {
     await vi.waitFor(() => expect(Array.from(root.querySelectorAll("option")).map((option) => option.value)).toEqual(["a", "b"]));
     await component.stop();
   });
+
+  it("keeps the list shut when the form moves the focus to it to show an error", async () => {
+    document.body.innerHTML = '<section><select name="tags" data-choices multiple><option value="a">Alpha</option></select></section>';
+    // Choices asks for the height of the window when it opens; jsdom has no media queries.
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const root = document.querySelector<HTMLElement>("section")!;
+    const component = new Select(root);
+    await component.start();
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const open = () => root.querySelector(".choices__list--dropdown")!.classList.contains("is-active");
+    const input = root.querySelector<HTMLInputElement>(".choices__input--cloned")!;
+    input.focus();
+    await frame();
+    await frame();
+    expect(open()).toBe(true);
+    input.blur();
+    await frame();
+    await frame();
+    expect(open()).toBe(false);
+
+    input.focus();
+    root.querySelector("select")!.dispatchEvent(new CustomEvent("om:form:focus", { bubbles: true }));
+    await frame();
+    await frame();
+
+    expect(open()).toBe(false);
+    await component.stop();
+    vi.unstubAllGlobals();
+  });
 });
