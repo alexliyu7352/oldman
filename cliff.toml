@@ -69,6 +69,10 @@ commit_preprocessors = [
     { pattern = "^refactor\\(web\\)!: oldman\\.web no longer re-exports the server's names; import Request, responses and HTTP errors from oldman_server", replace = "chore(web): part of the move to oldman-server" },
     { pattern = "^refactor!: the server is named oldman-server throughout; RequestFormData replaces SanicFormData", replace = "chore: part of the move to oldman-server" },
     { pattern = "^fix\\(web\\)!: oldman\\.web\\.routing no longer lists OldmanServer among its exports", replace = "chore(web): part of the move to oldman-server" },
+    # 0.10.0
+    { pattern = "^perf\\(web\\)!: a request is asked who it comes from only when an endpoint wants to know", replace = "perf(web)!: a request is asked who it comes from only when an endpoint wants to know; in a service without sessions, request.ctx.user raises until then, so await authenticate_request(request) first" },
+    { pattern = "^perf\\(web\\)!: language, session, user and flash messages are worked out when a request first reads them", replace = "perf(web)!: language, session, user and flash messages are worked out when a request first reads them; install_i18n and cleanup_i18n are gone, WebApplication sets the language up by itself" },
+    { pattern = "^perf\\(auth\\)!: programs get the same 401 text in every language, set by web\\.auth\\.unauthenticated_message", replace = "perf(auth)!: authenticated_by and api_login_required answer 401 with one text in every language, set by web.auth.unauthenticated_message; the error code is still 1401" },
 ]
 commit_parsers = [
     # afad4457's rule was replaced before release by c9869a81; listing both would contradict.
@@ -174,6 +178,38 @@ commit_parsers = [
     { sha = "8bd0c97ad6bbe6350270ee356d215733d5ea92ab", skip = true },
     { sha = "e4e67ca087eed23d51721ee20e4a7aeca96c66a3", skip = true },
     { sha = "4b58639b7df479ea6f5918d26be9a2ebea4dff49", skip = true },
+    # 0.10.0
+    # Password rules: faults and first forms of 0.10.0's own setting, never released.
+    { sha = "ef373bd1f23d266a365febf1a0801db910052595", skip = true },
+    { sha = "2d815ec4ecdce0d91c00a716e46cf3ae15fb231e", skip = true },
+    { sha = "fb25a3ec6caa3dc388694faa0bbaf24455b909fc", skip = true },
+    { sha = "3d3259233af0a5b9727ae2d94c05aaa8669a73b8", skip = true },
+    { sha = "b70688fddd471841a2ae68554b59d4b614d6ccc1", skip = true },
+    { sha = "1a34337626b628949447df4252588a526059707a", skip = true },
+    { sha = "f30771aa0b180a85ebb2f20f62ebfbb04f4e0071", skip = true },
+    { sha = "041ad82fd05cf242ecd97361520b39755685808b", skip = true },
+    { sha = "4ea7cf7e1f6facaa786d879ae1db75f259e5db3f", skip = true },
+    { sha = "765e783338c0d478c8dfcbf655c766692b132f6f", skip = true },
+    { sha = "7a05562842c4d96b408aecfeaa1be25975a1472b", skip = true },
+    { sha = "1ccc12fe4e2c6b832f2a7d60e902f736c61f7af8", skip = true },
+    { sha = "3086e14ae0298dc298c62ea0a39864d40ac7d68f", skip = true },
+    { sha = "01dcb0a201518baed72dd9454b8ddcdbc080047c", skip = true },
+    # Who is calling, sessions and templates: faults of 0.10.0's own faster paths, never released.
+    { sha = "4e12db13d7fa87086e7eb5991a5db7e01998d722", skip = true },
+    { sha = "3f68f402dfa02dc81888f37df6b79b5d64e60b55", skip = true },
+    { sha = "e3d23280d5020b8d9f98bd35ce135bef9b176c62", skip = true },
+    { sha = "4fa4f29e1337e9b824201213442acec60d6bb83d", skip = true },
+    { sha = "8e6c5686d67cf826fc67dd0b298861d1bbf59ded", skip = true },
+    { sha = "cdb04320c04ed80b9754390fbe3c362a93cc95f2", skip = true },
+    { sha = "fd99704f9217062af78c1d2b47fa348a353c8e97", skip = true },
+    { sha = "76e84cbabee3cff65291f2e96739d159bf090960", skip = true },
+    { sha = "4c49f76b54be5ecc68247327dc3f33262f41c1f3", skip = true },
+    { sha = "f79c5b3e46a255e46cfe6b6088fd8eea2437d3d1", skip = true },
+    { sha = "7e219392d5d4f7db38e1a447b3fb675293e09519", skip = true },
+    # Admin pages of a project's own and hidden table columns: the same.
+    { sha = "5585b656caecdb2dd2eed0af6e60ec6f45e7b209", skip = true },
+    { sha = "1eac17e31530dfb0aec3feaeda09733443406e5d", skip = true },
+    { sha = "463fab34a8a32bd8ee9ddab962ea95df2bde1f3e", skip = true },
     # Translations follow the Chinese pages; no reader needs an entry for each.
     { message = "^docs\\(en\\)", skip = true },
     { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
