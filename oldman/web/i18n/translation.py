@@ -17,6 +17,7 @@ import oldman.conf as conf
 from oldman.i18n.catalogs import CatalogLoader
 from oldman.i18n.registry import LanguageDefinition, LanguageRegistry
 from oldman.i18n.translations import TranslationCatalog, follow_current_request, gettext, pgettext, template_ngettext
+from oldman.i18n.utils import language_prefix
 from oldman.logging import logger
 from oldman.utils.singleton import singleton
 from oldman.web.context import on_first_read
@@ -181,7 +182,7 @@ class TranslationService:
             return url
         # With _external=True the URL starts with the scheme and host; the prefix belongs to the path.
         parts = urlsplit(url)
-        return parts._replace(path=f"/{language}{parts.path}").geturl()
+        return parts._replace(path=f"{language_prefix(language)}{parts.path}").geturl()
 
 
 def _is_static_route(app: OldmanServer, route_name: str) -> bool:
@@ -305,7 +306,7 @@ def language_switch_url(request: Any, language: str, *, default_language: str, u
     clean_path = "/" + clean_path.lstrip("/\\")
     target_path = clean_path
     if use_i18n_path and language != default_language:
-        target_path = f"/{quote(language, safe='')}{clean_path}"
+        target_path = f"{language_prefix(quote(language, safe=''))}{clean_path}"
     query_items = [(key, value) for key, value in parse_qsl(str(getattr(request, "query_string", "") or ""), keep_blank_values=True) if key != "lang"]
     query = urlencode(query_items)
     return f"{target_path}?{query}" if query else target_path

@@ -7,7 +7,7 @@ from typing import Any
 
 from oldman_server import Request
 
-from oldman.i18n.utils import split_language_from_path
+from oldman.i18n.utils import language_prefix, split_language_from_path
 from oldman.logging import logger
 from oldman.web.request import existing_context
 
@@ -51,7 +51,7 @@ def path_in_language(path: str, language: str | None) -> str:
     first_segment, _ = split_language_from_path(re.split(r"[?#]", path, maxsplit=1)[0])
     if translation.resolve_language(first_segment):
         return path
-    return f"/{code}{path}"
+    return f"{language_prefix(code)}{path}"
 
 
 def localized_path(request: Any, path: str) -> str:

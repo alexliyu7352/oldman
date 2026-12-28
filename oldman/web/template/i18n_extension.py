@@ -9,6 +9,7 @@ from jinja2.ext import Extension
 from markupsafe import Markup, escape
 from oldman_server import Request
 
+from oldman.i18n.utils import language_prefix
 from oldman.web.i18n.assets import direct_flag_url
 
 
@@ -70,7 +71,7 @@ class I18nExtension(Extension):
         links: list[Markup] = []
 
         for definition in service.definitions:
-            path = full_path if definition.code == service.default_language else f"/{definition.code}{full_path}"
+            path = full_path if definition.code == service.default_language else f"{language_prefix(definition.code)}{full_path}"
             links.append(
                 Markup('<link rel="alternate" hreflang="{}" href="{}">').format(
                     escape(definition.code),

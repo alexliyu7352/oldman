@@ -61,9 +61,9 @@ class LanguagePathTestCase(unittest.TestCase):
 class LocalizedPathTest(LanguagePathTestCase):
     def test_a_path_takes_the_language_the_request_came_in_with(self) -> None:
         request = self.get("/zh-hans/items/7")
-        self.assertEqual("/zh-Hans/login", localized_path(request, "/login"))
-        self.assertEqual("/zh-Hans/", localized_path(request, "/"))
-        self.assertEqual("/zh-Hans/login?next=%2F", localized_path(request, "/login?next=%2F"))
+        self.assertEqual("/zh-hans/login", localized_path(request, "/login"))
+        self.assertEqual("/zh-hans/", localized_path(request, "/"))
+        self.assertEqual("/zh-hans/login?next=%2F", localized_path(request, "/login?next=%2F"))
 
     def test_a_prefixed_path_and_another_site_are_left_alone(self) -> None:
         request = self.get("/zh-hans/items/7")
@@ -76,7 +76,7 @@ class LocalizedPathTest(LanguagePathTestCase):
         self.assertEqual("/login", localized_path(SimpleNamespace(path="/items/7"), "/login"))
 
     def test_a_language_alone_only_counts_while_language_paths_are_on(self) -> None:
-        self.assertEqual("/zh-Hans/login", path_in_language("/login", "zh-CN"))
+        self.assertEqual("/zh-hans/login", path_in_language("/login", "zh-CN"))
         self.assertEqual("/login", path_in_language("/login", "fr"))
         self.assertEqual("/login", path_in_language("/login", None))
         with patch.object(translation, "use_i18n_path", False):
@@ -86,22 +86,22 @@ class LocalizedPathTest(LanguagePathTestCase):
 class SignInAddressTest(LanguagePathTestCase):
     def test_the_redirect_returns_to_the_page_in_its_language(self) -> None:
         url = build_login_url(self.get("/zh-hans/items/7", query="q=1"), "/login")
-        self.assertEqual("/zh-Hans/login", urlsplit(url).path)
+        self.assertEqual("/zh-hans/login", urlsplit(url).path)
         self.assertEqual({"next": ["/zh-hans/items/7?q=1"]}, parse_qs(urlsplit(url).query))
         self.assertEqual("/login?next=%2Fitems%2F7", build_login_url(self.get("/items/7"), "/login"))
 
     def test_the_json_answer_and_the_event_stream_name_the_same_page(self) -> None:
         request = self.get("/zh-hans/items/7")
         response = authentication_required_response(request, "json", login_url="/login")
-        self.assertEqual({"login_url": "/zh-Hans/login"}, json.loads(cast(bytes, response.body))["data"])
-        self.assertEqual("/zh-Hans/login", _resolve_login_url("/login", request))
-        self.assertEqual("/zh-Hans/login", _resolve_login_url(lambda _request: "/login", request))
-        self.assertEqual("/zh-Hans/login", _resolve_login_url(None, request))
+        self.assertEqual({"login_url": "/zh-hans/login"}, json.loads(cast(bytes, response.body))["data"])
+        self.assertEqual("/zh-hans/login", _resolve_login_url("/login", request))
+        self.assertEqual("/zh-hans/login", _resolve_login_url(lambda _request: "/login", request))
+        self.assertEqual("/zh-hans/login", _resolve_login_url(None, request))
 
     def test_ending_the_own_logins_sends_the_browser_to_the_same_page(self) -> None:
         with patch("oldman.web.auth.user_management.revoke_user_logins", AsyncMock(return_value=True)):
             response = cast(Any, asyncio.run(finish_user_change(self.get("/zh-hans/users/7"), 7, login_url="/login")))
-        self.assertEqual("/zh-Hans/login", json.loads(response.body)["actions"][-1]["url"])
+        self.assertEqual("/zh-hans/login", json.loads(response.body)["actions"][-1]["url"])
 
 
 class AccountPagesTest(LanguagePathTestCase):
@@ -122,11 +122,11 @@ class AccountPagesTest(LanguagePathTestCase):
         self.install(make_login_flow(password_reset_path="/signin/reset"), "account")
 
         page = self.call("/signin", "GET", self.get("/zh-hans/signin")).body.decode()
-        self.assertEqual(["/zh-Hans/signin", "/zh-Hans/home", "", "/zh-Hans/signin/reset"], page.split("|")[1:5])
+        self.assertEqual(["/zh-hans/signin", "/zh-hans/home", "", "/zh-hans/signin/reset"], page.split("|")[1:5])
 
         with patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=None)):
             refused = self.call("/signin", "POST", self.submit("/zh-hans/signin", {"username": "mia", "password": "no", "next": "/zh-hans/reports"}))
-        self.assertEqual("/zh-Hans/signin", urlsplit(refused.headers["Location"]).path)
+        self.assertEqual("/zh-hans/signin", urlsplit(refused.headers["Location"]).path)
         self.assertEqual(["/zh-hans/reports"], parse_qs(urlsplit(refused.headers["Location"]).query)["next"])
 
         # Without a `next` a sign-in lands on the site's own page, in the language as well.
@@ -135,11 +135,11 @@ class AccountPagesTest(LanguagePathTestCase):
             patch("oldman.web.auth.login.login_user", AsyncMock(side_effect=lambda _request, _user, *, response, **_options: response)),
         ):
             landed = self.call("/signin", "POST", self.submit("/zh-hans/signin", {"username": "mia", "password": "yes"}))
-        self.assertEqual("/zh-Hans/home", landed.headers["Location"])
+        self.assertEqual("/zh-hans/home", landed.headers["Location"])
 
         with patch("oldman.web.auth.login.Session.logout_session", AsyncMock()):
             left = self.call("/signout", "GET", self.get("/zh-hans/signout"))
-        self.assertEqual("/zh-Hans/signin", left.headers["Location"])
+        self.assertEqual("/zh-hans/signin", left.headers["Location"])
 
     def test_the_reset_pages_and_the_mailed_link_stay_in_the_language(self) -> None:
         self.app.ctx.template_environment.loader.mapping.update(RESET_TEMPLATES)
@@ -147,14 +147,14 @@ class AccountPagesTest(LanguagePathTestCase):
         self.install(flow, "reset")
 
         page = self.call("/account/reset", "GET", self.get("/zh-hans/account/reset")).body.decode()
-        self.assertEqual(["/zh-Hans/account/login", "/zh-Hans/account/reset", "24", "/zh-Hans/account/reset"], page.split("|")[1:5])
+        self.assertEqual(["/zh-hans/account/login", "/zh-hans/account/reset", "24", "/zh-hans/account/reset"], page.split("|")[1:5])
         signed_in = self.call("/account/reset", "GET", self.get("/zh-hans/account/reset", session=FakeSession(user_id=5, is_active=True)))
-        self.assertEqual("/zh-Hans/", signed_in.headers["Location"])
+        self.assertEqual("/zh-hans/", signed_in.headers["Location"])
 
         request = self.submit("/zh-hans/account/reset", {"email": "mia@example.com"})
         request.client_ip = "203.0.113.9"
         limited = self.call("/account/reset", "POST", request)
-        self.assertEqual((429, "/zh-Hans/account/reset"), (limited.status, limited.body.decode().split("|")[4]))
+        self.assertEqual((429, "/zh-hans/account/reset"), (limited.status, limited.body.decode().split("|")[4]))
 
         confirm = "/account/reset/<uidb64:str>/<token:str>"
         user = User(id=7, username="mia")
@@ -163,7 +163,7 @@ class AccountPagesTest(LanguagePathTestCase):
         self.assertIn("/zh-hans/account/reset/x/y", body)
 
         with patch.object(PasswordResetFlow, "generator", return_value=SimpleNamespace(make_token=lambda _user: "t")):
-            self.assertIn("/zh-Hans/account/reset/", flow.reset_url(user, language="zh-Hans"))
+            self.assertIn("/zh-hans/account/reset/", flow.reset_url(user, language="zh-Hans"))
             self.assertNotIn("zh-Hans", flow.reset_url(user, language="en"))
 
     def test_the_steps_of_a_reset_lead_to_each_other_in_the_language(self) -> None:
@@ -181,10 +181,10 @@ class AccountPagesTest(LanguagePathTestCase):
         ):
             asked = self.call("/account/reset", "POST", request)
             asyncio.run(spawned.pop())
-        self.assertEqual("/zh-Hans/account/reset/sent", asked.headers["Location"])
+        self.assertEqual("/zh-hans/account/reset/sent", asked.headers["Location"])
         assert sent.await_args is not None
         self.assertEqual("zh-Hans", sent.await_args.kwargs["language"])
-        self.assertIn("/zh-Hans/account/reset/", sent.await_args.args[1]["reset_url"])
+        self.assertIn("/zh-hans/account/reset/", sent.await_args.args[1]["reset_url"])
 
         chosen = self.submit("/zh-hans/account/reset/x/y", {"password": "NewPass2026", "confirm_password": "NewPass2026"})
         with (
@@ -193,18 +193,18 @@ class AccountPagesTest(LanguagePathTestCase):
         ):
             done = self.call("/account/reset/<uidb64:str>/<token:str>", "POST", chosen, uidb64="x", token="y")
         complete.assert_awaited_once()
-        self.assertEqual("/zh-Hans/account/reset/done", done.headers["Location"])
+        self.assertEqual("/zh-hans/account/reset/done", done.headers["Location"])
 
     def test_the_own_account_pages_stay_in_the_language(self) -> None:
         self.app.ctx.template_environment.loader.mapping.update(ACCOUNT_TEMPLATES)
         make_account_flow().register_routes(cast(Any, self.app), template_prefix="account")
 
         page = self.call("/me", "GET", self.get("/zh-hans/me", session=member_session())).body.decode()
-        self.assertEqual("session|mia|/zh-Hans/me|/zh-Hans/me/password-modal|/zh-Hans/signout", page)
+        self.assertEqual("session|mia|/zh-hans/me|/zh-hans/me/password-modal|/zh-hans/signout", page)
         with patch("oldman.web.auth.account.render_session_password_modal", AsyncMock()) as modal:
             self.call("/me/password-modal", "GET", self.get("/zh-hans/me/password-modal", session=member_session()))
         assert modal.await_args is not None
-        self.assertEqual("/zh-Hans/me/password", modal.await_args.kwargs["action"])
+        self.assertEqual("/zh-hans/me/password", modal.await_args.kwargs["action"])
 
         form = {"current_password": "OldPass2026", "password": "NewPass2026", "confirm_password": "NewPass2026"}
         request = make_post_request(cast(Any, self.app), path="/zh-hans/me/password", session=member_session(), accept="application/json", form=form)
@@ -217,7 +217,7 @@ class AccountPagesTest(LanguagePathTestCase):
             patch("oldman.web.auth.user_session.revoke_user_logins", AsyncMock(return_value=True)),
         ):
             changed = self.call("/me/password", "POST", routed(request))
-        self.assertEqual("/zh-Hans/signin", json.loads(changed.body)["actions"][-1]["url"])
+        self.assertEqual("/zh-hans/signin", json.loads(changed.body)["actions"][-1]["url"])
 
 
 class BuiltURLTest(LanguagePathTestCase):
@@ -233,9 +233,9 @@ class BuiltURLTest(LanguagePathTestCase):
         app.static("/media", "tests", name="media")
         app.finalize()
 
-        self.assertEqual("/zh-Hans/items/7", translation.build_url(app, "item", "zh-Hans", number=7))
+        self.assertEqual("/zh-hans/items/7", translation.build_url(app, "item", "zh-Hans", number=7))
         external = translation.build_url(app, "item", "zh-Hans", number=7, _external=True, _scheme="https", _server="example.com")
-        self.assertEqual("https://example.com/zh-Hans/items/7", external)
+        self.assertEqual("https://example.com/zh-hans/items/7", external)
         self.assertEqual("/static/a.css", translation.build_url(app, "static", "zh-Hans", filename="a.css"))
         self.assertEqual("/media/a.jpg", translation.build_url(app, "media", "zh-Hans", filename="a.jpg"))
 
@@ -252,7 +252,7 @@ class SwitchURLTest(LanguagePathTestCase):
         extension = I18nExtension(self.app.ctx.template_environment)
         html = str(asyncio.run(extension._render_lang_switcher(self.get("//evil.example"))))
         self.assertNotIn('"//evil.example', html)
-        self.assertIn("/zh-Hans/evil.example", html)
+        self.assertIn("/zh-hans/evil.example", html)
 
 
 if __name__ == "__main__":

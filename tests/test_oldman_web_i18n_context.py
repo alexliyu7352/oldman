@@ -53,7 +53,7 @@ class LanguageContextTest(unittest.TestCase):
 
         with patch.dict(conf.__dict__, {"settings": fake_settings(use_i18n_path=True)}):
             urls = [item["url"] for item in language_menu_items(request_with(locale="en"))]
-        self.assertEqual(["/users", "/zh-Hans/users"], urls)
+        self.assertEqual(["/users", "/zh-hans/users"], urls)
 
     def test_an_accept_language_header_names_the_first_configured_language(self) -> None:
         registry = LanguageRegistry(LANGUAGES)

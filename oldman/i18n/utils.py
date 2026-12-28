@@ -55,6 +55,14 @@ def split_language_from_path(path: str) -> tuple[str, str]:
     return prefix, clean_path
 
 
+def language_prefix(code: str) -> str:
+    """What an address in this language starts with: ``/zh-hant`` for ``zh-Hant``.
+
+    发出去的地址一律小写；读地址时不分大小写，``/zh-Hant/…`` 照样能打开。
+    """
+    return f"/{code.lower()}"
+
+
 def original_request_path(request: Any) -> str:
     """The path the browser asked for, with its language prefix.
 

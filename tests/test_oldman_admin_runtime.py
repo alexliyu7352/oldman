@@ -881,8 +881,8 @@ class OldmanAdminRuntimeTest(unittest.TestCase):
         urls = {str(language["code"]): str(language["url"]) for language in bootstrap["languages"]}
 
         self.assertEqual("/control/users?page=3", urls["en"])
-        self.assertEqual("/zh-Hans/control/users?page=3", urls["zh-Hans"])
-        self.assertEqual("/zh-Hant/control/users?page=3", urls["zh-Hant"])
+        self.assertEqual("/zh-hans/control/users?page=3", urls["zh-Hans"])
+        self.assertEqual("/zh-hant/control/users?page=3", urls["zh-Hant"])
 
     def test_unauthenticated_admin_permission_entries_negotiate_html_and_json(self) -> None:
         """Every Admin permission entry must use its own safe login URL after session expiry."""
