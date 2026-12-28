@@ -2,7 +2,10 @@
 # Original path: aiocache/backends/redis.py.
 # BSD 3-Clause notice: LICENSES/aiocache-BSD-3-Clause.txt.
 
-"""The Redis cache: values under the project's key namespace, in a configured or a given connection."""
+"""The Redis cache: a cache every process shares, in a configured or a given connection.
+
+Keys stand in the project's namespace unless the caller passes a namespace of its own, which is used as given.
+"""
 
 from __future__ import annotations
 

@@ -60,7 +60,7 @@ Members:
 
 ## Module `oldman.cache.backends.redis`
 
-The Redis cache: values under the project's key namespace, in a configured or a given connection.
+The Redis cache: a cache every process shares, in a configured or a given connection.
 
 Import with `from oldman.cache.backends.redis import <name>`.
 
