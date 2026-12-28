@@ -2,57 +2,41 @@
 
 This directory helps agents develop applications with the current Oldman without earlier conversations. It does not define another framework API or require reading the entire source repository first.
 
-## Start with your task
+## Look at these three first
 
-| Task | Reading and deliverables |
-| --- | --- |
-| Create an API or background service | [Creating a service](create-service.md): complete configuration, Apps, entry points, and verification with actual requests or commands |
-| Add persistent data to a service | [Real demo data, migrations, and queries](../users/tutorial-tasks.md): follow ExampleProject's models, migrations, and transaction wiring |
-| Add settings to an App | [Configuration reference](../developers/configuration.md#app-settings): import the App's strongly typed instance directly |
-| Add project commands | [the Command contract](../developers/cli.md#custom-app-commands): use the Registry's existing discovery mechanism |
-| Handle initialization or import errors | [the loading order](../developers/applications.md#actual-loading-order): distinguish configuration, model, and Web phases |
-| Develop dashboard CRUD/Modal Forms | [Dashboard CRUD guide](dashboard-crud.md): cover permissions, the database, both Table formats, responses, and browser verification |
-| Add existing UI or field enhancements | [Dashboard UI and interactive components](../users/components.md) and the [Forms, fields, and remote choices](../developers/forms.md): reuse the current loader/Widget |
-| Build application styles, icons, and translations | [Frontend assets, styles, icons, and translation](../developers/assets.md): install and build in the application project, without copying framework release artifacts |
-| Modify models, prepare fixtures, or integrate files | [Data and files guide](data-and-files.md): check migration scope, transactions, and the file lifecycle |
-| Cache data, request upstream services, or use Redis/NATS | [Cache, HTTP](cache-and-network.md): choose existing clients, configure isolation, and manage connections and failures |
-| Integrate events/RPC between services | [Let running services communicate with each other](../users/service-communication.md) and [Wiring checklist](cache-and-network.md#nats-between-services): follow the receiving App, shared messages, configuration, and actual processes |
-| Execute background work or external programs | [Background work guide](background-work.md): choose interfaces by process lifetime, and verify results and shutdown |
-| Hand asynchronous work to a durable queue or schedule it | [Taskiq wiring](distributed-tasks.md): follow the demo's configuration, tasks, services, permissions, and actual execution |
-| Update Tables with SSE or integrate notifications | [Realtime guide](realtime.md): reuse stable DOM, request permissions, user connections, and persistent notification APIs |
-| Integrate an admin site or extend ModelAdmin | [Admin guide](admin.md): distinguish App registration, model administration, and route installation |
-| Offer tools, resources, and prompts to AI agents over MCP | [MCP guide](mcp.md): turn the endpoint on in an existing Web service, decide who may call it, and verify with real requests |
-| Prepare application deployment | [Deployment and operation](../users/deployment.md) and [Security boundaries and rate limiting](../developers/security.md): check actual dependencies, permissions, and cleanup responsibilities |
-| Maintain the framework and verify release artifacts | [Source development, verification, and releases](../developers/maintenance.md) and [Test isolation requirements](../developers/testing.md): keep these separate from application development tasks |
+1. [What Oldman already has](features.md) lists the existing features by what you need, with their names and pages. Check it before you design or write anything, however small the need seems. If something fits, use it. Write your own only when its page shows that it does not fit, and tell the user why.
+2. The guide for the task. Read it completely before writing code:
+   - [Creating a service](create-service.md): a new project, service, App, or API endpoint.
+   - [Dashboard CRUD guide](dashboard-crud.md): pages with a table and create, edit, and delete.
+   - [Data and files guide](data-and-files.md): model changes, example data, and file uploads.
+   - [Cache and network guide](cache-and-network.md): caching, Redis, locks, requests to other HTTP services, and messages between services.
+   - [Background work guide](background-work.md): work that continues after the response, and external programs.
+   - [Taskiq guide](distributed-tasks.md): persistent queues, job results, and schedules.
+   - [Realtime guide](realtime.md): pages that update by themselves, and notifications.
+   - [Admin guide](admin.md): the built-in Admin.
+   - [MCP guide](mcp.md): tools, resources, and prompts for AI agents.
+3. The [API index](../api/README.md). Look up every `oldman` import before using it. Do not guess module paths, class names, or attributes.
 
-## Existing projects: a section for your own instruction file
+For deployment, read the [deployment guide](../users/deployment.md) and [Security boundaries and rate limiting](../developers/security.md). To maintain the framework itself, read [Source development, verification, and releases](../developers/maintenance.md); keep that separate from application development.
 
-A project created by `oldman startproject` has an `AGENTS.md` (its `CLAUDE.md` is the single line `@AGENTS.md`), which the agent reads at the start of every session. A project that started using Oldman later has no such file; a project's own `AGENTS.md` and `CLAUDE.md` belong to the project, and the framework neither generates nor rewrites them. When needed, paste this section into them:
+## The documentation is in the installed package
 
-```markdown
-## Oldman
+The English documentation is installed with the Python package, so it always matches the installed version and needs no separate download. `oldman agents docs` (in a project, `./run.sh agents docs` or `uv run oldman agents docs`) prints its directory, usually `.venv/lib/python3.*/site-packages/oldman/docs`.
 
-This project is built on the Oldman framework (Python package `oldman`).
+## Make agents see it every time
 
-1. Get the installed framework version: `./run.sh --version` or `uv run oldman --version` (prints
-   `oldman X.Y.Z`, written as its release tag is, a prerelease too: `oldman 0.6.0-rc.1` is tag
-   `v0.6.0-rc.1`). Get the framework docs for exactly that version, once per project:
-   `git clone --depth 1 --branch vX.Y.Z https://github.com/alexliyu7352/oldman.git .oldman-docs`
-   and add `/.oldman-docs/` to `.gitignore`. If `.oldman-docs` exists for another version, delete it
-   and clone again. A framework checkout on another branch or version is not the reference; do not
-   switch its branch to make it one.
-2. Before you propose a design or write code for a feature, open
-   `.oldman-docs/docs/public/en/agents/README.md`, find the task in its table and read that guide
-   completely. Use what the framework already provides before writing your own.
-3. Look up every `oldman` import in the public API index before using it: start at
-   `.oldman-docs/docs/public/en/api/README.md`, then open the package's page.
-   Do not guess module paths, class names or attributes.
-4. When the installed version changes, read the release notes of every version in between
-   (https://github.com/alexliyu7352/oldman/releases) before going on, and check the code that uses
-   what changed.
-```
+At the start of every session, an agent reads `AGENTS.md` or `CLAUDE.md` in the project's root directory. It will rarely go looking for an entry point that is not written there. That is why the two tables belong directly in this file:
 
-Pasted text does not change when the framework is upgraded, so it gives only the entry point and the version rules, not individual guides: guide paths and contents follow the documentation of the installed version.
+- A project created by `oldman startproject` already has them.
+- In an existing project, the user runs this once:
+
+  ```sh
+  ./run.sh agents sync        # without run.sh: uv run oldman agents sync
+  ```
+
+The command writes only what stands between the lines `<!-- >>> oldman -->` and `<!-- <<< oldman -->`. Everything else belongs to the project and stays byte for byte. The first run adds the section at the end of the file; you can move the whole section elsewhere afterwards. When `AGENTS.md` and `CLAUDE.md` both exist independently, both get the section. When `CLAUDE.md` is a link to `AGENTS.md` or imports it with `@AGENTS.md`, only `AGENTS.md` is written. When neither exists, both are created. If the marker lines of a file are damaged, the command reports an error and leaves that file alone; a file it has already written is listed first.
+
+After upgrading the framework, run it again to replace the section with the new version's. `startapp` and `db makemigrations` print one line when the section is missing or comes from another version; the framework never writes it by itself.
 
 ## Establish only the necessary facts before starting
 
@@ -87,4 +71,4 @@ Actual choices for the user include the service's purpose, whether access is pub
 
 These rules do not authorize deleting user data, resetting the workspace, or starting sub-agents. Changes in the framework repository must also follow that repository's contribution rules.
 
-<!-- source: zh/agents/README.md @ 13d836f0 -->
+<!-- source: zh/agents/README.md @ 257e9ec2 -->

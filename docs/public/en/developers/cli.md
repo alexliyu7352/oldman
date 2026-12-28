@@ -14,6 +14,7 @@ The EPG demo's [run.sh](https://github.com/alexliyu7352/oldman-epg-dashboard/blo
 | `oldman startproject <directory>` | Create a project; interactively select type, database, and optional built-in Admin integration |
 | `./run.sh startapp <name>` | Create a business App; interactively select its template and display name |
 | `./run.sh startservice <name>` | Add a service; interactively select simple, web, taskiq_worker, or taskiq_scheduler |
+| `./run.sh agents sync/docs` | Write the framework's section into the project's `AGENTS.md` or `CLAUDE.md`; print the directory of the installed documentation. Details below |
 | `./run.sh language list/show/set <language>` | List, show, or set CLI language; only set takes a language argument |
 | `./run.sh i18n extract/init/update/compile` | Manage project translations; init requires a locale |
 | `./run.sh db makemigrations/migrate/status/history/downgrade/retire` | Project database schema management; choose one subcommand per invocation |
@@ -36,7 +37,11 @@ Read command-specific help:
 | `web` | WebApplication in `services/web.py` with asynchronous templates. `/` is an editable/removable welcome page in project App `apps.home`; `<html lang>` in `templates/base.html` follows request language |
 | `dashboard` | Sign-in-ready scaffold with sign-in, home, profile, notifications, user/role management, a project User model, and Vite/Tailwind frontend; see [the assets reference](assets.md#dashboard-scaffold-scope) |
 
-Every project includes `AGENTS.md` with coding-agent instructions: clone documentation for the installed version into `.oldman-docs/`, task-specific required guides, rules, and facts varying by project type/Admin integration. `CLAUDE.md` contains only `@AGENTS.md`; `.gitignore` excludes `.oldman-docs/`. These files are generated at project creation, not updated on framework upgrades. Generated `pyproject.toml` sets `[tool.ruff] line-length = 150`, matching framework code (ruff defaults to 88 otherwise). Generated code and `startapp` Apps pass `ruff format --check` and `ruff check` with that width. Change that setting for your team's preference.
+Every project includes `AGENTS.md` with instructions for coding agents, and a `CLAUDE.md` containing only `@AGENTS.md`. The part of `AGENTS.md` between `<!-- >>> oldman -->` and `<!-- <<< oldman -->` is the framework's: where the documentation is, the required guide for each task, and a table of what you need, what to use, and which page explains it. The remaining rules and facts vary with the project type and Admin integration, and belong to the project once generated.
+
+`agents sync` writes or updates the framework's part; existing projects add it with the same command. Everything outside the markers stays byte for byte, and a file with damaged marker lines is left alone with an error. Run it again after upgrading the framework. `startapp` and `db makemigrations` print one line when this part is missing or comes from another version, but never write it themselves. `agents docs` prints the directory of the English documentation installed with the package. For which file is written, see the [agent guide](../agents/README.md#make-agents-see-it-every-time).
+
+Generated `pyproject.toml` sets `[tool.ruff] line-length = 150`, matching framework code (ruff defaults to 88 otherwise). Generated code and `startapp` Apps pass `ruff format --check` and `ruff check` with that width. Change that setting for your team's preference.
 
 Database choices are `none`, `sqlite`, `mysql`, and `postgres`. CLI scripts do not ask for a database; dashboards require one. MySQL/PostgreSQL scaffolds declare drivers, but you still supply actual URLs, create databases, and apply migrations.
 
@@ -263,4 +268,4 @@ App command help uses `gettext_lazy()` and translates at runtime. Python, Jinja,
 
 Missing translations fall back to original text. After command-copy changes, extract, complete simplified/traditional Chinese translations, and compile. Framework CLI messages live in `oldman/locales`; see instructions at the start of [scripts/framework_i18n.py](https://github.com/alexliyu7352/oldman/blob/main/scripts/framework_i18n.py).
 
-<!-- source: zh/developers/cli.md @ f4dce3c7 -->
+<!-- source: zh/developers/cli.md @ 257e9ec2 -->
