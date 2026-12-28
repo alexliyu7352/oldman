@@ -104,10 +104,16 @@ class AgentFeaturesPageTest(unittest.TestCase):
                 with self.subTest(need=cells[0], module=module, name=name):
                     self.assertRegex(text, rf"\b{re.escape(name or module)}\b")
 
-    def test_every_guide_is_on_the_page(self) -> None:
-        guides = {path.name for path in PAGE.parent.glob("*.md")} - {"README.md", PAGE.name}
+    def test_every_guide_is_in_each_list_of_guides(self) -> None:
+        """The table goes into projects; the two entry pages give the documentation site its menu."""
+        guides = {path.name for path in PAGE.parent.glob("*.md")} - {"README.md"}
+        entries = (PAGE.parent / "README.md", ROOT / "docs" / "public" / "zh" / "agents" / "README.md")
 
-        self.assertEqual(guides, set(re.findall(r"\]\(([\w-]+\.md)\)", self.page)))
+        self.assertEqual(guides - {PAGE.name}, set(re.findall(r"\]\(([\w-]+\.md)\)", self.page)))
+        for entry in entries:
+            with self.subTest(entry=entry.relative_to(ROOT).as_posix()):
+                self.assertEqual(guides, set(re.findall(r"\]\((?:https://[^)]*/en/agents/)?([\w-]+\.md)\)", entry.read_text(encoding="utf-8"))))
+
 
 if __name__ == "__main__":
     unittest.main()
