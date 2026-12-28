@@ -46,6 +46,7 @@ Import each name from the module written before it.
 | Who is calling | `request.ctx.user` | [web.md](../developers/web.md#request-authentication-requestctxuser) |
 | Allow a page only to some users | `oldman.web.auth`: `login_required`, `api_login_required`, `staff_required`, `require_perm` | [web.md](../developers/web.md#permission-entry-points) |
 | Own permissions, roles and their pages | `oldman.auth`: `declare_permission`; `oldman.apps.roles.management`: `RoleManagementFlow` | [permissions.md](../developers/permissions.md) |
+| A log of what was done to users and roles | `on_change` of `UserManagementFlow` and `RoleManagementFlow` | [web.md](../developers/web.md#ready-made-account-flows) |
 | Access and refresh tokens (JWT) for an app or a script | `oldman.web.auth`: `TokenFlow` | [web.md](../developers/web.md#bearer-access-tokens-jwt) |
 | API keys, HTTP Basic, allowed addresses | `oldman.web.auth`: `authenticated_by`; `web.auth` settings | [web.md](../developers/web.md#service-and-internal-tool-caller-authentication) |
 | Rules for new passwords | `password_validators` setting; `oldman.auth`: `validate_password` | [security.md](../developers/security.md#rules-for-new-passwords) |
@@ -60,13 +61,13 @@ Import each name from the module written before it.
 | **Pages** | | |
 | A list with search, filters, sorting, paging, CSV export | `oldman.web.components.tables`: `SQLAlchemyTableView` | [tables.md](../developers/tables.md) |
 | Text from users in a CSV file you write yourself | `oldman.web.components.tables`: `csv_safe_text` | [tables.md](../developers/tables.md#toolbar) |
-| Forms with validation, also from a model | `oldman.web.components.forms`: `Form`, `ModelForm` | [forms.md](../developers/forms.md) |
+| Forms with validation, also from a model; a question before unsaved changes are lost | `oldman.web.components.forms`: `Form`, `ModelForm`; `render(warn_unsaved=True)` | [forms.md](../developers/forms.md) |
 | A select that searches the database or depends on another field | `oldman.web.components.selects`: `ModelSelectProvider` | [forms.md](../developers/forms.md#database-choices-and-remote-selection) |
 | Charts from a query | `oldman.web.components.charts`: `SQLAlchemyChartView` | [charts.md](../developers/charts.md) |
 | A dialog | `oldman.web.components`: `render_modal` | [frontend.md](../developers/frontend.md#modal-is-only-a-container) |
 | What happens after saving (message, reload, close) | `oldman.web.api`: `form_saved_response`, `feedback_response` | [responses.md](../developers/responses.md) |
 | A region of a page that updates itself every few seconds, such as the state of a job | `data-om-refresh-interval`; `oldman.web.response`: `replace_html_response` | [frontend.md](../developers/frontend.md#http-actions-and-navigation) |
-| Page heads, cards, badges, tabs, other interface parts | the framework's template macros and browser components | [components.md](../users/components.md) |
+| Page heads, cards, badges, tabs, a record's fields with their values, lists to reorder, other interface parts | the framework's template macros and browser components | [components.md](../users/components.md) |
 | Render a template, a fragment | `oldman.web.template`: `render_template`, `render_fragment` | [web.md](../developers/web.md#template-environment) |
 | A message on the next page; a notification that stays | `oldman.web.messages`: `success`; `oldman.web.messages.notifications`: `notifications` | [messages.md](../developers/messages.md) |
 | Push to an open page | `oldman.web.sse`: `sse`, `SSEPublisher` | [sse.md](../developers/sse.md) |

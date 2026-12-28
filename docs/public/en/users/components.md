@@ -91,6 +91,17 @@ When the menu is taller than the window, it shows no scrollbar: on Windows and L
 
 The footer is `oldman/dashboard/partials/footer.html`. The dashboard base template includes it through `dashboard_footer`, and sign-in cards include the same file below. It defaults to “© Current year Oldman” through template global `current_year()`. A same-path override in the project's template directory replaces it with project copyright text.
 
+Show the fields of one record with `om-description-list` on a `<dl>`: the names in one column, the values in the other. A long name wraps, and so does a value without spaces, such as a long URL, so neither overflows the card.
+
+```html
+<dl class="om-description-list">
+  <dt>{{ _("Name") }}</dt><dd>{{ job.name }}</dd>
+  <dt>{{ _("Status") }}</dt><dd><span class="om-badge om-badge-success">{{ _("Running") }}</span></dd>
+</dl>
+```
+
+For many fields with short values, add `om-description-list-stacked`: each name sits above its value, in as many columns as fit. Every pair then needs a `<div>` around it: `<dl class="om-description-list om-description-list-stacked"><div><dt>…</dt><dd>…</dd></div>…</dl>`.
+
 Empty states use `om-empty` (optionally `om-empty-sm`) with `om-empty-icon`, `om-empty-title`, `om-empty-description`, and `om-empty-actions`. Skeletons use `om-skeleton` (`om-skeleton-text` / `-title` / `-circle`). Segmented groups use `om-segmented` (`om-segmented-sm`) and `om-segment`, marking selection with `aria-pressed="true"` or `aria-current="page"`. Statistics cards use `om-stat-card`: `om-stat-label` → `om-stat-value` → `om-stat-meta`, with optional `om-stat-icon` at the top right.
 
 ## Alert: in-page messages
@@ -466,7 +477,7 @@ Other capabilities can be viewed further from these real pages:
 | countdown | /examples/ui/countdown: The server generates the ISO time of countdown_target, and the browser updates the visible value; reopening the page will regenerate the target, not the background task timer |
 | Native video and media aspect ratios | /examples/ui/video: browser controls with shared om-media, using demo static WebM without a separate video loader |
 | scroll-area | /examples/ui/lists and /examples/plugins: actual SimpleBar containers; ordinary scrolling does not need a wrapper around every block |
-| sortable-list | /examples/sortable/workflow: Drag or keyboard button to move the ExampleTask, verify and persist on the server, and restore the UI on failure; different from the static UI list |
+| sortable-list | /examples/sortable/workflow: Drag an ExampleTask; the server verifies and stores the move, and the UI is restored on failure; different from the static UI list. The keyboard works too: with the focus on a handle, the up and down arrow keys move the item one place within its list, and left and right move it to the neighboring list. Each key press submits once, through the same request as a drag. So make the handle (`data-om-sortable-handle`) a `<button type="button">` whose `aria-label` says which item it moves, and name each list with `aria-label`: after a move, screen readers read out the list's name and the item's position (not when the response renders the lists anew) |
 | list | /examples/data-inputs/lists: Search/pagination of loaded DOM; big data query uses server-side Table |
 | table-filter-form | /examples/tables/html, json: connect filtering Form to existing Table |
 | sidebar-menu | Dashboard shell menu expansion, selection and navigation |
@@ -481,4 +492,4 @@ In the demo, open a page directly, enter it through sidebar navigation, then lea
 
 If an interaction does nothing, check assets, Page entry point, its loader, DOM structure, request URL, and response format in that order. Static demonstration buttons intentionally make no business requests. Distinguish mount failures from backend data errors. Do not begin by copying plugins, adding global listeners, or changing shared lifecycles to repair one page.
 
-<!-- source: zh/users/components.md @ 13d836f0 -->
+<!-- source: zh/users/components.md @ 7cf22331 -->

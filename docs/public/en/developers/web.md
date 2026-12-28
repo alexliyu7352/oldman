@@ -252,6 +252,19 @@ Do not handwrite sign-in, sign-out, profile pages, user management, and role man
 | `UserManagementFlow(base_path, login_path, user_model=None, ...)` | List `base_path`, data `<base_path>/table`, new `<base_path>/new`; accounts `<base_path>/<id>/edit`, `/password`, `/status`, `/delete`; content `/password-modal`, `/status-modal`, `/delete-modal`; data route name `users_table` | `users/index`: `table`, `filter_form`, `users_url`, `new_url`; `users/form`: `form`, `user` (None on creation), `action`, `users_url` | View/add/change (edit/password/active)/delete require `auth.users.view`, `.add`, `.change`, `.delete`; superusers hold all. `can_manage_user` additionally applies |
 | `RoleManagementFlow(base_path, login_path, db_manager=None)` | The role list is at `base_path`, table data at `<base_path>/table`, and the creation page at `<base_path>/new`. Each role can be edited at `<base_path>/<id>/edit` and deleted through `/delete`; `/delete-modal` loads the deletion modal content. The table-data route is named `roles_table`. | `roles/index` receives `table`, `roles_url`, and `new_url`. `roles/form` receives `form`, `role` (None on creation), `action`, and `roles_url`. | Viewing, adding, changing, and deleting roles respectively require `roles.view`, `.add`, `.change`, and `.delete`; superusers hold all four permissions. The form uses `RoleForm`. Non-superusers must already hold any permission they newly add. Saving and deleting maintain role cache keys in the same order as Admin. If Redis is unavailable, the response is 503 with a permission-storage error; a failed deletion deletes nothing. Deleting a role does not end anyone's sign-in. If the supplied `app` has no roles App installed, `register_routes` raises an error. |
 
+To keep an operation log for user and role management, or to write to other tables along with a change, give either flow an `on_change`:
+
+```python
+async def log_change(request, session, change, target) -> None:
+    session.add(OperationLog(operator_id=request.ctx.user.id, action=change, target=f"{type(target).__name__}:{target.id}"))
+
+
+UserManagementFlow(base_path=users_url, login_path=login_url, on_change=log_change).register_routes(app, template_prefix=...)
+RoleManagementFlow(base_path=roles_url, login_path=login_url, on_change=log_change).register_routes(app, template_prefix=...)
+```
+
+`OperationLog` is the project's own model. `change` is `created`, `saved`, or `deleted`, and for users also `password`, `enabled`, or `disabled`. `target` is the user or the role; a new one already has its id. The function runs in the change's own transaction, before the commit, with the same `session`. If the change is not committed, neither is what the function wrote, and an exception it raises undoes the change. It is not called when the form is refused or the operator lacks the permission. Its type is `oldman.web.auth.ChangeHook`. The built-in Admin's user and role pages do not use these flows and do not call it.
+
 All sign-ins require active accounts. Built-in Admin adds staff through `accept_user`; dashboards admit all active users by default. Use `staff_required` for staff-only pages or `require_perm` for individual permissions (see [permission entry points](#permission-entry-points)).
 
 Built-in Admin, dashboard scaffolds, and the EPG demo use these flows. Admin ([oldman/apps/admin/site.py](https://github.com/alexliyu7352/oldman/blob/main/oldman/apps/admin/site.py)) mounts beneath its own prefix and adds menu context through `render=`. Its original sign-in setup:
@@ -597,4 +610,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 2abedbca -->
+<!-- source: zh/developers/web.md @ d28e30d8 -->

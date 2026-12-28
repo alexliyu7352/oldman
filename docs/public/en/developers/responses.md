@@ -108,6 +108,7 @@ Initial remote Table/Modal loads have their own formats; using JSON does not mak
 3. Execute nonempty actions regardless of whether `error_code` is zero.
 4. If an action throws, stop and show the exception through Page Feedback without fabricating field errors.
 5. Only after actions finish, if the original Form remains mounted, set success/error state and dispatch events.
+6. When the submission was refused, the focus moves to the first field with an error. For an enhanced field, such as rich text or a select, it moves to the part that is visible; a multi-step form shows that step first. Fields that open a popup when they get the focus, such as dates and multi-selects, stay shut so that they do not cover the error: Form dispatches a bubbling `om:form:focus` on the field, and a control of your own of this kind listens for it to close its popup. Both `form_mode` values behave the same. Nothing happens when an action replaced the whole Form element or left the page.
 
 Business success requires `error_code == 0` and empty `errors`. `om:form:success` / `om:form:error` are lifecycle notifications. They do not themselves close Modals, reload Tables, or redirect. Actions or business listeners perform UI operations explicitly to avoid duplicate execution.
 
@@ -191,4 +192,4 @@ These existing-page operations let developers recheck changes. This documentatio
 - `/examples/forms/basics`: compare HTML/JSON validation failures: 422 HTML versus 200 plus a business code. Browser constraints may prevent submission first. Inspect Network to distinguish "not requested yet" from "backend validation failed."
 - `/examples/tables/json`: creation/editing completes the actual transaction before executing the three actions in this chapter's first function. Distinguish network, database, and action failures. A reload error, for example, does not undo the preceding database transaction.
 
-<!-- source: zh/developers/responses.md @ f1f3c72f -->
+<!-- source: zh/developers/responses.md @ f78f8909 -->

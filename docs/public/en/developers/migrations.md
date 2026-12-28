@@ -84,6 +84,24 @@ If the target App has no migrations, has not reached its head, or has multiple h
 
 If development branches create multiple heads in one App, makemigrations first asks whether to generate a standard merge revision; it only writes the file. migrate does not generate merges for users. When installing a third-party package, choose a version whose author has merged its heads.
 
+`makemigrations` does not notice the changes below. When they are the only ones, it finds nothing to do; together with other changes, they are missing from the generated file:
+
+- Adding, changing, or removing a CHECK constraint on an existing table, including the one that follows from adding or removing values of `sa.Enum(..., native_enum=False, create_constraint=True)`. New tables are not affected: the model's CHECK constraints are created with the table.
+- Changing the collation of a column, for example `sa.String(20, collation="NOCASE")`.
+
+Write these changes into a migration yourself. Otherwise an existing database keeps the old constraint, while tables created from the model have the new one. When nothing else changed, generate an empty revision first (see the next paragraph) and write the operations into it. SQLite cannot change a constraint in place, so use `batch_alter_table`, which also works on the other databases:
+
+```python
+def upgrade() -> None:
+    with op.batch_alter_table("shop_item") as batch:
+        batch.create_check_constraint("ck_shop_item_amount", "amount > 0")
+
+
+def downgrade() -> None:
+    with op.batch_alter_table("shop_item") as batch:
+        batch.drop_constraint("ck_shop_item_amount", type_="check")
+```
+
 With no schema changes, you can interactively generate an empty revision for handwritten operations. No extra --empty option is required. The framework does not generate data-conversion logic. Review handwritten data operations and verify their rollback yourself. Do not make migrations depend on business ORM class definitions that change over time.
 
 Migration files can be written only for writable Apps within the current project's source. Packages in site-packages or outside the project can only supply migrations to read and apply. To maintain a third-party App, work in its source project rather than forcing writes into an installed dependency.
@@ -180,4 +198,4 @@ MySQL needs additional care:
 - An index that a foreign key is using cannot be dropped on its own (error 1553). A generated migration removes the foreign key first, swaps the index, then adds the foreign key back; MySQL checks the data of the whole table when adding it back, which takes a while on a large table. A handwritten operation must follow the same order, or create the new index before dropping the old one.
 - MySQL rewrites the definitions it stores: `true` reads back as `1`, `0` in a decimal column reads back as `0.00`, and `NOT (a > 3)` in a CHECK reads back as `a <= 3`. When generating a migration, detecting a rename, or adopting an existing table, the framework creates a temporary table from the model (`CREATE TEMPORARY TABLE`, visible only to the current connection and dropped after use), reads it back, and compares against that, so these rewrites produce no extra migrations. The account that runs `makemigrations` and `migrate` needs the `CREATE TEMPORARY TABLES` privilege.
 
-<!-- source: zh/developers/migrations.md @ 7e77dda9 -->
+<!-- source: zh/developers/migrations.md @ b5c1e09b -->
