@@ -26,7 +26,29 @@ WebApplication/SimpleApplication initialization already calls storages.init_app;
 
 default_storage and media_storage currently both refer to the default alias. media_storage does not automatically resolve web.media.storage. For other aliases, use storages.using rather than inferring configuration relationships from object names.
 
-FileSystemStorage(location, alias=None, chunk_size=262144) resolves relative locations against the project root. Reads and writes are chunked. Saving writes a temporary file before publishing the final name. Without overwrite, a conflicting name is replaced with another available name; always use save's return value. InMemoryStorage has the same interface, but its data exists only in this process, has no capacity limit, and disappears on restart. It is unsuitable for persistent storage shared by multiple workers.
+FileSystemStorage(location, alias=None, chunk_size=262144, file_mode=None) resolves relative locations against the project root. Reads and writes are chunked. Saving writes a temporary file before publishing the final name. Without overwrite, a conflicting name is replaced with another available name; always use save's return value. InMemoryStorage has the same interface, but its data exists only in this process, has no capacity limit, and disappears on restart. It is unsuitable for persistent storage shared by multiple workers.
+
+### File permissions
+
+Stored files follow the process's umask by default, like any file it writes: with umask 0022 they are 0644, which nginx and other accounts can read. To fix the permissions, set `file_mode` in the options of that alias. It is written in octal and the umask does not change it:
+
+```yaml
+storages:
+  default:
+    backend: oldman.storage.backends.filesystem.FileSystemStorage
+    options:
+      location: media
+  attachments:
+    backend: oldman.storage.backends.filesystem.FileSystemStorage
+    options:
+      location: attachments
+      file_mode: 0o600
+```
+
+- Write `0o600`, `"0o600"` or `"600"`. An unquoted `644` is a decimal number in YAML and is refused.
+- When a file is overwritten, the new file gets the permissions of this alias; those of the old file are not kept.
+- New subdirectories always follow the umask and have no option. With umask 0077 other accounts cannot enter them, so they cannot read the files even with `file_mode: 0o644`.
+- If the filesystem cannot set permissions, saving fails instead of storing a file with the wrong ones.
 
 ## Minimal reads and writes
 
@@ -180,4 +202,4 @@ Subclass `Storage` and implement five asynchronous methods: `_save(name, content
 
 Set the alias's backend to the full class path so the Registry can instantiate it. The current Registry has no universal close/aclose hook. If a custom backend holds a remote client, the application must explicitly manage its lifecycle. Configuring backend does not automatically close all connections.
 
-<!-- source: zh/developers/storage.md @ f3ecc21a -->
+<!-- source: zh/developers/storage.md @ 451f6324 -->

@@ -122,6 +122,7 @@ See [task deployment and shutdown](distributed-tasks.md#7-stopping-troubleshooti
 - Each long-lived connection uses one file descriptor. The number of connections one worker can keep open is about 90% of the process's soft limit (`ulimit -n`); once it is full, new connections have to wait, and the log contains a warning. The default soft limit of a systemd service is 1024. When there are many long-lived connections, raise it with `LimitNOFILE=` in the unit; `/etc/security/limits.conf` applies only to programs started after a login and has no effect on systemd system services. See [file descriptors](../oldman-server/native-host.md#file-descriptors).
 - The WebSocket path must also correctly forward Upgrade. SSE is not the same proxy protocol as WebSocket.
 - Static directories can be public; attachment directories must not all be public. Default framework media routes do not enforce download permissions; private attachments need protected views.
+- Uploaded files get their permissions from the service's umask by default. When nginx sends the media directory itself, its account must be able to read the files and enter every directory above them. For attachments that other accounts on the machine must not read, set `file_mode: 0o600` on their storage. See [File permissions](../developers/storage.md#file-permissions).
 
 The framework will not automatically verify your public network boundaries against a proxy sample. Before going online, verify sign in, cookies, uploads, and SSE/WS from the actual external network path, not just curl the loopback address on the server.
 
@@ -144,4 +145,4 @@ Neither a successful probe nor an open port proves that the database, Redis, or 
 
 Passing documentation examples does not establish production readiness. The deployer must still complete backup restoration drills, capacity assessment, monitoring and alerts, permission review, and application-specific failure paths.
 
-<!-- source: zh/users/deployment.md @ 7e77dda9 -->
+<!-- source: zh/users/deployment.md @ 451f6324 -->
