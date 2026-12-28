@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+Small helpers: encryption, sealed URL tokens, random tokens, naive UTC time, import by dotted path.
 
 The package itself exports nothing; import from the modules below.
 
@@ -132,6 +132,8 @@ Members:
 - `def unseal(token: str) -> bytes | None` — Return the sealed bytes, or None when the token was edited, forged or malformed.
 
 ## Module `oldman.utils.date`
+
+UTC time for database columns that carry no timezone.
 
 Import with `from oldman.utils.date import <name>`.
 

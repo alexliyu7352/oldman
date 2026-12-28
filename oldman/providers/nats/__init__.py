@@ -1,4 +1,5 @@
-"""
+"""Live messages between running services over NATS: publish, subscribe, queue groups, request and reply.
+
 @author:alex
 @date:2025/8/20
 @time:06:57

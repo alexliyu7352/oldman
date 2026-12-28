@@ -94,6 +94,8 @@ Members:
 
 ## Module `oldman.conf.containers`
 
+Settings a running service changes and saves, in a YAML file or in Redis; and sets kept in Redis.
+
 Import with `from oldman.conf.containers import <name>`.
 
 ### `AsyncConfigDict`

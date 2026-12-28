@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+App declarations: one `AppConfig` per App package, and the registry that loads the Apps a service lists.
 
 Import with `from oldman.apps import <name>`.
 

@@ -1,4 +1,5 @@
-"""
+"""CSRF protection: the token a page carries, the check on requests that write, and how to exempt a route.
+
 @author:alex
 @date:2025/11/24
 @time:04:16

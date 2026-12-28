@@ -1,3 +1,5 @@
+"""Settings a running service changes and saves, in a YAML file or in Redis; and sets kept in Redis."""
+
 import asyncio
 import os
 import threading

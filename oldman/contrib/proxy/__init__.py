@@ -1,4 +1,5 @@
-"""
+"""Relay a media stream (HLS, DASH, MPEG-TS) from an upstream server, with its addresses hidden or sealed.
+
 @author:alex
 @date:2025/4/3
 @time:03:29

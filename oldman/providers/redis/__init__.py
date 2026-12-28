@@ -1,4 +1,4 @@
-"""Async Redis provider core."""
+"""Redis connections by alias, every key in the project's own namespace; native commands, locks and publish/subscribe."""
 
 from oldman.providers.redis.client import (
     RedisAliasClient,

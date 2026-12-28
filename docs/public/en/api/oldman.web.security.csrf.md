@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+CSRF protection: the token a page carries, the check on requests that write, and how to exempt a route.
 
 Import with `from oldman.web.security.csrf import <name>`.
 

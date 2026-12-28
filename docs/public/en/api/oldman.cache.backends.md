@@ -2,6 +2,8 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
+The in-memory and Redis caches that `oldman.cache` offers; import them from there.
+
 Import with `from oldman.cache.backends import <name>`.
 
 ## `memory_cache`
@@ -57,6 +59,8 @@ Members:
 - `def namespace(value: str) -> None` — Permit BaseCache initialization but reject later namespace mutation.
 
 ## Module `oldman.cache.backends.redis`
+
+The Redis cache: values under the project's key namespace, in a configured or a given connection.
 
 Import with `from oldman.cache.backends.redis import <name>`.
 

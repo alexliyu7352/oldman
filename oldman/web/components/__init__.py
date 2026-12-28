@@ -1,4 +1,5 @@
-"""
+"""Server-rendered modals; the packages below hold forms, tables, charts and remote selects.
+
 @author:alex
 @date:2026/7/14
 @time:19:05

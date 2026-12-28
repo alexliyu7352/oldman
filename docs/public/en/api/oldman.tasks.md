@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+Background work inside one service: one-time and periodic coroutines, and pools of long-lived worker processes.
 
 Import with `from oldman.tasks import <name>`.
 

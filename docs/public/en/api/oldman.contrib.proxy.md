@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+Relay a media stream (HLS, DASH, MPEG-TS) from an upstream server, with its addresses hidden or sealed.
 
 Import with `from oldman.contrib.proxy import <name>`.
 

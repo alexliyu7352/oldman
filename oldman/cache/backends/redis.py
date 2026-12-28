@@ -2,6 +2,8 @@
 # Original path: aiocache/backends/redis.py.
 # BSD 3-Clause notice: LICENSES/aiocache-BSD-3-Clause.txt.
 
+"""The Redis cache: values under the project's key namespace, in a configured or a given connection."""
+
 from __future__ import annotations
 
 import itertools

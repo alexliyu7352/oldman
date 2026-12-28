@@ -33,6 +33,10 @@ class CommittedIndexTest(unittest.TestCase):
         chinese = api_index.untranslated(api_index.collect(ROOT))
         self.assertEqual([], chinese, "open each docstring with a one-line English summary; keep the Chinese after a blank line")
 
+    def test_every_package_says_what_it_is_for(self) -> None:
+        """An agent picks a package by its row; `@author:alex` told it nothing."""
+        self.assertEqual([], api_index.unexplained(api_index.collect(ROOT)), "open the module docstring with one English line")
+
 
 def documented_imports(text: str) -> list[tuple[str, str]]:
     """Every (module, name) a Markdown page imports from oldman."""

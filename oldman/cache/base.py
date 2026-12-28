@@ -2,6 +2,8 @@
 # Original path: aiocache/base.py.
 # BSD 3-Clause notice: LICENSES/aiocache-BSD-3-Clause.txt.
 
+"""The operations every cache has: get, set, add, their multi-key forms, delete, expire and ttl."""
+
 from __future__ import annotations
 
 import asyncio

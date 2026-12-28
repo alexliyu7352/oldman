@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+What oldman adds to SQLAlchemy models: a Redis cache for rows and query results that follows the ORM's writes.
 
 The package itself exports nothing; import from the modules below.
 

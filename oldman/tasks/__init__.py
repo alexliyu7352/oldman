@@ -1,4 +1,5 @@
-"""
+"""Background work inside one service: one-time and periodic coroutines, and pools of long-lived worker processes.
+
 @author:alex
 @date:2025/9/1
 @time:02:25

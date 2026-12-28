@@ -1,4 +1,5 @@
-"""
+"""App declarations: one `AppConfig` per App package, and the registry that loads the Apps a service lists.
+
 @author:alex
 @date:2026/7/14
 @time:18:44

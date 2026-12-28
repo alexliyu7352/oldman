@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+Server-rendered modals; the packages below hold forms, tables, charts and remote selects.
 
 Import with `from oldman.web.components import <name>`.
 

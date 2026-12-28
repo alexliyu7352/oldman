@@ -136,6 +136,8 @@ Members:
 
 ## Module `oldman.cache.base`
 
+The operations every cache has: get, set, add, their multi-key forms, delete, expire and ttl.
+
 Import with `from oldman.cache.base import <name>`.
 
 ### `CacheKey`

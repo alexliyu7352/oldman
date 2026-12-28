@@ -1,4 +1,5 @@
-"""
+"""Async client for calling other HTTP services: httpx, aiohttp or curl-cffi behind one interface, with retries and streams.
+
 @author:alex
 @date:2025/8/10
 @time:13:44

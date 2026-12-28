@@ -15,10 +15,11 @@ The source is read with ``ast`` and nothing is imported: some packages need conf
 at import time (``oldman.tasks.distributed``), and an index must not depend on that.
 
 Summaries must be English. A docstring written in Chinese opens with a one-line English summary,
-and its Chinese text follows unchanged after a blank line; the index takes only the first line.
+and its Chinese text follows unchanged after a blank line; the index takes only the first line. Every
+package and module on a page needs one: its row is what an agent chooses by.
 
 Run without arguments to check that the committed pages match the source (exit 1 when they do
-not, or when a summary is Chinese); run with ``--write`` to regenerate them.
+not, when a summary is Chinese, or when a package has none); run with ``--write`` to regenerate them.
 """
 
 from __future__ import annotations
@@ -463,6 +464,13 @@ def untranslated(packages: list[Package]) -> list[str]:
     return found
 
 
+def unexplained(packages: list[Package]) -> list[str]:
+    """Every package and module whose docstring does not open by saying what it is for, in page order."""
+    modules = [(owner.name, owner.summary) for owner in packages]
+    modules += [(section.module, section.summary) for package in packages for section in package.sections]
+    return [name for name, summary in modules if not summary or summary.startswith("@")]
+
+
 def render(root: Path) -> dict[Path, str]:
     """Every page of the index, keyed by its path relative to ``root``."""
     packages = collect(root)
@@ -488,7 +496,9 @@ def main() -> int:
     args = parser.parse_args()
     root: Path = args.root
     pages = render(root)
-    chinese = untranslated(collect(root))
+    packages = collect(root)
+    chinese = untranslated(packages)
+    silent = unexplained(packages)
     if chinese:
         print(
             "Summaries must be English: open the docstring (or the #: comment) with a one-line English summary and "
@@ -496,6 +506,10 @@ def main() -> int:
             file=sys.stderr,
         )
         for item in chinese:
+            print(f"  {item}", file=sys.stderr)
+    if silent:
+        print("Open the module docstring with one English line that says what the package is for:", file=sys.stderr)
+        for item in silent:
             print(f"  {item}", file=sys.stderr)
     if args.write:
         directory = root / OUTPUT
@@ -506,13 +520,13 @@ def main() -> int:
         for path, text in pages.items():
             (root / path).write_text(text, encoding="utf-8")
         print(f"API index written: {len(pages) - 1} packages under {OUTPUT}.")
-        return 1 if chinese else 0
+        return 1 if chinese or silent else 0
     stale = stale_pages(root, pages)
     if stale:
         print(f"API index is out of date; run `python {GENERATOR} --write`:", file=sys.stderr)
         for path in stale:
             print(f"  {path}", file=sys.stderr)
-    if stale or chinese:
+    if stale or chinese or silent:
         return 1
     print(f"API index is current: {len(pages) - 1} packages.")
     return 0

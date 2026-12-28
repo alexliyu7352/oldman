@@ -1,4 +1,5 @@
-"""
+"""Turn values into bytes and back for caches and messages: JSON, MessagePack, pickle and typed `MsgspecModel` structs.
+
 @author:alex
 @date:2025/8/21
 @time:03:11

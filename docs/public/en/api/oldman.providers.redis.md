@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-Async Redis provider core.
+Redis connections by alias, every key in the project's own namespace; native commands, locks and publish/subscribe.
 
 Import with `from oldman.providers.redis import <name>`.
 

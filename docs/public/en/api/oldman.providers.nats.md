@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+Live messages between running services over NATS: publish, subscribe, queue groups, request and reply.
 
 Import with `from oldman.providers.nats import <name>`.
 

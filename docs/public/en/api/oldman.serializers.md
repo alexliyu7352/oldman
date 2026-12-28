@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+Turn values into bytes and back for caches and messages: JSON, MessagePack, pickle and typed `MsgspecModel` structs.
 
 Import with `from oldman.serializers import <name>`.
 

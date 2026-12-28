@@ -1,3 +1,5 @@
+"""UTC time for database columns that carry no timezone."""
+
 import enum
 import time
 from datetime import UTC, datetime

@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+The framework's root package: `bootstrap_service` prepares settings, Apps and models outside a running service.
 
 Import with `from oldman import <name>`.
 

@@ -2,6 +2,8 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
+The file-system and in-memory storages that `oldman.storage` offers; import them from there.
+
 Import with `from oldman.storage.backends import <name>`.
 
 ## `FileSystemStorage`

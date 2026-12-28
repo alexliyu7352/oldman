@@ -2,7 +2,7 @@
 
 Generated from the source by `scripts/api_index.py`; do not edit by hand. [All packages](README.md)
 
-@author:alex
+Async client for calling other HTTP services: httpx, aiohttp or curl-cffi behind one interface, with retries and streams.
 
 Import with `from oldman.contrib.http import <name>`.
 
