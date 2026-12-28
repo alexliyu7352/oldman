@@ -321,8 +321,9 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
         _request, program = await app.async_test_client.get("/who")
         _request, visitor = await app.async_test_client.get("/who", headers={"cookie": "theme=dark"})
+        _request, namesake = await app.async_test_client.get("/who", headers={"cookie": f"my_{self.interface.cookie_name}=1"})
 
-        self.assertEqual([[False, False, True], [False, True, True]], [program.json, visitor.json])
+        self.assertEqual([[False, False, True], [False, True, True], [False, True, True]], [program.json, visitor.json, namesake.json])
 
     async def test_after_signing_out_the_same_request_belongs_to_nobody(self) -> None:
         app = OldmanServer("signed_out_in_the_request")
