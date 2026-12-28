@@ -248,6 +248,7 @@ app.add_route(ItemView.as_view(), "/items/<item_id:int>")
 - Path parameters are passed to the method by name, as with function handlers.
 - The route name is the class name by default: `app.url_for("ItemView", item_id=3)` is `/items/3`.
 - A new view instance is created for each request.
+- When a method should process the request body while it arrives, decorate it with `@stream` (`from oldman_server.views import stream`). It works like `stream=True` on a route (see [Requests](request.md)) and concerns only the decorated method; the other methods still receive the whole body first.
 
 ### before_dispatch
 
@@ -353,4 +354,4 @@ app.add_route(ReportView.as_view(), "/report-view")
 
 `GET /audit` and `GET /report-view` both get 403 without `x-role: auditor`. `POST /report-view` is not checked and gets 201.
 
-<!-- source: zh/oldman-server/blueprints-and-views.md @ 2398579e -->
+<!-- source: zh/oldman-server/blueprints-and-views.md @ 7060f6e8 -->

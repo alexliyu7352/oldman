@@ -237,7 +237,7 @@ A listener is a function that runs at a fixed point when the server starts and s
 | `reload_process_start`, `reload_process_stop` | Auto-reload process | Only when `auto_reload` (or `dev`) is on, when the reload process starts and stops |
 | `before_reload_trigger`, `after_reload_trigger` | Auto-reload process | After a file change is detected: before and after the server processes are restarted; an `after_reload_trigger` listener also receives a keyword argument `changed`, the changed files |
 
-When the server runs as a single process, that process is both the main process and the only server process, and both groups of listeners run in it. The order is `main_process_start`, `main_process_ready`, `before_server_start`, `after_server_start`, `before_server_stop`, `after_server_stop`, `main_process_stop`. With multiple workers, the four events such as `before_server_start` run once in each worker process, and run again when a worker is restarted.
+When the server runs as a single process, that process is both the main process and the only server process, and both groups of listeners run in it. The order is `main_process_start`, `main_process_ready`, `before_server_start`, `after_server_start`, `before_server_stop`, `after_server_stop`, `main_process_stop`. With `single_process=True`, the three `main_process_*` events do not occur. With multiple workers, the four events such as `before_server_start` run once in each worker process, and run again when a worker is restarted.
 
 Listeners of the main process do not run on the event loop that serves requests. Create resources that are bound to an event loop, such as connection pools and clients used by requests, in `before_server_start`, and close them in `after_server_stop`:
 
@@ -501,4 +501,4 @@ Work that must not be lost even when the process is forcibly killed belongs in a
 
 When `add_task()` is called before the application runs, it returns None, and the task starts in each server process after it starts serving (at `after_server_start`). In this case it cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
 
-<!-- source: zh/oldman-server/middleware-and-listeners.md @ 2398579e -->
+<!-- source: zh/oldman-server/middleware-and-listeners.md @ 7060f6e8 -->

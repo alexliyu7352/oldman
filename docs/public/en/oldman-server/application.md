@@ -252,7 +252,7 @@ The following table lists the settings related to request handling, timeouts and
 | `KEEP_ALIVE` | `True` | Whether to keep connections alive |
 | `KEEP_ALIVE_TIMEOUT` | `120` | How long in seconds an idle connection is kept between two requests |
 | `GRACEFUL_SHUTDOWN_TIMEOUT` | `15.0` | On stop, the server stops accepting connections and closes idle ones, waits this long for in-flight requests to finish and their responses to be written, then cancels and cuts off the rest |
-| `GRACEFUL_TCP_CLOSE_TIMEOUT` | `5.0` | Added to `KEEP_ALIVE_TIMEOUT` to form the write deadline: if the client does not receive the response for that long (one write; a large response is counted per 1 MiB), the connection is closed and the handler is cancelled (the same for both servers). The asyncio server also waits at most this long when it closes a connection that still has data to write |
+| `GRACEFUL_TCP_CLOSE_TIMEOUT` | `5.0` | Added to `KEEP_ALIVE_TIMEOUT` to form the write deadline: if the client does not receive the response for that long (one write; a large response is counted per 1 MiB), the connection is closed and the handler is cancelled (the same for both servers). The asyncio server applies the same deadline when it closes a connection that still has data to write |
 | `REQUEST_ID_HEADER` | `"X-Request-ID"` | `request.id` is taken from this request header, see [Requests](request.md) |
 | `FALLBACK_ERROR_FORMAT` | `"auto"` | Format of the error page for unhandled exceptions, see [Exceptions and error handling](errors-and-logging.md) |
 | `ACCESS_LOG` | `False` | Whether to write an access log. With `debug=True`, it is turned on unless you set it explicitly |
@@ -310,4 +310,4 @@ pretty = OldmanServer("pretty", dumps=partial(json.dumps, ensure_ascii=False, in
 
 For orjson's encoding rules (`datetime`, `UUID` and `dataclass` values encode directly, and `Decimal` encodes as a number) and the other arguments of `json()`, see [Responses](response.md).
 
-<!-- source: zh/oldman-server/application.md @ 66cf0bdc -->
+<!-- source: zh/oldman-server/application.md @ 7060f6e8 -->

@@ -25,7 +25,7 @@ app = OldmanServer("app")
 app.config.NATIVE_SERVER = False        # or the environment variable OLDMAN_SERVER_NATIVE_SERVER=false
 ```
 
-`app.run()`, `app.create_server()`, and the test client `app.test_client` all serve through the native host, and `main_process_*` listeners fire as usual. `app.create_server()` starts serving as soon as it creates the server, and its `asyncio_server_kwargs` (such as `start_serving=False`) apply only to the asyncio server.
+`app.run()`, `app.create_server()`, and the test client `app.test_client` all serve through the native host. The `main_process_*` listeners fire only with `app.run()`; the other two have no main process, and a warning is logged if such listeners are registered. `app.create_server()` starts serving as soon as it creates the server, and its `asyncio_server_kwargs` (such as `start_serving=False`) apply only to the asyncio server.
 
 In the following cases the asyncio server serves and a warning is logged. Requests are served normally in both cases:
 
@@ -322,4 +322,4 @@ When `app.run()` (and `app.prepare()`) finds that `LD_PRELOAD` lacks these libra
 
 For comparisons with other Python frameworks, and the throughput and CPU per request in each scenario, see the [performance comparison](https://github.com/alexliyu7352/oldman-server/blob/main/docs/en/benchmarks.md) in the oldman-server repository.
 
-<!-- source: zh/oldman-server/native-host.md @ 66cf0bdc -->
+<!-- source: zh/oldman-server/native-host.md @ 7060f6e8 -->

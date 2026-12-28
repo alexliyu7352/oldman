@@ -90,7 +90,7 @@ Conflicting arguments raise `RuntimeError` at startup: giving both `fast=True` a
 
 The way you run the application decides how many processes there are:
 
-- **Single process**. On Linux, when the native host serves, `workers=1`, and none of `fast`, `dev` and `auto_reload` is set (the default case of `app.run()`), the current process serves directly: one Python thread plus the native host's shard threads (see [Native host](native-host.md)). There is no worker manager, so there is no `app.m` and no `app.manager`. The main process listeners `main_process_start`, `main_process_ready` and `main_process_stop` run as usual. `single_process=True` also works this way.
+- **Single process**. On Linux, when the native host serves, `workers=1`, and none of `fast`, `dev` and `auto_reload` is set (the default case of `app.run()`), the current process serves directly: one Python thread plus the native host's shard threads (see [Native host](native-host.md)). There is no worker manager, so there is no `app.m` and no `app.manager`. The main process listeners `main_process_start`, `main_process_ready` and `main_process_stop` run as usual. `single_process=True` also works this way, except that it does not run the main process listeners.
 - **Worker processes**. With `workers > 1`, `fast`, `dev`, `auto_reload`, and in every run of the asyncio server (also with `workers=1`), the worker manager in the main process starts and manages the worker processes. The main process only binds the listening socket and runs the main process listeners, and the workers serve the requests. When the native host serves, each worker process runs its own native host and takes its own set of CPUs.
 
 Worker processes are started with `spawn`: each worker imports the module that started it again and then gets the application object back by the application's name. Therefore:
@@ -243,4 +243,4 @@ python server.py billing
 - `factory` must be picklable: a function at the top level of a module, or such a function with arguments bound by `functools.partial`.
 - `AppLoader("myapp.server:app")` imports the application at the top level of a module, written as "module:variable". When the variable is a function (such as `"myapp.server:create_app"`), it is called to create the application. The module is imported from the current directory at the time the `AppLoader` is created.
 
-<!-- source: zh/oldman-server/getting-started.md @ 24ef9d98 -->
+<!-- source: zh/oldman-server/getting-started.md @ 7060f6e8 -->
