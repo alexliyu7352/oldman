@@ -208,7 +208,6 @@ commit_parsers = [
     { sha = "7e219392d5d4f7db38e1a447b3fb675293e09519", skip = true },
     # Admin pages of a project's own and hidden table columns: the same.
     { sha = "5585b656caecdb2dd2eed0af6e60ec6f45e7b209", skip = true },
-    { sha = "1eac17e31530dfb0aec3feaeda09733443406e5d", skip = true },
     { sha = "463fab34a8a32bd8ee9ddab962ea95df2bde1f3e", skip = true },
     # Translations follow the Chinese pages; no reader needs an entry for each.
     { message = "^docs\\(en\\)", skip = true },
