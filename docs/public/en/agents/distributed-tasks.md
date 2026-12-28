@@ -24,6 +24,7 @@ NATS and Redis to use.
 | to run periodically, fixed in code | a `schedule` label and one Scheduler service |
 | to run at a time or interval chosen at run time | `schedule_source` and one Scheduler service |
 | to try again after an exception | `retry_on_error=True` and the Scheduler |
+| to never run twice at once, in any worker | a [Redis lock](cache-and-network.md#redis-lock) held for the run, and a look at the record inside it |
 | to reach every online worker process | a broadcast |
 | to return a value to a browser | a result, bound to its owner |
 

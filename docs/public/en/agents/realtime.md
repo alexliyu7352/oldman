@@ -7,6 +7,7 @@ generic row cache, a table message bus or your own notification subscription for
 
 | The need | Use |
 | --- | --- |
+| a status on a dashboard page that may be a few seconds old, such as a job's | no push: [a region that asks again](../developers/frontend.md#http-actions-and-navigation) |
 | data the current page reads or computes itself | the request's own SSE stream, `stream.send()` |
 | data produced by another request or process | `SSEPublisher`, Redis, `stream.subscribe()` |
 | a message to one user, kept and marked read | `notifications.create()` |

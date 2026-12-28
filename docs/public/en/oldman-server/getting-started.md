@@ -243,4 +243,4 @@ python server.py billing
 - `factory` must be picklable: a function at the top level of a module, or such a function with arguments bound by `functools.partial`.
 - `AppLoader("myapp.server:app")` imports the application at the top level of a module, written as "module:variable". When the variable is a function (such as `"myapp.server:create_app"`), it is called to create the application. The module is imported from the current directory at the time the `AppLoader` is created.
 
-<!-- source: zh/oldman-server/getting-started.md @ 85a82ca1 -->
+<!-- source: zh/oldman-server/getting-started.md @ 8176e744 -->

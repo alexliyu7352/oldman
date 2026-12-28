@@ -103,6 +103,9 @@ async def submit_order(order_id: int) -> bool:
 - The object is a redis-py lock. `blocking_timeout` is how many seconds to wait for it (0 tries once);
   `expire_timeout` is the lease, after which Redis drops the lock even if you are still working. It is not renewed, so
   set it longer than the critical section. Releasing an expired lock raises redis-py's `LockError`.
+- Work of unknown length, such as an export, renews the lease itself between two batches:
+  `await lock.extend(60, replace_ttl=True)` gives it another 60 seconds. It raises `LockError` when the lease has already
+  run out: stop there, somebody else may be working. No renewing task beside the work is needed.
 - `async with lock:` also works and raises `LockError` when the lock is not acquired.
 - Pass only your own name; it is stored under `<namespace>:lock:`.
 - A lock prevents overlap, not repetition: a second submit after the first finished gets the lock. Check the state
@@ -124,7 +127,7 @@ Exact contracts: [Backend HTTP client](../developers/http-client.md).
 ```python
 from oldman.contrib.http import MultiHttpClient
 
-client = MultiHttpClient(retry_count=0)
+client = MultiHttpClient()  # tries again up to three times, waiting longer each time
 
 
 async def fetch_status(base_url: str) -> dict:
@@ -151,8 +154,9 @@ caches, Redis and the database after that hook, and does not close clients you c
 
 - Do not assume a 4xx or 5xx raises. Check the status as the upstream contract says before parsing; a business error
   code inside HTTP 200 is yours to interpret.
-- The default retries three times, POST included. Use `retries=0` (or `retry_count=0`) for writes unless the request
-  is known to be idempotent.
+- Do not write a retry loop. Network errors and every answer outside 2xx except 404 are tried again; change it per
+  request with `retries`, `retry_backoff` (seconds) and `no_retry_statuses` (it replaces the default `[404]`, so repeat
+  404 in it). POST is tried again too: use `retries=0` for writes unless the request is known to be idempotent.
 - Network failures propagate as the backend's own exceptions; `HTTPClientError` does not cover them all. Do not
   swallow cancellation or programming errors. Use `asyncio.timeout` to bound a whole retry chain.
 - URLs, proxy, TLS, credentials and cookies come from trusted configuration. Never fetch an unrestricted URL sent by

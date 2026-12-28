@@ -59,11 +59,13 @@ Import each name from the module written before it.
 | Calls from other origins (CORS) | `web.cors.origins` | [web.md](../developers/web.md#cross-origin-requests-cors) |
 | **Pages** | | |
 | A list with search, filters, sorting, paging, CSV export | `oldman.web.components.tables`: `SQLAlchemyTableView` | [tables.md](../developers/tables.md) |
+| Text from users in a CSV file you write yourself | `oldman.web.components.tables`: `csv_safe_text` | [tables.md](../developers/tables.md#toolbar) |
 | Forms with validation, also from a model | `oldman.web.components.forms`: `Form`, `ModelForm` | [forms.md](../developers/forms.md) |
 | A select that searches the database or depends on another field | `oldman.web.components.selects`: `ModelSelectProvider` | [forms.md](../developers/forms.md#database-choices-and-remote-selection) |
 | Charts from a query | `oldman.web.components.charts`: `SQLAlchemyChartView` | [charts.md](../developers/charts.md) |
 | A dialog | `oldman.web.components`: `render_modal` | [frontend.md](../developers/frontend.md#modal-is-only-a-container) |
 | What happens after saving (message, reload, close) | `oldman.web.api`: `form_saved_response`, `feedback_response` | [responses.md](../developers/responses.md) |
+| A region of a page that updates itself every few seconds, such as the state of a job | `data-om-refresh-interval`; `oldman.web.response`: `replace_html_response` | [frontend.md](../developers/frontend.md#http-actions-and-navigation) |
 | Page heads, cards, badges, tabs, other interface parts | the framework's template macros and browser components | [components.md](../users/components.md) |
 | Render a template, a fragment | `oldman.web.template`: `render_template`, `render_fragment` | [web.md](../developers/web.md#template-environment) |
 | A message on the next page; a notification that stays | `oldman.web.messages`: `success`; `oldman.web.messages.notifications`: `notifications` | [messages.md](../developers/messages.md) |

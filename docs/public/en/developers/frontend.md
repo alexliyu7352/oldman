@@ -192,6 +192,35 @@ Server-side Forms can simply use `ReloadTableAction` without refreshing again in
 
 General `data-om-action` supports small declarative HTML requests, with remote success always returning actions JSON. URLs come from explicit data-om-url, href, form action, or similar sources. Targets follow the response protocol. Do not install both Form submission and data-om-action submission listeners on one Form.
 
+When a region should update itself every few seconds, such as the state of a background job, use `data-om-action="refresh"` with `data-om-refresh-interval` (milliseconds); no Page code is needed. It sends a GET request, and the response is actions JSON as usual:
+
+```jinja
+<div id="export">
+  {% if job.status in ("queued", "running") %}
+    <span hidden data-om-action="refresh" data-om-refresh-interval="2000" data-om-url="/exports/{{ job.id }}/state"></span>
+  {% endif %}
+  <div id="export-state">{% include "exports/state.html" %}</div>
+</div>
+```
+
+```python
+from oldman.web import router
+from oldman.web.auth import login_required
+from oldman.web.response import replace_html_response
+from oldman.web.template import render_fragment
+
+
+@router.get("/exports/<job_id:int>/state", name="exports_state")
+@login_required()
+async def exports_state(request, job_id: int):
+    job = await load_job(request, job_id)  # your own query: raises NotFound when it does not exist or is not this user's
+    html = await render_fragment(request, "exports/state.html", job=job)
+    running = job.status in ("queued", "running")
+    return replace_html_response(html, target="#export-state" if running else "#export")
+```
+
+Put the element that asks outside the region it replaces. When the work has ended, let the response replace the outer element that contains both: the asking element leaves the page, and the asking stops. Timers start when the page is mounted, for the elements that are in it at that moment; elements inserted later have none. An element's timer stops when the element leaves the page; those in the sidebar and header go on through navigation. A failed request opens no dialog: it is logged in the console, and the next one is sent as usual.
+
 `data-om-confirm` confirms before requesting. startOldman defaults to native browser confirm; cancellation sends nothing. The actions.confirm option can supply themed confirmation, but the EPG deletion example uses [an ordinary confirmation Modal Form](../users/tutorial-dashboard.md#6-execute-ui-actions-in-order-after-success), not another configured confirmation callback. Do not call startOldman a second time to copy this example.
 
 Both Turbo full-page visits and `#oldman-main` business navigation clean up the old Page and create a new one. Once the main Frame receives its response, the unified lifecycle pauses/resumes Turbo rendering to await asynchronous old-Page cleanup before replacing DOM and loading/mounting the target Page. Sidebar/topbar DOM can remain, but their old Page, events, timers, and SSE are released normally, and the new Page owns fresh resources. There are not two instances for a persistent shell Page plus business sub-Page.
@@ -210,4 +239,4 @@ Stop loading and show existing Page Feedback on request failure. Cancelling old 
 
 For HTML errors on main-Frame navigation, Turbo still displays the error page. For plain-text/JSON HTTP errors, BasePage stops the overlay and uses existing Page failure feedback while retaining the old page. This fallback neither executes error-response actions nor handles Forms, other Frames, or normal responses.
 
-<!-- source: zh/developers/frontend.md @ 84e6ddf1 -->
+<!-- source: zh/developers/frontend.md @ 2b721475 -->

@@ -199,6 +199,11 @@ async def reports_detail(request: Request, report_id: int):
 `await ....kiq(...)` waits for the queue to confirm the message, not for the function to run. A job is executed by one
 worker listening on its queue, not by every worker.
 
+A dashboard page that shows the status can keep itself up to date without own JavaScript: see
+[a region that updates itself](../developers/frontend.md#http-actions-and-navigation). A file the task has written goes
+into a private storage and is sent by [a download view](../developers/storage.md#web-downloads-and-private-files); on a
+dashboard page the link to it needs `data-turbo="false"`.
+
 ### 5. Run and check
 
 Start the worker and the web service in separate processes (`./run.sh worker start`, `./run.sh api start`), submit, and

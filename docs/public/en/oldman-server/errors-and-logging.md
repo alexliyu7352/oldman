@@ -328,4 +328,4 @@ Main |2026-10-27 15:41:11 -0700 INFO: 127.0.0.1:54960 GET http://shop/?page=2 20
 
 The access log adds one more log record to every request. Behind a front proxy such as nginx, the proxy usually writes the access log, and you keep it off on the application side.
 
-<!-- source: zh/oldman-server/errors-and-logging.md @ 85a82ca1 -->
+<!-- source: zh/oldman-server/errors-and-logging.md @ 8176e744 -->

@@ -197,10 +197,45 @@ Do not hardcode `/media/...` in templates or views. `oldman.storage.media_url(na
 
 The default media route is not an authenticated download interface. Keep private attachments in a separate alias/location without publishing it as public media. In your download view, check user and record permissions before reading the stream. Storage has no universal url(), signed_url(), or per-user authorization methods. Do not call nonexistent APIs.
 
+```python
+from oldman_server import NotFound
+
+from oldman.storage import StorageFileNotFound, storages
+from oldman.web import router
+from oldman.web.auth import login_required
+
+
+@router.get("/reports/<report_id:int>/file", name="reports_file")
+@login_required()
+async def reports_file(request, report_id: int):
+    report = await load_report(request, report_id)  # your own query: raises NotFound when it does not exist or is not allowed
+    try:
+        stored = await storages.using("reports").open(report.file_name)
+    except StorageFileNotFound as exc:
+        raise NotFound("The file is gone") from exc
+    async with stored:
+        response = await request.respond(
+            content_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="report.csv"',
+                "Content-Length": str(stored.info.size),
+            },
+        )
+        async for chunk in stored:
+            await response.send(chunk)
+        await response.eof()
+```
+
+Send the size: without it a browser cannot tell that a file is incomplete when reading fails halfway. On a dashboard page a link to a download needs `data-turbo="false"`; otherwise Turbo fetches it, saves nothing, and the page stays in its loading state:
+
+```jinja
+<a href="/reports/{{ report.id }}/file" data-turbo="false">{{ _("Download") }}</a>
+```
+
 ## Adding a backend
 
 Subclass `Storage` and implement five asynchronous methods: `_save(name, content, *, overwrite)`, `_open(name)`, `_delete(name)`, `_exists(name)`, and `_stat(name)`. Constructor arguments correspond to YAML options. Saving returns a logical name, open returns a StoredFile subclass, and stat returns FileInfo. Reuse base-class name/chunk validation and error wrapping instead of creating another public interface.
 
 Set the alias's backend to the full class path so the Registry can instantiate it. The current Registry has no universal close/aclose hook. If a custom backend holds a remote client, the application must explicitly manage its lifecycle. Configuring backend does not automatically close all connections.
 
-<!-- source: zh/developers/storage.md @ b0d1f4cf -->
+<!-- source: zh/developers/storage.md @ 3b5b224e -->
