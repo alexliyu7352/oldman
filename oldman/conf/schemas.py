@@ -1119,6 +1119,13 @@ class AuthConfig(ConfigModel):
             "wins: built-in names (users) or import paths of project classes"
         ),
     )
+    unauthenticated_message: str = Field(
+        default="Authentication required",
+        description=(
+            "Message of the 401 that authenticated_by and api_login_required give a program: one text for the whole "
+            "service, never translated. The error code beside it, 1401, does not change"
+        ),
+    )
     jwt: JWTConfig = Field(default_factory=JWTConfig, description="Bearer access token settings")
     api_keys: dict[str, APIKeyConfig] = Field(
         default_factory=dict,

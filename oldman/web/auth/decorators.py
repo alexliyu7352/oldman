@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Collection
-from functools import wraps
+from functools import cache, wraps
 from types import CoroutineType
 from typing import Any
 
 from oldman_server import text
 
+import oldman.conf as conf
 from oldman.i18n import gettext
 from oldman.utils.decorators import is_method, optional_arguments
 from oldman.web.authentication import (
@@ -102,13 +103,19 @@ def _user_required(
     user_keyword: str | None,
     *,
     lacks: Callable[[Any, Any], str | None] | None = None,
+    for_programs: bool = False,
 ):
-    """Require a signed-in user; ``lacks(request, user)`` then names what the user is missing, or None."""
+    """Require a signed-in user; ``lacks(request, user)`` then names what the user is missing, or None.
+
+    ``for_programs``：401 用设置里那一段固定文字，不按请求的语言翻译。
+    """
 
     def refuse(request: Any, auth: Authentication | None) -> Any:
         user = _current_user(request, auth)
         if not user.is_authenticated:
-            return authentication_required_response(request, resolve_response_mode(request, response_mode), login_url=login_url)
+            mode = resolve_response_mode(request, response_mode)
+            fixed = conf.settings.web.auth.unauthenticated_message if for_programs else None
+            return authentication_required_response(request, mode, login_url=login_url, message=fixed)
         message = None if lacks is None else lacks(request, user)
         if message is None:
             return None
@@ -128,8 +135,8 @@ def _login_required(
 
 
 def _api_login_required(*, user_keyword: str | None = None):
-    """Require authentication and use the JSON authentication response."""
-    return _user_required(None, "json", user_keyword)
+    """Require authentication and answer with the JSON 401 for programs, worded by ``web.auth.unauthenticated_message``."""
+    return _user_required(None, "json", user_keyword, for_programs=True)
 
 
 def _staff_required(
@@ -177,7 +184,8 @@ def _authenticated_by(
     A request that authenticated no way at all gets 401; one that authenticated some other
     way, or as a caller not listed, gets 403. Where ``session`` is listed the answers follow
     the page's response mode like ``login_required``, a browser page going to the login page;
-    otherwise they are JSON, since the callers are programs, and the 401 carries a
+    otherwise they are JSON, since the callers are programs: the 401 says
+    ``web.auth.unauthenticated_message`` in every language, and carries a
     ``WWW-Authenticate: Basic`` challenge when ``http_basic`` is listed.
     """
     if not methods:
@@ -187,13 +195,18 @@ def _authenticated_by(
     challenges_basic = HTTP_BASIC_METHOD in methods and not serves_browsers
     mode: ResponseMode = response_mode or ("auto" if serves_browsers else "json")
 
+    @cache  # on the first refusal: the settings may not be loaded yet when a view is decorated, and do not change later
+    def refusal() -> tuple[str, dict[str, str] | None]:
+        # Asking for Basic credentials is what makes a browser show its sign-in prompt.
+        headers = {"WWW-Authenticate": http_basic_challenge()} if challenges_basic else None
+        return authentication_required_text(conf.settings.web.auth.unauthenticated_message, None), headers
+
     def refuse(request: Any, auth: Authentication | None) -> Any:
         if auth is None:
             if serves_browsers:
                 return authentication_required_response(request, resolve_response_mode(request, mode), login_url=login_url)
-            # Asking for Basic credentials is what makes a browser show its sign-in prompt.
-            headers = {"WWW-Authenticate": http_basic_challenge()} if challenges_basic else None
-            return text(authentication_required_text(request, None), 401, headers, "application/json")
+            body, headers = refusal()
+            return text(body, 401, headers, "application/json")
         if auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers):
             return None
         return permission_denied_response(request, resolve_response_mode(request, mode))

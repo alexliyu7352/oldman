@@ -181,6 +181,7 @@ class NotificationRuntimeTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_signed_out_person_is_told_in_words_for_people(self) -> None:
         """The page's own scripts call these two and show what they answer, before going to the host's login page."""
+        self.settings.web.auth.unauthenticated_message = "for programs"
         headers = {"x-test-anonymous": "1", "x-csrftoken": "token"}
         for url in (self.admin_routes.read_url, self.admin_routes.delete_url):
             with self.subTest(url=url):

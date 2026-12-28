@@ -21,7 +21,7 @@ import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
 from oldman.i18n import bind_translations, gettext, reset_translations, translations
 from oldman.web import messages
-from oldman.web.auth import login_required
+from oldman.web.auth import api_login_required, authenticated_by, login_required
 from oldman.web.authentication import SessionAuthentication, install_authentication
 from oldman.web.context import on_first_read
 from oldman.web.i18n.translation import install_request_language
@@ -159,6 +159,54 @@ class NothingReadTest(ApplicationTest):
         refused = await self.get("/mine")
         self.assertEqual((401, "zh:Authentication required"), (refused.status, refused.json["message"]))
         self.assertNotIn("set-cookie", refused.headers)
+
+
+class RefusedProgramTest(ApplicationTest):
+    """A program gets the same 401 in every language, worded by the settings; only a person's is translated."""
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        class NobodyAuthentication:
+            name = "nobody"
+
+            def authenticate(self, request: Any) -> None:
+                return None
+
+        self.speak_languages()
+        install_authentication(self.app, (NobodyAuthentication(),), session_enabled=False)
+
+        async def never(request):
+            raise AssertionError(request)
+
+        checks: dict[str, Any] = {
+            "callers": authenticated_by("nobody"),
+            "mine": api_login_required,
+            "page": login_required(response_mode="json"),
+        }
+        for name, check in checks.items():
+            self.app.add_route(check(never), f"/{name}", name=name)
+
+    async def refusals(self) -> dict[str, tuple[int, int, str, dict[str, str]]]:
+        answers = {name: await self.get(f"/{name}") for name in ("callers", "mine", "page")}
+        return {name: (a.status, a.json["error_code"], a.json["message"], a.json["data"]) for name, a in answers.items()}
+
+    async def test_a_program_is_told_the_same_in_every_language(self) -> None:
+        login_page = {"login_url": "/login"}
+        self.assertEqual(
+            {
+                "callers": (401, 1401, "Authentication required", {}),
+                "mine": (401, 1401, "Authentication required", login_page),
+                "page": (401, 1401, "zh:Authentication required", login_page),
+            },
+            await self.refusals(),
+        )
+        self.assertEqual(1, self.asked, "the two for programs did not ask for the language")
+
+    async def test_the_settings_word_it(self) -> None:
+        conf.settings.web.auth.unauthenticated_message = "先登入再呼叫"
+        refusals = await self.refusals()
+        self.assertEqual(["先登入再呼叫", "先登入再呼叫", "zh:Authentication required"], [message for _, _, message, _ in refusals.values()])
 
 
 class LanguageInTheAddressTest(ApplicationTest):

@@ -331,13 +331,13 @@ class PipelineTest(unittest.TestCase):
                     self.assertEqual((200, 401, "application/json"), (admitted.status, refused.status, refused.content_type))
                     self.assertEqual([["auth", "user"], None], recorded)
 
-    def test_a_program_is_refused_in_the_language_of_its_request(self) -> None:
+    def test_a_user_is_refused_in_the_language_of_their_request(self) -> None:
         from pathlib import Path
 
         from babel.support import Translations
 
         from oldman.i18n import bind_translations, reset_translations
-        from oldman.web.auth import authenticated_by
+        from oldman.web.auth import login_required
 
         app = OldmanServer("authentication_refused_language")
         install_authentication(app, (HeaderAuthentication(),), session_enabled=False)
@@ -352,11 +352,12 @@ class PipelineTest(unittest.TestCase):
             finally:
                 reset_translations(bound)
 
-        @authenticated_by("header")
+        @login_required(response_mode="json")
         async def refused(request):
             raise AssertionError(request)
 
-        answers = serve(self, app, *({"url": f"/callers/{language}"} for language in ("en", "zh_Hans", "en")))
+        with patch.dict(conf.__dict__, {"settings": DefaultSettings()}):
+            answers = serve(self, app, *({"url": f"/callers/{language}"} for language in ("en", "zh_Hans", "en")))
         self.assertEqual(["Authentication required", "需要登录", "Authentication required"], [answer.json["message"] for answer in answers])
 
     def test_the_methods_behind_one_that_waits_are_still_tried_in_order(self) -> None:

@@ -336,6 +336,7 @@ Members:
 
 - `authenticators: list[str] | None = Field(default=None, description='Request authentication methods tried in order, first match wins: b…`
 - `login_backends: list[str] = Field(default_factory=lambda: ['users'], description='Credential checks tried in order at sign-in a…`
+- `unauthenticated_message: str = Field(default='Authentication required', description='Message of the 401 that authenticated_by and …`
 - `jwt: JWTConfig = Field(default_factory=JWTConfig, description='Bearer access token settings')`
 - `api_keys: dict[str, APIKeyConfig] = Field(default_factory=dict, description='Keys the api_key method accepts, by name; the name is requ…`
 - `http_basic: HTTPBasicConfig = Field(default_factory=HTTPBasicConfig, description='Accounts the http_basic method accepts')`

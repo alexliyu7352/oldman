@@ -16,7 +16,6 @@ from oldman_server.views import HTTPMethodView as ServerHTTPMethodView
 
 import oldman.conf as conf
 from oldman.i18n import gettext
-from oldman.i18n.translations import TranslationCatalog, translation_catalog
 from oldman.i18n.utils import original_request_path
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.authentication import authenticate_request, request_user
@@ -62,15 +61,9 @@ def build_login_url(request: Any, login_url: str | None = None) -> str:
     return f"{login_url}{separator}next={quote(next_url, safe='')}"
 
 
-def authentication_required_text(request: Any, login_url: str | None) -> str:
-    """The JSON of a 401 in the language of the request; without ``login_url`` it answers a program."""
-    # Nobody has written a catalog on a request without a context, and asking for one would make the context.
-    return _authentication_required_text(translation_catalog(None if existing_context(request) is None else request), login_url)
-
-
 @lru_cache(maxsize=256)  # one entry per language and login page
-def _authentication_required_text(catalog: TranslationCatalog | None, login_url: str | None) -> str:
-    message = "Authentication required" if catalog is None else catalog.gettext("Authentication required")
+def authentication_required_text(message: str, login_url: str | None) -> str:
+    """The JSON of a 401; without ``login_url`` the caller is a program that has no page to sign in on."""
     data = {} if login_url is None else {"login_url": login_url}
     body = json(DefaultApiResponse(error_code=ApiErrorCode.AUTHENTICATION_REQUIRED, message=message, data=data).to_dict()).body
     assert body is not None
@@ -82,15 +75,19 @@ def authentication_required_response(
     response_mode: Literal["html", "json"],
     *,
     login_url: str | None = None,
+    message: str | None = None,
 ):
     """Return an unauthenticated response, defaulting login_url to site web.account.login_url.
 
-    返回未登录响应;`login_url` 省略时用站点的 `web.account.login_url`。
+    返回未登录响应;`login_url` 省略时用站点的 `web.account.login_url`,`message` 省略时用请求语言的"需要登录"。
     """
     if login_url is None:
         login_url = conf.settings.web.account.login_url
     if response_mode == "json" or request_sent_by_script(request):
-        body = authentication_required_text(request, localized_path(request, login_url))
+        if message is None:
+            # Nobody has written a catalog on a request without a context, and asking for one would make the context.
+            message = gettext("Authentication required", request=None if existing_context(request) is None else request)
+        body = authentication_required_text(message, localized_path(request, login_url))
         return text(body, status=401, content_type="application/json")
     return redirect(build_login_url(request, login_url), status=302)
 

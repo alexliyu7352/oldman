@@ -254,7 +254,7 @@ Turn away a request a page's own check refused: 403 when signed in, the login pr
 function · defined in `oldman.web.http`
 
 ```python
-def authentication_required_response(request: Any, response_mode: Literal['html', 'json'], *, login_url: str | None=None)
+def authentication_required_response(request: Any, response_mode: Literal['html', 'json'], *, login_url: str | None=None, message: str | None=None)
 ```
 
 Return an unauthenticated response, defaulting login_url to site web.account.login_url.

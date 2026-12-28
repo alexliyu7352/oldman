@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import oldman.conf as conf
 from oldman.auth.models import User
-from oldman.conf.schemas import AccountConfig
+from oldman.conf.schemas import AccountConfig, AuthConfig
 from oldman.web.auth import (
     api_login_required,
     login_required,
@@ -72,7 +72,7 @@ class OldmanWebAuthDecoratorsTest(unittest.TestCase):
             del request
             return "unreachable"
 
-        settings = SimpleNamespace(web=SimpleNamespace(account=AccountConfig(login_url="/signin")))
+        settings = SimpleNamespace(web=SimpleNamespace(account=AccountConfig(login_url="/signin"), auth=AuthConfig()))
         with patch.dict(conf.__dict__, {"settings": settings}):
             html_response = run_async(html_endpoint(make_request(path="/projects", query_string="page=2")))
             api_response = run_async(api_endpoint(make_request()))
