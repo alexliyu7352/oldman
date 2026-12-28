@@ -13,6 +13,8 @@ Chart 组件由两半组成：一个返回 ApexCharts 配置的 **data endpoint*
 
 ## 定义一个图表
 
+下面用到的图表类都从 `oldman.web.components.charts` 导入。
+
 ```python
 class DashboardProgrammeTrendChart(SQLAlchemyChartView):
     """首页节目数量趋势图表 data endpoint。"""

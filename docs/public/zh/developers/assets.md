@@ -230,6 +230,25 @@ Web 服务与 CLI 用同一个顺序（`oldman.i18n.catalogs.translation_roots`�
 
 框架这份翻译怎么维护见[源码开发](maintenance.md#浏览器包和-admin-构建)。
 
+### 标记 Python 里的文字
+
+```python
+from oldman.i18n import gettext, gettext_lazy as _, ngettext
+
+
+class OrderForm(TailwindForm):
+    customer = StringField(_("Customer"))
+
+
+async def save_order(request, order, count):
+    saved = gettext("Order %(number)s saved", number=order.number)
+    waiting = ngettext("%(num)s order is waiting", "%(num)s orders are waiting", count)
+```
+
+- `gettext()` 当场翻译，用在处理请求的代码里，语言取当前请求的。没有请求时返回原文；命令行、邮件模板和通知由框架绑定好语言，照常翻译。
+- `gettext_lazy()` 到显示时才翻译，用在导入模块时就执行的地方：表单字段、表格列、模型的显示名称、权限名称。在这些地方写 `gettext()`，文字会固定成原文。
+- 变量用 `%(name)s` 占位并作为参数传入。不要用 f-string 或拼接：提取时看不到完整的文字，也就无从翻译。
+
 ### 模板里的单复数
 
 模板里带数量的文案用 Jinja 的 `trans` 标签，变量名可以随便取：

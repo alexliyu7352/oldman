@@ -23,7 +23,7 @@ from oldman.web.security import (
 
 `configured_web_security_key(purpose)` 读取全局 `settings.web.security.secret_key`，按用途派生 URL-safe 密钥。空根密钥明确报错，要求先 settings sync；不会临时生成不同值。
 
-`derive_web_security_key(root_secret, purpose)` 不读取配置。根字符串至少 32 字符；purpose 必须是 WebSecurityPurpose，当前包括 CSRF、SELECT_BINDING、FLASH。不同用途不共用同一个签名值。不要为业务新协议借用不相关用途，更不要把根密钥发给浏览器。
+`derive_web_security_key(root_secret, purpose)` 不读取配置。根字符串至少 32 字符；purpose 必须是 WebSecurityPurpose，当前包括 CSRF、SELECT_BINDING、FLASH、PROXY_URL。不同用途不共用同一个签名值。不要为业务新协议借用不相关用途，更不要把根密钥发给浏览器。
 
 轮换根密钥会使依赖它的既有令牌/签名不再有效，应协调服务配置和客户端重新获取令牌。各 worker 使用相同持久配置，不能按 worker 随机生成。
 
@@ -178,7 +178,48 @@ limited = await limiter.is_rate_limited(
 
 它不自动注册中间件或返回 HTTP 响应。视图据结果返回 429；Redis 异常向上传递，由业务选择是否拒绝或降级，不能默默假设允许。namespace 用于隔离项目和环境；服务端时钟也应保持合理同步。
 
+### 控制自己请求别人的频率
+
+对方接口限制每分钟的次数时，用 `TokenBucketRateLimiter` 排队，不要自己计时：
+
+```python
+from oldman.security.rate_limiter import TokenBucketRateLimiter
+
+inventory_limit = TokenBucketRateLimiter(30, time_unit=60)  # 每 60 秒 30 次
+
+
+async def fetch_stock(client, sku: str):
+    await inventory_limit.acquire()
+    return await client.get(f"https://inventory.example.com/stock/{sku}")
+```
+
+- `acquire()` 在名额用完时**等待**，不拒绝，也不抛异常；要限制等多久，用 `asyncio.timeout()` 包住它。限制访客的次数用上面的 `RedisFixedWindowRateLimiter`。
+- 开始时名额是满的，可以连续用完 30 次，之后每 2 秒补一次。
+- 只管当前进程：四个 worker 各有一份，合起来是四倍。对方按总数限制时，把限额除以进程数，或者把请求集中到一个后台服务。
+
 ## 指纹与 IP 联合策略
+
+不要求登录的接口容易被脚本大量调用时，用 `fingerprint_required` 要求浏览器带上加密的访客标识，并按标识和 IP 限流：
+
+```python
+from oldman_server import Request, json
+
+from oldman.web import router
+from oldman.web.security import fingerprint_required
+
+
+@router.post("/quotes", name="quotes.create")
+@fingerprint_required("quotes")
+async def create_quote(request: Request):
+    return json({"visitor": request.ctx.visitor_id})
+```
+
+- 先设 `web.security.fingerprint.enabled: true`；没有打开就使用装饰器会抛 `RuntimeError`，不会静默放行。参数选择 `web.security.fingerprint.rate_limits` 里的规则，没有同名规则时用 `default`；`@fingerprint_required` 不带参数也用 `default`。
+- 缺少标识或解不开时返回 403，超过次数返回 429 并带 `Retry-After`。通过后标识在 `request.ctx.visitor_id`。它需要 Redis。
+- 浏览器端用 `oldman-web/core` 的 `createFingerprintSender({ key })`，把 `await sender.headers()` 加进请求。`key` 是 `web.security.fingerprint.aes_secret_key` 解码后的 32 字节，在项目构建前端时注入，不要写进页面或由接口下发。
+- 密钥在浏览器里，看得懂脚本的人拿得到，所以这只提高滥用的成本，不能用来判断是谁。
+
+下面是装饰器使用的部件，自己组合时才需要。
 
 `FingerprintIPRateLimiter(client, *, fail_open=True)` 通过 Redis Lua 一次判断指纹/IP 计数、关联关系和黑名单。使用 `await limiter.check(fingerprint, ip, endpoint, config)`；config 为 `settings.web.security.fingerprint`，endpoint 命中 rate_limits 配置，否则使用 default。
 
@@ -196,6 +237,20 @@ AES-GCM 的实现在 `oldman.utils.crypto`,`AESGcmDecrypt` 只负责浏览器那
   调用方需要能区分"不是用我们的密钥加的"和"传过来时被截断了",两者对发送方的判断不同。
 - `AESGcmDecrypt.decrypt(encrypted_b64, aes_secret_key)` 在上面加一层 Base64 信封和 JSON 解析,
   额外的原因是 `invalid_encoding:…` 和 `invalid_json`。
+
+把一个值放进网址、又不想让人看懂或改动时，用 `UrlSealer`：
+
+```python
+from oldman.utils.crypto import UrlSealer
+
+sealer = UrlSealer(key)  # 至少 16 字节，自己保存，例如放在 App 设置里
+token = sealer.seal(b"order:42")
+data = sealer.unseal(token)  # b"order:42"；被改过、伪造或格式不对时是 None
+```
+
+同样的内容总是得到同样的结果，网址可以缓存；它不带有效期，也不能只用一次，需要时把时间写进内容自己检查。
+
+`oldman.security` 的 `jwt_encode(payload, secret_key, *, algorithm="HS256", expires_delta=None)` 与 `jwt_decode(token, secret_key)` 只负责签名、验证和 `exp`、`nbf`，给要与别的系统交换 JWT 的代码用；签名不对抛 `InvalidTokenError`，过期抛 `ExpiredTokenError`（前者的子类）。没有 `exp` 的 token 永不过期，发的时候传 `expires_delta`。给自己的用户发访问令牌用 [`TokenFlow`](web.md#bearer-访问令牌jwt)，它还处理刷新、停用用户和改密后作废。
 
 `generate_secure_token(length=10)` 返回**恰好 `length` 个字符**,字母表已排除易混淆的 I、L、O、0、1。
 
