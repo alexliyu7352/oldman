@@ -8,6 +8,7 @@ import hmac
 import time
 import unittest
 import zlib
+from dataclasses import dataclass
 from http.cookies import SimpleCookie
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,13 +23,15 @@ from oldman_server.testing.testing import TestingResponse
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
 from oldman.web import messages
+from oldman.web.context import Request as ContextRequest
 from oldman.web.messages._cookie_storage import (
     FLASH_COOKIE_NAME,
     FLASH_COOKIE_VALUE_LIMIT,
     _FlashCookieCodec,
     _InvalidFlashCookie,
 )
-from oldman.web.messages.flash import _FlashRequestStorage, _get_request_storage
+from oldman.web.messages.flash import _FlashRequestStorage
+from oldman.web.request import existing_context
 from oldman.web.template import app_template_environment
 
 _ROOT_SECRET = "oldman-web-messages-test-root-secret"
@@ -501,11 +504,35 @@ class FlashServerLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("success:New message|", rendered.text)
 
     async def test_empty_request_writes_no_cookie(self) -> None:
-        with patch("oldman.web.messages._cookie_storage._get_request_storage", Mock(wraps=_get_request_storage)) as looked:
+        with patch("oldman.web.messages._cookie_storage.existing_context", Mock(wraps=existing_context)) as looked:
             _request, response = await self.app.async_test_client.get("/noop")
             self.assertEqual((None, 0), (self._set_cookie_header(response), looked.call_count), "nobody used a message: nothing to save")
-            _request, response = await self.app.async_test_client.get("/add-one")
-            self.assertIsNotNone(self._set_cookie_header(response))
+            await self.app.async_test_client.get("/add-one")
+            self.assertEqual(1, looked.call_count)
+
+    async def test_a_context_of_the_projects_own_type_needs_no_message(self) -> None:
+        """The server cannot tell what such a context holds and always calls the middleware, which then has to look itself."""
+
+        @dataclass
+        class OwnContext:
+            visits: int = 0
+
+        class OwnRequest(ContextRequest):
+            def make_context(self) -> Any:
+                return OwnContext()
+
+        app = OldmanServer(f"oldman-web-messages-own-{time.time_ns()}", configure_logging=False, request_class=OwnRequest)
+        self.addCleanup(OldmanServer.unregister_app, app)
+        with patch.dict(conf.__dict__, {"settings": self.settings}):
+            messages.init_app(app)
+
+        @app.get("/")
+        async def index(request: Request) -> BaseHTTPResponse:
+            request.ctx.visits += 1
+            return text(f"{type(request.ctx).__name__} {request.ctx.visits}")
+
+        _request, response = await app.async_test_client.get("/")
+        self.assertEqual((200, "OwnContext 1", None), (response.status, response.text, self._set_cookie_header(response)))
 
     def test_duplicate_initialization_is_rejected(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "already initialized"):
