@@ -27,6 +27,7 @@ from pydantic_settings import SettingsConfigDict
 from oldman.conf.base import YamlBaseSettings
 from oldman.conf.constants import PROJECT_ROOT
 from oldman.i18n.registry import LanguageRegistry, canonical_language_code
+from oldman.utils.files import parse_file_mode
 from oldman.utils.http import is_plain_site_path
 
 
@@ -1367,21 +1368,9 @@ class WebConfig(ConfigModel):
 
     @field_validator("unix_socket_mode", mode="before")
     @classmethod
-    def parse_octal_mode(cls, value: Any) -> Any:
-        """Read "0o660" or "660" as octal; a YAML integer such as 0o660 arrives already parsed.
-
-        权限总是写成八进制：配置文件里出现十进制的 438 时，照着改成 660 会得到错误的权限，所以文本按八进制读。
-        """
-        mode = value
-        if isinstance(value, str):
-            try:
-                mode = int(value, 8)
-            except ValueError:
-                raise ValueError(f"web.unix_socket_mode is an octal mode such as 0o660: {value!r}") from None
-        # A socket needs no setuid, setgid or sticky bit, so anything above 0o777 is a decimal 660 or 644 meant as octal.
-        if isinstance(mode, int) and not 0 <= mode <= 0o777:
-            raise ValueError(f"web.unix_socket_mode is an octal mode from 0o000 to 0o777, written like 0o660: {value!r}")
-        return mode
+    def parse_octal_mode(cls, value: Any) -> int:
+        """Read "0o660" or "660" as octal; a YAML integer such as 0o660 arrives already parsed."""
+        return parse_file_mode(value, "web.unix_socket_mode")
 
     @field_serializer("unix_socket_mode", when_used="json")
     def write_octal_mode(self, value: int) -> str:

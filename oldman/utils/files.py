@@ -1,3 +1,4 @@
+import operator
 import os
 import secrets
 import stat
@@ -69,6 +70,40 @@ def atomic_write(
         raise
     _fsync_directory(target.parent)
     return written
+
+
+def parse_file_mode(value: object, setting: str) -> int:
+    """Read the permissions of a file as octal: the text "0o640" or "640", or the integer 0o640.
+
+    权限总是写成八进制，所以文本按八进制读。文件用不上 setuid、setgid 和 sticky 位，大于 0o777 的整数
+    多半是漏写 0o 的 640 或 644，直接报错。``setting`` 是设置的名称，写进错误信息。
+    """
+    try:
+        mode = int(value, 8) if isinstance(value, str) else operator.index(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise ValueError(f"{setting} is an octal mode such as 0o660: {value!r}") from None
+    if not 0 <= mode <= 0o777:
+        raise ValueError(f"{setting} is an octal mode from 0o000 to 0o777, written like 0o660: {value!r}")
+    return mode
+
+
+def create_temporary_file(directory: int, prefix: str, mode: int | None) -> tuple[int, str]:
+    """Create a new file in an open directory; return its descriptor, open for writing, and its name.
+
+    给“先写临时文件、再改名发布”的代码用：改名不改变权限，所以权限在这里就定好。``mode`` 为 None 时照 umask，
+    和 ``open()`` 一样；否则不管 umask，正好是 ``mode``，文件系统不支持时抛 OSError。``tempfile.mkstemp``
+    固定用 0600，发布出来的文件别的账号就读不到。``directory`` 是目录的描述符，目录被换掉也不会写到别处。
+    """
+    name = f"{prefix}{secrets.token_hex(8)}"
+    descriptor = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else 0o600, dir_fd=directory)
+    if mode is not None:
+        try:
+            os.fchmod(descriptor, mode)
+        except BaseException:
+            os.close(descriptor)
+            os.unlink(name, dir_fd=directory)
+            raise
+    return descriptor, name
 
 
 def _copy_mode(descriptor: int, mode: int, temporary: Path) -> None:

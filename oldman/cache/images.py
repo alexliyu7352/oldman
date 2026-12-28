@@ -11,7 +11,6 @@ import errno
 import hashlib
 import io
 import os
-import tempfile
 import time
 from collections.abc import Callable
 from functools import partial
@@ -29,6 +28,7 @@ from oldman.storage import (
     storages,
     validate_storage_name,
 )
+from oldman.utils.files import create_temporary_file
 
 _DIRECTORY_OPEN_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 _INVALID_DIRECTORY_ERRNOS = {errno.ELOOP, errno.ENOTDIR}
@@ -87,7 +87,7 @@ class ImageCache:
         if isinstance(self.storage, FileSystemStorage):
             result = await asyncio.to_thread(
                 self._write_filesystem_images,
-                self.storage.location,
+                self.storage,
                 cache_names,
                 image_content,
             )
@@ -149,20 +149,21 @@ class ImageCache:
 
     def _write_filesystem_images(
         self,
-        location: Path,
+        storage: FileSystemStorage,
         cache_names: dict[str, str],
         image_content: bytes,
     ) -> dict[str, str]:
         """Encode and atomically publish local image files in one worker."""
         original_name = self._cache_basename(cache_names["original"])
         webp_name = self._cache_basename(cache_names["webp"])
-        cache_descriptor = self._open_filesystem_cache(location, create=True)
+        cache_descriptor = self._open_filesystem_cache(storage.location, create=True)
         assert cache_descriptor is not None
         try:
             self._publish_atomic(
                 cache_descriptor,
                 original_name,
                 partial(self._write_bytes, content=image_content),
+                storage.file_mode,
             )
             result = {"original": cache_names["original"]}
 
@@ -181,6 +182,7 @@ class ImageCache:
                             cache_descriptor,
                             webp_name,
                             partial(output_image.save, format="WEBP"),
+                            storage.file_mode,
                         )
                         result["webp"] = cache_names["webp"]
                     finally:
@@ -203,16 +205,13 @@ class ImageCache:
         parent_descriptor: int,
         target_name: str,
         writer: Callable[[BinaryIO], object],
+        file_mode: int | None,
     ) -> None:
         """Publish one sibling temporary file through an anchored directory fd."""
         descriptor: int | None = None
         temporary_name: str | None = None
         try:
-            descriptor, temporary_path = tempfile.mkstemp(
-                prefix=".oldman-image-",
-                dir=f"/proc/self/fd/{parent_descriptor}",
-            )
-            temporary_name = Path(temporary_path).name
+            descriptor, temporary_name = create_temporary_file(parent_descriptor, ".oldman-image-", file_mode)
             temporary_file = os.fdopen(descriptor, "wb")
             descriptor = None
             with temporary_file:

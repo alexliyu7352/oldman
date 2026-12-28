@@ -17,12 +17,13 @@ Local storage with streamed writes and inode-anchored atomic publication.
 Constructor:
 
 ```python
-FileSystemStorage(location: str | Path, alias: str | None=None, chunk_size: int=262144) -> None
+FileSystemStorage(location: str | Path, alias: str | None=None, chunk_size: int=262144, file_mode: int | str | None=None) -> None
 ```
 
 Members:
 
 - `property location: Path`
+- `property file_mode: int | None` — The permissions of the files it saves; None leaves them to the umask.
 
 ## `InMemoryStorage`
 

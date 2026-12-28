@@ -1024,7 +1024,7 @@ Members:
 - `frontend: FrontendConfig = Field(default_factory=FrontendConfig, description='Frontend build settings')`
 - `mcp: MCPConfig = Field(default_factory=MCPConfig, description='MCP endpoint settings, used by oldman.mcp.install_mcp…`
 - `cors: CORSConfig = Field(default_factory=CORSConfig, description='Cross-origin (CORS) policy; off while origins is emp…`
-- `classmethod def parse_octal_mode(value: Any) -> Any` — Read "0o660" or "660" as octal; a YAML integer such as 0o660 arrives already parsed.
+- `classmethod def parse_octal_mode(value: Any) -> int` — Read "0o660" or "660" as octal; a YAML integer such as 0o660 arrives already parsed.
 - `def write_octal_mode(value: int) -> str` — Write the mode back in octal, so a synced settings file reads 0o666 rather than 438.
 
 ### `WebSecurityConfig`

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import stat
 import tempfile
 import threading
 import unittest
@@ -18,6 +19,7 @@ from aiofiles.threadpool.binary import AsyncBufferedIOBase
 from oldman import conf
 from oldman.storage.backends.filesystem import FileSystemStorage, _coalesce_chunks
 from oldman.storage.exceptions import InvalidStorageName, StorageBackendError
+from oldman.utils.files import create_temporary_file
 from tests.storage_contract import StorageContractMixin
 
 
@@ -50,6 +52,57 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
 
         await storage.save("item.bin", b"payload")
         self.assertTrue(expected_location.is_dir())
+
+    async def _saved_mode(self, storage: FileSystemStorage, *, umask: int, overwrite: bool = False) -> int:
+        """Save one file under the given umask and return its permissions."""
+        previous = os.umask(umask)
+        try:
+            name = await storage.save("mode.bin", b"payload", overwrite=overwrite)
+        finally:
+            os.umask(previous)
+        return stat.S_IMODE((storage.location / name).stat().st_mode)
+
+    async def test_permissions_follow_the_umask_when_file_mode_is_not_set(self) -> None:
+        self.assertIsNone(self.storage.file_mode)
+        self.assertEqual(0o644, await self._saved_mode(self.storage, umask=0o022))
+        self.assertEqual(0o640, await self._saved_mode(self.storage, umask=0o027))
+
+    async def test_file_mode_sets_the_permissions_whatever_the_umask(self) -> None:
+        for configured, expected in ((0o600, 0o600), (0o664, 0o664), ("0o640", 0o640), ("604", 0o604)):
+            storage = FileSystemStorage(self.location, file_mode=configured)
+            for umask in (0o000, 0o077):
+                with self.subTest(configured=configured, umask=oct(umask)):
+                    self.assertEqual(expected, storage.file_mode)
+                    self.assertEqual(expected, await self._saved_mode(storage, umask=umask))
+
+    async def test_a_replaced_file_gets_the_permissions_of_the_storage_too(self) -> None:
+        await self._saved_mode(self.storage, umask=0o022)
+        private = FileSystemStorage(self.location, file_mode=0o600)
+
+        self.assertEqual(0o600, await self._saved_mode(private, umask=0o022, overwrite=True))
+        self.assertEqual(0o644, await self._saved_mode(self.storage, umask=0o022, overwrite=True))
+
+    def test_file_mode_is_read_as_octal_and_nothing_else(self) -> None:
+        # 644 without 0o is decimal in YAML 1.2, that is 0o1204.
+        for wrong in (644, -1, "rw-r--r--", "888", 6.44, ""):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "file_mode"):
+                FileSystemStorage(self.location, file_mode=wrong)  # type: ignore[arg-type]
+
+    async def test_a_mode_that_cannot_be_set_fails_the_save_and_leaves_nothing_behind(self) -> None:
+        storage = FileSystemStorage(self.location, file_mode=0o640)
+        created: list[int] = []
+
+        def refuse(descriptor: int, mode: int) -> None:
+            created.append(descriptor)
+            raise PermissionError("no permissions on this filesystem")
+
+        with patch("os.fchmod", side_effect=refuse), self.assertRaisesRegex(StorageBackendError, "save"):
+            await storage.save("item.bin", b"payload")
+
+        self.assertEqual([], [path for path in self.location.rglob("*") if path.is_file()])
+        self.assertEqual(1, len(created))
+        with self.assertRaises(OSError):
+            os.fstat(created[0])
 
     async def test_coalesce_chunks_emits_bounded_deterministic_chunks(self) -> None:
         async def content() -> AsyncIterable[bytes]:
@@ -209,19 +262,19 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
         self.assertEqual(1, write_count)
         self.assertEqual(len(payload), (await storage.stat(saved)).size)
 
-    async def test_save_reuses_mkstemp_descriptor_with_bounded_executor_calls(self) -> None:
+    async def test_save_reuses_temporary_descriptor_with_bounded_executor_calls(self) -> None:
         self.location.mkdir()
         loop = asyncio.get_running_loop()
         real_run_in_executor = loop.run_in_executor
-        real_mkstemp = tempfile.mkstemp
+        real_create = create_temporary_file
         real_aiofiles_open = aiofiles.open
         created_descriptor: int | None = None
         opened_files: list[str | int] = []
         executor_calls = 0
 
-        def recorded_mkstemp(*args: Any, **kwargs: Any) -> tuple[int, str]:
+        def recorded_create(*args: Any, **kwargs: Any) -> tuple[int, str]:
             nonlocal created_descriptor
-            descriptor, path = real_mkstemp(*args, **kwargs)
+            descriptor, path = real_create(*args, **kwargs)
             created_descriptor = descriptor
             return descriptor, path
 
@@ -240,8 +293,8 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
 
         with (
             patch(
-                "oldman.storage.backends.filesystem.tempfile.mkstemp",
-                side_effect=recorded_mkstemp,
+                "oldman.storage.backends.filesystem.create_temporary_file",
+                side_effect=recorded_create,
             ),
             patch(
                 "oldman.storage.backends.filesystem.aiofiles.open",
@@ -393,19 +446,19 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
         started = threading.Event()
         release = threading.Event()
         finished = threading.Event()
-        real_mkstemp = tempfile.mkstemp
+        real_create = create_temporary_file
 
-        def delayed_mkstemp(*args: object, **kwargs: object) -> tuple[int, str]:
+        def delayed_create(*args: object, **kwargs: object) -> tuple[int, str]:
             started.set()
             release.wait()
             try:
-                return real_mkstemp(*args, **kwargs)  # type: ignore[arg-type]
+                return real_create(*args, **kwargs)  # type: ignore[arg-type]
             finally:
                 finished.set()
 
         with patch(
-            "oldman.storage.backends.filesystem.tempfile.mkstemp",
-            side_effect=delayed_mkstemp,
+            "oldman.storage.backends.filesystem.create_temporary_file",
+            side_effect=delayed_create,
         ):
             task = asyncio.create_task(self.storage.save("item.bin", b"payload"))
             await asyncio.to_thread(started.wait)
@@ -421,15 +474,15 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
         started = threading.Event()
         release = threading.Event()
 
-        def failing_mkstemp(*args: object, **kwargs: object) -> tuple[int, str]:
+        def failing_create(*args: object, **kwargs: object) -> tuple[int, str]:
             del args, kwargs
             started.set()
             release.wait()
             raise PermissionError("temporary creation failed")
 
         with patch(
-            "oldman.storage.backends.filesystem.tempfile.mkstemp",
-            side_effect=failing_mkstemp,
+            "oldman.storage.backends.filesystem.create_temporary_file",
+            side_effect=failing_create,
         ):
             task = asyncio.create_task(self.storage.save("item.bin", b"payload"))
             await asyncio.to_thread(started.wait)
@@ -687,19 +740,19 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
         self.assertEqual(("first cancellation",), context.exception.args)
         self.assertEqual(b"outside", outside_victim.read_bytes())
 
-    async def test_repeated_cancellation_during_mkstemp_cleans_temporary_file(self) -> None:
+    async def test_repeated_cancellation_during_temporary_creation_cleans_temporary_file(self) -> None:
         started = threading.Event()
         release = threading.Event()
-        real_mkstemp = tempfile.mkstemp
+        real_create = create_temporary_file
 
-        def delayed_mkstemp(*args: object, **kwargs: object) -> tuple[int, str]:
+        def delayed_create(*args: object, **kwargs: object) -> tuple[int, str]:
             started.set()
             release.wait()
-            return real_mkstemp(*args, **kwargs)  # type: ignore[arg-type]
+            return real_create(*args, **kwargs)  # type: ignore[arg-type]
 
         with patch(
-            "oldman.storage.backends.filesystem.tempfile.mkstemp",
-            side_effect=delayed_mkstemp,
+            "oldman.storage.backends.filesystem.create_temporary_file",
+            side_effect=delayed_create,
         ):
             task = asyncio.create_task(self.storage.save("item.bin", b"payload"))
             await asyncio.to_thread(started.wait)
@@ -896,15 +949,15 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
         detached = self.location / "detached"
         outside = self.root / "outside"
         outside.mkdir()
-        real_mkstemp = tempfile.mkstemp
+        real_create = create_temporary_file
 
         def swap_then_create(*args: object, **kwargs: object) -> tuple[int, str]:
             parent.rename(detached)
             parent.symlink_to(outside, target_is_directory=True)
-            return real_mkstemp(*args, **kwargs)  # type: ignore[arg-type]
+            return real_create(*args, **kwargs)  # type: ignore[arg-type]
 
         with patch(
-            "oldman.storage.backends.filesystem.tempfile.mkstemp",
+            "oldman.storage.backends.filesystem.create_temporary_file",
             side_effect=swap_then_create,
         ):
             await self.storage.save("nested/item.bin", b"payload", overwrite=True)

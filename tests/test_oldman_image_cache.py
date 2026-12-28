@@ -6,6 +6,7 @@ import asyncio
 import importlib
 import io
 import os
+import stat
 import tempfile
 import time
 import unittest
@@ -23,6 +24,7 @@ from oldman.storage import (
     InvalidStorageName,
     StorageContent,
 )
+from oldman.utils.files import create_temporary_file
 
 
 def _image_bytes(color: str = "red") -> bytes:
@@ -304,7 +306,7 @@ class ImageCacheTest(unittest.IsolatedAsyncioTestCase):
         names = cache.get_cache_keys("https://example.test/image.png")
         to_thread.assert_awaited_once_with(
             cache._write_filesystem_images,
-            storage.location,
+            storage,
             names,
             image_content,
         )
@@ -323,6 +325,24 @@ class ImageCacheTest(unittest.IsolatedAsyncioTestCase):
         with Image.open(io.BytesIO(await self._read(storage, names["webp"]))) as converted:
             self.assertEqual("WEBP", converted.format)
         self.assertEqual([], list(storage.location.rglob(".oldman-image-*")))
+
+    async def test_filesystem_images_get_the_permissions_of_their_storage(self) -> None:
+        """An image is as readable as any other file of the storage it is kept in."""
+        for file_mode, expected in ((None, 0o644), (0o640, 0o640)):
+            with self.subTest(file_mode=file_mode):
+                storage = FileSystemStorage(Path(self.tempdir.name) / f"media-{file_mode}", file_mode=file_mode)
+                cache = self._cache(storage)
+                cache._cleanup_expired_cache = AsyncMock()
+                cache._cleanup_old_cache = AsyncMock()
+                previous = os.umask(0o022)
+                try:
+                    with patch("oldman.cache.images.redis_client", self.redis_registry):
+                        result = await cache.cache_image("https://example.test/image.png", _image_bytes())
+                finally:
+                    os.umask(previous)
+
+                modes = {fmt: stat.S_IMODE((storage.location / name).stat().st_mode) for fmt, name in result.items()}
+                self.assertEqual({"original": expected, "webp": expected}, modes)
 
     async def test_expired_generic_cleanup_deletes_storage_names_sequentially(
         self,
@@ -615,19 +635,18 @@ class ImageCacheTest(unittest.IsolatedAsyncioTestCase):
         cache._cleanup_old_cache = AsyncMock()
         descriptors: list[int] = []
         temporary_paths: list[Path] = []
-        real_mkstemp = tempfile.mkstemp
 
-        def recording_mkstemp(*args: Any, **kwargs: Any) -> tuple[int, str]:
-            descriptor, name = real_mkstemp(*args, **kwargs)
+        def recording_create(*args: Any, **kwargs: Any) -> tuple[int, str]:
+            descriptor, name = create_temporary_file(*args, **kwargs)
             descriptors.append(descriptor)
-            temporary_paths.append(Path(name))
+            temporary_paths.append(storage.location / cache.cache_prefix / name)
             return descriptor, name
 
         with (
             patch("oldman.cache.images.redis_client", self.redis_registry),
             patch(
-                "oldman.cache.images.tempfile.mkstemp",
-                side_effect=recording_mkstemp,
+                "oldman.cache.images.create_temporary_file",
+                side_effect=recording_create,
             ),
             patch(
                 "oldman.cache.images.os.fdopen",

@@ -6,7 +6,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from oldman.conf.schemas import AccountConfig, DefaultSettings, I18nConfig
+from oldman.conf.schemas import AccountConfig, DefaultSettings, I18nConfig, WebConfig
 
 
 class DefaultSettingsTest(unittest.TestCase):
@@ -44,6 +44,17 @@ class DefaultSettingsTest(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValidationError):
                 AccountConfig(**{field: "https://evil.example/"})
         self.assertIsNone(AccountConfig().password_reset_url)
+
+    def test_the_mode_of_the_unix_sockets_is_octal(self) -> None:
+        """Text is read as octal, a decimal 660 is refused, and a synced file shows octal again."""
+        for value in (0o660, "0o660", "660"):
+            with self.subTest(value=value):
+                web = WebConfig(unix_socket_mode=value)  # type: ignore[arg-type]
+                self.assertEqual(0o660, web.unix_socket_mode)
+                self.assertEqual("0o660", web.model_dump(mode="json")["unix_socket_mode"])
+        for value in (660, -1, "rw", None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValidationError, "web.unix_socket_mode is an octal mode"):
+                WebConfig(unix_socket_mode=value)  # type: ignore[arg-type]
 
     def test_the_site_name_falls_back_to_the_app_name(self) -> None:
         from oldman.conf.schemas import CoreConfig

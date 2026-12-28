@@ -5,7 +5,6 @@ import errno
 import os
 import stat
 import sys
-import tempfile
 from collections.abc import AsyncIterable, AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -20,6 +19,7 @@ from oldman import conf
 from oldman.storage.base import Storage, StorageContent, validate_storage_name
 from oldman.storage.exceptions import InvalidStorageName
 from oldman.storage.streams import FileInfo, StoredFile
+from oldman.utils.files import create_temporary_file, parse_file_mode
 
 _TEMPORARY_PREFIX = ".oldman-storage-"
 _DIRECTORY_OPEN_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -132,13 +132,18 @@ class _FileSystemStoredFile(StoredFile):
 
 
 class FileSystemStorage(Storage):
-    """Local storage with streamed writes and inode-anchored atomic publication."""
+    """Local storage with streamed writes and inode-anchored atomic publication.
+
+    ``file_mode`` 是存下来的文件的权限，按八进制写（``0o640`` 或 ``"640"``）；不写就照 umask，和直接写文件一样。
+    新建的子目录总是照 umask。
+    """
 
     def __init__(
         self,
         location: str | Path,
         alias: str | None = None,
         chunk_size: int = 262_144,
+        file_mode: int | str | None = None,
     ) -> None:
         if chunk_size <= 0:
             raise ValueError("chunk_size must be positive")
@@ -146,10 +151,16 @@ class FileSystemStorage(Storage):
         configured = Path(location).expanduser()
         self._location = (configured if configured.is_absolute() else Path(conf.PROJECT_BASE_PATH) / configured).resolve()
         self._chunk_size = chunk_size
+        self._file_mode = None if file_mode is None else parse_file_mode(file_mode, "file_mode")
 
     @property
     def location(self) -> Path:
         return self._location
+
+    @property
+    def file_mode(self) -> int | None:
+        """The permissions of the files it saves; None leaves them to the umask."""
+        return self._file_mode
 
     async def _save(self, name: str, content: StorageContent, *, overwrite: bool) -> str:
         resources = await self._prepare_save(name)
@@ -393,31 +404,18 @@ class FileSystemStorage(Storage):
 
     def _prepare_save_resources(self, name: str) -> _SaveResources:
         parent_descriptor, target_name = self._open_parent_directory(name, True)
-        temporary_descriptor: int | None = None
-        temporary_name: str | None = None
         try:
             self._reject_existing_symlink(parent_descriptor, target_name)
-            temporary_descriptor, temporary_path = tempfile.mkstemp(
-                prefix=_TEMPORARY_PREFIX,
-                dir=f"/proc/self/fd/{parent_descriptor}",
-            )
-            temporary_name = Path(temporary_path).name
-            return _SaveResources(
-                parent_descriptor=parent_descriptor,
-                target_name=target_name,
-                temporary_descriptor=temporary_descriptor,
-                temporary_name=temporary_name,
-            )
+            temporary_descriptor, temporary_name = create_temporary_file(parent_descriptor, _TEMPORARY_PREFIX, self._file_mode)
         except BaseException:
-            if temporary_descriptor is not None:
-                os.close(temporary_descriptor)
-            if temporary_name is not None:
-                try:
-                    os.unlink(temporary_name, dir_fd=parent_descriptor)
-                except FileNotFoundError:
-                    pass
             os.close(parent_descriptor)
             raise
+        return _SaveResources(
+            parent_descriptor=parent_descriptor,
+            target_name=target_name,
+            temporary_descriptor=temporary_descriptor,
+            temporary_name=temporary_name,
+        )
 
     async def _open_aiofile(
         self,
