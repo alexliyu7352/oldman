@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import marshal
 import os
+import sys
 import tempfile
 import traceback
 import unittest
@@ -14,7 +15,17 @@ from types import CodeType, SimpleNamespace
 from typing import Any
 from unittest import mock
 
-from jinja2 import DictLoader, Environment, StrictUndefined, UndefinedError, pass_context, pass_environment, pass_eval_context, select_autoescape
+from jinja2 import (
+    DictLoader,
+    Environment,
+    ModuleLoader,
+    StrictUndefined,
+    UndefinedError,
+    pass_context,
+    pass_environment,
+    pass_eval_context,
+    select_autoescape,
+)
 from jinja2.nodes import EvalContext
 from jinja2.runtime import Context
 from markupsafe import Markup
@@ -32,6 +43,7 @@ TEMPLATES = {
     "maybe_child.html": "{% if parent %}{% extends parent %}{% endif %}{% block title %}own{% endblock %} tail",
     "macros.html": "{% macro cell(value, kind='td') %}<{{ kind }}>{{ value }}{{ caller() if caller else '' }}</{{ kind }}>{% endmacro %}{% set shared = 'x' %}",
     "counter.html": "<{{ loop.index }} of {{ loop.length }}>",
+    "failing.html": "\n{% block part %}{{ fails() }}{% endblock %}",
     "part.html": "({{ name }}{{ loop_value }}{{ slow('part') }})",
 }
 CASES = {
@@ -41,6 +53,10 @@ CASES = {
     "dictionaries": "{{ row.name }}{{ row.items() | length }}{{ row.absent }}{{ row.keys() | list }}{{ row.inner.name }}{{ row['name'] }}{{ row.nothing }}{{ user.row.name }}{{ data.absent }}{{ odd.name }}{{ odd.own }}",
     "what is written as it is": "{% for v in written %}{{ v }}|{% endfor %}{{ yes }}{{ 1.5 }}{{ -3 }}{{ none }}{{ words() }}{{ [unsafe] }}",
     "functions": "{{ kinds.plain(1, b=2) }}{{ kinds.plain(unsafe, b=row.name) }}{{ kinds.plain(*rows[:1], **{'b': 3}) }}{{ kinds.context(1) }}{{ kinds.evaluation() }}{{ kinds.environment() }}{{ kinds.built_in(rows) }}{{ kinds.partial(4) }}{{ kinds.callable(5) }}{{ kinds.marked.method() }}{{ kinds.marked.of_class(6) }}",
+    "function called more than once": "{{ words() }}{{ words() }}{% for n in rows %}{{ words() }}{{ of_context(n) }}{% endfor %}{{ of_context(4) }}{% macro at(n) %}{{ words() }}{{ of_context(n) }}{% endmacro %}{{ at(5) }}",
+    "function set to another between calls": "{{ words() }}{% if yes %}{% set words = of_context %}{% endif %}{{ words(1) }}{% block later %}{{ words(2) }}{% endblock %}",
+    "texts the template chooses from": "{{ '<a>' if yes else '&' }}{{ '<a>' if none else ('&' if none else '\"') }}{{ '<a>' if none }}{{ '<a>' if yes else unsafe }}{{ ('<a>', '&', 'c')[yes:] }}{% for n in rows %}{{ loop.cycle('<a>', '&') }}{{ loop.cycle('<a>', '&' if n == 2 else '>') }}{% endfor %}{% autoescape false %}{{ '<a>' if yes else '&' }}{% endautoescape %}",
+    "attributes": "{{ user.name }}{{ user.both }}{{ user.only_item }}{{ user.absent }}{{ user.refused }}{{ odd.absent }}{{ rows.absent }}{{ missing.name if missing }}",
     "context of a function inside a loop": "{% for n in rows %}{% set mine = n %}{{ kinds.context(n) }}{% endfor %}{% block inner %}{% set mine = 'b' %}{{ kinds.context(0) }}{% endblock %}",
     "keywords of Python as arguments": "{% for n in rows %}{{ kinds.keywords(class='x', n=n) }}{% endfor %}{% block kept %}{{ kinds.keywords(for='y') }}{% endblock %}",
     "calls within calls": "{{ kinds.plain(kinds.plain(kinds.plain(1)), b=kinds.context(slow(2))) }}{{ user.method(user.method(name)).upper() }}{{ user.method('x').join(['a', 'b']) }}",
@@ -69,6 +85,7 @@ CASES = {
     "namespace": "{% set ns = namespace(total=0) %}{% for n in rows %}{% set ns.total = ns.total + n %}{% endfor %}{{ ns.total }}",
     "autoescape": "{% autoescape false %}{{ unsafe }}{{ slow(unsafe) }}{% endautoescape %}{{ unsafe }}{{ slow(unsafe) }}{{ unsafe | safe }}",
     "inheritance": "{% extends 'grandchild.html' %}",
+    "parent another environment compiled": "{% extends foreign %}{% block title %}{{ super() }}{{ slow(name) }}{% endblock %}{% block body %}{{ self.title() }}{% include foreign_part %}{% endblock %}",
     "chosen parent": "{% set parent = 'layout.html' %}{% include 'maybe_child.html' %}{% set parent = none %}{% include 'maybe_child.html' %}",
 }
 
@@ -100,6 +117,17 @@ class User:
     @property
     def later(self) -> Any:
         return slow("later")
+
+    @property
+    def both(self) -> str:
+        return "attribute"
+
+    @property
+    def refused(self) -> str:
+        raise AttributeError
+
+    def __getitem__(self, key: str) -> str:
+        return {"both": "item", "only_item": "<item>", "refused": "item in its place"}[key]
 
 
 class Data(dict[str, Any]):
@@ -187,6 +215,7 @@ def context() -> dict[str, Any]:
         "words": lambda: Word("said"),
         "yes": True,
         "kinds": KINDS,
+        "of_context": of_context,
         "stream": stream,
         "later_list": later_list,
         "things": things,
@@ -207,6 +236,11 @@ def build(kind: type[Environment], **options: Any) -> Environment:
     environment.filters["shout"] = shout
     environment.tests["loud"] = loud  # type: ignore[assignment]
     environment.globals["slow"] = slow  # type: ignore[assignment]
+    foreign = Environment(loader=DictLoader(TEMPLATES), autoescape=True, enable_async=True)
+    foreign.globals["slow"] = slow  # type: ignore[assignment]
+    environment.globals["foreign"] = foreign.get_template("layout.html")  # type: ignore[assignment]
+    environment.globals["foreign_failing"] = foreign.get_template("failing.html")  # type: ignore[assignment]
+    environment.globals["foreign_part"] = foreign.get_template("part.html")  # type: ignore[assignment]
     return environment
 
 
@@ -255,10 +289,42 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             "{{ row.name }}": mock.patch.object(Environment, "getattr", in_vain),
             "{{ _('text') }}{{ _(n) }}{{ user.method(1) }}": mock.patch.object(Context, "call", in_vain),
             "{{ row['name'] }}{{ n }}{{ html }}": mock.patch("jinja2.runtime.escape", in_vain),
+            "{{ user.name }}": mock.patch.object(Environment, "getattr", in_vain),
         }.items():
             with self.subTest(source), unused:
                 values = {"row": {"name": "<key>"}, "n": 7, "html": Markup("<br>"), "user": User(), "_": lambda text: text}
                 await build(TemplateEnvironment).from_string(source).render_async(values)
+
+    async def test_what_the_template_settles_is_not_asked_while_rendering(self) -> None:
+        environment = build(TemplateEnvironment)
+        names = names_used_inside(
+            environment.compile("{% for n in rows %}<a>{{ loop.cycle('<odd>', 'even') }}</a>{{ 'on' if n else 'off' }}{% endfor %}")
+        )
+        self.assertFalse({"_escape_text", "escape"} & names)
+        self.assertIn("extend", names)
+
+    async def test_no_page_block_or_include_is_iterated_over(self) -> None:
+        """The event loop registers every asynchronous generator, and a page of small templates would make many."""
+        body = (
+            "{% block title %}{{ name }}{% endblock %}{% block body %}{% include 'part.html' %}{% include 'part.html' ignore missing %}{% endblock %}"
+        )
+        page = build(TemplateEnvironment).from_string("{% extends 'layout.html' %}" + body)
+        begun: list[Any] = []
+        before = sys.get_asyncgen_hooks()
+        sys.set_asyncgen_hooks(firstiter=begun.append)
+        try:
+            await page.render_async(rows=[1, 2], name="Mia")
+        finally:
+            sys.set_asyncgen_hooks(*before)
+        self.assertEqual([], begun)
+
+    async def test_a_template_jinja_compiled_ahead_of_time_renders(self) -> None:
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        build(Environment).compile_templates(directory, zip=None)
+        environment = build(TemplateEnvironment)
+        expected = await environment.get_template("grandchild.html").render_async(context())
+        environment.loader, environment.cache = ModuleLoader(directory), None
+        self.assertEqual(expected, await environment.get_template("grandchild.html").render_async(context()))
 
     async def test_calls_within_calls_do_not_double_the_code(self) -> None:
         def size(depth: int) -> int:
@@ -331,6 +397,8 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             "{% for n in rows %}\n{{ loop.cycle(1, k=2) }}{% endfor %}": 2,
             "{% for n in rows %}\n{{ loop.cycle(unwritable, 1) }}{% endfor %}": 2,
             "\n{% block part %}\n\n{{ fails() }}{% endblock %}": 4,
+            "{% extends 'failing.html' %}{% block part %}\n{{ super() }}{% endblock %}": 2,
+            "{% extends foreign_failing %}": 1,
         }.items():
             lines: dict[type[Environment], list[int | None]] = {}
             for kind in (Environment, TemplateEnvironment):  # what Jinja itself says, and what is left of it
@@ -339,6 +407,7 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 try:
                     await environment.from_string(source).render_async(values)
                 except (UndefinedError, ValueError, TypeError) as error:
+                    self.assertFalse({"generator", "_read"} & {frame.name for frame in traceback.extract_tb(error.__traceback__)})
                     lines[kind] = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == "<template>"]
             with self.subTest(source=source):
                 self.assertEqual(lines[Environment], lines[TemplateEnvironment])

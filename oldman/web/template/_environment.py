@@ -7,13 +7,16 @@
 
 - 取到的值不用等待就直接用；
 - 能同步迭代的对象用普通循环，异步的先读完再循环；
-- 一个区块的输出收进列表，最后一次交出去。
+- 一个区块的输出收进列表，最后一次交出去；包含它的模板等一次就拿到，不逐层迭代。
 
 另有几处，Jinja 同步模式也一样多做的事，占一个普通页面渲染的大半：
 
 - ``row.name`` 的 ``row`` 是字典时，Jinja 先当属性取，抛出异常后才当键取；字典自己没有这个属性时直接取键；
 - 每一段输出都为了马上拼接而先包成 ``Markup``；字符串直接转义，整数和已经是 ``Markup`` 的原样写出；
 - 每次调用函数都重新检查要不要传入 context；普通的 Python 函数和方法没有这个标记就直接调用；
+- ``row.name`` 的 ``row`` 是普通对象时，先直接取属性，取不到才交给 Jinja（键也没有时，它会再取一次属性）；
+- 只可能是模板里写好的几段文字（``'active' if … else ''``、``loop.cycle('odd', 'even')``），编译时就转义好；
+- 相邻的几段输出一次放进列表；
 - 循环里提到 ``loop`` 就有一个对象，每一轮都要更新；只问第几轮的（``index``、``index0``、``first``、``cycle``）用一个数字代替。
 
 认不出的写法保持 Jinja 原来的样子：只是慢，不会错。有两处结果不同：函数漏出 ``StopIteration`` 时 Jinja 当成空值，这里是错误；
@@ -26,13 +29,15 @@ from __future__ import annotations
 import ast
 import copy
 from collections import ChainMap
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from functools import lru_cache
+from itertools import groupby
 from types import BuiltinFunctionType, CodeType, FunctionType, MethodType
 from typing import Any, cast
 
 from jinja2 import Environment, Template
 from jinja2.runtime import Context, Undefined, new_context
+from jinja2.utils import internalcode
 from markupsafe import Markup, escape
 
 try:
@@ -62,8 +67,30 @@ _IMPORTS = """
 from inspect import isawaitable as _isawaitable
 from types import FunctionType as _function, MethodType as _method
 from jinja2.async_utils import auto_to_list as _auto_to_list
-from oldman.web.template._environment import PLAIN_TYPES as _plain_types, escape_text as _escape_text
+from oldman.web.template._environment import PLAIN_TYPES as _plain_types, escape_text as _escape_text, as_generator as _as_generator, text_of as _text_of
 """
+
+
+def as_generator(whole: Callable[[Context], Awaitable[str]]) -> Callable[[Context], AsyncIterator[str]]:
+    """The generator Jinja takes a template or a block for, made of the function that returns its text."""
+
+    @internalcode
+    async def generator(context: Context) -> AsyncIterator[str]:
+        yield await whole(context)
+
+    generator.whole = whole  # type: ignore[attr-defined]
+    return generator
+
+
+def text_of(generator: Callable[[Context], AsyncIterator[str]], context: Context) -> Awaitable[str]:
+    """The text of a template or a block without iterating over it, unless Jinja itself compiled it."""
+    whole = getattr(generator, "whole", None)
+    return _read(generator(context)) if whole is None else whole(context)
+
+
+@internalcode
+async def _read(pieces: AsyncIterator[str]) -> str:
+    return "".join([piece async for piece in pieces])
 
 
 def _expression(source: str, value: ast.expr) -> ast.expr:
@@ -93,6 +120,55 @@ def _without_waiting(value: ast.expr) -> ast.expr:
 def _is_method(node: ast.expr, owner: str, name: str) -> bool:
     """Whether the expression is this method of the object with this name."""
     return isinstance(node, ast.Attribute) and node.attr == name and isinstance(node.value, ast.Name) and node.value.id == owner
+
+
+def _outcomes(value: ast.expr) -> list[ast.expr]:
+    """What an expression that only chooses can turn out to be; any other is its own one outcome."""
+    if isinstance(value, ast.IfExp):
+        return [*_outcomes(value.body), *_outcomes(value.orelse)]
+    if isinstance(value, ast.Subscript) and isinstance(value.value, ast.Tuple) and not isinstance(value.slice, ast.Slice):
+        return [outcome for choice in value.value.elts for outcome in _outcomes(choice)]
+    return [value]
+
+
+def _is_output(statement: ast.stmt) -> bool:
+    """Whether the statement only adds one piece to the page."""
+    return isinstance(statement, ast.Expr) and isinstance(call := statement.value, ast.Call) and _is_method(call.func, "_output", "append")
+
+
+def _at_once(statements: list[ast.stmt]) -> list[ast.stmt]:
+    """The statements, with the pieces of output that follow each other added in one go."""
+    result: list[ast.stmt] = []
+    for is_output, group in groupby(statements, _is_output):
+        first, *more = group
+        if is_output and more:
+            pieces = [cast("ast.Call", cast("ast.Expr", statement).value).args[0] for statement in (first, *more)]
+            cast("ast.Expr", first).value = _expression("_output.extend(VALUE)", ast.copy_location(ast.Tuple(pieces, ast.Load()), first))
+            more = []
+        result += [first, *more]
+    return result
+
+
+def _without_iterating(statements: list[ast.stmt]) -> list[ast.stmt]:
+    """The statements, with the text of a block or of another template awaited where Jinja iterates over it."""
+    result: list[ast.stmt] = []
+    for statement in statements:
+        match result[-1] if result else None, statement:
+            case (
+                ast.Assign(targets=[ast.Name(id=made)], value=ast.Call(func=generator, args=[context])),
+                ast.Try(
+                    body=[
+                        ast.AsyncFor(iter=ast.Name(id=read), body=[ast.Expr(value=ast.Call(args=[ast.Name(id="event")]) as added) as output]) as loop
+                    ]
+                ),
+            ) if read == made:
+                added.args = [
+                    _expression("await VALUE", ast.copy_location(ast.Call(ast.Name("_text_of", ast.Load()), [generator, context], []), loop))
+                ]
+                result[-1] = output
+            case _:
+                result.append(statement)
+    return result
 
 
 class _Counted(ast.NodeTransformer):
@@ -138,13 +214,21 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
 
     _writes_output = False
 
+    def generic_visit(self, node: ast.AST) -> ast.AST:
+        super().generic_visit(node)
+        for field in ("body", "orelse"):
+            if isinstance(statements := getattr(node, field, None), list):
+                setattr(node, field, _at_once(_without_iterating(statements)))
+        return node
+
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> ast.AsyncFunctionDef:
         outer = self._writes_output
         # 只有这两种函数逐段交出页面；带条件的循环也是异步生成器，交出的是元素，不能动。
         self._writes_output = node.name == "root" or node.name.startswith("block_")
         self.generic_visit(node)
         if self._writes_output:
-            node.body = [*ast.parse("_output = []").body, *node.body, *ast.parse("yield ''.join(_output)").body]
+            node.body = [*ast.parse("_output = []").body, *node.body, *ast.parse("return ''.join(_output)").body]
+            node.decorator_list = [ast.Name("_as_generator", ast.Load())]
         self._writes_output = outer
         return node
 
@@ -176,14 +260,22 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         inner = _without_waiting(value)
         rest = "_v" if inner is value else "_v if _t in _plain_types or not _isawaitable(_v) else await _v"
         source = f"_escape_text(_v) if (_t := type(_v := VALUE)) is str else _v if _t is Markup else str(_v) if _t is int else escape({rest})"
-        return _expression(source, self.visit(inner))
+        found = self.visit(inner)
+        texts = [outcome for outcome in _outcomes(found) if isinstance(outcome, ast.Constant) and isinstance(outcome.value, str)]
+        if len(texts) < len(_outcomes(found)):
+            return _expression(source, found)
+        for text in texts:
+            text.value = str(escape(text.value))
+        return found
 
     @staticmethod
     def _attribute(node: ast.Call) -> ast.expr:
         name = cast("ast.Constant", node.args[1]).value
         if name in _NAMES_OF_DICT:
             return node
-        return _expression(f"_v[{name!r}] if type(_v := VALUE) is dict and {name!r} in _v else environment.getattr(_v, {name!r})", node.args[0])
+        key = f"_v[{name!r}] if type(_v := VALUE) is dict and {name!r} in _v"
+        attribute = f"_a if (_a := getattr(_v, {name!r}, missing)) is not missing"
+        return _expression(f"{key} else {attribute} else environment.getitem(_v, {name!r})", node.args[0])
 
     @staticmethod
     def _call(node: ast.Call) -> ast.expr:
@@ -229,10 +321,20 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
 
 
 class _Template(Template):
-    """A template that hands its globals to a rendering as one dict.
+    """A template that hands its globals to a rendering as one dict, and whose text is awaited in one piece.
 
     Jinja 把模板自己的全局和环境的全局叠成 ``ChainMap``，每次渲染都用 Python 逐个取出来复制两遍；表单和表格的每个片段都是一次渲染。
     """
+
+    async def render_async(self, *args: Any, **kwargs: Any) -> str:
+        whole = getattr(self.root_render_func, "whole", None)
+        if whole is None:  # compiled by Jinja itself: in a synchronous environment, or ahead of time for a ModuleLoader
+            return await super().render_async(*args, **kwargs)
+        context = self.new_context(dict(*args, **kwargs))
+        try:
+            return await whole(context)
+        except Exception:
+            return self.environment.handle_exception()
 
     def new_context(self, vars: dict[str, Any] | None = None, shared: bool = False, locals: Mapping[str, Any] | None = None) -> Context:
         own, common = cast("ChainMap[str, Any]", self.globals).maps
