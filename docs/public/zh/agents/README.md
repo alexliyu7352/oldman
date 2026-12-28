@@ -2,57 +2,41 @@
 
 本目录帮助 Agent 在没有历史对话的情况下，使用当前 Oldman 开发应用。它不是另一份框架 API 定义，也不要求先通读整个源码仓库。
 
-## 按任务进入
+## 先看这三处
 
-| 任务 | 阅读与交付 |
-| --- | --- |
-| 新建 API 或后台服务 | [创建服务指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/create-service.md)，完成配置、App、入口和实际请求或命令验证 |
-| 给服务增加持久数据 | [Demo 数据教程](../users/tutorial-tasks.md)，对照 ExampleProject 的模型、迁移与事务接线 |
-| 给 App 增加配置 | [配置参考](../developers/configuration.md#app-settings)，直接导入该 App 的强类型实例 |
-| 增加项目命令 | [Command 合同](../developers/cli.md#自定义-app-命令)，使用 Registry 已有发现机制 |
-| 处理初始化或导入错误 | [加载顺序](../developers/applications.md#实际加载顺序)，区分配置、模型与 Web 阶段 |
-| 开发 Dashboard CRUD/Modal Form | [Dashboard 增删改指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/dashboard-crud.md)，覆盖权限、数据库、两种 Table、响应和浏览器验证 |
-| 添加现有 UI 或字段增强 | [组件用法](../users/components.md)与[字段参考](../developers/forms.md)，复用当前 loader/Widget |
-| 构建应用样式、图标及翻译 | [资源参考](../developers/assets.md)，在应用工程安装和构建，不复制框架产物 |
-| 修改模型、准备 fixture 或接入文件 | [数据与文件指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/data-and-files.md)，核对迁移范围、事务和文件生命周期 |
-| 缓存、请求上游或使用 Redis/NATS | [缓存与网络指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/cache-and-network.md)，选择现有客户端、配置隔离、管理连接与失败 |
-| 接入服务间事件/RPC | [通信教程](../users/service-communication.md)及[接线清单](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/cache-and-network.md#nats-between-services)，对照接收 App、共享消息、配置和真实进程 |
-| 执行后台工作或外部程序 | [后台任务指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/background-work.md)，按进程寿命选择接口，验证执行结果与退出 |
-| 将异步工作交给持久队列/定时执行 | [Taskiq 接线](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/distributed-tasks.md)，对照 Demo 配置、任务、服务、权限和真实运行 |
-| SSE 更新 Table 或接入通知 | [实时页面指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)，复用稳定 DOM、请求权限、用户连接和持久通知 API |
-| 接入管理站点或扩展 ModelAdmin | [Admin 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/admin.md)，区分 App 注册、模型管理与路由安装 |
-| 通过 MCP 把工具、resource、prompt 提供给 AI agent | [MCP 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/mcp.md)，在现有 Web 服务开启端点、决定谁能调用，用真实请求验证 |
-| 准备应用部署 | [部署指南](../users/deployment.md)及[安全边界](../developers/security.md)，核对真实依赖、权限与关闭责任 |
-| 维护框架与验证产物 | [源码维护](../developers/maintenance.md)和[测试隔离](../developers/testing.md)，不混进业务开发任务 |
+1. [框架已经有什么](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/features.md)：按“遇到什么需要”列出现有的功能、名字和说明页。设计或动手之前先查，看起来再小的需要也一样；有合适的就用它，页面写明不适用时才自己写，并把原因告诉使用者。
+2. 对应任务的指南，写代码前完整读完：
+   - [创建服务指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/create-service.md)：新建项目、服务、App 和 API 接口。
+   - [Dashboard 增删改指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/dashboard-crud.md)：带表格与新增、编辑、删除的页面。
+   - [数据与文件指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/data-and-files.md)：改模型、示例数据、文件上传。
+   - [缓存与网络指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/cache-and-network.md)：缓存、Redis、锁、请求别的 HTTP 服务、服务间消息。
+   - [后台任务指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/background-work.md)：响应之后继续的工作、外部程序。
+   - [Taskiq 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/distributed-tasks.md)：持久队列、任务结果、定时执行。
+   - [实时页面指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/realtime.md)：自己更新的页面、通知。
+   - [Admin 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/admin.md)：内置 Admin。
+   - [MCP 指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/mcp.md)：提供给 AI agent 的工具、resource 与 prompt。
+3. [API 索引](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/api/README.md)：每个 `oldman` import 用之前先查，不猜模块路径、类名和属性。
 
-## 已有项目：在自己的指令文件里加一段
+部署看[部署指南](../users/deployment.md)与[安全边界](../developers/security.md)；维护框架本身看[源码维护](../developers/maintenance.md)，不混进业务开发任务。
 
-用 `oldman startproject` 新建的项目自带 `AGENTS.md`（`CLAUDE.md` 只有一行 `@AGENTS.md`），agent 每次开始工作都会读到它。后来才用上 Oldman 的项目没有这份文件；项目已有的 `AGENTS.md`、`CLAUDE.md` 归项目自己，框架不生成也不改写。需要时把下面这段贴进去：
+## 文档就在安装包里
 
-```markdown
-## Oldman
+英文文档随 Python 包安装，永远与已安装的版本一致，不需要另外下载。`oldman agents docs`（项目里是 `./run.sh agents docs` 或 `uv run oldman agents docs`）显示它的目录，通常是 `.venv/lib/python3.*/site-packages/oldman/docs`。
 
-This project is built on the Oldman framework (Python package `oldman`).
+## 让 agent 每次都看到
 
-1. Get the installed framework version: `./run.sh --version` or `uv run oldman --version` (prints
-   `oldman X.Y.Z`, written as its release tag is, a prerelease too: `oldman 0.6.0-rc.1` is tag
-   `v0.6.0-rc.1`). Get the framework docs for exactly that version, once per project:
-   `git clone --depth 1 --branch vX.Y.Z https://github.com/alexliyu7352/oldman.git .oldman-docs`
-   and add `/.oldman-docs/` to `.gitignore`. If `.oldman-docs` exists for another version, delete it
-   and clone again. A framework checkout on another branch or version is not the reference; do not
-   switch its branch to make it one.
-2. Before you propose a design or write code for a feature, open
-   `.oldman-docs/docs/public/en/agents/README.md`, find the task in its table and read that guide
-   completely. Use what the framework already provides before writing your own.
-3. Look up every `oldman` import in the public API index before using it: start at
-   `.oldman-docs/docs/public/en/api/README.md`, then open the package's page.
-   Do not guess module paths, class names or attributes.
-4. When the installed version changes, read the release notes of every version in between
-   (https://github.com/alexliyu7352/oldman/releases) before going on, and check the code that uses
-   what changed.
-```
+agent 每次开始工作都会读项目根目录的 `AGENTS.md` 或 `CLAUDE.md`，没写在里面的入口多半不会去找。所以上面那两张表要直接放进这个文件：
 
-贴进去的文字不会随框架升级更新，所以它只给入口和版本规则，不列具体指南：指南的路径和内容以已安装版本的文档为准。
+- `oldman startproject` 新建的项目已经有了。
+- 已有的项目由使用者自己运行一次：
+
+  ```sh
+  ./run.sh agents sync        # 没有 run.sh 时用 uv run oldman agents sync
+  ```
+
+命令只写 `<!-- >>> oldman -->` 与 `<!-- <<< oldman -->` 两行之间的内容，其余部分是项目自己的，一个字节都不动；第一次运行时加在文件末尾，之后可以把整段移到别处。`AGENTS.md` 与 `CLAUDE.md` 都在、内容又各自独立时两个都写；`CLAUDE.md` 是指向 `AGENTS.md` 的链接，或用 `@AGENTS.md` 引入它时只写 `AGENTS.md`；两个都没有时新建。某个文件的标记行被改坏时，命令报错并且不动那个文件；已经写好的文件会先列出来。
+
+框架升级后再运行一次，这一段就换成新版本的。`startapp` 与 `db makemigrations` 发现这一段缺少或来自别的版本时会提示一行，框架不会自己去写。
 
 ## 开始前只确定必要信息
 

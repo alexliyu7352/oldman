@@ -14,6 +14,7 @@ EPG Demo 的 [run.sh](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/
 | `oldman startproject <directory>` | 创建新项目，通过交互选择类型、数据库，以及是否集成内置 Admin |
 | `./run.sh startapp <name>` | 创建业务 App，通过交互选择模板及显示名称 |
 | `./run.sh startservice <name>` | 在现有项目增加服务，通过交互选择 simple、web、taskiq_worker 或 taskiq_scheduler |
+| `./run.sh agents sync/docs` | 把框架的说明写进项目的 `AGENTS.md`／`CLAUDE.md`；显示已安装文档的目录。详见下文 |
 | `./run.sh language list/show/set <language>` | 分别列出、查看或设置 CLI 显示语言；只有 set 带语言参数 |
 | `./run.sh i18n extract/init/update/compile` | 管理项目翻译；init 需要 locale 参数 |
 | `./run.sh db makemigrations/migrate/status/history/downgrade/retire` | 项目级数据库结构管理，实际调用时选择其中一个子命令 |
@@ -36,7 +37,11 @@ EPG Demo 的 [run.sh](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/
 | `web` | `services/web.py`，启用异步模板环境的 WebApplication；`/` 是欢迎页（项目 App `apps.home`，可改可删），`templates/base.html` 的 `<html lang>` 跟随请求语言 |
 | `dashboard` | 能登录的后台骨架：登录、首页、个人页、通知、用户管理、角色管理，项目自己的 User 模型，Vite/Tailwind 前端工程（详见[资源参考](assets.md#dashboard-脚手架的范围)） |
 
-每种项目都带 `AGENTS.md`（给 coding agent 的说明：按已装版本克隆文档到 `.oldman-docs/`、按任务必读的指南、规则与事实，内容随项目类型和是否集成 Admin 增减）和只有一行 `@AGENTS.md` 的 `CLAUDE.md`；`.gitignore` 排除 `.oldman-docs/`。这两个文件建项目时生成，升级框架后不会自动更新。生成的 `pyproject.toml` 带 `[tool.ruff] line-length = 150`（与框架自己的代码相同；不写时 ruff 默认 88 列），生成的代码和 `startapp` 加的 App 都按它通过 `ruff format --check` 与 `ruff check`；团队习惯别的行宽就改这一行。
+每种项目都带 `AGENTS.md`（给 coding agent 的说明）和只有一行 `@AGENTS.md` 的 `CLAUDE.md`。`AGENTS.md` 里 `<!-- >>> oldman -->` 与 `<!-- <<< oldman -->` 之间是框架的部分：文档在哪里、各任务必读的指南、“需要什么 → 用什么 → 看哪一页”的表；其余的规则与事实随项目类型和是否集成 Admin 增减，生成之后归项目自己。
+
+`agents sync` 写入或更新框架的那一部分，已有的项目也用它加上；标记以外逐字节不动，标记行损坏的文件不动并报错。升级框架后重新运行一次即可。`startapp` 和 `db makemigrations` 发现这一部分缺少或来自别的版本时提示一行，不会自己写。`agents docs` 显示随包安装的英文文档的目录。写哪个文件的规则见 [Agent 应用开发入口](../agents/README.md#让-agent-每次都看到)。
+
+生成的 `pyproject.toml` 带 `[tool.ruff] line-length = 150`（与框架自己的代码相同；不写时 ruff 默认 88 列），生成的代码和 `startapp` 加的 App 都按它通过 `ruff format --check` 与 `ruff check`；团队习惯别的行宽就改这一行。
 
 数据库选项是 `none`、`sqlite`、`mysql`、`postgres`。CLI 脚本不询问数据库；Dashboard 必须选择数据库。MySQL 与 PostgreSQL 脚手架会声明相应驱动，但你仍需填写实际 URL、创建数据库和完成迁移。
 

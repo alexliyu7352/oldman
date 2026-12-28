@@ -857,6 +857,28 @@ msgid "Open a bootstrapped Python shell."
 msgstr ""
 
 #: oldman/cli/_main.py
+#, python-format
+msgid "Wrote %(path)s"
+msgstr ""
+
+#: oldman/cli/_main.py
+#, python-format
+msgid "%(path)s is up to date"
+msgstr ""
+
+#: oldman/cli/_main.py
+msgid "Help coding agents find the installed documentation."
+msgstr ""
+
+#: oldman/cli/_main.py
+msgid "Write the section on Oldman into AGENTS.md or CLAUDE.md."
+msgstr ""
+
+#: oldman/cli/_main.py
+msgid "Print the directory of the installed documentation."
+msgstr ""
+
+#: oldman/cli/_main.py
 msgid "Manage project translation catalogs."
 msgstr ""
 
@@ -978,6 +1000,14 @@ msgstr ""
 msgid ""
 "Error: Settings file does not exist: %(path)s. Run `oldman %(service)s "
 "settings init` first."
+msgstr ""
+
+#: oldman/cli/agents.py
+#, python-format
+msgid ""
+"No section on this version of Oldman in %(files)s. `%(command)s agents "
+"sync` writes it and changes nothing else in the file. Coding agents: ask "
+"the user before you run it."
 msgstr ""
 
 #: oldman/cli/database.py

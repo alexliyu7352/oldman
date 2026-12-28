@@ -8,7 +8,7 @@
 
 ![EPG Dashboard 示例的频道列表：带搜索、列与导出菜单、分页的表格，位于带侧栏的 Dashboard 外壳中](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
-**给编码 agent**：先读 [Agent 应用开发指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md)，文档以已安装版本的 tag 为准，每个 `oldman` import 先查 [API 索引](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/api/README.md)。不是用 `oldman startproject` 建的项目没有 `AGENTS.md`，可以把[这一段](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/README.md#已有项目在自己的指令文件里加一段)贴进项目自己的 `AGENTS.md` 或 `CLAUDE.md`。
+**给编码 agent**：先读 [Agent 应用开发指南](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md)，动手前先查[框架已经有什么](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/features.md)，每个 `oldman` import 先查 [API 索引](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/api/README.md)。这些文档随包安装，`oldman agents docs` 显示目录。`oldman startproject` 建的项目已经在 `AGENTS.md` 里写好入口；已有的项目运行一次 `oldman agents sync`，它[只写自己的那一段](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/README.md#让-agent-每次都看到)。
 
 ## 为什么选 Oldman
 

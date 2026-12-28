@@ -9,5 +9,3 @@ __pycache__/
 # manifest below. An App with a static/ folder of its own is copied into static/<that folder's name>/: ignore it too.
 /static/oldman/
 /.static.oldman-static.json
-# The framework docs AGENTS.md has an agent clone for the installed version.
-/.oldman-docs/

@@ -11,6 +11,7 @@ from alembic.util.exc import CommandError
 from sqlalchemy.exc import SQLAlchemyError
 from typer.core import TyperCommand, TyperGroup
 
+from oldman.cli.agents import suggest_sync
 from oldman.cli.settings import ensure_cwd_on_syspath
 from oldman.i18n import gettext
 
@@ -100,6 +101,7 @@ def register_database_commands(
                 path=generated.path,
             )
         )
+        suggest_sync(Path.cwd())
 
     def migrate_command() -> None:
         """Apply pending project migrations."""

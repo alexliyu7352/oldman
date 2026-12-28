@@ -15,6 +15,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from oldman.cli.agent_instructions import agent_instructions
+from oldman.cli.agents import sync_instructions
 from oldman.conf.constants import _find_project_root
 from oldman.version import __VERSION__
 
@@ -202,6 +203,7 @@ def start_project(
         settings_path = target / "data" / f"{service_name}_settings.yaml"
         settings_path.chmod(0o600)
         (target / "run.sh").chmod(0o755)
+    list(sync_instructions(target))  # fills the two empty marker lines of the AGENTS.md just copied
     return target
 
 

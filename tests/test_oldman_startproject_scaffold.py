@@ -25,7 +25,7 @@ from typer.testing import CliRunner
 import oldman.conf as conf
 from oldman.cli import tui
 from oldman.cli._main import create_app
-from oldman.cli.agent_instructions import GUIDES
+from oldman.cli.agents import oldman_section
 from oldman.cli.i18n_commands import build_frontend_catalogs
 from oldman.cli.localization import CliLanguageState
 from oldman.cli.scaffold import AppType, DatabaseChoice, ProjectType, ServiceType, copy_template_tree, start_app, start_project, start_service
@@ -164,6 +164,12 @@ class StartProjectInteractionTests(unittest.TestCase):
             self.assertEqual(0, app.exit_code, app.output)
             self.assertIn("Coding agents: read", app.output)
             self.assertIn("AGENTS.md before changing anything", app.output)
+            self.assertNotIn("agents sync", app.output)  # the section is current in a new project
+
+            (parent / "shop" / "AGENTS.md").write_text("# Ours\n", encoding="utf-8")
+            with working_directory(parent / "shop"):
+                app = CliRunner().invoke(scaffold_cli(), ["startapp", "billing"], env=answers)
+            self.assertIn("in AGENTS.md. `./run.sh agents sync`", app.output)
 
     def test_missing_database_answer_leaves_no_partial_project(self) -> None:
         """A Web project without a database answer stops before any file is copied."""
@@ -551,40 +557,28 @@ class StartProjectGeneratedSourceTests(unittest.TestCase):
                     self.assertTrue(agents.startswith(f"# Agent instructions for {name}\n"))
                     self.assertNotIn("{{", agents)
                     self.assertNotIn("{service_name}", agents)
-                    self.assertIn("/.oldman-docs/", (target / ".gitignore").read_text(encoding="utf-8").splitlines())
                     self.assertIn("[AGENTS.md](AGENTS.md)", (target / "README.md").read_text(encoding="utf-8"))
 
                     service = project_type != ProjectType.CLI
-                    self.assertEqual(service, "`./run.sh --version`" in agents)
-                    self.assertEqual(not service, "`uv run oldman --version`" in agents)
-                    # A script project has no guide table, so the API index is its second step.
-                    self.assertEqual(service, "\n3. Look up every `oldman` import" in agents)
-                    self.assertEqual(not service, "\n2. Look up every `oldman` import" in agents)
+                    # The section `oldman agents sync` keeps up to date, before the rules, with this project's own command.
+                    self.assertIn(f"<!-- >>> oldman -->\n{oldman_section(target)}\n<!-- <<< oldman -->\n\n## Rules\n", agents)
+                    self.assertEqual(service, "`./run.sh agents docs`" in agents)
+                    self.assertEqual(not service, "`uv run oldman agents docs`" in agents)
+                    # The section is the same for every project; the rest is about this one.
+                    own = agents.partition("<!-- <<< oldman -->")[2]
                     if service:
-                        self.assertIn(f"OLDMAN_ANSWER_STARTAPP_TEMPLATE={project_type.value} ./run.sh startapp", agents)
-                    self.assertEqual(project_type == ProjectType.SERVICE, "self.task_manager.spawn" in agents)
-                    self.assertEqual(
-                        project_type in {ProjectType.API, ProjectType.WEB, ProjectType.DASHBOARD}, "request.app.ctx.tasks.spawn" in agents
-                    )
-                    self.assertEqual(project_type == ProjectType.API, "`/api/caller`" in agents)
-                    self.assertEqual(project_type == ProjectType.DASHBOARD, "`templates/partials/sidebar.html`" in agents)
-                    self.assertEqual(project_type == ProjectType.DASHBOARD, "en/agents/dashboard-crud.md" in agents)
-                    self.assertEqual(project_type == ProjectType.DASHBOARD, "./run.sh dashboard templates copy" in agents)
-                    # The Admin's guide and first account only when it was included; a dashboard always signs users in.
-                    self.assertEqual(admin, "en/agents/admin.md" in agents)
-                    self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "createsuperuser" in agents)
-                    self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "`apps/accounts/models.py`" in agents)
+                        self.assertIn(f"OLDMAN_ANSWER_STARTAPP_TEMPLATE={project_type.value} ./run.sh startapp", own)
+                    self.assertEqual(project_type == ProjectType.SERVICE, "self.task_manager.spawn" in own)
+                    self.assertEqual(project_type in {ProjectType.API, ProjectType.WEB, ProjectType.DASHBOARD}, "request.app.ctx.tasks.spawn" in own)
+                    self.assertEqual(project_type == ProjectType.API, "`/api/caller`" in own)
+                    self.assertEqual(project_type == ProjectType.DASHBOARD, "`templates/partials/sidebar.html`" in own)
+                    self.assertEqual(project_type == ProjectType.DASHBOARD, "./run.sh dashboard templates copy" in own)
+                    # The first account only when the Admin was included; a dashboard always signs users in.
+                    self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "createsuperuser" in own)
+                    self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "`apps/accounts/models.py`" in own)
                     # Agents guessed `await request.json()` and created users from `shell`; the rules answer both.
-                    self.assertEqual(
-                        project_type in {ProjectType.API, ProjectType.WEB, ProjectType.DASHBOARD}, "the property `request.json`" in agents
-                    )
-                    self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "createsuperuser --username <name> --noinput" in agents)
-                    # `--version` prints a prerelease as its tag is written (0.6.0-rc.1), no longer the Python form.
-                    self.assertNotIn("Python form", agents)
-                    self.assertIn("`oldman 0.6.0-rc.1` is tag `v0.6.0-rc.1`", agents)
-                    # The installed tag is the reference, and an upgrade is read through the release notes in between.
-                    self.assertIn("A framework\n   checkout on another branch or version is not the reference", agents)
-                    self.assertIn("read the release notes of every version in between", agents)
+                    self.assertEqual(project_type in {ProjectType.API, ProjectType.WEB, ProjectType.DASHBOARD}, "the property `request.json`" in own)
+                    self.assertEqual(admin or project_type == ProjectType.DASHBOARD, "createsuperuser --username <name> --noinput" in own)
 
     def test_each_project_type_has_only_its_own_parts(self) -> None:
         """A script project has no services, an API no templates; every README says how to install and start it."""
@@ -610,13 +604,6 @@ class StartProjectGeneratedSourceTests(unittest.TestCase):
                 start_service("report_api", service_type=ServiceType.WEB)
             self.assertTrue((projects[ProjectType.API] / "apps" / "report_api" / "apps.py").is_file())
             self.assertTrue((projects[ProjectType.API] / "services" / "report_api.py").is_file())
-
-    def test_every_guide_agents_are_sent_to_is_in_the_docs(self) -> None:
-        """A generated AGENTS.md names guides by their path in the docs of the same version."""
-        for _applies, row in GUIDES:
-            path = row.split("`")[1]
-            with self.subTest(path=path):
-                self.assertTrue((ROOT / "docs" / "public" / path).is_file())
 
     def test_two_template_trees_never_write_the_same_file(self) -> None:
         """A path both trees produce is a scaffold bug: nothing is written rather than one copy silently winning."""

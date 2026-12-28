@@ -8,7 +8,7 @@ English | [简体中文](https://github.com/alexliyu7352/oldman/blob/main/README
 
 ![The channel list in the EPG dashboard demo: a table with search, column and export menus and pagination, in the dashboard shell with its sidebar](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
-**For coding agents:** start with the [Agent Guide](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md), read the documentation of the installed version's tag, and look up every `oldman` import in the [API index](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/api/README.md). A project not created by `oldman startproject` has no `AGENTS.md`; paste [this section](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md#existing-projects-a-section-for-your-own-instruction-file) into the project's own `AGENTS.md` or `CLAUDE.md`.
+**For coding agents:** start with the [Agent Guide](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md), check [what Oldman already has](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/features.md) before writing anything, and look up every `oldman` import in the [API index](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/api/README.md). These pages are installed with the package; `oldman agents docs` prints their directory. A project created by `oldman startproject` already leads agents there from its `AGENTS.md`. In an existing project, run `oldman agents sync` once: it [writes only its own section](https://github.com/alexliyu7352/oldman/blob/main/docs/public/en/agents/README.md#make-agents-see-it-every-time).
 
 ## Why Oldman
 

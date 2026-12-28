@@ -13,6 +13,7 @@ from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.main import get_command
 
 from oldman.cli import tui
+from oldman.cli.agents import documentation_directory, suggest_sync, sync_instructions
 from oldman.cli.discovery import discover_services
 from oldman.cli.i18n_commands import (
     build_frontend_catalogs,
@@ -46,6 +47,7 @@ from oldman.cli.settings import (
 )
 from oldman.cli.staticfiles import collect_static_files
 from oldman.conf import SettingsFileMissingError
+from oldman.conf.constants import _find_project_root
 from oldman.i18n import gettext, gettext_noop
 from oldman.runtime.discovery import ServiceDefinition
 
@@ -58,6 +60,7 @@ if TYPE_CHECKING:
 _WEB_SERVICE_COMMANDS = frozenset({"static", "templates"})
 _COLD_SERVICE_COMMANDS = frozenset({"mail", "settings", "shell"}) | _WEB_SERVICE_COMMANDS
 _ROOT_COMMANDS = {
+    "agents",
     "db",
     "i18n",
     "language",
@@ -324,6 +327,7 @@ def _startapp_command(
         gettext("Created app %(name)s", name=created.app_slug),
     )
     _point_agents_to_instructions(created.project_root)
+    suggest_sync(created.project_root)
 
 
 def _startservice_command(
@@ -854,6 +858,42 @@ def _register_shell_command(
     )(shell)
 
 
+def _agents_sync() -> None:
+    """Write what coding agents need to know about Oldman into the project's instruction files."""
+    try:
+        for path, changed in sync_instructions(_find_project_root()):
+            typer.echo(gettext("Wrote %(path)s", path=path) if changed else gettext("%(path)s is up to date", path=path))
+    except (OSError, ValueError) as exc:
+        _exit_with_error(str(exc))
+
+
+def _agents_docs() -> None:
+    """Print where the documentation of the installed version is."""
+    typer.echo(documentation_directory())
+
+
+def _register_agents_commands(app: typer.Typer) -> None:
+    """Register the commands that lead coding agents to the documentation."""
+    agents_app = typer.Typer(
+        help=gettext("Help coding agents find the installed documentation."),
+        cls=LocalizedTyperGroup,
+        rich_markup_mode=None,
+        no_args_is_help=True,
+        add_completion=False,
+    )
+    agents_app.command(
+        "sync",
+        help=gettext("Write the section on Oldman into AGENTS.md or CLAUDE.md."),
+        cls=LocalizedTyperCommand,
+    )(_agents_sync)
+    agents_app.command(
+        "docs",
+        help=gettext("Print the directory of the installed documentation."),
+        cls=LocalizedTyperCommand,
+    )(_agents_docs)
+    app.add_typer(agents_app, name="agents")
+
+
 def _register_i18n_commands(app: typer.Typer) -> None:
     """Register thin project-catalog command adapters."""
     i18n_app = typer.Typer(
@@ -893,8 +933,7 @@ def _register_i18n_commands(app: typer.Typer) -> None:
 def _print_version(value: bool) -> None:
     """Answer `oldman --version` with the installed framework's version, in or out of a project.
 
-    It prints the release version as its tag is written (`v` + this): a project's AGENTS.md clones the docs at that
-    tag. The package metadata normalizes a prerelease (`0.6.0-rc.1` becomes `0.6.0rc1`), so it is not read here.
+    It prints the release version as its tag and release notes are written (`v` + this). The package metadata normalizes a prerelease (`0.6.0-rc.1` becomes `0.6.0rc1`), so it is not read here.
     """
     if value:
         from oldman.version import __VERSION__
@@ -948,6 +987,7 @@ def create_app(
         help=gettext("Create an Oldman service entry."),
         cls=LocalizedTyperCommand,
     )(_startservice_command)
+    _register_agents_commands(app)
     _register_language_commands(app, language_state)
     _register_i18n_commands(app)
     from oldman.cli.database import register_database_commands

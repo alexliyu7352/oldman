@@ -879,6 +879,28 @@ msgid "Open a bootstrapped Python shell."
 msgstr "打开已完成框架初始化的 Python Shell。"
 
 #: oldman/cli/_main.py
+#, python-format
+msgid "Wrote %(path)s"
+msgstr "已写入 %(path)s"
+
+#: oldman/cli/_main.py
+#, python-format
+msgid "%(path)s is up to date"
+msgstr "%(path)s 已是最新"
+
+#: oldman/cli/_main.py
+msgid "Help coding agents find the installed documentation."
+msgstr "帮助编码 agent 找到已安装的文档。"
+
+#: oldman/cli/_main.py
+msgid "Write the section on Oldman into AGENTS.md or CLAUDE.md."
+msgstr "把关于 Oldman 的一段写进 AGENTS.md 或 CLAUDE.md。"
+
+#: oldman/cli/_main.py
+msgid "Print the directory of the installed documentation."
+msgstr "显示已安装文档的目录。"
+
+#: oldman/cli/_main.py
 msgid "Manage project translation catalogs."
 msgstr "管理项目翻译目录。"
 
@@ -1001,6 +1023,16 @@ msgid ""
 "Error: Settings file does not exist: %(path)s. Run `oldman %(service)s "
 "settings init` first."
 msgstr "错误：设置文件不存在：%(path)s。请先运行 `oldman %(service)s settings init`。"
+
+#: oldman/cli/agents.py
+#, python-format
+msgid ""
+"No section on this version of Oldman in %(files)s. `%(command)s agents "
+"sync` writes it and changes nothing else in the file. Coding agents: ask "
+"the user before you run it."
+msgstr ""
+"%(files)s 里没有对应当前 Oldman 版本的说明。`%(command)s agents sync` 会写入，文件的其他内容不变。编码"
+" agent：运行前先问使用者。"
 
 #: oldman/cli/database.py
 msgid "Manage project database migrations."

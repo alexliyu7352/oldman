@@ -1,6 +1,7 @@
 """The parts of a new project's AGENTS.md that depend on what was generated.
 
-The text every project shares is `oldman/scaffolds/project/common/AGENTS.md.tpl`. Each line here
+The text every project shares is `oldman/scaffolds/project/common/AGENTS.md.tpl`; the section on the
+framework itself, which existing projects get as well, is written by `oldman.cli.agents`. Each line here
 names the projects it is for, by project type and by whether the built-in Admin was included, so the
 five types share one list and differ only by the lines they leave out.
 """
@@ -43,19 +44,6 @@ def signs_users_in(project_type: str, admin: bool) -> bool:
     return project_type == "dashboard" or admin
 
 
-# Required reading by task, under `.oldman-docs/docs/public/` of the installed version.
-GUIDES: tuple[tuple[Applies, str], ...] = (
-    (services, "| Add an App, a route or an API endpoint | `en/agents/create-service.md` |"),
-    (services, "| Add or change a database model | `en/agents/data-and-files.md` |"),
-    (services, "| Work that continues after the response is sent | `en/agents/background-work.md` |"),
-    (services, "| Persistent queue, job results, schedules | `en/agents/distributed-tasks.md` |"),
-    (services, "| Cache, Redis, outbound HTTP, NATS | `en/agents/cache-and-network.md` |"),
-    (services, "| Server-sent events, notifications | `en/agents/realtime.md` |"),
-    (types("dashboard"), "| A dashboard page: table, form, create/edit/delete | `en/agents/dashboard-crud.md` |"),
-    (http_services, "| Offer tools, resources or prompts to AI agents over MCP | `en/agents/mcp.md` |"),
-    (with_admin, "| Show a model in the built-in Admin, or change how it does | `en/agents/admin.md` |"),
-)
-
 RULES: tuple[tuple[Applies, str], ...] = (
     (
         services,
@@ -87,14 +75,14 @@ RULES: tuple[tuple[Applies, str], ...] = (
         http_services,
         "- Work after the response: fire-and-forget inside a web handler uses `request.app.ctx.tasks.spawn(...)`.\n"
         "  Work whose status or result someone will query, or that must survive a restart, uses Taskiq\n"
-        "  (`en/agents/distributed-tasks.md`). Never call `asyncio.create_task` in a view, never keep job state\n"
+        "  (`agents/distributed-tasks.md`). Never call `asyncio.create_task` in a view, never keep job state\n"
         "  in a module-level dict.",
     ),
     (
         types("service"),
         "- Background work in this service uses its own `self.task_manager.spawn(...)` (a coroutine function and\n"
         "  its arguments). Work whose status or result someone will query, or that must survive a restart, uses\n"
-        "  Taskiq (`en/agents/distributed-tasks.md`). Never call `asyncio.create_task` yourself, never keep job\n"
+        "  Taskiq (`agents/distributed-tasks.md`). Never call `asyncio.create_task` yourself, never keep job\n"
         "  state in a module-level dict.",
     ),
     (
@@ -211,14 +199,6 @@ DONE: tuple[tuple[Applies, str], ...] = (
     (services, "- Every process you started is stopped, using the project's stop command."),
 )
 
-GUIDE_STEP = """2. Read the guide for your task completely before writing code. It is required reading.
-
-   | Task | Required guide (under `.oldman-docs/docs/public/`) |
-   | --- | --- |
-{rows}
-
-"""
-
 
 def selected(lines: Iterable[tuple[Applies, str]], project_type: str, admin: bool) -> list[str]:
     return [line for applies, line in lines if applies(project_type, admin)]
@@ -231,12 +211,7 @@ def agent_instructions(project_type: str, *, admin: bool, service_name: str) -> 
     def block(lines: Iterable[tuple[Applies, str]]) -> str:
         return "".join(line.format(**values) + "\n" for line in selected(lines, project_type, admin))
 
-    guides = selected(GUIDES, project_type, admin)
     return {
-        "agents_version_command": "./run.sh --version" if project_type in SERVICE_TYPES else "uv run oldman --version",
-        # A script project has no guide to read first, so the index lookup becomes step 2.
-        "agents_guide_step": GUIDE_STEP.format(rows="\n".join(f"   {row}" for row in guides)) if guides else "",
-        "agents_index_step": "3" if guides else "2",
         "agents_rules": block(RULES),
         "agents_facts": block(FACTS),
         "agents_done": block(DONE),
