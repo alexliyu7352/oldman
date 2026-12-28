@@ -206,8 +206,10 @@ class NotificationTemplateTest(unittest.IsolatedAsyncioTestCase):
             {"page": "0"},
             {"page": "-1"},
             {"page": "1.5"},
+            {"page": "9" * 30},
+            {"page": "9" * 5000},
         ):
-            with self.subTest(args=args), self.assertRaises(BadRequest):
+            with self.subTest(args=str(args)[:40]), self.assertRaises(BadRequest):
                 await render_center_content(self.request(args=args), user_id=7)
 
         first = PageResult(items=[], total=21, page=99, page_size=20)

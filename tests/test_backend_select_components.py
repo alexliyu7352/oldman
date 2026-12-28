@@ -342,7 +342,7 @@ class DataSelectProviderContractTest(unittest.TestCase):
 
     def test_data_provider_rejects_invalid_page_arguments(self) -> None:
         """page 和 page_size 非法时应该由 provider 转成统一错误 payload。"""
-        for args in ({"page": "bad"}, {"page": "0"}, {"page_size": "bad"}, {"page_size": "0"}, {"page_size": "3"}):
+        for args in ({"page": "bad"}, {"page": "0"}, {"page": "9" * 30}, {"page_size": "bad"}, {"page_size": "0"}, {"page_size": "3"}):
             with self.subTest(args=args):
                 payload = asyncio.run(CountryProvider().handle_request(make_request(args=args), context=select_context(page_size=2)))
 

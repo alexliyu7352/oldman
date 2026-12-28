@@ -12,7 +12,7 @@ from oldman.db import DatabaseManager
 from oldman.db import db_manager as default_db_manager
 from oldman.i18n import gettext
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
-from oldman.web.request import get_arg, iter_args
+from oldman.web.request import MAX_PAGE, get_arg, iter_args
 
 from .choices import SelectChoice, SelectResult
 from .signing import SelectContext
@@ -68,7 +68,7 @@ class SelectProvider:
             choices = await self.get_initial(request, context, values, depends)
             return SelectResult(results=choices, more=False).to_json(label_mode=context.label_mode)
 
-        page = read_positive_int_arg(request.args, "page", default=1)
+        page = read_positive_int_arg(request.args, "page", default=1, maximum=MAX_PAGE)
         page_size = self.resolve_page_size(request, context)
         term = str(get_arg(request.args, "q", "") or "")
         if not await self.check_auth(request, context):

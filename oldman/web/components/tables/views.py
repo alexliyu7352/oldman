@@ -23,7 +23,7 @@ from oldman.i18n import gettext, gettext_lazy
 from oldman.web.api import ApiErrorCode, DefaultApiResponse
 from oldman.web.components.data_endpoint import DataEndpointMixin
 from oldman.web.http import HTTPMethodView, resolve_response_mode
-from oldman.web.request import get_arg, iter_args
+from oldman.web.request import MAX_PAGE, get_arg, iter_args
 
 from .cells import normalize_raw_value, render_display_value
 from .columns import (
@@ -133,7 +133,7 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
         self.initial_page = initial_page
         if self.initial_page is None:
             try:
-                self.initial_page = parse_positive_int(get_arg(args, "page", 1), 1)
+                self.initial_page = parse_positive_int(get_arg(args, "page", 1), 1, maximum=MAX_PAGE)
             except ValueError:
                 self.initial_page = 1
         self.initial_page_size = initial_page_size
@@ -192,7 +192,7 @@ class BaseTableView(DataEndpointMixin, HTTPMethodView):
             page_size = parse_positive_int(
                 get_arg(args, "page_size", self.initial_page_size or self.page_size), self.page_size, maximum=self.max_page_size
             )
-            page = parse_positive_int(get_arg(args, "page", 1), 1)
+            page = parse_positive_int(get_arg(args, "page", 1), 1, maximum=MAX_PAGE)
         except ValueError as exc:
             raise TableInvalidRequest(gettext("Invalid table pagination parameter")) from exc
         filters = {key.removeprefix("filter."): value for key, value in iter_args(args) if key.startswith("filter.") and value not in {"", None}}

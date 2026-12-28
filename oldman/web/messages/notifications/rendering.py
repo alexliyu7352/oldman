@@ -19,7 +19,7 @@ from oldman.web.messages.notifications.payloads import (
     NotificationState,
 )
 from oldman.web.messages.notifications.service import notifications
-from oldman.web.request import get_arg
+from oldman.web.request import MAX_PAGE, get_arg
 from oldman.web.template import app_template_environment, render_to_string
 
 _ROUTES_CONTEXT_ATTRIBUTE = "_oldman_notification_routes"
@@ -98,11 +98,12 @@ def _parse_center_query(request: Request) -> tuple[NotificationState, int]:
         raise BadRequest("state must be all, unread, or read") from exc
 
     raw_page = get_arg(request.args, "page", "1")
-    if not isinstance(raw_page, str) or not raw_page.isdecimal():
-        raise BadRequest("page must be a positive integer")
-    page = int(raw_page)
-    if page < 1:
-        raise BadRequest("page must be a positive integer")
+    try:
+        page = int(raw_page) if isinstance(raw_page, str) and raw_page.isdecimal() else 0
+    except ValueError:  # more digits than Python converts
+        page = 0
+    if not 1 <= page <= MAX_PAGE:
+        raise BadRequest(f"page must be an integer from 1 to {MAX_PAGE}")
     return state, page
 
 

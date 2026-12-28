@@ -253,6 +253,8 @@ class TableStructuredDataTest(unittest.TestCase):
         for args in (
             {"page": "abc"},
             {"page": "0"},
+            {"page": str(2**31)},
+            {"page": "9" * 30},
             {"page_size": "abc"},
             {"page_size": "0"},
             {"page_size": "6"},

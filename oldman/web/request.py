@@ -20,6 +20,10 @@ def first_arg_value(value: object, default: object = None) -> object:
     return value
 
 
+# The highest page number a list accepts. A database takes the number of rows to skip as a 64-bit integer and refuses anything larger.
+MAX_PAGE = 2**31 - 1
+
+
 def get_arg(args: object, key: str, default: object = None) -> object:
     """Read a single value from request args or a plain mapping."""
     getter = getattr(args, "get", None)
