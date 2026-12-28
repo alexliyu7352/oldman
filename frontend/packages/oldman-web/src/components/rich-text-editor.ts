@@ -74,7 +74,8 @@ export class RichTextEditor extends Component {
   /** 恢复或初始化编辑内容，并保持真实 textarea 同步。 */
   private setEditorValue(value: string): void {
     if (!this.quill || !this.textarea) return;
-    this.quill.clipboard.dangerouslyPasteHTML(value, "silent");
+    // Not dangerouslyPasteHTML(): it also places the cursor, which takes the focus from wherever the visitor is.
+    this.quill.setContents(this.quill.clipboard.convert({ html: value, text: "" }), "silent");
     this.textarea.value = value;
   }
 

@@ -491,7 +491,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 111
+          "line": 112
         }
       ]
     },
@@ -502,7 +502,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 105
+          "line": 106
         }
       ]
     },
@@ -513,7 +513,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 110
+          "line": 111
         }
       ]
     },
@@ -524,7 +524,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 114
+          "line": 115
         }
       ]
     },
@@ -535,7 +535,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 112
+          "line": 113
         }
       ]
     },
@@ -546,7 +546,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 90
+          "line": 91
         }
       ]
     },
@@ -557,7 +557,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 91
+          "line": 92
         }
       ]
     },
@@ -568,7 +568,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 92
+          "line": 93
         }
       ]
     },
@@ -579,7 +579,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 106
+          "line": 107
         }
       ]
     },
@@ -590,7 +590,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 113
+          "line": 114
         }
       ]
     },
@@ -601,7 +601,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 89
+          "line": 90
         }
       ]
     },
@@ -612,7 +612,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 109
+          "line": 110
         }
       ]
     },
@@ -623,7 +623,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 108
+          "line": 109
         }
       ]
     },
@@ -634,7 +634,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 100
+          "line": 101
         }
       ]
     },
@@ -645,7 +645,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/components/rich-text-editor.ts",
-          "line": 107
+          "line": 108
         }
       ]
     }

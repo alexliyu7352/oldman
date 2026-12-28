@@ -5,15 +5,14 @@ const quillMock = vi.hoisted(() => {
   const handlers = new Map<string, () => void>();
   const editor = document.createElement("div");
   const instance = {
-    clipboard: {
-      dangerouslyPasteHTML: vi.fn((value: string) => {
-        editor.innerHTML = value;
-      })
-    },
+    clipboard: { convert: ({ html }: { html: string }) => html },
     getText: vi.fn(() => editor.textContent ?? ""),
     off: vi.fn(),
     on: vi.fn((name: string, callback: () => void) => handlers.set(name, callback)),
-    root: editor
+    root: editor,
+    setContents: (html: string) => {
+      editor.innerHTML = html;
+    }
   };
   return { handlers, instance };
 });
