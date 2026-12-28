@@ -56,6 +56,10 @@ class HTTPBasicAuthentication:
                 return found
         return self._decode(request)
 
+    def _known_by_header(self) -> dict[str, dict[str, Authentication]] | None:
+        """The header the credentials come in, with the values clients send for the accounts."""
+        return {"Authorization": dict(self._headers)}
+
     def _decode(self, request: Any) -> Authentication | None:
         """Read the header properly: a wrong credential, or a right one in another spelling of the scheme or the base64."""
         credentials = basic_credentials(request)

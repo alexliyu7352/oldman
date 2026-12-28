@@ -7,18 +7,20 @@ request away or hands it to the handler, with ``request.ctx.user`` and ``request
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from functools import cache, wraps
 from types import CoroutineType
 from typing import Any
 
 from oldman_server import text
+from oldman_server.credentials import credential_guard
 
 import oldman.conf as conf
 from oldman.i18n import gettext
 from oldman.utils.decorators import is_method, optional_arguments
 from oldman.web.authentication import (
     ANONYMOUS_USER,
+    API_KEY_METHOD,
     HTTP_BASIC_METHOD,
     AnonymousUser,
     Authentication,
@@ -207,11 +209,26 @@ def _authenticated_by(
                 return authentication_required_response(request, resolve_response_mode(request, mode), login_url=login_url)
             body, headers = refusal()
             return text(body, 401, headers, "application/json")
+        # What ``admits`` says, written out: every accepted token passes here, and a call would cost it one percent.
         if auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers):
             return None
         return permission_denied_response(request, resolve_response_mode(request, mode))
 
-    return lambda handler: _guard(handler, refuse)
+    def admits(written: Mapping[str, Any]) -> bool:
+        auth = written["auth"]
+        return auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers)
+
+    def decorate(handler: Callable[..., Any]) -> Callable[..., Any]:
+        """Put the check in front; where a credential is a fixed value, the server compares it first.
+
+        server 判断不了的请求照旧走 ``check``。只收 token 或会话的接口没有固定的值可比，多问一次只是多花时间。
+        """
+        check = _guard(handler, refuse)
+        if not inspect.iscoroutinefunction(handler) or {API_KEY_METHOD, HTTP_BASIC_METHOD}.isdisjoint(methods):
+            return check
+        return credential_guard(handler, check, admits=admits, refuse=lambda request: _to_await(refuse(request, None)))
+
+    return decorate
 
 
 login_required = optional_arguments(_login_required)

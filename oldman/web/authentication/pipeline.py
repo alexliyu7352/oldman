@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable, Iterator, Sequence
 from typing import Any
 
 from oldman_server import Request
+from oldman_server.credentials import KnownCredentials
 
 from oldman.utils.module_loading import build_configured
 from oldman.web.authentication.api_key import APIKeyAuthentication
@@ -30,7 +31,7 @@ from oldman.web.authentication.ip_allowlist import IP_ALLOWLIST_METHOD, IPAllowl
 from oldman.web.authentication.jwt import JWTAuthentication
 from oldman.web.authentication.session import SessionAuthentication
 from oldman.web.context import on_first_read
-from oldman.web.session.base import attached_session
+from oldman.web.session.base import SESSION_NAMES, attached_session
 
 #: Where the answer of a session method that has to wait is left for ``ctx.auth``.
 _SESSION_ANSWER = "_oldman_session_answer"
@@ -67,12 +68,45 @@ def resolve_authenticators(names: Sequence[str] | None, *, session_enabled: bool
     return tuple(authenticators)
 
 
+def _known_by_header(method: Authenticator) -> dict[str, dict[str, Authentication]] | None:
+    """The headers a method looks at, with the values it knows; None where it cannot be told.
+
+    只有类自己写了 ``_known_by_header`` 才算。项目自己的方式、内建方式的子类、``authenticate`` 被换掉的实例，看请求的哪里都不知道。
+    """
+    describe = vars(type(method)).get("_known_by_header")
+    # Not ``vars(method)``: from then on Python calls the methods of that object more slowly, at every request.
+    replaced = getattr(method.authenticate, "__func__", None) is not type(method).authenticate
+    return None if describe is None or replaced else describe(method)
+
+
+def _known_credentials(methods: Sequence[Authenticator]) -> KnownCredentials | None:
+    """The fixed credentials these methods accept, for the server to compare without Python; None when there are none.
+
+    说不出看哪里的方式：排在它后面的不能抢在它前面回答，没有标头的请求它也可能认得。
+    只有会话或 JWT 时没有固定的值可比，每个带凭据的请求都会白问一次，所以不给。
+    """
+    headers: dict[str, dict[str, dict[str, Any]]] = {}
+    complete = True
+    for method in methods:
+        known = _known_by_header(method)
+        if known is None:
+            complete = False
+            break
+        for header, callers in known.items():
+            values = headers.setdefault(header, {})
+            values.update({value: {"user": auth.user, "auth": auth} for value, auth in callers.items()})
+    if not any(headers.values()):
+        return None
+    return KnownCredentials(headers, decided=SESSION_NAMES, complete=complete)
+
+
 def install_authentication(app: Any, authenticators: Sequence[Authenticator], *, session_enabled: bool) -> None:
     """Give an application its methods; with sessions on, ``request.ctx.user`` is the session's until somebody asks them.
 
     没有任何识别方法时什么也不装：这样的服务没有登录者可言，``request.ctx`` 上也就没有 ``user`` 和 ``auth``。
     """
     methods: tuple[Authenticator, ...] = tuple(authenticators)
+    app.known_credentials = _known_credentials(methods)  # every time: an earlier list may hold a key that was replaced
     if not methods:
         return
     app.ctx.authentication = tuple(method.authenticate for method in methods)

@@ -32,5 +32,9 @@ class SessionAuthentication:
     def authenticate(self, request: Any) -> Authentication | None:
         return session_authentication(attached_session(request))
 
+    def _known_by_header(self) -> dict[str, dict[str, Authentication]] | None:
+        """No header: the Session middleware read the cookie and left its find on ``request.ctx`` (``SESSION_NAMES``)."""
+        return {}
+
 
 __all__ = ["SessionAuthentication", "forget_session_authentication"]

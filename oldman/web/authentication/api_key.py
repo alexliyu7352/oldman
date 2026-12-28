@@ -51,6 +51,16 @@ class APIKeyAuthentication:
                 pass  # compare_digest takes text only when it is ASCII; below it is compared as bytes
         return self._search(request, header_key)
 
+    def _known_by_header(self) -> dict[str, dict[str, Authentication]] | None:
+        """The headers a key may come in, with the values ``authenticate`` recognizes in each; None when it looks elsewhere too.
+
+        Bearer 里的 key 不列出值：那个标头里还可能是别人的 token，由 ``authenticate`` 判断。
+        """
+        if any(key.query_param is not None for key, _ in self._keys):
+            return None
+        known = {API_KEY_HEADER: dict(self._secrets)}
+        return known | {"Authorization": {}} if self._reads_bearer else known
+
     def _search(self, request: Any, header_key: str | None) -> Authentication | None:
         """Compare every place a key may be read from; of two valid keys the one configured first decides."""
         bearer = bearer_credential(request) if self._reads_bearer else None

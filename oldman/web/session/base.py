@@ -274,6 +274,11 @@ class _FetchedSession:
         return self.data
 
 
+_FETCHED_SESSION = f"{_FETCHED_PREFIX}session"
+#: Where ``attached_session`` finds a session: one somebody read or wrote, and one the middleware fetched.
+SESSION_NAMES = ("session", _FETCHED_SESSION)
+
+
 def attached_session(request: Any) -> Any:
     """The session on this request, or None for a visitor who has none; for code that only wants to know who it is.
 
@@ -286,14 +291,14 @@ def attached_session(request: Any) -> Any:
     session = written.get("session")
     if session is not None:
         return session
-    fetched = written.get(f"{_FETCHED_PREFIX}session")
+    fetched = written.get(_FETCHED_SESSION)
     if fetched is not None:
         session = fetched.look()
         if fetched.invalid:
             # Only a request with a session on it is saved, and this one leaves something to delete.
-            getattr(request.app.ctx, f"{_FETCHED_PREFIX}session").session_of(request)
+            getattr(request.app.ctx, _FETCHED_SESSION).session_of(request)
         return session
-    if isinstance(request, Request) and (reader := getattr(request.app.ctx, f"{_FETCHED_PREFIX}session", None)) is not None:
+    if isinstance(request, Request) and (reader := getattr(request.app.ctx, _FETCHED_SESSION, None)) is not None:
         reader._refuse_unread(request)
     return None
 

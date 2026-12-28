@@ -280,6 +280,10 @@ class JWTAuthentication:
             return known.authentication
         return self._unless_revoked(known)
 
+    def _known_by_header(self) -> dict[str, dict[str, Authentication]] | None:
+        """The header the token comes in; no value is known before its signature has been checked."""
+        return {"Authorization": {}}
+
     async def _unless_revoked(self, known: _KnownToken) -> Authentication | None:
         """Ask Redis. As in ``access_token_revoked``, a store that cannot answer is 503 and never "not revoked"."""
         began = time.monotonic()
