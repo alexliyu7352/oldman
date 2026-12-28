@@ -27,7 +27,6 @@ from oldman.web.messages.flash import (
     _FlashRequestStorage,
     _get_request_storage,
 )
-from oldman.web.request import existing_context
 from oldman.web.security.keys import (
     WebSecurityPurpose,
     configured_web_security_key,
@@ -284,10 +283,10 @@ class _CookieFlashRuntime:
         request: Request,
         response: BaseHTTPResponse,
     ) -> None:
-        """Apply consumption, renewal, deletion, and capacity semantics; messages nobody looked at stay as they are."""
-        ctx = existing_context(request)
-        if ctx is None or _REQUEST_STORAGE_ATTRIBUTE not in vars(ctx):
-            return
+        """Apply consumption, renewal, deletion, and capacity semantics; messages nobody looked at stay as they are.
+
+        没有人用过消息的请求，服务器不会调用它：登记时写了 ``needs_ctx``。
+        """
         storage = _get_request_storage(request)
         pending = storage.pending
 

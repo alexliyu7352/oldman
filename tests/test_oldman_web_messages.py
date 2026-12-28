@@ -28,8 +28,7 @@ from oldman.web.messages._cookie_storage import (
     _FlashCookieCodec,
     _InvalidFlashCookie,
 )
-from oldman.web.messages.flash import _FlashRequestStorage
-from oldman.web.request import existing_context
+from oldman.web.messages.flash import _FlashRequestStorage, _get_request_storage
 from oldman.web.template import app_template_environment
 
 _ROOT_SECRET = "oldman-web-messages-test-root-secret"
@@ -502,11 +501,11 @@ class FlashServerLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("success:New message|", rendered.text)
 
     async def test_empty_request_writes_no_cookie(self) -> None:
-        with patch("oldman.web.messages._cookie_storage.existing_context", Mock(wraps=existing_context)) as looked:
+        with patch("oldman.web.messages._cookie_storage._get_request_storage", Mock(wraps=_get_request_storage)) as looked:
             _request, response = await self.app.async_test_client.get("/noop")
             self.assertEqual((None, 0), (self._set_cookie_header(response), looked.call_count), "nobody used a message: nothing to save")
-            await self.app.async_test_client.get("/add-one")
-            self.assertEqual(1, looked.call_count)
+            _request, response = await self.app.async_test_client.get("/add-one")
+            self.assertIsNotNone(self._set_cookie_header(response))
 
     def test_duplicate_initialization_is_rejected(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "already initialized"):
