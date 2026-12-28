@@ -42,13 +42,14 @@ Run this command as a user who can write to `/etc`. Adding `sudo` only to `syste
 
 | Function | Behavior |
 | --- | --- |
-| `edit_marked_block(path, marker, content, *, follow_symlinks, comment="#")` | This places `content` between `# >>> marker` and `# <<< marker`. It replaces an existing marked block, appends one if absent, and creates the file if needed. |
+| `edit_marked_block(path, marker, content, *, follow_symlinks, comment="#", comment_end="")` | This places `content` between `# >>> marker` and `# <<< marker`. It replaces an existing marked block, appends one if absent, and creates the file if needed. |
 | `set_directive(path, key, value, *, follow_symlinks, separator=" ", comment="#")` | This sets the key to `value` in a `key value` file such as sshd_config or sysctl.conf. |
 | `read_directive(path, key, default=None, *, separator=" ", comment="#")` | This reads the first uncommented occurrence of the key, returning `default` if the file or key is absent. |
 
 - Both writing functions replace the complete file through `atomic_write`, so readers see either its old contents or its new contents. Unchanged content is not written and returns `False`; a change returns `True`. Use the result to decide whether to reload the service.
 - Supply `follow_symlinks` explicitly. `True` edits the link's target; `False` replaces the link at `path` with a regular file, as `atomic_write` does. For links managed by a package manager or alternatives under `/etc`, decide carefully which file you intend to change.
-- `edit_marked_block` is repeatable: a second call with identical content does not change the file. Trailing whitespace in `content` is stripped. Markers match in full, so `OPCACHE` does not replace an `OPCACHE_EXTRA` block. Set `comment` to the configuration file's own comment syntax, such as `;` for ini files.
+- `edit_marked_block` is repeatable: a second call with identical content does not change the file. Trailing whitespace in `content` is stripped. Markers match in full, so `OPCACHE` does not replace an `OPCACHE_EXTRA` block. Set `comment` to the configuration file's own comment syntax, such as `;` for ini files. When comments also need an end, pass `comment_end`: Markdown uses `comment="<!--", comment_end=" -->"`.
+- Everything outside the block stays byte for byte, CRLF line endings included. The marker lines must be exactly one opening line and one closing line after it. If one is missing, reversed, or repeated, the function raises `ValueError` and leaves the file alone, because it cannot tell which lines are the user's own.
 - `set_directive` rewrites **every line** for that key as `key<separator>value`, including commented lines whose marker touches the key, such as `#Port 22`. Otherwise an earlier example and a later setting might disagree. A comment with whitespace after the marker, such as `# Port numbers below…`, is explanatory text and remains unchanged. If there is no matching line, the setting is appended. Keys are case-insensitive. Matching keys in conditional sections such as sshd's `Match` are also rewritten; use `edit_marked_block` or your own handling for such files.
 - `separator` specifies the text between key and value when writing, such as `" = "` in sysctl.conf. Reading and matching ignore surrounding whitespace, so `"="` is sufficient to read `net.core.somaxconn = 4096`.
 
@@ -71,4 +72,4 @@ Run this command as a user who can write to `/etc`. Adding `sudo` only to `syste
 - Failed `restart`, `reload`, and `daemon_reload` operations raise `subprocess.CalledProcessError`, with systemctl's text error output in `stderr`. `is_active` returns `False` when the unit is not running.
 - If the first program in `command`, either `systemctl` or `sudo`, is missing, all four functions raise `FileNotFoundError`. A machine without systemd is different from an inactive unit; returning `False` would let `restart` silently do nothing. When using `sudo`, a missing `systemctl` instead makes `sudo` exit nonzero. The same happens when `sudo` itself fails, for example because it has no terminal for a password prompt. In those cases `is_active` returns `False`, `restart` restarts nothing and returns `None`, and `reload` and `daemon_reload` raise `CalledProcessError`. This path cannot distinguish a system without systemd from an inactive unit.
 
-<!-- source: zh/developers/ops.md @ 8c13fdcf -->
+<!-- source: zh/developers/ops.md @ 957ad3c8 -->
