@@ -92,6 +92,17 @@ async function move(
   await sortableState.instances[instanceIndex]!.options.onEnd?.({ from, item, newIndex, oldIndex, to });
 }
 
+/** Press one key and wait for the move it starts; false when the component took the key. */
+async function press(target: HTMLElement, key: string, init: KeyboardEventInit = {}): Promise<boolean> {
+  const left = target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key, ...init }));
+  await settle();
+  return left;
+}
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 describe("SortableList", () => {
   afterEach(() => {
     document.body.replaceChildren();
@@ -161,6 +172,121 @@ describe("SortableList", () => {
 
     expect(todo.lastElementChild).toBe(task2);
     expect(done.contains(task2)).toBe(false);
+    await component.stop();
+  });
+
+  it("moves the item with the arrow keys on its handle, one request for each key", async () => {
+    const { component, lists } = setup();
+    await component.start();
+    const [todo, done] = lists as [HTMLElement, HTMLElement];
+    done.setAttribute("aria-label", "Done");
+    const task2 = todo.querySelector<HTMLElement>("[data-om-item-id='task-2']")!;
+    const grip = task2.querySelector<HTMLElement>("[data-om-sortable-handle]")!;
+    grip.focus();
+
+    await press(grip, "ArrowUp");
+    expect(todo.querySelector("[data-om-sortable-item]")).toBe(task2);
+    expect(component.calls[0]?.params).toEqual({
+      item_id: "task-2", source_list: "todo", target_list: "todo", target_position: "0"
+    });
+    expect(document.activeElement).toBe(grip);
+    expect(document.querySelector("[role='status']")?.textContent).toBe("Position 1 of 2");
+
+    await press(grip, "ArrowUp");
+    await press(grip, "ArrowLeft");
+    expect(component.calls).toHaveLength(1);
+
+    await press(grip, "ArrowRight");
+    expect(done.querySelector("[data-om-sortable-item]")).toBe(task2);
+    expect(component.calls[1]?.params).toEqual({
+      item_id: "task-2", source_list: "todo", target_list: "done", target_position: "0"
+    });
+    expect(document.querySelector("[role='status']")?.textContent).toBe("Done, Position 1 of 2");
+    await component.stop();
+    expect(document.querySelector("[role='status']")).toBeNull();
+  });
+
+  it("puts the item back and keeps the focus on it when a keyboard move is refused", async () => {
+    const { component, lists } = setup();
+    component.responses = [rejectedResponse];
+    await component.start();
+    const [todo] = lists as [HTMLElement];
+    const grip = todo.querySelector<HTMLElement>("[data-om-item-id='task-1'] [data-om-sortable-handle]")!;
+    grip.focus();
+
+    await press(grip, "ArrowDown");
+
+    expect(Array.from(todo.children, (item) => (item as HTMLElement).dataset.omItemId)).toEqual(["task-1", "task-2"]);
+    expect(document.activeElement).toBe(grip);
+    expect(document.querySelector("[role='status']")?.textContent).toBe("");
+    await component.stop();
+  });
+
+  it("stays on its own item when another list on the page has the same ids", async () => {
+    const { component } = setup();
+    component.responses = [rejectedResponse];
+    await component.start();
+    const section = component.root;
+    section.insertAdjacentHTML("beforebegin", markup());
+    const grip = section.querySelector<HTMLElement>("[data-om-item-id='task-1'] [data-om-sortable-handle]")!;
+    // A browser takes the focus away from an element that is moved.
+    const place = Element.prototype.insertBefore;
+    vi.spyOn(Element.prototype, "insertBefore").mockImplementation(function (this: Element, node, before) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      return place.call(this, node, before) as typeof node;
+    });
+    grip.focus();
+
+    await press(grip, "ArrowDown");
+
+    expect(document.activeElement).toBe(grip);
+    await component.stop();
+  });
+
+  it("takes no further key while a move is on its way", async () => {
+    const { component, lists } = setup();
+    let resolve!: (response: DefaultApiResponse) => void;
+    component.responses = [new Promise((done) => { resolve = done; })];
+    await component.start();
+    const grip = lists[0]!.querySelector<HTMLElement>("[data-om-item-id='task-1'] [data-om-sortable-handle]")!;
+
+    await press(grip, "ArrowDown");
+    expect(await press(grip, "ArrowRight")).toBe(false);
+    resolve(successResponse);
+    await settle();
+
+    expect(component.calls).toHaveLength(1);
+    expect(Array.from(lists[0]!.children, (item) => (item as HTMLElement).dataset.omItemId)).toEqual(["task-2", "task-1"]);
+    await component.stop();
+  });
+
+  it("goes on from the same item when the answer renders the lists anew", async () => {
+    const { component, lists } = setup();
+    let resolve!: (response: DefaultApiResponse) => void;
+    component.responses = [new Promise((done) => { resolve = done; })];
+    await component.start();
+    const grip = lists[0]!.querySelector<HTMLElement>("[data-om-item-id='task-2'] [data-om-sortable-handle]")!;
+    grip.focus();
+
+    grip.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "ArrowUp" }));
+    document.body.innerHTML = markup();
+    resolve(successResponse);
+    await settle();
+
+    expect(document.activeElement).toBe(document.querySelector("[data-om-item-id='task-2'] [data-om-sortable-handle]"));
+  });
+
+  it("leaves the arrow keys to controls inside an item and to shortcuts", async () => {
+    const { component, lists } = setup();
+    await component.start();
+    const item = lists[0]!.querySelector<HTMLElement>("[data-om-item-id='task-2']")!;
+    const input = item.appendChild(document.createElement("input"));
+    const grip = item.querySelector<HTMLElement>("[data-om-sortable-handle]")!;
+
+    expect(await press(input, "ArrowUp")).toBe(true);
+    expect(await press(grip, "ArrowUp", { altKey: true })).toBe(true);
+    expect(await press(grip, "Enter")).toBe(true);
+    expect(component.calls).toHaveLength(0);
     await component.stop();
   });
 

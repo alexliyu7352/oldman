@@ -2,6 +2,7 @@ import Sortable from "sortablejs";
 import type { SortableEvent } from "sortablejs";
 import "./sortable-list.scss";
 import { Component, type ComponentOptions } from "../core/component/component";
+import { cssEscape } from "../core/dom/helpers";
 
 const LIST_SELECTOR = "[data-om-sortable-list]";
 const ITEM_SELECTOR = "[data-om-sortable-item]";
@@ -19,8 +20,18 @@ export interface SortableMoveIntent {
   targetPosition: number;
 }
 
+interface ListMove {
+  item: HTMLElement;
+  from: HTMLElement;
+  to: HTMLElement;
+  oldIndex: number;
+  newIndex: number;
+}
+
 /**
  * 管理同一分组中的平面拖拽列表，并通过标准 data action 提交移动意图。
+ *
+ * 键盘用同一个把手：上下键在列表内移动一位，左右键移到相邻的列表；每按一次就提交一次，和拖动走同一条路。
  */
 export class SortableList extends Component {
   static readonly componentName = "sortable-list";
@@ -29,6 +40,7 @@ export class SortableList extends Component {
   private instances: Sortable[] = [];
   private pending = false;
   private actionTrigger: HTMLButtonElement | null = null;
+  private status: HTMLElement | null = null;
 
   constructor(root: HTMLElement, options: SortableListOptions = {}) {
     super(root, options);
@@ -52,7 +64,10 @@ export class SortableList extends Component {
     this.actionTrigger.hidden = true;
     this.actionTrigger.dataset.omAction = this.root.dataset.omSortableAction || "post";
     this.actionTrigger.dataset.omUrl = url;
-    this.root.append(this.actionTrigger);
+    this.status = this.root.ownerDocument.createElement("span");
+    this.status.className = "sr-only";
+    this.status.setAttribute("role", "status");
+    this.root.append(this.actionTrigger, this.status);
 
     const handle = this.configuredHandle === undefined
       ? this.root.dataset.omSortableHandle || DEFAULT_HANDLE_SELECTOR
@@ -69,6 +84,10 @@ export class SortableList extends Component {
       ...(handle ? { handle } : {}),
       onEnd: (event) => this.handleEnd(event)
     }));
+    const gripSelector = handle || ITEM_SELECTOR;
+    this.on("keydown", gripSelector, (event, grip) => {
+      if (grip instanceof HTMLElement) void this.handleKey(event, grip, gripSelector);
+    });
   }
 
   /** 销毁 SortableJS 实例，避免 Turbo 页面切换后遗留监听器。 */
@@ -77,6 +96,8 @@ export class SortableList extends Component {
     this.instances = [];
     this.actionTrigger?.remove();
     this.actionTrigger = null;
+    this.status?.remove();
+    this.status = null;
   }
 
   private async handleEnd(event: SortableEvent): Promise<void> {
@@ -85,14 +106,49 @@ export class SortableList extends Component {
     if (oldIndex === undefined || newIndex === undefined) return;
     if (event.from === event.to && oldIndex === newIndex) return;
     if (this.pending) {
-      this.restore(event.item, event.from, oldIndex);
+      this.place(event.item, event.from, oldIndex);
       return;
     }
+    await this.submitMove({ item: event.item, from: event.from, to: event.to, oldIndex, newIndex });
+  }
 
+  /** Move the item whose handle has the focus one place, or into the list beside its own. */
+  private async handleKey(event: KeyboardEvent, grip: HTMLElement, gripSelector: string): Promise<void> {
+    const item = grip.closest<HTMLElement>(ITEM_SELECTOR);
+    const from = item?.closest<HTMLElement>(LIST_SELECTOR);
+    if (!item || !from || event.target !== grip || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
+    if (!vertical && event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    if (this.pending) return;
+
+    const { ownerDocument } = this.root;
+    const step = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
+    const lists = Array.from(this.root.querySelectorAll<HTMLElement>(LIST_SELECTOR));
+    const oldIndex = this.items(from).indexOf(item);
+    const to = vertical ? from : lists[lists.indexOf(from) + step];
+    if (!to) return;
+    const newIndex = to === from ? oldIndex + step : Math.min(oldIndex, this.items(to).length);
+    if (newIndex < 0 || (to === from && newIndex >= this.items(from).length)) return;
+
+    this.place(item, to, newIndex);
+    grip.focus();
+    if (await this.submitMove({ item, from, to, oldIndex, newIndex })) this.announce(to, newIndex);
+    // The focus is lost when the item is put back, or when the answer renders the lists anew: go on from the same item.
+    if (ownerDocument.activeElement !== ownerDocument.body) return;
+    const current = item.isConnected
+      ? item
+      : ownerDocument.querySelector<HTMLElement>(`${ITEM_SELECTOR}[data-om-item-id="${cssEscape(item.dataset.omItemId ?? "")}"]`);
+    (current?.matches(gripSelector) ? current : current?.querySelector<HTMLElement>(gripSelector))?.focus();
+  }
+
+  /** Send one move that the page already shows; put the item back when the server does not accept it. */
+  private async submitMove(move: ListMove): Promise<boolean> {
+    const { item, from, oldIndex } = move;
     this.pending = true;
     this.setDisabled(true);
     try {
-      const intent = this.moveIntent(event, newIndex);
+      const intent = this.moveIntent(move);
       if (!this.actionTrigger) throw new Error("SortableList is not mounted");
       const response = await this.runAction(this.actionTrigger, {
         params: {
@@ -102,30 +158,41 @@ export class SortableList extends Component {
           target_position: String(intent.targetPosition)
         }
       });
-      if (!response || response.error_code !== 0) this.restore(event.item, event.from, oldIndex);
+      if (response && response.error_code === 0) return true;
+      this.place(item, from, oldIndex);
+      return false;
     } catch (error) {
-      this.restore(event.item, event.from, oldIndex);
+      this.place(item, from, oldIndex);
       if (!this.signal.aborted) this.logger.error("SortableList move failed", error);
+      return false;
     } finally {
       this.pending = false;
       if (!this.signal.aborted) this.setDisabled(false);
     }
   }
 
-  private moveIntent(event: SortableEvent, targetPosition: number): SortableMoveIntent {
-    const itemId = event.item.dataset.omItemId;
-    const sourceList = event.from.dataset.omListId;
-    const targetList = event.to.dataset.omListId;
+  private moveIntent(move: ListMove): SortableMoveIntent {
+    const itemId = move.item.dataset.omItemId;
+    const sourceList = move.from.dataset.omListId;
+    const targetList = move.to.dataset.omListId;
     if (!itemId || !sourceList || !targetList) {
       throw new Error("SortableList items and lists require stable IDs");
     }
-    return { itemId, sourceList, targetList, targetPosition };
+    return { itemId, sourceList, targetList, targetPosition: move.newIndex };
   }
 
-  private restore(item: HTMLElement, list: HTMLElement, index: number): void {
-    const items = Array.from(list.querySelectorAll<HTMLElement>(`:scope > ${ITEM_SELECTOR}`)).filter(
-      (candidate) => candidate !== item
-    );
+  private announce(list: HTMLElement, index: number): void {
+    if (!this.status) return;
+    const place = this.i18n.t("Position {position} of {total}", { position: index + 1, total: this.items(list).length });
+    this.status.textContent = [list.getAttribute("aria-label"), place].filter(Boolean).join(", ");
+  }
+
+  private items(list: HTMLElement): HTMLElement[] {
+    return Array.from(list.querySelectorAll<HTMLElement>(`:scope > ${ITEM_SELECTOR}`));
+  }
+
+  private place(item: HTMLElement, list: HTMLElement, index: number): void {
+    const items = this.items(list).filter((candidate) => candidate !== item);
     const reference = items[index];
     if (reference) {
       list.insertBefore(item, reference);

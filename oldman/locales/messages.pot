@@ -2627,6 +2627,11 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
+#: frontend/packages/oldman-web/src/components/sortable-list.ts
+#, python-brace-format
+msgid "Position {position} of {total}"
+msgstr ""
+
 #: frontend/packages/oldman-web/src/components/select.ts
 #: frontend/packages/oldman-web/src/components/tags-input.ts
 #, python-brace-format

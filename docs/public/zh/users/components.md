@@ -466,7 +466,7 @@ toast 使用 Toastify，可同时出现多条；alert/confirm/prompt 使用 Swee
 | countdown | /examples/ui/countdown：服务端生成 countdown_target 的 ISO 时间，浏览器更新可见数值；重新打开页面会重新生成目标，不是后台任务计时器 |
 | 原生 video 与媒体比例 | /examples/ui/video：浏览器 controls 加共享 om-media，使用 Demo 静态 WebM，不另造 video loader |
 | scroll-area | /examples/ui/lists 和 /examples/plugins：实际声明了 SimpleBar 容器；普通滚动不需要逐块包裹 |
-| sortable-list | /examples/sortable/workflow：拖动或键盘按钮移动 ExampleTask，服务端验证并持久保存，失败恢复 UI；不同于静态 UI 列表 |
+| sortable-list | /examples/sortable/workflow：拖动 ExampleTask，服务端验证并持久保存，失败恢复 UI；不同于静态 UI 列表。键盘也能移动：焦点在把手上时，上下键在列表内移动一位，左右键移到相邻的列表，每按一次提交一次，和拖动用同一个请求。所以把手（`data-om-sortable-handle`）要写成 `<button type="button">` 并用 `aria-label` 说明移动的是哪一条；每个列表用 `aria-label` 写上名字，移动后读屏软件会读出列表名和第几项（响应把列表整个重新渲染时不读） |
 | list | /examples/data-inputs/lists：已加载 DOM 的搜索/分页；大数据查询使用服务端 Table |
 | table-filter-form | /examples/tables/html、json：连接筛选 Form 与已有 Table |
 | sidebar-menu | Dashboard 壳菜单展开、选中与导航 |

@@ -2654,6 +2654,11 @@ msgstr "只能加入符合條件的值"
 msgid "Open"
 msgstr "開啟"
 
+#: frontend/packages/oldman-web/src/components/sortable-list.ts
+#, python-brace-format
+msgid "Position {position} of {total}"
+msgstr "第 {position} 項，共 {total} 項"
+
 #: frontend/packages/oldman-web/src/components/select.ts
 #: frontend/packages/oldman-web/src/components/tags-input.ts
 #, python-brace-format

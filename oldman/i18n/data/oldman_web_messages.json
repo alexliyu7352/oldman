@@ -284,6 +284,17 @@
       ]
     },
     {
+      "id": "Position {position} of {total}",
+      "context": null,
+      "plural": null,
+      "locations": [
+        {
+          "path": "frontend/packages/oldman-web/src/components/sortable-list.ts",
+          "line": 186
+        }
+      ]
+    },
+    {
       "id": "Press Enter to add \"{value}\"",
       "context": null,
       "plural": null,
