@@ -118,6 +118,8 @@ on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host)) 
 
 `request.ctx.tenant` is then worked out once, when it is first read. Middleware or a view may also write `request.ctx.tenant = ...` itself; what is written takes precedence. Register it in a `before_server_start` listener at the latest: requests may not see a value that is first registered after the server has started.
 
+The type of `request.ctx` is the framework's, and a project cannot replace it: the language, the session, and the user live on it. A request class of the project can add attributes and methods of its own (write `self.runtime_app.request_class = ...` in `init()`, after `super().init()`), but if it overrides `make_context()`, the service raises `TypeError` when it starts. To put data on a request, write `request.ctx.<name> = ...`, or register it as above.
+
 ## Template environment
 
 Each app has exactly one Jinja environment. `WebApplication.init()` builds it before it installs messages and Session and loads the views, so you do not need to enable anything. The project template directory (`settings.web.template.dir`) comes first and the framework's shared templates follow. Rendering is asynchronous, html, htm, and xml templates are autoescaped, and `url_for` is the app's `url_for` (replaced by the version with a language prefix when `i18n.use_i18n_path` is enabled). A changed template shows only after a service restart, unless `web.template.auto_reload` is on: then every render checks on disk whether the templates it uses have changed. When it is unset, the check happens if `core.debug` is on or the service was started in the Vite development mode (`web dev`, that is `OLDMAN_DEV=1`), so you usually need not think about it in development, and production pays no cost for it. When `web.auto_reload` is enabled, changes in the template directory also reload the service.
@@ -595,4 +597,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 2398579e -->
+<!-- source: zh/developers/web.md @ c4d6c496 -->
