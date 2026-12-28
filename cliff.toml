@@ -210,6 +210,9 @@ commit_parsers = [
     { sha = "5585b656caecdb2dd2eed0af6e60ec6f45e7b209", skip = true },
     { sha = "463fab34a8a32bd8ee9ddab962ea95df2bde1f3e", skip = true },
     # Translations follow the Chinese pages; no reader needs an entry for each.
+    # 0.11.0: corrections of f991655a and 2b721475, made before either was released.
+    { sha = "52211b05b08f72bb6324a217e03e8f72f3ac5b33", skip = true },
+    { sha = "aa1b9676156c236c93a81beaca02b802cd604853", skip = true },
     { message = "^docs\\(en\\)", skip = true },
     { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
     { message = "^feat", group = "<!-- 1 -->Added" },
