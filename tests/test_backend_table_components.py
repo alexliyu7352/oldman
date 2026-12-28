@@ -479,8 +479,9 @@ class TableStructuredDataTest(unittest.TestCase):
         self.assertTrue(all(text for *_, text in cells), cells)
         payload = asyncio.run(table.render_json_payload(table_request, result))
         self.assertEqual({"title", "channel.name"}, set(payload["rows"][0]["cells"]))
-        exported = asyncio.run(CostTable().get(make_request(args={"export": "csv"}))).body.decode("utf-8-sig")
-        self.assertEqual("Title,Channel", exported.splitlines()[0])
+        exported = asyncio.run(CostTable().get(make_request(args={"export": "csv"}))).body
+        assert exported is not None
+        self.assertEqual("Title,Channel", exported.decode("utf-8-sig").splitlines()[0])
 
     def test_shell_toolbar_shows_selection_count_and_bulk_actions_slot(self) -> None:
         shell = str(

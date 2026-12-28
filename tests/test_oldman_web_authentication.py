@@ -431,7 +431,7 @@ class SessionUserTest(unittest.TestCase):
                 return super().authenticate(request) if request.headers.get("x-address") == "home" else None
 
         class AtHomeLater(SessionAuthentication):
-            async def authenticate(self, request: Any) -> Any:
+            async def authenticate(self, request: Any) -> Any:  # type: ignore[override]
                 return super().authenticate(request) if request.headers.get("x-address") == "home" else None
 
         for method in (AtHome(), AtHomeLater()):

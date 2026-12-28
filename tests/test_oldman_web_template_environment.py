@@ -119,7 +119,7 @@ class Word(str):
 
 
 class Framed(Markup):
-    def __html__(self) -> str:
+    def __html__(self) -> str:  # type: ignore[override]
         return f"[{self}]"
 
 
@@ -205,8 +205,8 @@ async def loud(value: str) -> bool:
 def build(kind: type[Environment], **options: Any) -> Environment:
     environment = kind(loader=DictLoader(TEMPLATES), autoescape=select_autoescape(default_for_string=True), enable_async=True, **options)
     environment.filters["shout"] = shout
-    environment.tests["loud"] = loud
-    environment.globals["slow"] = slow
+    environment.tests["loud"] = loud  # type: ignore[assignment]
+    environment.globals["slow"] = slow  # type: ignore[assignment]
     return environment
 
 
@@ -285,9 +285,9 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         answers = []
         for kind in (Environment, TemplateEnvironment):
             environment = kind(loader=DictLoader(templates), enable_async=True)
-            environment.globals["site"] = "ours"
+            environment.globals["site"] = "ours"  # type: ignore[assignment]
             said = [await environment.get_template("page").render_async()]
-            environment.globals["year"] = 2026
+            environment.globals["year"] = 2026  # type: ignore[assignment]
             said.append(await environment.get_template("page").render_async())
             said.append(await environment.get_template("page").render_async(site="given"))
             said.append(await environment.get_template("page", globals={"site": "its own"}).render_async())

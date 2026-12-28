@@ -195,6 +195,7 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((body, decoded, compared, saved), (answer.text, decode.call_count, settled.call_count, save.call_count))
 
         visitor, answer = await app.async_test_client.get("/nothing", headers={"cookie": "theme=dark"})
+        assert visitor is not None
         self.assertEqual(("ok", None), (answer.text, visitor.parsed_cookies), "nobody looks for the session of a visitor")
 
         key = self.interface._get_session_key(sid)
