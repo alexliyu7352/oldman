@@ -795,9 +795,8 @@ class SQLAlchemyTableView(BaseTableView):
         for field, descending in ordering:
             query, sql_field = self.resolve_sql_field(query, field, terminal_relationship_local_key=True)
             query = query.order_by(sql_field.desc() if descending else sql_field.asc())
-        # Only for a query of whole model rows. The key of a table that the query does not read would join that table to
-        # every row, and a query of single columns may be grouped or distinct, where the key cannot be ordered by.
-        # A UNION has no column descriptions.
+        # Only for a query of whole model rows.
+        # 查询没有读的表，拿它的主键排序会把那张表和每一行相乘；只取几列的查询可能带分组或去重，不能按主键排；UNION 没有列说明。
         rows = getattr(query, "column_descriptions", None)
         if self.model is None or not rows or rows[0]["expr"] is not self.model or (not ordering and query._order_by_clauses):
             return query
