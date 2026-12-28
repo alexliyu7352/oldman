@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import unittest
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
+from jinja2 import Environment
 from oldman_server import OldmanServer
 
 import oldman.conf as conf
@@ -81,6 +83,19 @@ class LocalizedPathTest(LanguagePathTestCase):
         self.assertEqual("/login", path_in_language("/login", None))
         with patch.object(translation, "use_i18n_path", False):
             self.assertEqual("/login", path_in_language("/login", "zh-CN"))
+
+
+class AlternateAddressTest(LanguagePathTestCase):
+    def test_each_language_of_a_page_has_its_address_in_lower_case(self) -> None:
+        """hreflang takes the code as it is; the address is spelled as every other one the framework hands out."""
+        request = self.get("/items/7", query="q=1")
+        extension = I18nExtension(Environment())
+        with patch.object(extension, "_get_host", AsyncMock(return_value="https://example.test")):
+            links = str(asyncio.run(extension._render_alternate_urls(request)))
+        self.assertEqual(
+            [("en", "/items/7?q=1"), ("zh-Hans", "/zh-hans/items/7?q=1"), ("x-default", "/items/7?q=1")],
+            re.findall(r'hreflang="([^"]+)" href="https://example\.test([^"]+)"', links),
+        )
 
 
 class SignInAddressTest(LanguagePathTestCase):
