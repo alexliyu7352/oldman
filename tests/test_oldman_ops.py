@@ -51,6 +51,34 @@ class EditMarkedBlockTest(unittest.TestCase):
             ini.read_text(),
         )
 
+    def test_everything_outside_the_block_stays_byte_for_byte(self) -> None:
+        notes = self.root / "NOTES.md"
+        notes.write_bytes(b"# Notes\r\n\r\n<!-- >>> tool -->\r\nold\r\n<!-- <<< tool -->\r\n  mine \r\nlast")
+
+        ops.edit_marked_block(notes, "tool", "one\n\ntwo", follow_symlinks=True, comment="<!--", comment_end=" -->")
+
+        self.assertEqual(
+            b"# Notes\r\n\r\n<!-- >>> tool -->\r\none\r\n\r\ntwo\r\n<!-- <<< tool -->\r\n  mine \r\nlast",
+            notes.read_bytes(),
+        )
+
+    def test_damaged_markers_are_refused(self) -> None:
+        """With a marker missing, replacing "up to the end marker" would take the user's own lines with it."""
+        opening, closing = "# >>> A\n", "# <<< A\n"
+        for name, text in {
+            "no end": f"top\n{opening}old\nmine\n",
+            "no start": f"top\nold\n{closing}mine\n",
+            "end first": f"{closing}mine\n{opening}",
+            "twice": f"{opening}a\n{closing}mine\n{opening}b\n{closing}",
+            "start twice": f"{opening}old\nmine\n{opening}a\n{closing}",
+        }.items():
+            with self.subTest(name):
+                conf = self.root / "damaged.conf"
+                conf.write_text(text)
+                with self.assertRaisesRegex(ValueError, "damaged.conf needs one line"):
+                    ops.edit_marked_block(conf, "A", "new", follow_symlinks=False)
+                self.assertEqual(text, conf.read_text())
+
     def test_follow_symlinks_is_the_callers_choice(self) -> None:
         target = self.root / "real.conf"
         target.write_text("")

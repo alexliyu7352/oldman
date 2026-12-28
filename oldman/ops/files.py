@@ -9,9 +9,11 @@ from pathlib import Path
 from oldman.utils.files import atomic_write
 
 
-def _read_text(path: Path) -> str | None:
+def _read_text(path: Path, *, newline: str | None = None) -> str | None:
+    """The file's text, None when there is none; `newline=""` keeps the line endings as they are."""
     try:
-        return path.read_text(encoding="utf-8")
+        with path.open(encoding="utf-8", newline=newline) as file:
+            return file.read()
     except FileNotFoundError:
         return None
 
@@ -30,26 +32,37 @@ def edit_marked_block(
     *,
     follow_symlinks: bool,
     comment: str = "#",
+    comment_end: str = "",
 ) -> bool:
     """Put `content` between `{comment} >>> {marker}` and `{comment} <<< {marker}` lines.
 
     An existing block with that marker is replaced; otherwise the block is appended, and a missing
-    file is created. Running it again with the same content changes nothing. Returns whether the
-    file changed. `follow_symlinks` is passed to `atomic_write`: say whether a symlink at `path`
-    should have its target rewritten or be replaced by a regular file.
+    file is created. Everything outside the block stays as it is, line endings too. Running it again
+    with the same content changes nothing. Returns whether the file changed.
+
+    Raises ValueError, and leaves the file alone, when the marker lines are not one opening and one
+    closing line in that order: what belongs to the block cannot be told then.
+
+    `comment_end` closes the comment of a marker line where the file's syntax needs it: `"<!--"` and
+    `" -->"` in Markdown. `follow_symlinks` is passed to `atomic_write`: say whether a symlink at
+    `path` should have its target rewritten or be replaced by a regular file.
     """
     target = Path(path)
-    before = _read_text(target)
+    before = _read_text(target, newline="")
     existing = before or ""
-    block = f"{comment} >>> {marker}\n{content.rstrip()}\n{comment} <<< {marker}\n"
-    pattern = re.compile(
-        rf"^{re.escape(comment)} >>> {re.escape(marker)}\n.*?^{re.escape(comment)} <<< {re.escape(marker)}(?:\n|\Z)", re.DOTALL | re.MULTILINE
-    )
-    if pattern.search(existing):
-        after = pattern.sub(lambda _match: block, existing, count=1)
-    else:
-        separator = "" if existing.endswith("\n") or not existing else "\n"
+    newline = "\r\n" if "\r\n" in existing else "\n"
+    opening, closing = f"{comment} >>> {marker}{comment_end}", f"{comment} <<< {marker}{comment_end}"
+    block = newline.join((opening, *re.split(r"\r?\n", content.rstrip()), closing, ""))
+    marks = list(re.finditer(rf"^(?:{re.escape(opening)}|{re.escape(closing)})(?:\r?\n|\Z)", existing, re.MULTILINE))
+    if not marks:
+        separator = "" if existing.endswith("\n") or not existing else newline
         after = f"{existing}{separator}{block}"
+    elif [mark.group().rstrip() for mark in marks] == [opening, closing]:
+        after = f"{existing[: marks[0].start()]}{block}{existing[marks[1].end() :]}"
+    else:
+        raise ValueError(
+            f"{target} needs one line {opening!r} and one line {closing!r} after it; it has {len(marks)} such lines. Repair or delete them."
+        )
     return _write_if_changed(target, before, after, follow_symlinks=follow_symlinks)
 
 

@@ -11,7 +11,7 @@ Import with `from oldman.ops import <name>`.
 function · defined in `oldman.ops.files`
 
 ```python
-def edit_marked_block(path: str | os.PathLike[str], marker: str, content: str, *, follow_symlinks: bool, comment: str='#') -> bool
+def edit_marked_block(path: str | os.PathLike[str], marker: str, content: str, *, follow_symlinks: bool, comment: str='#', comment_end: str='') -> bool
 ```
 
 Put `content` between `{comment} >>> {marker}` and `{comment} <<< {marker}` lines.

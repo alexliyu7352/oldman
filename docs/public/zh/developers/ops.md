@@ -42,13 +42,14 @@ class ChangeSshPort(Command):
 
 | 函数 | 行为 |
 | --- | --- |
-| `edit_marked_block(path, marker, content, *, follow_symlinks, comment="#")` | 把 `content` 放进 `# >>> marker` 与 `# <<< marker` 两行之间：已有这个标记的块就替换，没有就追加到末尾，文件不存在就创建 |
+| `edit_marked_block(path, marker, content, *, follow_symlinks, comment="#", comment_end="")` | 把 `content` 放进 `# >>> marker` 与 `# <<< marker` 两行之间：已有这个标记的块就替换，没有就追加到末尾，文件不存在就创建 |
 | `set_directive(path, key, value, *, follow_symlinks, separator=" ", comment="#")` | 让 `key value` 风格的文件（sshd_config、sysctl.conf 等）里这个键取 `value` |
 | `read_directive(path, key, default=None, *, separator=" ", comment="#")` | 取第一条没被注释掉的该键的值；文件不存在或没有这个键时返回 `default` |
 
 - 两个写入函数都通过 `atomic_write` 整体替换文件，读的人只会看到改前或改后的内容；内容没有变化时不写文件，返回 `False`，改了返回 `True`，可以据此决定要不要重载服务。
 - `follow_symlinks` 必须显式传：`True` 改写符号链接指向的文件，`False` 把 `path` 处的链接换成普通文件（与 `atomic_write` 相同）。`/etc` 下由包管理器或 alternatives 维护的链接，要想清楚改的是哪一个。
-- `edit_marked_block` 可以反复执行：同样的内容第二次不改文件；`content` 末尾的空白会被去掉。标记要完整匹配：`OPCACHE` 不会替换 `OPCACHE_EXTRA` 的块。`comment` 换成配置文件自己的注释符，例如 ini 的 `;`。
+- `edit_marked_block` 可以反复执行：同样的内容第二次不改文件；`content` 末尾的空白会被去掉。标记要完整匹配：`OPCACHE` 不会替换 `OPCACHE_EXTRA` 的块。`comment` 换成配置文件自己的注释符，例如 ini 的 `;`；注释要有结尾的格式再传 `comment_end`，例如 Markdown 用 `comment="<!--", comment_end=" -->"`。
+- 块以外的内容逐字节保留，包括 CRLF 换行。标记行必须正好是一行开始、后面一行结束；少了一行、顺序颠倒或重复时抛出 `ValueError`，文件不动，因为这时分不清哪些行是使用者自己的。
 - `set_directive` 把这个键的**每一行**都改成 `key<separator>value`，包括被注释掉的（注释符紧贴键名，如 `#Port 22`）：否则文件里前面的示例行和后面另一条设置可能各说各话。注释符后面有空格的（`# Port numbers below…`）是说明文字，不动。一行都没有时追加到末尾。键名不区分大小写。sshd 的 `Match` 这类条件段里的同名键也会被改，这类文件请用 `edit_marked_block` 或自己处理。
 - `separator` 是写入时键与值之间的内容，例如 sysctl.conf 用 `" = "`；读和匹配时会忽略它两边的空白，所以读 `net.core.somaxconn = 4096` 时传 `"="` 即可。
 
