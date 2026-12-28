@@ -56,7 +56,7 @@ curl http://127.0.0.1:8000/          # {"hello":"world"}
 开始服务时，主进程在 `oldman_server.root` 记一行 INFO：
 
 ```
-oldman-server 0.1.7: hello on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.1.8: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 在终端里运行、又没有打开 debug 时，还会警告正以生产模式运行。 按 Ctrl+C 或向主进程发 SIGTERM 停止服务：不再接受新连接、关闭空闲连接，等在途请求在 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）内结束，之后取消剩下的。
@@ -68,7 +68,7 @@ oldman-server 0.1.7: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 | 参数 | 默认 | 含义 |
 |---|---|---|
 | `host` | `"127.0.0.1"` | 监听的地址，`"0.0.0.0"` 接受所有 IPv4 地址 |
-| `port` | `8000` | 监听的端口 |
+| `port` | `8000` | 监听的端口；`0` 由系统挑一个空闲的，实际地址在 `app.serve_location` |
 | `unix` | `None` | 改为监听这个路径的 unix socket，权限由 `UNIX_SOCKET_MODE` 决定（见[部署](deployment.md)） |
 | `sock` | `None` | 在一个已经绑定、监听的 socket 上接受连接 |
 | `backlog` | `2048` | 监听 socket 的等待队列长度，内核以 `net.core.somaxconn` 为上限 |
@@ -82,7 +82,7 @@ oldman-server 0.1.7: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 | `noisy_exceptions` | `None` | 是否记录通常不记的异常，不传时取设置 `NOISY_EXCEPTIONS` |
 | `single_process` | `False` | 不启动 worker 进程，在当前进程里服务；不能与多个 worker、`fast` 或自动重启同时使用 |
 | `verbosity` | `0` | debug 模式下日志的详细程度，0–2 |
-| `register_sys_signals` | `True` | 是否由服务器处理 SIGINT、SIGTERM；只有单进程运行可以设为 `False` |
+| `register_sys_signals` | `True` | 是否由服务器处理 SIGINT、SIGTERM；只有单进程运行可以设为 `False`，这时服务器不碰这两个信号：程序自己不处理的话，SIGINT 先执行停止的监听器再抛出 `KeyboardInterrupt`，SIGTERM 直接结束进程、不执行停止的监听器 |
 
 参数冲突在启动时抛出 `RuntimeError`：`fast=True` 与 `workers=N` 同时给出，或 `single_process=True` 与多个 worker、`fast`、`auto_reload` 同时给出。
 

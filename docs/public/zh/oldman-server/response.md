@@ -12,7 +12,7 @@ handler 返回一个响应对象（`HTTPResponse` 或它的子类），oldman-se
 | `html(body)` | 200 | `text/html; charset=utf-8` | HTML，`body` 是 str、bytes，或有 `__html__()` / `_repr_html_()` 的对象 |
 | `json(body)` | 200 | `application/json` | 用 orjson 编码的 JSON，见下文 |
 | `raw(body)` | 200 | `application/octet-stream` | 原样发送的 bytes |
-| `redirect(to)` | 302 | `text/html; charset=utf-8` | 重定向，`Location` 是 `to`（相对路径或完整 URL，不安全的字符按 `urllib.parse.quote_plus` 转义，空格变成 `+`） |
+| `redirect(to)` | 302 | `text/html; charset=utf-8` | 重定向，`Location` 是 `to`（相对路径或完整 URL，不能写在 URL 里的字符转义成 `%xx`，空格是 `%20`） |
 | `empty()` | 204 | 无 | 空响应 |
 | `await file(path)` | 200 | 按扩展名猜测 | 文件，见下文 |
 | `await file_stream(path)` | 200 | 按扩展名猜测 | 分块发送的文件，见下文 |
@@ -129,7 +129,7 @@ async def pretty(request: Request):
     return json({"a": 1}, dumps=stdlib_json.dumps, indent=2)
 ```
 
-`json()` 返回 `JSONResponse`。它记着编码前的对象（`raw_body`），在中间件里可以用 `set_body(obj)` 或给 `raw_body` 赋值换掉它，或按根对象的类型用 `update()`（对象）、`append()`、`extend()`（数组）与 `pop()` 修改，响应体随之重新编码。不要直接修改 `raw_body` 里的对象：那样响应体不会更新。
+`json()` 返回 `JSONResponse`。它记着编码前的对象（`raw_body`），在中间件里可以用 `set_body(obj)`（其余关键字参数传给编码函数，如 orjson 的 `option=`）或给 `raw_body` 赋值换掉它，或按根对象的类型用 `update()`（对象）、`append()`、`extend()`（数组）与 `pop()` 修改，响应体随之重新编码。不要直接修改 `raw_body` 里的对象：那样响应体不会更新。
 
 ```python
 from oldman_server import OldmanServer, Request, json
@@ -180,7 +180,7 @@ async def report(request: Request):
 
 在原生主机上，文件的 stat 与读取由原生主机的文件线程完成（在 shard 可用的 CPU 上，读盘时不阻塞 shard）。128 KiB 以上的文件，内容不读进 Python：handler 里只打开文件（打不开时照样在 handler 里抛出），送出响应时由原生主机从文件读出、直接写入连接。这时响应中间件看到的 `response.body` 是 `None`；中间件设了别的 body，就送出那个 body。`Content-Length` 是打开时的文件大小，之后文件变短的话，连接在已送出的数据之后关闭。这种响应不受 `NATIVE_MAX_RESPONSE_SIZE` 限制。更小的文件读进 `response.body`，这样更省。
 
-`await file_stream(path)`（`from oldman_server.response import file_stream`）分块发送文件，不带 `Content-Length`、用 chunked 编码，适合大文件或要给客户端尽早开始接收的场合；`chunk_size=` 是每块的字节数（默认 4096），`mime_type=`、`filename=`、`headers=` 同 `file()`，猜不出类型时为 `text/plain`。在原生主机上文件由文件线程读出、shard 直接写入连接，分块大小不变。它返回的是 `ResponseStream`（`from oldman_server.response import ResponseStream`）：响应中间件可以改它的状态与响应头；它的 `body` 是 None（内容在送出时才从文件读出），`processed_headers` 是它将要送出的响应头。
+`await file_stream(path)`（`from oldman_server.response import file_stream`）分块发送文件，不带 `Content-Length`、用 chunked 编码，适合大文件或要给客户端尽早开始接收的场合；`chunk_size=` 是每块的字节数（默认 4096），`mime_type=`、`filename=`、`headers=` 同 `file()`，Content-Type 的规则也同 `file()`。在原生主机上文件由文件线程读出、shard 直接写入连接，分块大小不变。它返回的是 `ResponseStream`（`from oldman_server.response import ResponseStream`）：响应中间件可以改它的状态与响应头；它的 `body` 是 None（内容在送出时才从文件读出），`processed_headers` 是它将要送出的响应头。
 
 ```python
 import tempfile
@@ -268,7 +268,7 @@ async def relay(request: Request):
 | `secure` | `True` | 只经 HTTPS 发送（浏览器对 `localhost` 的 HTTP 也照常发送） |
 | `httponly` | `False` | 不让页面脚本读取 |
 | `samesite` | `"Lax"` | `"Lax"`、`"Strict"` 或 `"None"`，`None` 表示不写这一项 |
-| `max_age` / `expires` | `None` | 存活秒数 / 过期时间（`datetime`），都不给时是会话 Cookie |
+| `max_age` / `expires` | `None` | 存活秒数 / 过期时间（`datetime`，带时区的换算成 UTC，不带时区的当作 UTC），都不给时是会话 Cookie |
 | `partitioned` | `False` | 分区 Cookie，要同时设 `host_prefix=True` |
 | `host_prefix` / `secure_prefix` | `False` | 给名字加上 `__Host-` / `__Secure-` 前缀；`__Host-` 要求 `path="/"`、不给 `domain`、`secure=True` |
 | `comment` | `None` | 注释 |
