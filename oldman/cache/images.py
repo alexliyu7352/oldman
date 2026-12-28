@@ -1,4 +1,5 @@
-"""
+"""Keep images you downloaded in a storage, as the original and a WebP copy under their address, until they expire.
+
 @author:alex
 @date:2025/8/10
 @time:04:15
@@ -55,7 +56,7 @@ class ImageCache:
         return await redis_client.using(self.redis_alias).async_get_conn()
 
     def get_cache_keys(self, url: str) -> dict[str, str]:
-        """生成不同格式的缓存key"""
+        """Return the name each stored format of this address has in the storage."""
         base_key = hashlib.md5(url.encode()).hexdigest()
         return {fmt: f"{self.cache_prefix}/{base_key}_{fmt}{extension}" for fmt, extension in self.cache_formats.items()}
 
@@ -418,3 +419,6 @@ class ImageCache:
                 self._unlink_at(cache_descriptor, basename)
         finally:
             os.close(cache_descriptor)
+
+
+__all__ = ("ImageCache",)

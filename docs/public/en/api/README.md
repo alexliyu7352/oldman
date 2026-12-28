@@ -13,7 +13,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.apps.admin`](oldman.apps.admin.md) | 17 | Built-in Admin application. |
 | [`oldman.apps.roles`](oldman.apps.roles.md) | 21 | Roles: named sets of permissions that users hold. |
 | [`oldman.auth`](oldman.auth.md) | 73 | Framework authentication models and identity services. |
-| [`oldman.cache`](oldman.cache.md) | 15 | Native cache contracts. |
+| [`oldman.cache`](oldman.cache.md) | 16 | Native cache contracts. |
 | [`oldman.cache.backends`](oldman.cache.backends.md) | 5 | The in-memory and Redis caches that `oldman.cache` offers; import them from there. |
 | [`oldman.cli`](oldman.cli.md) | 35 | Lazy public entry point for the Oldman command line. |
 | [`oldman.cli.tui`](oldman.cli.tui.md) | 25 | Terminal interaction for Oldman commands and ops tools. |

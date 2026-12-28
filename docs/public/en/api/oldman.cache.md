@@ -156,6 +156,35 @@ value · defined in `oldman.cache.base`
 SENTINEL = object()
 ```
 
+## Module `oldman.cache.images`
+
+Keep images you downloaded in a storage, as the original and a WebP copy under their address, until they expire.
+
+Import with `from oldman.cache.images import <name>`.
+
+### `ImageCache`
+
+class · defined in `oldman.cache.images`
+
+```python
+class ImageCache
+```
+
+Coordinate image files with expiry metadata stored in async Redis.
+
+Constructor:
+
+```python
+ImageCache(storage: Storage | None=None) -> None
+```
+
+Members:
+
+- `def get_cache_keys(url: str) -> dict[str, str]` — Return the name each stored format of this address has in the storage.
+- `async def get_cached_image(url: str) -> dict[str, str] | None` — Return existing non-expired image formats and extend their expiry.
+- `async def cache_image(url: str, image_content: bytes) -> dict[str, str]` — Cache original and WebP files without blocking the event-loop thread.
+- `def resize_image(src_image: Image.Image, need_width: int, need_height: int) -> Image.Image | None` — Resize proportionally and pad when dimensions differ materially.
+
 ## Module `oldman.cache.utils`
 
 High-level asynchronous Cache helpers and server response caching.
