@@ -85,6 +85,7 @@ Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每
 | `submit_label`, `cancel_url`, `cancel_label` | 提交及取消按钮 |
 | `component_name` | `"form"`；None 不声明前端 Form，适合原生浏览器提交 |
 | `validate` | False；True 启用前端校验增强，后端仍必须校验 |
+| `warn_unsaved` | False；True 时有没保存的内容就离开页面，浏览器会先问一声 |
 | `feedback_target`, `form_class`, `extra_buttons` | 明确反馈目标、容器类和附加按钮 HTML |
 
 `FormField` 渲染为一个 fieldset：图例是字段标签，子表单的字段按子表单自己的 `layout`（或 `field_layout`）排列——`FieldGroup`、`Row`、宽度与顶层表单一样生效，layout 里没列出的字段不渲染，子表单的隐藏字段一并输出——各带自己的错误框；子表单不能用 `FormStep`，渲染时报错（多步骤只用于整张表单）；关于整个子表单的消息（子表单 `clean()`、外层 `clean_<name>()`、`add_error()`）显示在图例下方、子字段之前。`FieldList` 同样是一个 fieldset，逐条渲染现有条目，条目是 `FormField` 时每条又是一个子表单的 fieldset；它不带增删按钮，需要在浏览器里增删的标量列表用 `JSONListField`。错误框的 `data-om-error-for` 是 HTML 输入名（如 `address-city`、`stops-1`），与 `to_api_response()` 的键一致，JSON 模式下前端按它把消息放回原处。外观由字段渲染器的 `container_class`、`container_title_class`、`list_entry_class` 和模板 `container_field.html` 决定，字段的 `render_kw` 放在 fieldset 上。给 `FormField`/`FieldList` 指定了 widget（`widget=...`，或子类自己的 `widget`）时，按这个 widget 渲染，和普通字段一样带标签、帮助和关于它整体的错误框，子字段的错误由 widget 自己决定怎么显示。嵌套表单里 `SlugField` 的 `source_field` 指同一子表单里的字段。
@@ -108,6 +109,8 @@ Python `form.errors` 保留完整错误列表；HTML 和 `to_api_response()` 每
 `render_field(field_or_name)` 渲染字段的 label、控件、帮助和错误；`render_actions()` 渲染操作区。自定义整张表单模板时保留字段真实 name、错误定位、顶部 message 和 CSRF 字段。多实例表单用不同 prefix，避免 id/name 冲突。
 
 生成的 `<form>` 带 `novalidate`，前端组件按 `validate=True` 用浏览器约束 API 展示字段错误。字段插件和客户端验证不是保存安全边界；绕过浏览器发送无效输入仍必须失败。
+
+`warn_unsaved=True`（自己写 `<form>` 时是属性 `data-om-form-warn-unsaved`）适合内容多、填起来费时的表单：使用者改过内容又没保存时，关闭或刷新页面、点取消按钮或会换掉这张表单的链接（包括 dashboard 侧栏），浏览器会先问要不要离开。文字由浏览器决定，不能自定义。改了又改回原样不会问；保存成功后也不会问，直到内容再次改变。`form_mode="json"` 时，等待保存期间又改的内容还没有保存，照样会问；html 模式的响应会重新渲染表单，期间改的内容会被盖掉。点取消按钮后选择离开，到的是 `cancel_url` 本身，列表原来的筛选和页码不保留。以下情况不会问：在 dashboard 里按浏览器的返回键或前进键、脚本调用 `Turbo.visit()`、提交同一区域里的另一张表单、关闭装着表单的弹窗（内容还留在弹窗里，之后离开页面时才会问）。询问由 Form 组件负责，`component_name=None` 时没有作用。
 
 Demo 的 [views/forms.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/examples/views/forms.py) 在 `_form_card()` 中传递 mode，[page.html](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/templates/pages/examples/forms/page.html) 调用 `form.render()`，POST 再使用相同 prefix 绑定。两张表单的 `html` / `json` prefix 不能在提交时丢掉，否则字段名对不上。
 

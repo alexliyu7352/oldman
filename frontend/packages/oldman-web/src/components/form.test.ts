@@ -434,6 +434,188 @@ describe("Form", () => {
     expect(shown.mock.calls).toEqual([[true]]);
   });
 
+  it("asks before leaving only while a form that wants it holds unsaved values", async () => {
+    const http = createHttp();
+    vi.mocked(http.postForm).mockResolvedValue({
+      data: { error_code: 0, message: "", data: {}, errors: {}, actions: [] },
+      status: 200
+    });
+    const { component, form } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-mode="json" data-om-form-warn-unsaved>'
+      + '<input type="hidden" name="csrfmiddlewaretoken" value="one"><input name="title" value="old"></form>',
+      http
+    );
+    const title = form.querySelector<HTMLInputElement>("[name='title']")!;
+    touch(title);
+    expect(asksBeforeLeaving()).toBe(false);
+
+    form.querySelector<HTMLInputElement>("[name='csrfmiddlewaretoken']")!.value = "two";
+    expect(asksBeforeLeaving()).toBe(false);
+    title.value = "new";
+    expect(asksBeforeLeaving()).toBe(true);
+    title.value = "old";
+    expect(asksBeforeLeaving()).toBe(false);
+
+    title.value = "new";
+    await component.submitForm(form);
+    expect(asksBeforeLeaving()).toBe(false);
+    title.value = "newer";
+    expect(asksBeforeLeaving()).toBe(true);
+    form.remove();
+    expect(asksBeforeLeaving()).toBe(false);
+  });
+
+  it("counts a form as saved before the answer's actions leave the page, and not when it was refused", async () => {
+    const http = createHttp();
+    const { component, form, page } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-mode="json" data-om-form-warn-unsaved>'
+      + '<input name="title" value="old"></form>',
+      http
+    );
+    const asked: boolean[] = [];
+    vi.spyOn(page, "handleResponseAction").mockImplementation(async () => {
+      asked.push(asksBeforeLeaving());
+      return true;
+    });
+    const title = form.querySelector<HTMLInputElement>("[name='title']")!;
+    touch(title);
+    title.value = "new";
+
+    const answer = (errorCode: number) => ({
+      data: { error_code: errorCode, message: "", data: {}, errors: {}, actions: [{ action: "leave" }] },
+      status: 200
+    });
+    vi.mocked(http.postForm).mockResolvedValueOnce(answer(1100)).mockResolvedValueOnce(answer(0));
+    await component.submitForm(form);
+    await component.submitForm(form);
+
+    expect(asked).toEqual([true, false]);
+  });
+
+  it("does not take what is typed after sending for saved, while waiting or while the answer's actions run", async () => {
+    const http = createHttp();
+    const { component, form, page } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-mode="json" data-om-form-warn-unsaved>'
+      + '<input type="hidden" name="version" value="1"><input name="title" value="old"></form>',
+      http
+    );
+    const title = form.querySelector<HTMLInputElement>("[name='title']")!;
+    const version = form.querySelector<HTMLInputElement>("[name='version']")!;
+    const type = (text: string) => {
+      touch(title);
+      title.value = text;
+    };
+    const answer = { data: { error_code: 0, message: "", data: {}, errors: {}, actions: [{ action: "version" }] }, status: 200 };
+    let typed = { waiting: "", acting: "" };
+    vi.mocked(http.postForm).mockImplementation(async () => {
+      if (typed.waiting) type(typed.waiting);
+      return answer;
+    });
+    vi.spyOn(page, "handleResponseAction").mockImplementation(async () => {
+      version.value += "1";
+      if (typed.acting) type(typed.acting);
+      return true;
+    });
+
+    type("sent");
+    await component.submitForm(form);
+    expect(asksBeforeLeaving()).toBe(false);
+
+    typed = { waiting: "sent and more", acting: "" };
+    await component.submitForm(form);
+    expect(asksBeforeLeaving()).toBe(true);
+
+    typed = { waiting: "", acting: "and more again" };
+    await component.submitForm(form);
+    expect(asksBeforeLeaving()).toBe(true);
+  });
+
+  it("takes what an html answer renders into the form for saved", async () => {
+    const http = createHttp();
+    vi.mocked(http.postForm).mockResolvedValue({
+      data: '<form data-om-component="form" data-om-form><input name="title" value="stored"></form>',
+      status: 200
+    });
+    const { component, form } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-warn-unsaved><input name="title" value="old"></form>',
+      http
+    );
+    const title = form.querySelector<HTMLInputElement>("[name='title']")!;
+    touch(title);
+    title.value = " stored ";
+
+    await component.submitForm(form);
+
+    expect(form.querySelector<HTMLInputElement>("[name='title']")!.value).toBe("stored");
+    expect(asksBeforeLeaving()).toBe(false);
+  });
+
+  it("does not take an upload field without a file for a change", async () => {
+    const { form } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-warn-unsaved><input name="title"><input type="file" name="logo"></form>'
+    );
+    touch(form.querySelector<HTMLInputElement>("[name='title']")!);
+    // The empty file such a field yields is dated at the moment it is read.
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+
+    expect(asksBeforeLeaving()).toBe(false);
+  });
+
+  it("does not ask for a form without the attribute", async () => {
+    const { form } = await mountForm('<form data-om-component="form" data-om-form><input name="title" value="old"></form>');
+    const title = form.querySelector<HTMLInputElement>("[name='title']")!;
+    touch(title);
+    title.value = "new";
+
+    expect(asksBeforeLeaving()).toBe(false);
+    expect(turboFollows(document.body.appendChild(document.createElement("a")))).toBe(true);
+  });
+
+  it("hands a link that replaces the form to the browser, and no other link", async () => {
+    const { form } = await mountForm(
+      '<turbo-frame id="menu" target="main"><a id="menu-link"></a><a id="menu-own" data-turbo-frame="_self"></a></turbo-frame>'
+      + '<turbo-frame id="main"><form data-om-component="form" data-om-form data-om-form-warn-unsaved>'
+      + '<input name="title" value="old"></form><a id="inside"></a>'
+      + '<turbo-frame id="side"><a id="side-link"></a><a id="side-top" data-turbo-frame="_top"></a></turbo-frame></turbo-frame>'
+    );
+    const links = ["menu-link", "menu-own", "inside", "side-link", "side-top"];
+    const followed = () => links.filter((id) => turboFollows(document.getElementById(id)!));
+    const title = form.querySelector<HTMLInputElement>("[name='title']")!;
+    touch(title);
+    expect(followed()).toEqual(links);
+
+    title.value = "new";
+    expect(followed()).toEqual(["menu-own", "side-link"]);
+
+    // Turbo listens to the same event, and to the click: neither may reach it.
+    const turbo = vi.fn();
+    document.addEventListener("turbo:click", turbo);
+    turboFollows(document.getElementById("inside")!);
+    expect(turbo).not.toHaveBeenCalled();
+    turboFollows(document.getElementById("side-link")!);
+    expect(turbo).toHaveBeenCalledTimes(1);
+    document.removeEventListener("turbo:click", turbo);
+  });
+
+  it("hands the Cancel link to the browser while there is something to ask about", async () => {
+    const { form } = await mountForm(
+      '<form data-om-component="form" data-om-form data-om-form-warn-unsaved><input name="title" value="old">'
+      + '<a href="#list" data-om-history-back data-om-history-fallback="#list">Cancel</a></form>'
+    );
+    const back = vi.fn((event: Event) => event.preventDefault());
+    form.addEventListener("click", back);
+    const title = form.querySelector<HTMLInputElement>("[name='title']")!;
+    const cancel = form.querySelector<HTMLAnchorElement>("a")!;
+    touch(title);
+    cancel.click();
+    expect(back).toHaveBeenCalledTimes(1);
+
+    title.value = "new";
+    expect(cancel.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(true);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
   it("uses native constraint validation before sending a request", async () => {
     const http = createHttp();
     const { form } = await mountForm(
@@ -472,6 +654,21 @@ async function mountForm(markup: string, http = createHttp()) {
   const componentRoot = form.closest<HTMLElement>("[data-om-component='form']")!;
   const component = page.components.get<Form>(componentRoot)!;
   return { component, form, http, page };
+}
+
+/** The visitor's first key in a field, before it changes anything. */
+function touch(field: HTMLElement): void {
+  field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
+}
+
+/** Whether the browser would ask, were the page left now. */
+function asksBeforeLeaving(): boolean {
+  return !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+}
+
+/** Whether Turbo would follow a click on the link itself. */
+function turboFollows(link: HTMLElement): boolean {
+  return link.dispatchEvent(new CustomEvent("turbo:click", { bubbles: true, cancelable: true }));
 }
 
 function createHttp(): HttpClient {

@@ -530,8 +530,10 @@ class BackendFormComponentTest(unittest.TestCase):
         self.assertIn('data-om-feedback-target="#profile-feedback"', html)
         self.assertNotIn("data-om-form-mode", html)
         self.assertNotIn("data-om-form-replace-target", html)
+        self.assertNotIn("data-om-form-warn-unsaved", html)
 
-        json_html = str(asyncio.run(AsyncProfileForm().render(form_mode="json")))
+        json_html = str(asyncio.run(AsyncProfileForm().render(form_mode="json", warn_unsaved=True)))
+        self.assertIn("data-om-form-warn-unsaved", json_html)
         self.assertIn('data-om-form-mode="json"', json_html)
 
     def test_render_choice_groups_with_control_specific_markup(self) -> None:

@@ -9,6 +9,7 @@ import { Component } from "../core/component/component";
 import { isCanceledError } from "../core/services/abort";
 import { getOldmanContext } from "../core/runtime/context";
 import { bindPasswordVisibility } from "./form-password-visibility";
+import { UnsavedChanges } from "./form-unsaved";
 
 const FORM_SELECTOR = "[data-om-form]";
 const FORM_MESSAGE_SELECTOR = "[data-om-form-message]";
@@ -41,6 +42,7 @@ export interface FormSubmitErrorDetail<TForm extends Form = Form> {
 export class Form extends Component {
   static readonly componentName: string = "form";
   private readonly submittingForms = new WeakSet<HTMLFormElement>();
+  private unsavedChanges: UnsavedChanges | null = null;
 
   override async mount(): Promise<void> {
     if (!this.page || this.manager !== this.page.components) {
@@ -48,6 +50,7 @@ export class Form extends Component {
     }
 
     bindPasswordVisibility(this);
+    this.unsavedChanges = new UnsavedChanges(this);
     this.on("submit", FORM_SELECTOR, (event, matchedElement) => {
       event.preventDefault();
       const form = matchedElement instanceof HTMLFormElement ? matchedElement : null;
@@ -75,6 +78,7 @@ export class Form extends Component {
     this.setStatus("loading", this.i18n.t("Saving..."), form);
 
     try {
+      const sent = this.unsavedChanges?.send(form);
       let response: DefaultApiFormResponse;
       try {
         response = await this.submitByMode(form, submitter, controller.signal);
@@ -96,6 +100,9 @@ export class Form extends Component {
       this.clearFormResponse(form);
       this.renderMessage(form, response);
       this.showFormErrors(response.errors, form);
+      const success = response.error_code === 0 && Object.keys(response.errors).length === 0;
+      // Before the actions: one of them may leave the page.
+      if (success) this.unsavedChanges?.markSaved(form, sent);
 
       try {
         await page.responseActions.run(response, form, controller.signal);
@@ -106,9 +113,10 @@ export class Form extends Component {
       }
 
       if (!form.isConnected) return;
-      const success = response.error_code === 0 && Object.keys(response.errors).length === 0;
       this.setStatus(success ? "success" : "error", "", form);
       if (success) {
+        // Again: the answer may have put other values into the form.
+        this.unsavedChanges?.markSaved(form, sent);
         this.emit<FormSubmitSuccessDetail>("om:form:success", {
           component: this,
           form,

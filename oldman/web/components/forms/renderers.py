@@ -199,6 +199,7 @@ class FormRenderer:
             "data-om-target": target,
             "data-om-swap": swap,
             "data-om-form-validate": True if validate or has_steps else None,
+            "data-om-form-warn-unsaved": True if kwargs.get("warn_unsaved") else None,
             "data-om-feedback-target": feedback_target,
             "novalidate": True,
         }

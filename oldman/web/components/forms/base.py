@@ -182,10 +182,11 @@ class Form(CoreForm):
         component_name: str | None = "form",
         validate: bool = False,
         feedback_target: str | None = None,
+        warn_unsaved: bool = False,
     ) -> Markup:
         """Render complete form HTML.
 
-        渲染完整表单 HTML。
+        渲染完整表单 HTML。``warn_unsaved=True`` 时，有没保存的内容就离开页面，浏览器会先问一声。
         """
         return await self.get_renderer().render(
             action=action,
@@ -201,6 +202,7 @@ class Form(CoreForm):
             component_name=component_name,
             validate=validate,
             feedback_target=feedback_target,
+            warn_unsaved=warn_unsaved,
         )
 
     def get_renderer(self) -> FormRenderer:
