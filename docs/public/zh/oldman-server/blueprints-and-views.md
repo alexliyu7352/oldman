@@ -248,6 +248,7 @@ app.add_route(ItemView.as_view(), "/items/<item_id:int>")
 - 路径参数按名字传给方法，与函数 handler 相同。
 - 路由名默认是类名：`app.url_for("ItemView", item_id=3)` 是 `/items/3`。
 - 每个请求新建一个视图实例。
+- 方法要边收边处理请求体时，给它加上 `@stream`（`from oldman_server.views import stream`），用法同路由的 `stream=True`（见[请求](request.md)）；只对加了它的方法有效，其他方法照常先收完请求体。
 
 ### before_dispatch
 

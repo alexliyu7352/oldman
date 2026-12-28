@@ -369,7 +369,7 @@ app.static("/downloads", BASE / "downloads", name="downloads", use_content_range
 
 ### 自定义目录的回答
 
-`directory_handler=` 接收一个 `DirectoryHandler`（`from oldman_server.handlers.directory import DirectoryHandler`）或它的子类实例，用来改变请求目录时的行为；这时 `index` 写在 `DirectoryHandler(uri, directory, index=...)` 里，与 `app.static()` 的 `index` 同时给出会抛 `ValueError`；`index` 文件经符号链接指到目录之外时默认不送，要允许就在这里另外设 `follow_external_symlink_files=True` 或 `follow_external_symlink_dirs=True`。请求的路径是目录时，静态路由调用它的 `handle(request, path)`，返回的响应就是回答；要让目录得到别的回答（例如 403），覆写 `handle`。
+`directory_handler=` 接收一个 `DirectoryHandler`（`from oldman_server.handlers.directory import DirectoryHandler`）或它的子类实例，用来改变请求目录时的行为；这时 `index` 写在 `DirectoryHandler(uri, directory, index=...)` 里，与 `app.static()` 的 `index` 同时给出会抛 `ValueError`；`index` 文件经符号链接指到目录之外时默认不送，要允许就在这里也设 `follow_external_symlink_files=True`（`index` 文件自己是链接）或 `follow_external_symlink_dirs=True`（它所在的目录是链接，`app.static()` 也要设）。请求的路径是目录时，静态路由调用它的 `handle(request, path)`，返回的响应就是回答；要让目录得到别的回答（例如 403），覆写 `handle`。
 
 ## 固定的跳转
 

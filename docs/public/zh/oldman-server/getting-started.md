@@ -90,7 +90,7 @@ oldman-server 0.1.8: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 
 运行方式决定进程的数量：
 
-- **单进程**。Linux 上由原生主机服务、`workers=1` 且没有 `fast`、`dev`、`auto_reload` 时（`app.run()` 的默认情况），由当前进程直接服务：一个 Python 线程，加上原生主机的 shard 线程（见[原生主机](native-host.md)）。没有 worker manager，所以没有 `app.m` 与 `app.manager`；`main_process_start`、`main_process_ready`、`main_process_stop` 这些主进程的监听器照常执行。`single_process=True` 也是这种方式。
+- **单进程**。Linux 上由原生主机服务、`workers=1` 且没有 `fast`、`dev`、`auto_reload` 时（`app.run()` 的默认情况），由当前进程直接服务：一个 Python 线程，加上原生主机的 shard 线程（见[原生主机](native-host.md)）。没有 worker manager，所以没有 `app.m` 与 `app.manager`；`main_process_start`、`main_process_ready`、`main_process_stop` 这些主进程的监听器照常执行。`single_process=True` 也是这种方式，但不执行主进程的监听器。
 - **worker 进程**。`workers > 1`、`fast`、`dev`、`auto_reload`，以及 asyncio 服务器的运行（`workers=1` 时也是），由主进程里的 worker manager 启动并管理 worker 进程。主进程只绑定监听 socket、执行主进程的监听器，请求由各个 worker 服务；由原生主机服务时，每个 worker 进程各自运行原生主机，占自己的一组 CPU。
 
 worker 进程用 `spawn` 方式启动：每个 worker 重新导入启动它的模块，再按应用名取回应用对象。因此：

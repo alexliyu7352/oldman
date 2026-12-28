@@ -237,7 +237,7 @@ async def products(request):
 | `reload_process_start`、`reload_process_stop` | 自动重载进程 | 只在开启 `auto_reload`（或 `dev`）时，重载进程启动与停止时 |
 | `before_reload_trigger`、`after_reload_trigger` | 自动重载进程 | 发现文件改动、重启服务进程之前与之后；`after_reload_trigger` 的监听器多收到一个关键字参数 `changed`，即改动的文件 |
 
-单进程运行时，这个进程既是主进程也是唯一的服务进程，两组监听器都在它里面执行，顺序是 `main_process_start`、`main_process_ready`、`before_server_start`、`after_server_start`、`before_server_stop`、`after_server_stop`、`main_process_stop`。多 worker 时，`before_server_start` 等四个事件在每个 worker 进程里各执行一次，worker 重启时也再执行一次。
+单进程运行时，这个进程既是主进程也是唯一的服务进程，两组监听器都在它里面执行，顺序是 `main_process_start`、`main_process_ready`、`before_server_start`、`after_server_start`、`before_server_stop`、`after_server_stop`、`main_process_stop`；写了 `single_process=True` 时没有 `main_process_*` 这三个。多 worker 时，`before_server_start` 等四个事件在每个 worker 进程里各执行一次，worker 重启时也再执行一次。
 
 主进程的监听器不在服务请求的事件循环上执行。给请求用的连接池、客户端这类与事件循环绑定的资源，在 `before_server_start` 里建立，在 `after_server_stop` 里关闭：
 

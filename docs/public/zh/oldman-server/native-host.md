@@ -25,7 +25,7 @@ app = OldmanServer("app")
 app.config.NATIVE_SERVER = False        # 或环境变量 OLDMAN_SERVER_NATIVE_SERVER=false
 ```
 
-`app.run()`、`app.create_server()` 和测试客户端 `app.test_client` 都经原生主机服务，`main_process_*` 监听器照常触发。 `app.create_server()` 创建后立即开始服务，它的 `asyncio_server_kwargs`（如 `start_serving=False`）只对 asyncio 服务器有效。
+`app.run()`、`app.create_server()` 和测试客户端 `app.test_client` 都经原生主机服务。`main_process_*` 监听器只在 `app.run()` 时触发，另外两种没有主进程，登记过就记一条警告。`app.create_server()` 创建后立即开始服务，它的 `asyncio_server_kwargs`（如 `start_serving=False`）只对 asyncio 服务器有效。
 
 以下情况由 asyncio 服务器服务，并记一条警告，两者都照常服务：
 
