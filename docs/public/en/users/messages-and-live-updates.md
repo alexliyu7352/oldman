@@ -38,8 +38,8 @@ In the generator, select temporary and toast/modal. Temporary with “Notificati
 
 Server bandwidth, task status, and chart values use ordinary `MsgspecModel` events delivered to pages through SSE. Page updates DOM/charts by business fields without creating Notification objects. Independent background processes use `SSEPublisher`; simple data computed within the current request uses `stream.send()` directly.
 
-Start with [the minimal SSE example](../developers/sse.md#direct-output-from-the-current-request). To update Tables, use the [Realtime page guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md). Table already outputs stable primary keys and column names. Changing one number does not require refreshing the entire table or adding a separate SSE Table component.
+Start with [the minimal SSE example](../developers/sse.md#direct-output-from-the-current-request). To update Tables, use the [Realtime page guide](../agents/realtime.md). Table already outputs stable primary keys and column names. Changing one number does not require refreshing the entire table or adding a separate SSE Table component.
 
 SSE provides best-effort delivery; fetch the current snapshot on reconnection. Do not use it to deliver the only copy of an important business result. Multiple identical connections or one EventSource per row add unnecessary overhead.
 
-<!-- source: zh/users/messages-and-live-updates.md @ 60ab2b58 -->
+<!-- source: zh/users/messages-and-live-updates.md @ 13d836f0 -->

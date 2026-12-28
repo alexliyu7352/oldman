@@ -2,7 +2,7 @@
 
 `oldman.contrib.http.MultiHttpClient` lets Python services make outbound requests to other HTTP services. It is not the server's handling of inbound requests, and it does not interpret browser DefaultApiResponse.actions. Business code chooses a backend but consumes the common HttpResponse/HttpStreamResponse interfaces.
 
-Agents: before writing code, read the [caching and networking guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/cache-and-network.md) (`docs/public/zh/agents/cache-and-network.md`). It says which interface the task needs, how to wire it and what counts as done.
+Agents: before writing code, read the [caching and networking guide](../agents/cache-and-network.md). It says which interface the task needs, how to wire it and what counts as done.
 
 ## Actual use in the demo
 
@@ -238,4 +238,4 @@ aiohttp uses its own runtime jar and writes back to the supplied standard-librar
 
 BaseHttpClient defines the common init_client/reset_client/close_client/request/stream interfaces. Concrete backend constructors receive MultiHttpClient. The factory recognizes only three ClientType values; it has no configuration-path plugin registration interface for arbitrary backends. Prefer composing existing clients for application extensions rather than copying Cookie, streaming, or retry implementations.
 
-<!-- source: zh/developers/http-client.md @ f3ecc21a -->
+<!-- source: zh/developers/http-client.md @ 13d836f0 -->

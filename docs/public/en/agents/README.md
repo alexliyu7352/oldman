@@ -15,12 +15,12 @@ This directory helps agents develop applications with the current Oldman without
 | Add existing UI or field enhancements | [Dashboard UI and interactive components](../users/components.md) and the [Forms, fields, and remote choices](../developers/forms.md): reuse the current loader/Widget |
 | Build application styles, icons, and translations | [Frontend assets, styles, icons, and translation](../developers/assets.md): install and build in the application project, without copying framework release artifacts |
 | Modify models, prepare fixtures, or integrate files | [Data and files guide](data-and-files.md): check migration scope, transactions, and the file lifecycle |
-| Cache data, request upstream services, or use Redis/NATS | [Cache, HTTP (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/cache-and-network.md): choose existing clients, configure isolation, and manage connections and failures |
-| Integrate events/RPC between services | [Let running services communicate with each other](../users/service-communication.md) and [Wiring checklist (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/cache-and-network.md#nats按真实-demo-接线): follow the receiving App, shared messages, configuration, and actual processes |
+| Cache data, request upstream services, or use Redis/NATS | [Cache, HTTP](cache-and-network.md): choose existing clients, configure isolation, and manage connections and failures |
+| Integrate events/RPC between services | [Let running services communicate with each other](../users/service-communication.md) and [Wiring checklist](cache-and-network.md#nats-between-services): follow the receiving App, shared messages, configuration, and actual processes |
 | Execute background work or external programs | [Background work guide](background-work.md): choose interfaces by process lifetime, and verify results and shutdown |
-| Hand asynchronous work to a durable queue or schedule it | [Taskiq wiring (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/distributed-tasks.md): follow the demo's configuration, tasks, services, permissions, and actual execution |
-| Update Tables with SSE or integrate notifications | [Realtime guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md): reuse stable DOM, request permissions, user connections, and persistent notification APIs |
-| Integrate an admin site or extend ModelAdmin | [Admin guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/admin.md): distinguish App registration, model administration, and route installation |
+| Hand asynchronous work to a durable queue or schedule it | [Taskiq wiring](distributed-tasks.md): follow the demo's configuration, tasks, services, permissions, and actual execution |
+| Update Tables with SSE or integrate notifications | [Realtime guide](realtime.md): reuse stable DOM, request permissions, user connections, and persistent notification APIs |
+| Integrate an admin site or extend ModelAdmin | [Admin guide](admin.md): distinguish App registration, model administration, and route installation |
 | Offer tools, resources, and prompts to AI agents over MCP | [MCP guide](mcp.md): turn the endpoint on in an existing Web service, decide who may call it, and verify with real requests |
 | Prepare application deployment | [Deployment and operation](../users/deployment.md) and [Security boundaries and rate limiting](../developers/security.md): check actual dependencies, permissions, and cleanup responsibilities |
 | Maintain the framework and verify release artifacts | [Source development, verification, and releases](../developers/maintenance.md) and [Test isolation requirements](../developers/testing.md): keep these separate from application development tasks |
@@ -87,4 +87,4 @@ Actual choices for the user include the service's purpose, whether access is pub
 
 These rules do not authorize deleting user data, resetting the workspace, or starting sub-agents. Changes in the framework repository must also follow that repository's contribution rules.
 
-<!-- source: zh/agents/README.md @ 74c282ee -->
+<!-- source: zh/agents/README.md @ 13d836f0 -->

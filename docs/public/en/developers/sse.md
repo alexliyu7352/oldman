@@ -2,7 +2,7 @@
 
 SSE is a one-way connection for browsers to receive server events, not a reliable message queue or notification business layer. `oldman.web.sse` supports both data generated directly by the current request and data published through Redis by other processes. Ordinary notifications are only one consumer.
 
-Agents: before writing code, read the [real-time page guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md) (`docs/public/zh/agents/realtime.md`). It says which interface the task needs, how to wire it and what counts as done.
+Agents: before writing code, read the [real-time page guide](../agents/realtime.md). It says which interface the task needs, how to wire it and what counts as done.
 
 ## Direct output from the current request
 
@@ -24,7 +24,7 @@ async def example_realtime_table_events(request: Request, stream: SSEStream) -> 
         await asyncio.sleep(1)
 ```
 
-`services._realtime_payload()` returns the demo's own `_RealtimeTablePayload(MsgspecModel)` with `rows: list[_RealtimeTableRow]`. Each row has `id: int` and `cells: dict[str, str]`. See [Real-time delivery guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md) for the complete payload, DOM, and page component. The loop replays existing database samples without writing on page open. Queries run only at connection start; the loop holds no database Session.
+`services._realtime_payload()` returns the demo's own `_RealtimeTablePayload(MsgspecModel)` with `rows: list[_RealtimeTableRow]`. Each row has `id: int` and `cells: dict[str, str]`. See [Real-time delivery guide](../agents/realtime.md) for the complete payload, DOM, and page component. The loop replays existing database samples without writing on page open. Queries run only at connection start; the loop holds no database Session.
 
 Direct `stream.send()` bypasses Redis Pub/Sub and does not require `web.sse.enabled=true`; that switch enables only **cross-process** publish/subscribe. However, this actual demo route checks Session identity and therefore still needs Session Redis. No Redis transport does not mean the entire demo needs no Redis.
 
@@ -188,4 +188,4 @@ async def echo(request: Request, ws: WebSocket) -> None:
 
 Register it while the App's views are loading. `websocket(path, *, name=None, subprotocols=None, strict_slashes=None)` passes the registration on to the server (see [WebSocket](../oldman-server/websockets.md) in the server chapter). A connection supports recv, send, and close, asynchronous iteration, and ping/pong. The WebSocket size and ping settings are in `settings.web`. The example above only echoes messages and includes no business permissions. A real endpoint must verify the identity, the Origin, and the access to the resource before the handshake, and must still validate the input. It has no built-in Redis routing, no reliable offline delivery, and no periodic Session check like the one SSE has.
 
-<!-- source: zh/developers/sse.md @ b4dba9ed -->
+<!-- source: zh/developers/sse.md @ 13d836f0 -->

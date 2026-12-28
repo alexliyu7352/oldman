@@ -2,7 +2,7 @@
 
 The three approaches serve different situations without requiring three backend business implementations.
 
-Agents: before writing code, read the [dashboard CRUD guide](../agents/dashboard-crud.md). It says which interface the task needs, how to wire it and what counts as done. For a table updated live over SSE, read the [real-time page guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md) (`docs/public/zh/agents/realtime.md`).
+Agents: before writing code, read the [dashboard CRUD guide](../agents/dashboard-crud.md). It says which interface the task needs, how to wire it and what counts as done. For a table updated live over SSE, read the [real-time page guide](../agents/realtime.md).
 
 | Approach | Suitable use | Where data is processed |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ The demo's `/examples/tables/realtime` combines handwritten HTML tables with a p
           </tr>
 ```
 
-server.id is used instead of metric.id because each row represents a server; successive samples change that row's values. Initial values and SSE batches come from the database. Connections replay existing batches without continuously adding records on every browser open. See [Real-time delivery guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md) for complete backend/browser wiring.
+server.id is used instead of metric.id because each row represents a server; successive samples change that row's values. Initial values and SSE batches come from the database. Connections replay existing batches without continuously adding records on every browser open. See [Real-time delivery guide](../agents/realtime.md) for complete backend/browser wiring.
 
 ## Toolbar
 
@@ -269,4 +269,4 @@ Ordinary Forms and Modals handle creation/editing. Demo success emits feedback, 
 
 Actually verify search, ascending/descending sorting, pagination, refresh after editing, empty data, and request failure in both HTML/JSON modes. Checking only initial shells or rows arrays is insufficient. Complete runnable wiring is in [Demo HTML/JSON tables and Modal forms](../users/tutorial-dashboard.md). These are developer verification steps, not a claim that this documentation change reran browser acceptance tests.
 
-<!-- source: zh/developers/tables.md @ 1eac17e3 -->
+<!-- source: zh/developers/tables.md @ 13d836f0 -->

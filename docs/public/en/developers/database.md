@@ -129,7 +129,7 @@ async def example_realtime_chart_publish(request: Request):
     )
 ```
 
-The route is registered with `router` from `oldman.web`. Request, BadRequest, CSRF, `login_required` (`oldman.web.auth`), and response types are imported from the framework. `_server_id()` and CHART_EVENT are defined in the same file, and services refers to apps.examples.services. SSE uses the configured Redis; see [Real-time delivery guide (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md) for initialization and browser wiring. Do not add SSE to business functionality that does not need real-time delivery just to copy this database example.
+The route is registered with `router` from `oldman.web`. Request, BadRequest, CSRF, `login_required` (`oldman.web.auth`), and response types are imported from the framework. `_server_id()` and CHART_EVENT are defined in the same file, and services refers to apps.examples.services. SSE uses the configured Redis; see [Real-time delivery guide](../agents/realtime.md) for initialization and browser wiring. Do not add SSE to business functionality that does not need real-time delivery just to copy this database example.
 
 `create_server_metric()` reads the server and latest sample within the caller's Session, builds an ExampleServerMetric, calls `session.add(metric)` and `await session.flush()`, and returns a strongly typed payload. It does not commit. The value is a deterministic next sample for illustration, not a measurement collected from a real server. A record is written only when the user explicitly clicks publish. Publishing happens after the transaction exits. A Redis publishing failure does not undo the committed sample and must not automatically retry the database write.
 
@@ -186,4 +186,4 @@ The creator of an explicit DatabaseManager likewise owns its shutdown. `enable_s
 
 `create_db_and_tables()` only creates current managed metadata for isolated low-level tests. It neither upgrades existing tables nor establishes migration history. Production and tutorial deployments use db migrate. For additional handling of file replacement, deletion, and rollback, see [the file lifecycle](storage.md#model-file-replacement-and-deletion).
 
-<!-- source: zh/developers/database.md @ 2abefd5b -->
+<!-- source: zh/developers/database.md @ 13d836f0 -->

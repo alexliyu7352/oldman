@@ -402,7 +402,7 @@ The framework also supports inline data-om-chart-config. This is a public capabi
 
 The Normal, Empty, Slow 90 days, Latest 7 days, Error, and Permission denied buttons on `/examples/charts/states` use ExampleChart in [realtime-chart.ts](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/frontend/src/components/examples/realtime-chart.ts) to call the mounted ApexChart.load. It is a private ExamplesPage loader; example-chart is not a framework default component. Errors and 403 are deliberate page test scenarios. Judge results through actual browser operations; template existence does not establish acceptance.
 
-The SSE example is in `/examples/charts/realtime`: read the database sample first, and then receive the push; the publish button will write a sample. It is different from the read-only realtime table playback, see [Realtime wiring (in Chinese)](https://github.com/alexliyu7352/oldman/blob/main/docs/public/zh/agents/realtime.md) for details, and does not describe the CPU data as having been collected from the real server.
+The SSE example is in `/examples/charts/realtime`: read the database sample first, and then receive the push; the publish button will write a sample. It is different from the read-only realtime table playback, see [Realtime wiring](../agents/realtime.md) for details, and does not describe the CPU data as having been collected from the real server.
 
 ## Feedback and other components
 
@@ -481,4 +481,4 @@ In the demo, open a page directly, enter it through sidebar navigation, then lea
 
 If an interaction does nothing, check assets, Page entry point, its loader, DOM structure, request URL, and response format in that order. Static demonstration buttons intentionally make no business requests. Distinguish mount failures from backend data errors. Do not begin by copying plugins, adding global listeners, or changing shared lifecycles to repair one page.
 
-<!-- source: zh/users/components.md @ f4444964 -->
+<!-- source: zh/users/components.md @ 13d836f0 -->
