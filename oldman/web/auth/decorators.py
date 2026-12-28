@@ -224,7 +224,7 @@ def _authenticated_by(
         server 判断不了的请求照旧走 ``check``。只收 token 或会话的接口没有固定的值可比，多问一次只是多花时间。
         """
         check = _guard(handler, refuse)
-        if not inspect.iscoroutinefunction(handler) or {API_KEY_METHOD, HTTP_BASIC_METHOD}.isdisjoint(methods):
+        if {API_KEY_METHOD, HTTP_BASIC_METHOD}.isdisjoint(methods):
             return check
         return credential_guard(handler, check, admits=admits, refuse=lambda request: _to_await(refuse(request, None)))
 

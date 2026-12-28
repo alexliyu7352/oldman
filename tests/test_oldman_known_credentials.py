@@ -6,6 +6,7 @@ import asyncio
 import importlib.util
 import unittest
 from functools import wraps
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -274,6 +275,25 @@ class KnownCredentialsTest(unittest.TestCase):
             with ReusableClient(app, port=None, loop=self.loop) as client:
                 _, response = client.get("/key", gather_request=False, headers={"x-api-key": MONITOR})
         self.assertEqual(403, response.status)  # signed in, and this view is for programs
+
+    def test_a_method_may_be_any_object_with_a_name_and_authenticate(self) -> None:
+        """A project's method need not have ``authenticate`` on its class."""
+        method: Any = SimpleNamespace(name="ours", authenticate=lambda request: None)
+        with patch.dict(conf.__dict__, {"settings": auth_settings(KEYS)}):
+            app = self.app((method, APIKeyAuthentication()))
+            with ReusableClient(app, port=None, loop=self.loop) as client:
+                _, response = client.get("/key", gather_request=False, headers={"x-api-key": MONITOR})
+        self.assertEqual(200, response.status)
+
+    def test_another_check_put_on_the_framework_s_class_is_asked(self) -> None:
+        with (
+            patch.dict(conf.__dict__, {"settings": auth_settings(KEYS)}),
+            patch.object(APIKeyAuthentication, "authenticate", lambda self, request: None),
+        ):
+            app = self.app((APIKeyAuthentication(),))
+            with ReusableClient(app, port=None, loop=self.loop) as client:
+                _, response = client.get("/key", gather_request=False, headers={"x-api-key": MONITOR})
+        self.assertEqual(401, response.status)
 
     def test_a_view_for_no_fixed_credential_is_left_as_it_was(self) -> None:
         """The server would look at every request with a token in vain."""

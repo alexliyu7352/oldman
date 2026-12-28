@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Iterator, Sequence
-from typing import Any
+from typing import Any, cast
 
 from oldman_server import Request
 from oldman_server.credentials import KnownCredentials
@@ -45,6 +45,10 @@ BUILTIN_AUTHENTICATORS: dict[str, Callable[[], Authenticator]] = {
     "http_basic": HTTPBasicAuthentication,
     "ip_allowlist": IPAllowlistAuthentication,
 }
+#: The framework's own checks whose headers can be told; a method with any other check is not among them.
+_CHECKS_BY_HEADER: dict[type, Callable[..., Any]] = {
+    method: method.authenticate for method in (SessionAuthentication, JWTAuthentication, APIKeyAuthentication, HTTPBasicAuthentication)
+}
 
 
 def resolve_authenticators(names: Sequence[str] | None, *, session_enabled: bool) -> tuple[Authenticator, ...]:
@@ -71,12 +75,13 @@ def resolve_authenticators(names: Sequence[str] | None, *, session_enabled: bool
 def _known_by_header(method: Authenticator) -> dict[str, dict[str, Authentication]] | None:
     """The headers a method looks at, with the values it knows; None where it cannot be told.
 
-    只有类自己写了 ``_known_by_header`` 才算。项目自己的方式、内建方式的子类、``authenticate`` 被换掉的实例，看请求的哪里都不知道。
+    项目自己的方式、内建方式的子类、``authenticate`` 被换掉的（不论换在类上还是实例上），看请求的哪里都不知道。
     """
-    describe = vars(type(method)).get("_known_by_header")
+    check = _CHECKS_BY_HEADER.get(type(method))
     # Not ``vars(method)``: from then on Python calls the methods of that object more slowly, at every request.
-    replaced = getattr(method.authenticate, "__func__", None) is not type(method).authenticate
-    return None if describe is None or replaced else describe(method)
+    if check is None or getattr(method.authenticate, "__func__", None) is not check:
+        return None
+    return cast(Any, method)._known_by_header()
 
 
 def _known_credentials(methods: Sequence[Authenticator]) -> KnownCredentials | None:
