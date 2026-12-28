@@ -22,6 +22,7 @@ from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 from oldman_server import Request
+from oldman_server.compat import Header
 from oldman_server.helpers import Default
 from oldman_server.response import text
 from oldman_server.router import Router
@@ -42,6 +43,8 @@ from oldman.runtime.web import (
     _create_app_factory,
     prepare_process_context,
 )
+from oldman.web.context import Request as ContextRequest
+from oldman.web.context import RequestContext
 from oldman.web.errors import ErrorPageHandler
 from oldman.web.i18n.paths import rewrite_language_prefix
 from oldman.web.session import Session, SessionData
@@ -344,6 +347,51 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
             self.assertEqual((Request,), web_app.request_class.__bases__)
         finally:
             OldmanServer.unregister_app(web_app)
+
+    def create_with_request_class(self, request_class: type[Request]) -> OldmanServer:
+        """Create an application whose service sets this request class in its init()."""
+
+        class OwnRequestApplication(ConcreteWebApplication):
+            def init(self) -> None:
+                super().init()
+                assert self._app is not None
+                self._app.request_class = request_class
+
+        application = OwnRequestApplication(f"own-request-class-{request_class.__name__}")
+        with patch.object(application, "_setup_system_signals"):
+            try:
+                return application.create_app()
+            finally:
+                assert application.runtime_app is not None
+                self.addCleanup(OldmanServer.unregister_app, application.runtime_app)
+
+    def test_a_request_class_set_in_init_keeps_what_the_framework_puts_on_requests(self) -> None:
+        class Shouting(Request):
+            @property
+            def loud_path(self) -> str:
+                return self.path.upper()
+
+        web_app = self.create_with_request_class(Shouting)
+        request = web_app.request_class(b"/read", Header({}), "1.1", "GET", cast(Any, None), web_app)
+        self.assertEqual(("/READ", RequestContext), (cast(Any, request).loud_path, type(request.ctx)))
+        # The server's log names the class when it costs the fast path: it has to be the project's name.
+        self.assertEqual(repr(Shouting), repr(web_app.request_class))
+
+    def test_a_request_class_with_a_context_of_its_own_stops_the_start(self) -> None:
+        """The language, the session and the user live on request.ctx: on an object of the project's own nobody would find them."""
+
+        class OfTheServer(Request):
+            @staticmethod
+            def make_context() -> Any:
+                return SimpleNamespace()
+
+        class OfOldman(ContextRequest):
+            def make_context(self) -> Any:
+                return SimpleNamespace()
+
+        for request_class in (OfTheServer, OfOldman):
+            with self.subTest(request_class.__name__), self.assertRaisesRegex(TypeError, rf"{request_class.__name__} overrides make_context\(\)"):
+                self.create_with_request_class(request_class)
 
     def test_language_paths_need_no_request_class_of_their_own(self) -> None:
         """With i18n paths on, a path rewriter removes the language prefix."""

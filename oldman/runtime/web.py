@@ -8,7 +8,7 @@ from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from oldman_server import OldmanServer
+from oldman_server import OldmanServer, Request
 from oldman_server.config import Config
 from oldman_server.mixins.listeners import ListenerEvent
 from oldman_server.native.listen import address as worker_listen_address
@@ -31,6 +31,7 @@ from oldman.runtime.discovery import get_service_definition, load_service_class
 from oldman.storage import storages
 from oldman.tasks.simple import BackgroundTaskManager
 from oldman.web.authentication import install_authentication, resolve_authenticators
+from oldman.web.context import _use_request_context
 from oldman.web.errors import ErrorPageHandler
 from oldman.web.routing import _register_pending_routes
 from oldman.web.session import SessionData, session
@@ -302,6 +303,8 @@ class WebApplication(BaseApplication):
         self.init()
         if self._app is None:
             raise RuntimeError("Failed to create app")
+        if self._app.request_class is not Request:  # the project's init() may have set one of its own
+            _use_request_context(self._app)
         self._app.name = self.app_name
         return self._app
 

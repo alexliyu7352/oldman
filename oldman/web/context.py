@@ -40,12 +40,29 @@ class RequestContext(SimpleNamespace):
 
 
 class Request(ServerRequest):
-    """The server's request with a context of ours; overriding anything but ``make_context()`` and ``generate_id()`` would leave its fast path."""
+    """The server's request with a context of ours; overriding anything else of it but ``generate_id()`` would leave the server's fast path."""
 
     __slots__ = ()
 
     def make_context(self) -> RequestContext:  # pyrefly: ignore[bad-override] -- the server calls it on the request
         return RequestContext(self)
+
+
+def _use_request_context(app: OldmanServer) -> None:
+    """Give the application's requests our context; what a request class of the project adds stays.
+
+    ``request.ctx`` 的类型项目不能换：语言、会话、用户都在它上面，换了就没有人读得到，所以启动时就拒绝。
+    """
+    own = app.request_class
+    for cls in own.__mro__:
+        if "make_context" in vars(cls) and cls not in (Request, ServerRequest):
+            raise TypeError(
+                f"{cls.__module__}.{cls.__qualname__} overrides make_context(), but request.ctx holds what Oldman puts on a request. "
+                "Write your values on it (request.ctx.name = value), or register them with oldman.web.context.on_first_read()"
+            )
+    if not issubclass(own, Request):
+        names = {"__module__": own.__module__, "__qualname__": own.__qualname__}  # the server's log names the class
+        app.request_class = Request if own is ServerRequest else type(own.__name__, (Request, own), names)
 
 
 def on_first_read(app: OldmanServer, name: str, work_out: Callable[[Any], Any], *, keep: bool = True) -> None:
@@ -61,9 +78,7 @@ def on_first_read(app: OldmanServer, name: str, work_out: Callable[[Any], Any], 
         setattr(request.ctx, name, value)
         return value
 
-    if not issubclass(app.request_class, Request):
-        # A server application of the project's own; one with another request class keeps what that class adds.
-        app.request_class = Request if app.request_class is ServerRequest else type("Request", (Request, app.request_class), {})
+    _use_request_context(app)
     values = getattr(app.ctx, "request_values", None)
     if values is None:
         values = app.ctx.request_values = {}
