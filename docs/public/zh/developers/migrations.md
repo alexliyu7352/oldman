@@ -84,6 +84,24 @@ App 的默认目录是 `<package>/migrations/`，可通过 AppConfig.migrations_
 
 同一 App 因开发分支产生多个 head，makemigrations 会先询问是否生成标准 merge revision；它只写文件。migrate 不替用户生成 merge，安装第三方包时应选择作者已合并 heads 的版本。
 
+以下改动 `makemigrations` 看不到，只有这类改动时会当成没有变化，和别的改动一起时也不会写进生成的文件：
+
+- 给已有的表新增、修改或删除 CHECK 约束，包括 `sa.Enum(..., native_enum=False, create_constraint=True)` 增减取值后跟着变的那一条。新建的表不受影响，模型里的 CHECK 会一起建。
+- 修改列的 collation，例如 `sa.String(20, collation="NOCASE")`。
+
+改了这些就要自己写进迁移，否则已有数据库还是旧的约束，而用模型新建的表是新的。没有别的改动时先生成一份空 revision（见下一段），再写操作；SQLite 不能直接改约束，要用 `batch_alter_table`，它在其他数据库上也能用：
+
+```python
+def upgrade() -> None:
+    with op.batch_alter_table("shop_item") as batch:
+        batch.create_check_constraint("ck_shop_item_amount", "amount > 0")
+
+
+def downgrade() -> None:
+    with op.batch_alter_table("shop_item") as batch:
+        batch.drop_constraint("ck_shop_item_amount", type_="check")
+```
+
 没有结构变化时可交互选择生成空 revision，用于自己编写操作。不要求额外 --empty。框架不自动生成数据转换逻辑，手写数据操作需自行审阅及验证回滚；不要在 migration 中依赖不断变化的业务 ORM 类定义。
 
 迁移写入只允许当前工程源码范围内且可写的 App。安装在 site-packages 或工程外的包只能读取、执行随包迁移；维护第三方 App 时进入其源码工程，不强制写依赖包目录。
