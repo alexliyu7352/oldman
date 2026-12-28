@@ -2,7 +2,6 @@
 
 import datetime
 import secrets
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
@@ -783,5 +782,5 @@ class DefaultSessionInterface:
 
     @staticmethod
     def _calculate_expires(expiry: int) -> datetime.datetime:
-        """Convert a relative expiry duration to the server's cookie datetime."""
-        return datetime.datetime.fromtimestamp(time.time() + expiry)
+        """Return the moment a cookie of this many seconds expires, in UTC."""
+        return datetime.datetime.now(datetime.UTC) + datetime.timedelta(seconds=expiry)

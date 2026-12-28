@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import enum
+import os
 import tempfile
 import time
 import unittest
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
@@ -940,6 +943,21 @@ class RedisSessionIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(manager.opened_session_id(cast(Any, hand_built)))
         with self.assertRaises(RuntimeError):
             manager.send_cookie(cast(Any, hand_built), "probe_id", "value-2", max_age=90)
+
+    async def test_a_cookie_expires_at_the_moment_its_age_says_whatever_the_time_zone_of_the_machine(self) -> None:
+        self.addCleanup(time.tzset)
+        zone = patch.dict(os.environ, {"TZ": "Asia/Taipei"})
+        zone.start()
+        self.addCleanup(zone.stop)
+        time.tzset()
+        response = empty()
+        interface = DefaultSessionInterface(prefix="expiry-test:", user_prefix="expiry-user-test:", session_model=AdminSessionData)
+
+        interface._write_cookie(response, "sid", 3600)
+
+        expires = next(part for part in str(response.headers["set-cookie"]).split("; ") if part.startswith("expires="))
+        left = parsedate_to_datetime(expires.removeprefix("expires=")) - datetime.now(UTC)
+        self.assertAlmostEqual(3600, left.total_seconds(), delta=5)
 
     async def test_real_server_replaces_a_success_response_when_session_validation_fails(self) -> None:
         """A response-middleware error must not be logged and returned as HTTP 200."""
