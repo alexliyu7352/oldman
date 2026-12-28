@@ -91,6 +91,17 @@ aria-busy 和 spinner 在这里是静态演示，不是正在发送请求；真�
 
 页脚是 `oldman/dashboard/partials/footer.html`，Dashboard 基础模板通过 `dashboard_footer` 区块包含它，登录卡下方包含同一个文件；默认输出"© 当前年份 Oldman"（模板全局 `current_year()`），项目在自己的模板目录放同路径文件即可换成自己的版权信息。
 
+一条记录的字段名和值用 `om-description-list`，写在 `<dl>` 上：字段名一列、值一列，字段名太长会换行，长网址之类没有空格的值也会折行，不会撑破卡片。
+
+```html
+<dl class="om-description-list">
+  <dt>{{ _("Name") }}</dt><dd>{{ job.name }}</dd>
+  <dt>{{ _("Status") }}</dt><dd><span class="om-badge om-badge-success">{{ _("Running") }}</span></dd>
+</dl>
+```
+
+字段多、值短时再加 `om-description-list-stacked`：字段名在值的上方，按可用宽度自动排成几栏。这时每一对要包一层 `<div>`：`<dl class="om-description-list om-description-list-stacked"><div><dt>…</dt><dd>…</dd></div>…</dl>`。
+
 空状态用 `om-empty`（可加 `om-empty-sm`）：`om-empty-icon`、`om-empty-title`、`om-empty-description`、`om-empty-actions`。骨架屏用 `om-skeleton`（`om-skeleton-text` / `-title` / `-circle`）。选项组切换用 `om-segmented`（`om-segmented-sm`）加 `om-segment`，选中项标 `aria-pressed="true"` 或 `aria-current="page"`。统计卡用 `om-stat-card`：`om-stat-label` → `om-stat-value` → `om-stat-meta`，右上角可放 `om-stat-icon`。
 
 ## Alert：页面内提示

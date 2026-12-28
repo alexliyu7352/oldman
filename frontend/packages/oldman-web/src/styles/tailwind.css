@@ -3071,6 +3071,32 @@
     @apply flex flex-wrap items-center justify-end gap-1;
   }
 
+  /* A record's fields with their values: a <dl>, the field names in one column and the values beside them. */
+  .om-description-list {
+    @apply m-0 grid gap-x-6 gap-y-2.5;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    font-size: var(--om-font-size-body);
+  }
+
+  .om-description-list dt {
+    @apply font-normal text-content-muted;
+  }
+
+  .om-description-list dd {
+    @apply m-0 min-w-0 text-content-strong wrap-anywhere;
+  }
+
+  /* Each name above its value, in as many columns as fit: every pair is wrapped in a <div>. */
+  .om-description-list-stacked {
+    @apply gap-y-4;
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  }
+
+  .om-description-list-stacked dt {
+    @apply mb-0.5;
+    font-size: var(--om-font-size-meta);
+  }
+
   .om-progress {
     @apply h-2.5 w-full overflow-hidden rounded-full bg-surface-muted;
   }
