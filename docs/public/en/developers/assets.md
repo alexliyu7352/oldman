@@ -230,6 +230,25 @@ Browser catalogs use the same fallback. During `i18n compile-frontend`, framewor
 
 See [source development](maintenance.md#browser-package-and-admin-builds) for maintaining framework translations.
 
+### Marking text in Python
+
+```python
+from oldman.i18n import gettext, gettext_lazy as _, ngettext
+
+
+class OrderForm(TailwindForm):
+    customer = StringField(_("Customer"))
+
+
+async def save_order(request, order, count):
+    saved = gettext("Order %(number)s saved", number=order.number)
+    waiting = ngettext("%(num)s order is waiting", "%(num)s orders are waiting", count)
+```
+
+- `gettext()` translates on the spot, in the language of the current request. Use it in code that handles a request. Without a request it returns the source text; in the CLI, mail templates, and notifications the framework binds the language, so it translates as usual.
+- `gettext_lazy()` translates when the text is shown. Use it wherever code runs while a module is imported: form fields, table columns, model display names, and permission names. `gettext()` in those places fixes the source text for good.
+- Write variables as `%(name)s` and pass them as arguments. Do not use f-strings or concatenation: extraction cannot see the whole text, so nobody can translate it.
+
 ### Plurals in templates
 
 Text with a count in templates uses Jinja's `trans` tag, and the variable can have any name:
@@ -361,4 +380,4 @@ Account templates live in the framework (`oldman/dashboard/account/*`). Replace 
 
 For new dashboard projects, follow the generated README. Existing API projects can add a minimal frontend entry following this chapter/tutorial without recreating the project, changing database identity, or copying the entire demo.
 
-<!-- source: zh/developers/assets.md @ 91662fa9 -->
+<!-- source: zh/developers/assets.md @ 57ed9a79 -->

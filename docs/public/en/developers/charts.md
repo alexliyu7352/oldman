@@ -13,6 +13,8 @@ This chapter follows the EPG demo's [apps/dashboard/chart_views.py](https://gith
 
 ## Defining a chart
 
+Import the chart classes used below from `oldman.web.components.charts`.
+
 ```python
 class DashboardProgrammeTrendChart(SQLAlchemyChartView):
     """Data endpoint for the home page's programme-count trend chart."""
@@ -104,4 +106,4 @@ permission mechanism as other views. Rejection returns the JSON error protocol w
 - No entire-table transfer to the browser: the shell carries only a URL, and the data endpoint chooses its output.
 - No browser-built queries: class allowlists explicitly enumerate all parameters, and the browser selects only among them.
 
-<!-- source: zh/developers/charts.md @ d2d7dd40 -->
+<!-- source: zh/developers/charts.md @ 57ed9a79 -->

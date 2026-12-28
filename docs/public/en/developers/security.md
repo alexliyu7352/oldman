@@ -23,7 +23,7 @@ from oldman.web.security import (
 
 `configured_web_security_key(purpose)` reads global `settings.web.security.secret_key` and derives URL-safe purpose-specific keys. Empty roots fail explicitly and request settings sync, without temporary generated replacements.
 
-`derive_web_security_key(root_secret, purpose)` reads no settings. Roots require at least 32 characters; purpose must be WebSecurityPurpose, currently CSRF, SELECT_BINDING, or FLASH. Purposes have different signing values. Do not borrow unrelated purposes for business protocols or send root keys to browsers.
+`derive_web_security_key(root_secret, purpose)` reads no settings. Roots require at least 32 characters; purpose must be WebSecurityPurpose, currently CSRF, SELECT_BINDING, FLASH, or PROXY_URL. Purposes have different signing values. Do not borrow unrelated purposes for business protocols or send root keys to browsers.
 
 Root rotation invalidates dependent existing tokens/signatures. Coordinate service settings and client token renewal. Workers use the same persistent configuration; do not generate separate random worker secrets.
 
@@ -178,7 +178,48 @@ Here user_id comes from verified identity and the excerpt runs in an async view.
 
 It registers no middleware or HTTP responses. Views return 429 based on decisions. Redis failures propagate; business code chooses rejection/fallback rather than silently assuming permission. Namespaces isolate projects/environments; keep server clocks reasonably synchronized.
 
+### Limiting your own calls to another service
+
+When another service limits how many calls you may make per minute, let `TokenBucketRateLimiter` queue them instead of timing them yourself:
+
+```python
+from oldman.security.rate_limiter import TokenBucketRateLimiter
+
+inventory_limit = TokenBucketRateLimiter(30, time_unit=60)  # 30 calls every 60 seconds
+
+
+async def fetch_stock(client, sku: str):
+    await inventory_limit.acquire()
+    return await client.get(f"https://inventory.example.com/stock/{sku}")
+```
+
+- When no call is left, `acquire()` **waits**. It neither refuses nor raises. To limit the wait, wrap it in `asyncio.timeout()`. To limit visitors, use `RedisFixedWindowRateLimiter` above.
+- It starts full: 30 calls can go out at once, and then one more becomes available every 2 seconds.
+- It covers the current process only. Four workers have four limiters, which add up to four times the limit. When the other service counts all your calls together, divide the limit by the number of processes, or send the calls from one background service.
+
 ## Combined fingerprint and IP policies
+
+When scripts could easily flood an endpoint that needs no sign-in, `fingerprint_required` makes the browser send an encrypted visitor ID, and limits requests by that ID and by IP:
+
+```python
+from oldman_server import Request, json
+
+from oldman.web import router
+from oldman.web.security import fingerprint_required
+
+
+@router.post("/quotes", name="quotes.create")
+@fingerprint_required("quotes")
+async def create_quote(request: Request):
+    return json({"visitor": request.ctx.visitor_id})
+```
+
+- Set `web.security.fingerprint.enabled: true` first. Using the decorator without it raises `RuntimeError` rather than silently letting requests through. The argument selects a rule in `web.security.fingerprint.rate_limits`; without a rule of that name, `default` applies. `@fingerprint_required` without an argument also uses `default`.
+- A missing or undecipherable ID gets a 403, and too many requests get a 429 with `Retry-After`. After the check, the ID is in `request.ctx.visitor_id`. The decorator needs Redis.
+- In the browser, use `createFingerprintSender({ key })` from `oldman-web/core` and add `await sender.headers()` to the request. `key` is the 32 bytes decoded from `web.security.fingerprint.aes_secret_key`. Inject it when the project builds its front end; do not write it into the page or serve it from an endpoint.
+- The key is in the browser, so anyone who can read the script can get it. This only raises the cost of abuse and cannot tell you who someone is.
+
+The parts below are what the decorator is made of. You need them only to build a combination of your own.
 
 `FingerprintIPRateLimiter(client, *, fail_open=True)` uses one Redis Lua evaluation for fingerprint/IP counts, relationships, and blacklists. Call `await limiter.check(fingerprint, ip, endpoint, config)` with `settings.web.security.fingerprint`. endpoint selects rate_limits or falls back to default.
 
@@ -197,6 +238,20 @@ AES-GCM lives in `oldman.utils.crypto`; `AESGcmDecrypt` handles only the browser
 - `AESGcmDecrypt.decrypt(encrypted_b64, aes_secret_key)` adds a Base64 envelope and JSON parsing,
   with additional reasons `invalid_encoding:…` and `invalid_json`.
 
+To put a value into a URL that nobody should be able to read or change, use `UrlSealer`:
+
+```python
+from oldman.utils.crypto import UrlSealer
+
+sealer = UrlSealer(key)  # at least 16 bytes; keep it yourself, for example in App settings
+token = sealer.seal(b"order:42")
+data = sealer.unseal(token)  # b"order:42"; None when edited, forged, or malformed
+```
+
+The same content always gives the same token, so URLs can be cached. A token has no expiry and is not limited to one use. If you need that, put a time into the content and check it yourself.
+
+`jwt_encode(payload, secret_key, *, algorithm="HS256", expires_delta=None)` and `jwt_decode(token, secret_key)` in `oldman.security` only sign, verify, and check `exp` and `nbf`, for code that exchanges JWTs with other systems. A wrong signature raises `InvalidTokenError`; an expired token raises its subclass `ExpiredTokenError`. A token without `exp` never expires, so pass `expires_delta` when issuing one. To issue access tokens to your own users, use [`TokenFlow`](web.md#bearer-access-tokens-jwt), which also handles refreshing, disabled users, and invalidation after a password change.
+
 `generate_secure_token(length=10)` returns **exactly `length` characters** from an alphabet excluding confusing I, L, O, 0, and 1.
 
 Browsers reuse encrypted payloads for `ttlMs` (default 240000ms); servers check timestamp age using `timestamp_max_diff`
@@ -210,4 +265,4 @@ guards the margin between these defaults.
 
 Fingerprints browsers help generate are not user credentials. These tools do not cover all routes merely because settings exist. They need business wiring and replace neither passwords, Session, CSRF, nor server permission checks.
 
-<!-- source: zh/developers/security.md @ be1fc6bb -->
+<!-- source: zh/developers/security.md @ 57ed9a79 -->
