@@ -118,6 +118,8 @@ on_first_read(app, "tenant", lambda request: tenants_by_host.get(request.host)) 
 
 之后 `request.ctx.tenant` 第一次被读时算一次。中间件或视图直接写 `request.ctx.tenant = ...` 也可以，写上去的优先。最晚在 `before_server_start` 监听器里登记：服务启动之后才第一次登记的值，请求可能读不到。
 
+`request.ctx` 的类型是框架的，项目不能换：语言、session 和用户都在它上面。项目的请求类可以加自己的属性和方法（在 `init()` 里、`super().init()` 之后写 `self.runtime_app.request_class = ...`），但覆写 `make_context()` 时服务启动就抛出 `TypeError`。要在请求上放数据，直接写 `request.ctx.<名称> = ...`，或像上面那样登记。
+
 ## 模板环境
 
 每个 app 有且只有一个 Jinja 环境，由 `WebApplication.init()` 在安装 messages、Session 和加载视图之前建好，不需要另外启用：项目模板目录（`settings.web.template.dir`）在前、框架共享模板在后，异步渲染，html、htm、xml 自动转义，`url_for` 是 app 的 `url_for`（开启 `i18n.use_i18n_path` 时换成带语言前缀的版本）。改了模板要重启服务才看得到，除非打开 `web.template.auto_reload`：那时每次渲染都到磁盘上看一遍用到的模板有没有变。它没设时，打开了 `core.debug` 或用 Vite 开发模式启动（`web dev`，即 `OLDMAN_DEV=1`）就检查，所以开发时通常不必理会，生产环境也不为它付出开销。开启 `web.auto_reload` 时，模板目录里的改动同样会让服务重载。
