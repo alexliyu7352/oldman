@@ -67,6 +67,19 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
         self.assertEqual(0o644, await self._saved_mode(self.storage, umask=0o022))
         self.assertEqual(0o640, await self._saved_mode(self.storage, umask=0o027))
 
+    async def test_new_subdirectories_follow_the_umask_with_and_without_file_mode(self) -> None:
+        for file_mode in (None, 0o600):
+            for umask, expected in ((0o022, 0o755), (0o027, 0o750)):
+                with self.subTest(file_mode=file_mode, umask=oct(umask)):
+                    storage = FileSystemStorage(self.root / f"{file_mode}-{umask}", file_mode=file_mode)
+                    previous = os.umask(umask)
+                    try:
+                        await storage.save("year/month/item.bin", b"payload")
+                    finally:
+                        os.umask(previous)
+                    for directory in ("year", "year/month"):
+                        self.assertEqual(expected, stat.S_IMODE((storage.location / directory).stat().st_mode))
+
     async def test_file_mode_sets_the_permissions_whatever_the_umask(self) -> None:
         for configured, expected in ((0o600, 0o600), (0o664, 0o664), ("0o640", 0o640), ("604", 0o604)):
             storage = FileSystemStorage(self.location, file_mode=configured)
@@ -96,8 +109,11 @@ class FileSystemStorageContractTest(StorageContractMixin, unittest.IsolatedAsync
             created.append(descriptor)
             raise PermissionError("no permissions on this filesystem")
 
+        await asyncio.to_thread(self.location.mkdir)
+        before = set(os.listdir("/proc/self/fd"))
         with patch("os.fchmod", side_effect=refuse), self.assertRaisesRegex(StorageBackendError, "save"):
             await storage.save("item.bin", b"payload")
+        self.assertEqual(before, set(os.listdir("/proc/self/fd")))
 
         self.assertEqual([], [path for path in self.location.rglob("*") if path.is_file()])
         self.assertEqual(1, len(created))
