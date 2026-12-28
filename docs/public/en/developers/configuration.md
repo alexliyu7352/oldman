@@ -352,7 +352,7 @@ If `settings check` or service loading finds required keys empty, it requests co
 
 Other security fields:
 
-- `web.security.csrf.ttl`: 3600 seconds by default; `check_referer` true, `check_url` false.
+- `web.security.csrf.check_referer`: true by default; `check_url`: false.
 - `web.security.csrf.cookie_name`: `csrf_id`, storing the random anonymous visitor ID binding CSRF tokens (see [the Web reference](web.md#csrf)). Do not use `csrftoken`; the frontend reads a Cookie with that name as the token if no hidden field exists.
 - `web.security.csrf.enforce`: **false** by default. Enabling registers global middleware checking CSRF on every state-changing request (other than GET/HEAD/OPTIONS/TRACE), skipping handlers marked `@csrf_exempt`.
   It defaults off because enabling affects **currently unprotected routes**, such as webhooks/callbacks whose callers are not identified through `web.auth.authenticators`.
@@ -613,4 +613,4 @@ Both remain usable but emit `DeprecationWarning` on construction. New code shoul
 | `RedisSettings` set methods | `RedisSet` |
 | `RedisSettings` list methods, `set_value(..., ttl=)` | Not provided |
 
-<!-- source: zh/developers/configuration.md @ 3b3a01ea -->
+<!-- source: zh/developers/configuration.md @ 2abedbca -->
