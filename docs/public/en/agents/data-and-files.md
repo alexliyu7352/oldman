@@ -86,7 +86,8 @@ Fixtures are repeatable example records, not backups or schema migrations. Put t
 ## File uploads
 
 1. Decide whether the file is public or private. Private files use a storage alias that is not published as
-   `web.media`; storage itself does not check user permissions.
+   `web.media`; storage itself does not check user permissions. Set `file_mode: 0o600` on that alias if other
+   accounts on the machine must not read its files; by default they follow the umask.
 2. The model column is `file_column` (`from oldman.storage import file_column`). Each column stores the logical name of a
    file it owns alone; do not copy one name into several fields or records to share a file.
 3. The Form is the existing `TailwindModelForm` with `Meta.fields` listing every field explicitly. A file column becomes

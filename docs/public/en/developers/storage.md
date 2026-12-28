@@ -45,10 +45,11 @@ storages:
       file_mode: 0o600
 ```
 
-- Write `0o600`, `"0o600"` or `"600"`. An unquoted `644` is a decimal number in YAML and is refused.
+- Write `0o600`, `"0o600"` or `"600"`, always with `0o` or quotes. An unquoted `644` or `0644` is a decimal number in YAML. Above 511 it is refused; below, it cannot be recognized: `440`, meant as read-only, gives 0670, which the group can write.
+- It applies to files saved from then on. Files already stored keep their permissions; change those with `chmod`.
 - When a file is overwritten, the new file gets the permissions of this alias; those of the old file are not kept.
 - New subdirectories always follow the umask and have no option. With umask 0077 other accounts cannot enter them, so they cannot read the files even with `file_mode: 0o644`.
-- If the filesystem cannot set permissions, saving fails instead of storing a file with the wrong ones.
+- If `file_mode` is set and the filesystem refuses to set permissions, saving fails and leaves no file.
 
 ## Minimal reads and writes
 
@@ -202,4 +203,4 @@ Subclass `Storage` and implement five asynchronous methods: `_save(name, content
 
 Set the alias's backend to the full class path so the Registry can instantiate it. The current Registry has no universal close/aclose hook. If a custom backend holds a remote client, the application must explicitly manage its lifecycle. Configuring backend does not automatically close all connections.
 
-<!-- source: zh/developers/storage.md @ 451f6324 -->
+<!-- source: zh/developers/storage.md @ b0d1f4cf -->
