@@ -75,7 +75,7 @@ Common class attributes:
 | --- | --- |
 | `list_display` | When empty, up to five primary-key/ordinary columns, skipping password_hash |
 | `search_fields` | When empty, searchable text columns, skipping password_hash |
-| `ordering` | Primary key when empty; supports `("-id",)` |
+| `ordering` | Primary key when empty; can name several fields, such as `("-created_at", "name")`, and the primary key always comes last |
 | `readonly_fields` | No editable fields generated |
 | `exclude` | Columns excluded from generic field handling |
 | `page_size` | 20 |
@@ -213,4 +213,4 @@ For CSS extensions, register an application `StaticBundle` with current `app.ctx
 
 Static directories, global Settings, App Settings, bundles, and templates are distinct objects. Do not add another Settings to app.ctx to resolve missing configuration/builds.
 
-<!-- source: zh/developers/admin.md @ 13d836f0 -->
+<!-- source: zh/developers/admin.md @ 962a5efd -->

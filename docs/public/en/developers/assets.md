@@ -352,7 +352,7 @@ Ordinary websites use path mode only. The framework offers no Cookie-based langu
 
 In path mode, in-site URLs sent to the browser must carry the language prefix, or the next page falls back to the default language:
 
-- In templates, use `url_for("route_name", ...)`, which adds the current language; static file URLs carry none.
+- In templates, use `url_for("route_name", ...)`, which adds the current language; static file URLs carry none. The prefix is always written in lower case (`/zh-hant/…`), and either case works when a URL is opened.
 - For paths already assembled in code, use `localized_path(request, "/cart")`, which follows the URL the browser used for this visit; when that URL has no prefix or is in the default language, and for off-site URLs, it returns the path unchanged.
 - Where there is no corresponding request (for example, links in email), use `path_in_language("/cart", language)`.
 
@@ -380,4 +380,4 @@ Account templates live in the framework (`oldman/dashboard/account/*`). Replace 
 
 For new dashboard projects, follow the generated README. Existing API projects can add a minimal frontend entry following this chapter/tutorial without recreating the project, changing database identity, or copying the entire demo.
 
-<!-- source: zh/developers/assets.md @ 57ed9a79 -->
+<!-- source: zh/developers/assets.md @ aed0a874 -->
