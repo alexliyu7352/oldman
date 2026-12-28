@@ -76,7 +76,7 @@ async def home(request):
 - For `GET /admin/users/2`, the handler raises `NotFound`, which goes to the handler of the blueprint and returns `no such admin object`. `GET /admin/nothing` matches no route, so it does not belong to this blueprint, and the error handler of the application answers with the default 404.
 - A listener receives only one argument, the application. For the full description of middleware, exception handling, and listeners, see [middleware, listeners, signals, and background tasks](middleware-and-listeners.md) and [exceptions, error handling, and logging](errors-and-logging.md).
 
-These methods accept anything that can be called: a function, a method of an object (`admin.on_request(limits.check)`), a `functools.partial`, or an object with `__call__`. Decorators can be stacked: those for routes, listeners, and exception handlers return the function itself; `middleware`, `on_request`, and `on_response` return a `Middleware` object, which can be stacked and called as usual but cannot serve as the handler of a route. A listener that is registered twice runs twice.
+These methods accept anything that can be called: a function, a method of an object (`admin.on_request(limits.check)`), a `functools.partial`, or an object with `__call__`. Decorators can be stacked: those for routes, listeners, and exception handlers return the function itself; `middleware`, `on_request`, and `on_response` return a `Middleware` object, which can be stacked and called as usual, but has no function name, so registering it as a route as well needs `name=`. A listener that is registered twice runs twice.
 
 ## Blueprint groups
 
@@ -353,4 +353,4 @@ app.add_route(ReportView.as_view(), "/report-view")
 
 `GET /audit` and `GET /report-view` both get 403 without `x-role: auditor`. `POST /report-view` is not checked and gets 201.
 
-<!-- source: zh/oldman-server/blueprints-and-views.md @ 66cf0bdc -->
+<!-- source: zh/oldman-server/blueprints-and-views.md @ 2398579e -->

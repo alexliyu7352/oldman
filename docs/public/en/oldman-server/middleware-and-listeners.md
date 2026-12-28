@@ -179,7 +179,7 @@ They only save calls, so the middleware must still check for itself. It is also 
 
 Give `needs_cookie` the name that the client sends. `request.cookies.session_id` reads the cookie named `session-id`, so the matching form is `needs_cookie="session-id"`.
 
-`app.middleware()` and `app.register_middleware()`, and `middleware()`, `on_request()` and `on_response()` of blueprints and blueprint groups, all accept these two parameters. They cannot be used when the request class changes where cookies come from or defines `ctx` itself. Middleware that is not called does not send the `http.middleware.before` and `http.middleware.after` signals either.
+Request middleware can be registered with `needs_cookie`, and response middleware with `needs_ctx`. This holds for `middleware()`, `on_request()`, and `on_response()` of the application, of blueprints, and of blueprint groups, and for `app.register_middleware()`; the wrong one of the two raises `TypeError`. They cannot be used when the request class changes where cookies come from or defines `ctx` itself. Middleware that is not called does not send the `http.middleware.before` and `http.middleware.after` signals either.
 
 ### Exceptions in middleware
 
@@ -501,4 +501,4 @@ Work that must not be lost even when the process is forcibly killed belongs in a
 
 When `add_task()` is called before the application runs, it returns None, and the task starts in each server process after it starts serving (at `after_server_start`). In this case it cannot have a `name`; passing one raises `RuntimeError`. Pass a coroutine function rather than a coroutine object, so that each server process gets its own new coroutine.
 
-<!-- source: zh/oldman-server/middleware-and-listeners.md @ 66cf0bdc -->
+<!-- source: zh/oldman-server/middleware-and-listeners.md @ 2398579e -->

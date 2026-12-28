@@ -92,7 +92,7 @@ When several middleware functions are registered at the same location, they foll
 
 The framework's own middleware demonstrates this mechanism. Session registers middleware to open and save sessions in `oldman/web/session/__init__.py`. Only a request with a session cookie makes it read Redis, and it returns 503 directly if that fails. Settings control its installation. Do not register it again in service classes.
 
-These two are registered with conditions (`needs_cookie`, `needs_ctx`). When a request has no session cookie and nothing uses the session, the server does not call them at all, so such a visitor costs almost nothing for Session. The session goes only by the `Cookie` header of the request: it is not read when a custom request class overrides `get_cookies()` to take cookies from elsewhere. Your own middleware can be registered the same way when it concerns only part of the requests; see [Run only when needed](../oldman-server/middleware-and-listeners.md#run-only-when-needed).
+These two are registered with conditions (`needs_cookie`, `needs_ctx`). When a request has no session cookie and nothing uses the session, the server does not call them at all, so such a visitor costs almost nothing for Session. The session cookie therefore has to arrive in the `Cookie` header of the request: when a custom request class overrides `get_cookies()` to take it from elsewhere, the session is not read, and pages that use the session or require sign-in answer 500. Your own middleware can be registered the same way when it concerns only part of the requests; see [Run only when needed](../oldman-server/middleware-and-listeners.md#run-only-when-needed).
 
 ### Worked out on the first reading: the values on request.ctx
 
@@ -595,4 +595,4 @@ Jinja escapes ordinary variables by default, and Tables escape ordinary strings.
 
 A Form's JSON `message` and field errors are displayed as text, as are the Feedback Action's `title/text` fields. Use templates and `ReplaceHtmlAction` for complex business HTML; do not put HTML into plain-text fields. Cookie flash messages, persistent notifications, and response Feedback are distinct capabilities. Their similar names do not imply a shared display contract.
 
-<!-- source: zh/developers/web.md @ 66cf0bdc -->
+<!-- source: zh/developers/web.md @ 2398579e -->
