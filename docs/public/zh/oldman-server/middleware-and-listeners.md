@@ -179,7 +179,7 @@ async def index(request):
 
 `needs_cookie` 写客户端发送的名称。`request.cookies.session_id` 读的是名为 `session-id` 的 cookie，对应的写法是 `needs_cookie="session-id"`。
 
-`app.middleware()`、`app.register_middleware()`、蓝图与蓝图组的同名方法都接受这两个参数。请求类改写了 cookie 的来源或自己定义了 `ctx` 时，不能使用它们。没有调用的中间件也不发送 `http.middleware.before` 与 `http.middleware.after` 信号。
+`app.middleware()`、`app.register_middleware()`，以及蓝图与蓝图组的 `middleware()`、`on_request()`、`on_response()` 都接受这两个参数。请求类改写了 cookie 的来源或自己定义了 `ctx` 时，不能使用它们。没有调用的中间件也不发送 `http.middleware.before` 与 `http.middleware.after` 信号。
 
 ### 中间件里的异常
 
@@ -219,7 +219,7 @@ async def products(request):
 
 改写函数是普通函数，不能是协程。返回的路径不以 `/` 开头时，这个请求以 500 结束；改写函数抛出的异常交给错误处理器。
 
-按路径前缀区分语言、租户这类需求，用改写路径而不是自定义请求类：换了 `request_class` 的应用不走原生主机的快速路径，改写路径不影响快速路径，见[原生主机](native-host.md)。
+按路径前缀区分语言、租户这类需求，用改写路径而不是自定义请求类：在请求类里改写路径会让应用离开原生主机的快速路径，`@app.rewrite_path` 不会，见[原生主机](native-host.md)。
 
 ## 监听器
 

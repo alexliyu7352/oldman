@@ -31,7 +31,7 @@ app = OldmanServer("billing")
 | `dumps`、`loads` | 编码与解析 JSON 的函数，见 [JSON 函数](#json-函数) |
 | `router`、`signal_router` | 换用自己的路由器或信号路由器 |
 
-换掉 `request_class` 或 `router` 后，原生主机不能为这个应用走快速路径，改用一般路径处理每个请求，行为相同但每个请求多花几微秒；启动时 `oldman_server.server` 记一条 INFO 说明原因（见[原生主机](native-host.md)）。
+换掉 `router`，或者换上改变了 `Request` 行为的 `request_class`（只加新名字、只覆写 `make_context()` 或 `generate_id()` 的不算）后，原生主机不能为这个应用走快速路径，改用一般路径处理每个请求，行为相同但每个请求多花几微秒；启动时 `oldman_server.server` 记一条 INFO 说明原因（见[原生主机](native-host.md)）。
 
 ## 取得已创建的应用
 
@@ -287,7 +287,7 @@ async def index(request: NanoRequest):
     return text(str(request.id))
 ```
 
-自定义请求类让这个应用走一般路径（见上文[创建应用](#创建应用)）。只想在路由之前改写请求路径时，用 `@app.rewrite_path`（见[中间件与监听器](middleware-and-listeners.md)），它不影响快速路径。
+这样的请求类保留快速路径；覆写 `Request` 的其他方法或属性就会离开它（见[原生主机](native-host.md)）。只想在路由之前改写请求路径时，用 `@app.rewrite_path`（见[中间件与监听器](middleware-and-listeners.md)），它不影响快速路径。
 
 ## JSON 函数
 

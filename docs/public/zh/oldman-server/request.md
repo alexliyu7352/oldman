@@ -331,7 +331,7 @@ async def count(request: Request):
 
 ### 自定义请求类
 
-创建应用时可以传 `request_class=` 换成 `Request` 的子类，例如覆写静态方法 `make_context()`，让 `request.ctx` 是带类型标注的对象。代价是原生主机不再走快速路径（启动时在 `oldman_server.server` 记一条 INFO 说明原因），每个请求多花数微秒。只是要在请求上放数据时，用 `request.ctx` 加请求中间件；要改写路径时用 `@app.rewrite_path`，两者都保留快速路径。快速路径见[原生主机](native-host.md)。
+创建应用时可以传 `request_class=` 换成 `Request` 的子类，例如覆写静态方法 `make_context()`，让 `request.ctx` 是带类型标注的对象。只覆写 `make_context()`、`generate_id()`，或只加 `Request` 没有的名字时，原生主机仍走快速路径；覆写别的就会离开它（启动时在 `oldman_server.server` 记一条 INFO 说明原因），每个请求多花数微秒。只是要在请求上放数据时，用 `request.ctx` 加请求中间件；要改写路径时用 `@app.rewrite_path`，两者都保留快速路径。快速路径见[原生主机](native-host.md)。
 
 ```python
 from dataclasses import dataclass

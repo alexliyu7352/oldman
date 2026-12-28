@@ -128,17 +128,19 @@ if __name__ == "__main__":
 普通应用的请求走快速路径：原生主机一次建好请求对象，普通响应的收尾与记账也在原生代码里完成，每请求比完整路径少几微秒。下列情况走完整路径，行为相同，只是慢一些；启动时在日志 `oldman_server.server` 记一条 INFO，写出第一条原因：
 
 - debug 模式（它关闭 TOUCHUP）；
-- 换了 `request_class`（包括 `Request` 的子类）或 router；
+- 换了 router，或者换上改变了 `Request` 行为的 `request_class`（见下文）；
 - 应用类覆写了 `handle_request`、`handle_exception`、`dispatch`、`_run_request_middleware` 或 `_run_response_middleware`；
 - 注册了带参数的 `http.*` 信号。
 
 日志形如：
 
 ```text
-The native host serves app without its fast path: its request class is myapp.I18nRequest, not Request
+The native host serves app without its fast path: its request class <class 'myapp.I18nRequest'> replaces __init__
 ```
 
-要在路由之前改写请求路径，用 `@app.rewrite_path`（见[中间件、监听器与信号](middleware-and-listeners.md)），不要为此换请求类：换请求类会让所有请求离开快速路径。
+`Request` 的子类只要没有改变 `Request` 原有的东西，就保留快速路径：可以加新的属性、方法、property 和 `__slots__`，可以覆写 `make_context()` 与 `generate_id()`。覆写 `Request` 的其他成员、定义 `__init__` 或 `__getattr__` 这类特殊方法、使用元类（`abc.ABC` 就有一个），都会离开快速路径，日志写出其中的第一个。请求类在启动时检查一次，之后再改不支持。
+
+要在路由之前改写请求路径，用 `@app.rewrite_path`（见[中间件、监听器与信号](middleware-and-listeners.md)），不要为此覆写请求类：那会让所有请求离开快速路径。
 
 ## 不经 Python 的回答
 
