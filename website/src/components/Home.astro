@@ -92,13 +92,13 @@ const FEATURES: { id: string; title: Key; text: Key[]; list?: Key[]; link?: { pa
   { id: "why-fast", title: "home.fast.title", text: ["home.fast.text"] },
 ];
 
-// 2026-12-27 实测：1 个 worker、oha 64 连接、5 轮各 15 秒取中位数；条件写在 home.fast.method 和 README「快」一节，数字两边一致。
+// 2026-12-28 实测：1 个 worker、oha 64 连接、5 轮各 15 秒取中位数；条件写在 home.fast.method 和 README「快」一节，数字两边一致。
 const BENCHMARK: { name: string; note: Key; rps: number; p99: string; ours?: true }[] = [
-  { name: "Oldman 0.10.0", note: "home.fast.oldman", rps: 52300, p99: "2.0", ours: true },
-  { name: "Oldman 0.10.0", note: "home.fast.oldmanKey", rps: 42900, p99: "2.5", ours: true },
+  { name: "Oldman 0.11.0", note: "home.fast.oldman", rps: 52400, p99: "2.0", ours: true },
+  { name: "Oldman 0.11.0", note: "home.fast.oldmanKey", rps: 49100, p99: "2.1", ours: true },
   { name: "Sanic 25.12", note: "home.fast.sanic", rps: 11800, p99: "5.5" },
-  { name: "FastAPI 0.169 + uvicorn", note: "home.fast.fastapiOrjson", rps: 6600, p99: "10.0" },
-  { name: "FastAPI 0.169 + uvicorn", note: "home.fast.fastapi", rps: 5600, p99: "11.8" },
+  { name: "FastAPI 0.169 + uvicorn", note: "home.fast.fastapiOrjson", rps: 6700, p99: "9.9" },
+  { name: "FastAPI 0.169 + uvicorn", note: "home.fast.fastapi", rps: 5600, p99: "11.5" },
 ];
 const fastest = Math.max(...BENCHMARK.map(({ rps }) => rps));
 

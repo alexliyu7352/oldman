@@ -4,7 +4,7 @@
 
 [English](https://github.com/alexliyu7352/oldman/blob/main/README.md) | 简体中文
 
-**用一个 Python 框架做完整的业务后台。** Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。0.10.0 在同一台机器上实测，每秒处理的请求约为 FastAPI 的 9.4 倍。
+**用一个 Python 框架做完整的业务后台。** Dashboard、管理后台、API、后台任务、服务间通信、终端运维工具，以及给 AI agent 用的 MCP 接口，共用同一套配置、权限和界面。0.11.0 在同一台机器上实测，每秒处理的请求约为 FastAPI 的 9.3 倍。
 
 ![EPG Dashboard 示例的频道列表：带搜索、列与导出菜单、分页的表格，位于带侧栏的 Dashboard 外壳中](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
@@ -77,17 +77,17 @@ async def count_reports(request: Request, status: str) -> int:
 
 ### 快
 
-Oldman 运行在我们自己维护的 C++ 服务器 [oldman-server](https://github.com/alexliyu7352/oldman-server) 上。请求只为用到的功能付出开销：不问来的是谁的接口，与直接使用服务器相差约 1%。每秒处理的请求约为 FastAPI 默认写法的 9.4 倍、直接使用 Sanic 的 4.4 倍；要核对 API key 的接口也有 FastAPI 不做检查时的 7.7 倍：
+Oldman 运行在我们自己维护的 C++ 服务器 [oldman-server](https://github.com/alexliyu7352/oldman-server) 上。请求只为用到的功能付出开销：不问来的是谁的接口，与直接使用服务器相差约 1%。每秒处理的请求约为 FastAPI 默认写法的 9.3 倍、直接使用 Sanic 的 4.4 倍；要核对 API key 的接口也有 FastAPI 不做检查时的 8.7 倍：
 
 | 单个 worker，返回同一份 JSON | 每秒请求 | p99 延迟 |
 | --- | ---: | ---: |
-| **Oldman 0.10.0** | **约 52,300** | **2.0 ms** |
-| **Oldman 0.10.0，核对 API key**（JSON 内容不同，大小相近） | **约 42,900** | **2.5 ms** |
+| **Oldman 0.11.0** | **约 52,400** | **2.0 ms** |
+| **Oldman 0.11.0，核对 API key**（JSON 内容不同，大小相近） | **约 49,100** | **2.1 ms** |
 | Sanic 25.12（直接使用） | 约 11,800 | 5.5 ms |
-| FastAPI 0.169 + uvicorn（返回值用 orjson 编码） | 约 6,600 | 10.0 ms |
-| FastAPI 0.169 + uvicorn（默认写法） | 约 5,600 | 11.8 ms |
+| FastAPI 0.169 + uvicorn（返回值用 orjson 编码） | 约 6,700 | 9.9 ms |
+| FastAPI 0.169 + uvicorn（默认写法） | 约 5,600 | 11.5 ms |
 
-测试条件：2026-12-27，同一台 Intel Xeon Gold 6138（2.0 GHz），Python 3.13.9；每个服务 1 个 worker，绑在同一颗 CPU 上；oha 用 64 个连接，各服务轮流跑 5 轮、每轮 15 秒，受其他程序干扰的不算，取中位数；uvicorn 0.58 使用 uvloop 和 httptools。Oldman 用的是 `startproject` 生成的 API 项目，只改了端口和 Redis、NATS 的地址。直接使用 oldman-server 0.1.6 约为 52,800。这是只测框架开销的微基准，真实应用的瓶颈通常在数据库和外部调用。
+测试条件：2026-12-28，同一台 Intel Xeon Gold 6138（2.0 GHz），Python 3.13.9；每个服务 1 个 worker，绑在同一颗 CPU 上；oha 用 64 个连接，各服务轮流跑 5 轮、每轮 15 秒，受其他程序干扰的不算，取中位数；uvicorn 0.58 使用 uvloop 和 httptools。Oldman 用的是 `startproject` 生成的 API 项目，只改了端口和 Redis、NATS 的地址。直接使用 oldman-server 0.1.7 约为 52,900；请求同样带着 key、但不核对时约为 52,400。这是只测框架开销的微基准，真实应用的瓶颈通常在数据库和外部调用。
 
 ### 生产环境需要的细节已经做好
 
