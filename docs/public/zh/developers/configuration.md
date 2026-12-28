@@ -374,6 +374,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.session.cookie_name` | `session_id` |
 | `web.session.cookie_httponly` / `cookie_secure` / `cookie_samesite` | true / false / `Lax`；HTTPS 部署应调整 Secure |
 | `web.auth.authenticators` | 未设置：开启 Session 时为 `[session]`，否则为空。请求认证方式，接口需要知道是谁时才按顺序尝试，第一个认出凭据的说了算；内置 `session`、`jwt`、`api_key`、`http_basic`、`ip_allowlist`（必须排最后），项目类写导入路径，见 [请求认证](web.md#请求认证requestctxuser) |
+| `web.auth.unauthenticated_message` | `Authentication required`。`authenticated_by` 与 `api_login_required` 回给程序的 401 里的 `message`，整个服务一种文字，不随语言翻译；旁边的错误码 1401 不能改，见 [authenticated_by](web.md#authenticated_by) |
 | `web.auth.jwt.secret` | 未设置。访问令牌的签名密钥，与 `web.security.secret_key` 分开，至少 32 个字符；要互认令牌的几个服务共用它。`web.auth.authenticators` 列了 `jwt` 而没设它，启动时报错；设置同步不会自动生成它 |
 | `web.auth.jwt.access_token_ttl` | 900 秒。访问令牌寿命；校验时拒绝签得比它长的令牌 |
 | `web.auth.jwt.revocation_check_interval` | 1 秒。一个 worker 确认令牌没有被撤销后，多久之内不再问 Redis；0 表示每个请求都问。做出撤销的那个 worker 立即生效，其他 worker 最多晚这么久 |

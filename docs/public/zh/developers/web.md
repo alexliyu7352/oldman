@@ -504,7 +504,10 @@ async def internal_metrics(request: Request):
 - `callers` 限定调用方的名字（哪个 key），不限定用户：同时列出 `session` 或 `jwt` 时，已登录用户照常通过。
 - 什么方式都没认出 → 401；被别的方式认出、或是没列出的调用方 → 403。列了 `session` 时，回答按页面的响应模式，与 `login_required` 相同
   （浏览器页面跳登录页）；否则一律 JSON，因为调用方是程序，列了 `http_basic` 时 401 带 `WWW-Authenticate` 质询。
-- 权限入口的 JSON 401 是按语言备好的文本，类型是 `HTTPResponse` 而不是 `JSONResponse`：响应中间件要改写它时按 `response.status` 判断、整个换掉，不能用 `update()`。
+- 回给程序的 401 不随语言翻译：`error_code` 是 1401，`message` 是设置 `web.auth.unauthenticated_message` 的文字（默认 `Authentication required`），
+  客户端按错误码判断，要给人看的提示由客户端自己决定。`api_login_required` 也一样；`login_required` 和列了 `session` 的端点照旧翻译。
+  页面自己的脚本调用的接口用 `login_required(response_mode="json")`：框架的前端组件会把 `message` 显示给人看。
+- 权限入口的 JSON 401 是预先备好的文本，类型是 `HTTPResponse` 而不是 `JSONResponse`：响应中间件要改写它时按 `response.status` 判断、整个换掉，不能用 `update()`。
 
 ## 权限入口
 
@@ -515,7 +518,7 @@ async def internal_metrics(request: Request):
 | `login_required(login_url=None, response_mode="auto")` | 已登录用户，不论凭什么认证 |
 | `staff_required(login_url=None, response_mode="auto")` | 已认证且 staff |
 | `superuser_required(login_url=None, response_mode="auto")` | 已认证、staff 且 superuser |
-| `api_login_required()` | 已认证，使用 JSON 未登录响应 |
+| `api_login_required()` | 已认证；给程序用，未登录回 JSON，文字固定，见 [authenticated_by](#authenticated_by) |
 | `authenticated_by(*methods, callers=None)` | 由列出的某种方式认证；`callers` 限定调用方名字，见[调用方认证](#服务与内部工具调用方认证) |
 
 `login_url` 省略时，未登录的浏览器被送到站点设置 `web.account.login_url`（默认 `/login`）；只有登录页不归站点设置管的宿主（例如挂在自己前缀下的内置 Admin）才需要显式传。
