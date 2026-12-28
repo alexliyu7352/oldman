@@ -76,7 +76,7 @@ async def home(request):
 - `GET /admin/users/2` 由 handler 抛出 `NotFound`，交给蓝图的处理器，得到 `no such admin object`。`GET /admin/nothing` 没有匹配到任何路由，不属于这个蓝图，由应用的错误处理器回默认的 404。
 - 监听器只接收应用一个参数。中间件、异常处理与监听器的完整说明见[中间件、监听器、信号与后台任务](middleware-and-listeners.md)与[异常、错误处理与日志](errors-and-logging.md)。
 
-这些方法接受任何可以调用的东西：函数、对象的方法（`admin.on_request(limits.check)`）、`functools.partial`、有 `__call__` 的对象。装饰器可以叠加使用：路由、监听器、异常处理的装饰器返回函数本身；`middleware`、`on_request`、`on_response` 返回的是 `Middleware` 对象，可以再叠加、也可以照常调用，但不能拿去当路由的处理函数。同一个监听器注册两次就执行两次。
+这些方法接受任何可以调用的东西：函数、对象的方法（`admin.on_request(limits.check)`）、`functools.partial`、有 `__call__` 的对象。装饰器可以叠加使用：路由、监听器、异常处理的装饰器返回函数本身；`middleware`、`on_request`、`on_response` 返回的是 `Middleware` 对象，可以再叠加、也可以照常调用，但它没有函数名，再拿去登记路由时要写 `name=`。同一个监听器注册两次就执行两次。
 
 ## 蓝图组
 

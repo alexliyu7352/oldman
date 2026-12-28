@@ -92,7 +92,7 @@ class WebService(WebApplication):
 
 框架自己的中间件是这套机制的实际样例：Session 在 `oldman/web/session/__init__.py` 注册打开/保存两个中间件，请求带着 session cookie 才去读 Redis，读失败时直接返回 503。它由配置开关控制安装，不需要也不应该在服务类里再注册一次。
 
-这两个中间件登记时写了条件（`needs_cookie`、`needs_ctx`）：请求没带会话 cookie、又没人用到会话时，服务器根本不调用它们，所以这样的访客几乎不为 Session 付出开销。会话只认请求的 `Cookie` 头，自定义请求类覆写 `get_cookies()`、从别处取得 cookie 时，会话读不到。自己的中间件只与一部分请求有关时也可以这样登记，写法见[只在需要时执行](../oldman-server/middleware-and-listeners.md#只在需要时执行)。
+这两个中间件登记时写了条件（`needs_cookie`、`needs_ctx`）：请求没带会话 cookie、又没人用到会话时，服务器根本不调用它们，所以这样的访客几乎不为 Session 付出开销。会话 cookie 因此要由请求的 `Cookie` 头带来：自定义请求类覆写 `get_cookies()`、从别处取得它时，会话没有被读取，用到会话或要求登录的页面返回 500。自己的中间件只与一部分请求有关时也可以这样登记，写法见[只在需要时执行](../oldman-server/middleware-and-listeners.md#只在需要时执行)。
 
 ### 读到才算：request.ctx 上的值
 

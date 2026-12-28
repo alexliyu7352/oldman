@@ -179,7 +179,7 @@ async def index(request):
 
 `needs_cookie` 写客户端发送的名称。`request.cookies.session_id` 读的是名为 `session-id` 的 cookie，对应的写法是 `needs_cookie="session-id"`。
 
-`app.middleware()`、`app.register_middleware()`，以及蓝图与蓝图组的 `middleware()`、`on_request()`、`on_response()` 都接受这两个参数。请求类改写了 cookie 的来源或自己定义了 `ctx` 时，不能使用它们。没有调用的中间件也不发送 `http.middleware.before` 与 `http.middleware.after` 信号。
+登记请求中间件时可以写 `needs_cookie`，登记响应中间件时可以写 `needs_ctx`；应用、蓝图与蓝图组的 `middleware()`、`on_request()`、`on_response()` 以及 `app.register_middleware()` 都是这样，写反了会抛出 `TypeError`。请求类改写了 cookie 的来源或自己定义了 `ctx` 时，不能使用它们。没有调用的中间件也不发送 `http.middleware.before` 与 `http.middleware.after` 信号。
 
 ### 中间件里的异常
 
