@@ -197,6 +197,41 @@ WebApplication 按 `web.media.storage` 和 `web.media.url` 发布一个只读媒
 
 这个默认媒体路由不是认证下载接口。私有附件使用单独 alias/location，不把它发布为公开 media；在自己的下载视图先验证用户和记录权限，再读取流。Storage 没有统一的 url()、signed_url() 或按用户授权方法，不要调用不存在的 API。
 
+```python
+from oldman_server import NotFound
+
+from oldman.storage import StorageFileNotFound, storages
+from oldman.web import router
+from oldman.web.auth import login_required
+
+
+@router.get("/reports/<report_id:int>/file", name="reports_file")
+@login_required()
+async def reports_file(request, report_id: int):
+    report = await load_report(request, report_id)  # 你自己的查询：不存在或没有权限时抛 NotFound
+    try:
+        stored = await storages.using("reports").open(report.file_name)
+    except StorageFileNotFound as exc:
+        raise NotFound("The file is gone") from exc
+    async with stored:
+        response = await request.respond(
+            content_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="report.csv"',
+                "Content-Length": str(stored.info.size),
+            },
+        )
+        async for chunk in stored:
+            await response.send(chunk)
+        await response.eof()
+```
+
+大小要写上：读到一半出错时，浏览器才知道文件不完整。dashboard 页面里指向下载的链接要加 `data-turbo="false"`，否则由 Turbo 去取，它不会保存文件，页面停在加载状态：
+
+```jinja
+<a href="/reports/{{ report.id }}/file" data-turbo="false">{{ _("Download") }}</a>
+```
+
 ## 增加后端
 
 继承 `Storage`，实现五个异步方法：`_save(name, content, *, overwrite)`、`_open(name)`、`_delete(name)`、`_exists(name)`、`_stat(name)`。构造参数对应 YAML options；保存返回逻辑名，open 返回 StoredFile 子类，stat 返回 FileInfo。复用基类的名称/分块校验和错误包装，不另建一套公共方法。
