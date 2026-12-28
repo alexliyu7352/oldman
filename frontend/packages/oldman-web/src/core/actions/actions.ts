@@ -281,7 +281,8 @@ async function executeAction(trigger: HTMLElement, context: ActionContext): Prom
     ) return null;
 
     try {
-      await showDefaultResponseMessage(originPage, response, trigger);
+      if (context.unattended && response.error_code !== 0) originPage.logger.warn("Oldman refresh failed", response.message);
+      else await showDefaultResponseMessage(originPage, response, trigger);
       await originPage.responseActions.run(response, trigger, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return null;

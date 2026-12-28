@@ -1220,21 +1220,28 @@ describe("startActions", () => {
   it("logs a failed refresh instead of opening a dialog, and asks again", async () => {
     vi.useFakeTimers();
     const showAlert = vi.spyOn(responseActions, "showResponseActionFailure").mockResolvedValue();
+    const showMessage = vi.spyOn(responseActions, "showDefaultResponseMessage").mockResolvedValue();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       document.body.innerHTML = `<span data-om-action="refresh" data-om-refresh-interval="1000" data-om-url="/state"></span>`;
-      const requestJson = vi.fn(async () => {
+      const requestJson = vi.fn(async (): Promise<unknown> => {
         throw new Error("503");
       });
-      const cleanup = startActions({ http: createEmptyHttp({ requestJson }) });
+      const cleanup = startActions({ http: createEmptyHttp({ requestJson: requestJson as NonNullable<HttpClient["requestJson"]> }) });
       await vi.advanceTimersByTimeAsync(2000);
 
       expect(requestJson).toHaveBeenCalledTimes(2);
       expect(showAlert).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(2);
       expect(document.querySelector("span")!.dataset.omError).toBe("true");
+
+      requestJson.mockResolvedValue({ error_code: 1, message: "No such job", data: {}, actions: [] });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(showMessage).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenLastCalledWith("Oldman refresh failed", "No such job");
       cleanup();
     } finally {
+      showMessage.mockRestore();
       showAlert.mockRestore();
       warn.mockRestore();
       vi.useRealTimers();
