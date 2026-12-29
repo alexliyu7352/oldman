@@ -122,7 +122,7 @@ python3 scripts/dev.py
 - 左侧应以 App 分组，模型处于二级菜单，而不是一个扁平 Models 列表。
 - 删除自己的项目需确认；取消不改变记录。
 - 注销后访问受保护页面应要求登录。
-- 长时间放置页面后出现 CSRF 403，应刷新取得新令牌；不要关闭 CSRF。
+- 打开表单之后又重新登录过，再提交会出现 CSRF 403，刷新页面取得新令牌即可；不要关闭 CSRF。页面放得久不会造成 403。
 
 需要自定义表单、列、保存规则或权限时看 [ModelAdmin 参考](../developers/admin.md#modeladmin)。项目模板通过 settings.web.template.dir 中的同名模板覆盖，不直接修改安装包资源。额外图标和 CSS 使用 extension bundle，不另建一套 Admin Form/Modal。
 
