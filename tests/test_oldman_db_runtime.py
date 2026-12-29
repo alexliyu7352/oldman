@@ -270,10 +270,10 @@ class DatabaseSessionLifecycleTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(session, AsyncSession)
             self.assertTrue(session.in_transaction())
 
-        scoped_session = self.manager._get_async_session(scoped=True)
+        assert self.manager.async_scoped_session is not None
+        scoped_session = self.manager.async_scoped_session()
         self.assertIsInstance(scoped_session, AsyncSession)
         await scoped_session.close()
-        assert self.manager.async_scoped_session is not None
         await self.manager.async_scoped_session.remove()
 
     async def test_sql_tracker_receives_request_info(self) -> None:

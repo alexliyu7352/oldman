@@ -319,16 +319,6 @@ class DatabaseManager:
             self.read_session_maker = None
             self._tracker = None
 
-    def _get_async_session(self, scoped: bool = False) -> AsyncSession:
-        """Create a regular or current-task-scoped session."""
-        if scoped:
-            if self.async_scoped_session is None:
-                raise DatabaseNotConfiguredError("DatabaseManager is not initialized")
-            return self.async_scoped_session()
-        if self.async_session is None:
-            raise DatabaseNotConfiguredError("DatabaseManager is not initialized")
-        return self.async_session()
-
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator[AsyncSession]:
         """Yield a new session inside a transaction that commits on success and rolls back on error.
@@ -375,9 +365,12 @@ class DatabaseManager:
         try:
             async with self.async_session.begin() as session:
                 yield session
-        finally:
+        except BaseException:
             if session is not None:
                 await session.close()  # ``begin()`` leaves it open when the commit itself fails
+            raise
+        finally:
+            if session is not None:
                 records = take_file_cleanup_records(session)
                 if records:
                     await finalize_model_files(self, records)
