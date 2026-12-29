@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn
@@ -330,6 +330,11 @@ def _startapp_command(
     suggest_sync(created.project_root)
 
 
+def _root_command_conflict(names: Iterable[str]) -> str:
+    """Why services with these names cannot be used: ``oldman <name>`` already means a command of the framework."""
+    return gettext("Service names conflict with root commands: %(services)s", services=", ".join(sorted(names)))
+
+
 def _startservice_command(
     name: Annotated[
         str,
@@ -337,6 +342,8 @@ def _startservice_command(
     ],
 ) -> None:
     """Create one standalone service module."""
+    if name.strip() in _ROOT_COMMANDS:
+        _exit_with_error(_root_command_conflict([name.strip()]))
     with _answering():
         service_type = tui.choose(gettext("Service type"), list(ServiceType), key="startservice.type")
     try:
@@ -1185,15 +1192,9 @@ def run(
         typer.echo(gettext("Error: %(error)s", error=str(exc)), err=True)
         return 2
 
-    collisions = sorted(set(definitions) & _ROOT_COMMANDS)
+    collisions = set(definitions) & _ROOT_COMMANDS
     if collisions:
-        typer.echo(
-            gettext(
-                "Error: Service names conflict with root commands: %(services)s",
-                services=", ".join(collisions),
-            ),
-            err=True,
-        )
+        typer.echo(gettext("Error: %(error)s", error=_root_command_conflict(collisions)), err=True)
         return 2
 
     selected_definition = _selected_runtime_service(args, definitions)

@@ -652,6 +652,11 @@ msgid "Created app %(name)s"
 msgstr "已创建应用 %(name)s"
 
 #: oldman/cli/_main.py
+#, python-format
+msgid "Service names conflict with root commands: %(services)s"
+msgstr "服务名称与框架命令冲突：%(services)s"
+
+#: oldman/cli/_main.py
 msgid "Service module name."
 msgstr "服务模块名称。"
 
@@ -1011,11 +1016,6 @@ msgstr "收到意外的多余参数：%(arguments)s"
 #, python-format
 msgid "Try '%(command)s --help' for help."
 msgstr "运行“%(command)s --help”查看帮助。"
-
-#: oldman/cli/_main.py
-#, python-format
-msgid "Error: Service names conflict with root commands: %(services)s"
-msgstr "错误：服务名称与框架命令冲突：%(services)s"
 
 #: oldman/cli/_main.py
 #, python-format

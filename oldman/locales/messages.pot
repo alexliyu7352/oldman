@@ -634,6 +634,11 @@ msgid "Created app %(name)s"
 msgstr ""
 
 #: oldman/cli/_main.py
+#, python-format
+msgid "Service names conflict with root commands: %(services)s"
+msgstr ""
+
+#: oldman/cli/_main.py
 msgid "Service module name."
 msgstr ""
 
@@ -988,11 +993,6 @@ msgstr ""
 #: oldman/cli/_main.py
 #, python-format
 msgid "Try '%(command)s --help' for help."
-msgstr ""
-
-#: oldman/cli/_main.py
-#, python-format
-msgid "Error: Service names conflict with root commands: %(services)s"
 msgstr ""
 
 #: oldman/cli/_main.py

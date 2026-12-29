@@ -117,6 +117,17 @@ class StartServiceScaffoldTests(unittest.TestCase):
                     self.assertNotEqual(result.exit_code, 0)
             self.assertFalse(any((project / "services" / f"{name}.py").exists() for name in invalid_names))
 
+    def test_the_name_of_a_framework_command_is_refused(self) -> None:
+        """With such a module in the project, every command there would end with an error."""
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project = create_web_project(Path(temporary_directory))
+            for name in ("db", " i18n "):
+                with self.subTest(name=name):
+                    result = invoke_startservice(project, name, "simple")
+                    self.assertEqual(2, result.exit_code, result.output)
+                    self.assertIn(f"Service names conflict with root commands: {name.strip()}", result.output)
+                    self.assertFalse((project / "services" / f"{name.strip()}.py").exists())
+
     def test_missing_type_answer_leaves_no_partial_service(self) -> None:
         """EOF cannot silently select one former service default."""
         with tempfile.TemporaryDirectory() as temporary_directory:
