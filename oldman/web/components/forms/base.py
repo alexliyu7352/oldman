@@ -38,9 +38,15 @@ def submitted_form(request: Any) -> tuple[RequestFormData | None, Mapping[str, A
     if request.method.upper() not in {"POST", "PUT", "PATCH"}:
         return None, None
     files = getattr(request, "files", None)
-    if isinstance(request, ServerRequest) and request.content_type.lower().startswith("application/x-www-form-urlencoded"):
-        return RequestFormData(request.get_form(keep_blank_values=True), files), files
-    return RequestFormData(getattr(request, "form", None), files), files
+    form = getattr(request, "form", None)
+    if (
+        isinstance(request, ServerRequest)
+        and request.content_type.lower().startswith("application/x-www-form-urlencoded")
+        # Parsed once more only if an input was left empty; what is parsed already is complete otherwise.
+        and not all(part.partition(b"=")[2] for part in request.body.split(b"&"))
+    ):
+        form = request.get_form(keep_blank_values=True)
+    return RequestFormData(form, files), files
 
 
 class Form(CoreForm):

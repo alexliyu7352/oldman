@@ -6,7 +6,7 @@ import datetime
 import enum
 import unittest
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 from uuid import uuid4
 
 from oldman_server import OldmanServer, Request
@@ -27,6 +27,7 @@ from oldman.web.components.forms import (
     TailwindModelForm,
     TimeField,
 )
+from oldman.web.components.forms.base import submitted_form
 from oldman.web.components.forms.validators import InputRequired, Optional
 
 
@@ -164,6 +165,25 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
                 ("Bob", None, "", None, None, None, 4, True),
                 (saved.name, saved.note, saved.title, saved.day, saved.seen, saved.level, saved.count, saved.active),
             )
+
+    async def test_what_is_parsed_already_is_read_again_only_when_an_input_was_left_empty(self) -> None:
+        for body in ("a=1&b=2", "a=1&b=", "a=&b=2", "a=1&b", "a&b=1=2", "a=1=&b=2", "a=%20&b=2", "a=1&&b=2", "a=1&a=", ""):
+            app = OldmanServer(f"empty-inputs-{uuid4().hex}")
+            seen: list[Any] = []
+
+            @app.post("/")
+            async def read(request: Request, seen: list[Any] = seen):
+                parsed = request.form
+                values, _files = submitted_form(request)
+                seen.append((dict(values.items()) if values else {}, request.form is parsed))
+                return json(None)
+
+            headers = {"content-type": "application/x-www-form-urlencoded"}
+            await app.async_test_client.post("/", content=body, headers=headers)
+            with self.subTest(body=body):
+                self.assertEqual(parse_qs(body, keep_blank_values=True), seen[0][0])
+                if body == "a=1&b=2":
+                    self.assertTrue(seen[0][1])
 
     async def test_an_input_that_was_not_sent_leaves_the_column_alone(self) -> None:
         for form, valid in await self.submit(RecordForm, {"name": "Bob"}, instance=record):
