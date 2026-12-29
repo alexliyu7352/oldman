@@ -201,14 +201,15 @@ class NotificationTemplateTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_center_rejects_invalid_queries_and_clamps_page(self) -> None:
         """The shared renderer owns strict filters and last-page convergence."""
-        for args in (
+        refused: tuple[dict[str, str], ...] = (
             {"state": "missing"},
             {"page": "0"},
             {"page": "-1"},
             {"page": "1.5"},
             {"page": "9" * 30},
             {"page": "9" * 5000},
-        ):
+        )
+        for args in refused:
             with self.subTest(args=str(args)[:40]), self.assertRaises(BadRequest):
                 await render_center_content(self.request(args=args), user_id=7)
 

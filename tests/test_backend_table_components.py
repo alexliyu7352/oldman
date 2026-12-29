@@ -250,7 +250,7 @@ class TableStructuredDataTest(unittest.TestCase):
 
     def test_table_request_rejects_invalid_page_and_page_size(self) -> None:
         table = DemoProgramTable()
-        for args in (
+        refused: tuple[dict[str, str], ...] = (
             {"page": "abc"},
             {"page": "0"},
             {"page": str(2**31)},
@@ -258,7 +258,8 @@ class TableStructuredDataTest(unittest.TestCase):
             {"page_size": "abc"},
             {"page_size": "0"},
             {"page_size": "6"},
-        ):
+        )
+        for args in refused:
             with self.subTest(args=args), self.assertRaises(TableInvalidRequest):
                 table.build_table_request(make_request(args=args), route_kwargs={})
 
