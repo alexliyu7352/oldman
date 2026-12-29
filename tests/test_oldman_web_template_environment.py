@@ -59,6 +59,7 @@ CASES = {
     "texts the template chooses from": "{{ '<a>' if yes else '&' }}{{ '<a>' if none else ('&' if none else '\"') }}{{ '<a>' if none }}{{ '<a>' if yes else unsafe }}{{ ('<a>', '&', 'c')[yes:] }}{% for n in rows %}{{ loop.cycle('<a>', '&') }}{{ loop.cycle('<a>', '&' if n == 2 else '>') }}{% endfor %}{% autoescape false %}{{ '<a>' if yes else '&' }}{% endautoescape %}",
     "attributes": "{{ user.name }}{{ user.both }}{{ user.only_item }}{{ user.absent }}{{ user.refused }}{{ odd.absent }}{{ rows.absent }}{{ missing.name if missing }}",
     "texts one after another": "{{ name }}a{% with %}<b>{% endwith %}c{{ user.name }}",
+    "more values in a row than one Segment takes": "{{ name }}, {{ user.name }}; " * 70,
     "values of an outer loop": "{% for outer in [user, row] %}{% for n in rows %}<{{ outer.name }}{{ outer.absent }}>{% endfor %}{% endfor %}",
     "context of a function inside a loop": "{% for n in rows %}{% set mine = n %}{{ kinds.context(n) }}{% endfor %}{% block inner %}{% set mine = 'b' %}{{ kinds.context(0) }}{% endblock %}",
     "keywords of Python as arguments": "{% for n in rows %}{{ kinds.keywords(class='x', n=n) }}{% endfor %}{% block kept %}{{ kinds.keywords(for='y') }}{% endblock %}",
@@ -396,8 +397,8 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         """One template's own come before the environment's, and one registered after the template was loaded is there."""
         templates = {
             "page": "{{ site }} {{ year }} {% include 'part' %} {% import 'macros' as m %}{{ m.show() }}",
-            "part": "[{{ site }} {{ year }}]",
-            "macros": "{% macro show() %}<{{ site }} {{ year }}>{% endmacro %}",
+            "part": "[{{ site }} {{ year }}{{ of_part }}]",
+            "macros": "{% macro show() %}<{{ site }} {{ year }}{{ of_page }}>{% endmacro %}",
         }
         answers = []
         for kind in (Environment, TemplateEnvironment):
@@ -410,10 +411,15 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             said.append(await environment.get_template("page", globals={"site": "its own"}).render_async())
             said.append(await environment.get_template("part").render_async())
             said.append(await environment.from_string("{{ site }}", globals={"site": "its own"}).render_async())
+            # An imported template sees the globals of the one that imports it, an included one only those.
+            said.append(await environment.get_template("page", globals={"of_page": "!"}).render_async())
+            said.append(await environment.get_template("part", globals={"of_part": "?"}).render_async())
+            said.append(await environment.get_template("page").render_async())
             self.assertEqual("ours", environment.globals["site"])
             answers.append(said)
         self.assertEqual(answers[0], answers[1])
         self.assertEqual("[ours 2026]", answers[1][4])
+        self.assertEqual(["its own 2026 [its own 2026] <ours 2026!>", "[ours 2026?]"], answers[1][6:8])
 
     async def test_an_error_names_the_line_of_the_template(self) -> None:
         async def fails(*_: Any) -> None:
@@ -506,7 +512,7 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_finding_a_loaded_template_does_not_search_through_the_others(self) -> None:
         """Jinja's limited cache looks for the name in a queue of all loaded ones, every time; a dictionary does not."""
         self.assertIs(dict, type(TemplateEnvironment().cache))
-        self.assertEqual(7, TemplateEnvironment(cache_size=7).cache.capacity)
+        self.assertIsNone(TemplateEnvironment(cache_size=0).cache)
 
     async def test_a_synchronous_environment_is_left_alone(self) -> None:
         environment = TemplateEnvironment(loader=DictLoader(TEMPLATES))

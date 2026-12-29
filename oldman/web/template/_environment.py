@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import ast
 import copy
-from collections import ChainMap
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from functools import lru_cache
 from itertools import groupby
@@ -450,15 +449,21 @@ class _Template(Template):
         whole = getattr(self.root_render_func, "whole", None)
         if whole is None:  # compiled by Jinja itself: in a synchronous environment, or ahead of time for a ModuleLoader
             return await super().render_async(*args, **kwargs)
-        context = self.new_context(dict(*args, **kwargs))
+        context = self.new_context(dict(*args, **kwargs) if args else kwargs)
         try:
             return await whole(context)
         except Exception:
             return self.environment.handle_exception()
 
     def new_context(self, vars: dict[str, Any] | None = None, shared: bool = False, locals: Mapping[str, Any] | None = None) -> Context:
-        own, common = cast("ChainMap[str, Any]", self.globals).maps
-        return new_context(self.environment, self.name, self.blocks, vars, shared, {**common, **own} if own else common, locals)
+        own, common = self.globals.maps  # type: ignore[attr-defined] -- a ChainMap, see Environment.make_globals()
+        known = {**common, **own} if own else common
+        # What Jinja calls shared is a dict it need not copy, which holds for the one made here as well.
+        values = vars if shared else {**known, **(vars or {})}
+        context = new_context(self.environment, self.name, self.blocks, values, True, None, locals)
+        # Only an import asks for these names, to leave them out; Jinja copies them into a set for every rendering.
+        context.globals_keys = known.keys()  # type: ignore[assignment]
+        return context
 
 
 @lru_cache(maxsize=64)
