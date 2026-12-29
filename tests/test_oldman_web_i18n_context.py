@@ -41,6 +41,16 @@ class LanguageContextTest(unittest.TestCase):
         self.assertEqual("en", current_language(request_with(cookies={"preferred_language": "fr"})))
         self.assertEqual("en", current_language(None))
 
+    def test_the_cookies_are_not_read_when_the_request_knows_its_language(self) -> None:
+        class KnowsItsLanguage:
+            ctx = SimpleNamespace(locale="zh-Hans")
+
+            @property
+            def cookies(self) -> Any:
+                raise AssertionError("the cookies were read")
+
+        self.assertEqual("zh-Hans", current_language(KnowsItsLanguage()))
+
     def test_menu_items_carry_flags_current_marker_and_switch_urls(self) -> None:
         items = language_menu_items(request_with(locale="zh-Hans", query="lang=en&page=2"))
 

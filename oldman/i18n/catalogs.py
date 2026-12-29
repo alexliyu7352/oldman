@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from functools import lru_cache
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -42,7 +43,11 @@ class CatalogLoader:
                 else:
                     catalog.merge(loaded)
 
-        return catalog if catalog is not None else Translations()
+        catalog = catalog if catalog is not None else Translations()
+        # Nothing is merged into it any more, and a page asks for tens to hundreds of messages, always the same ones.
+        # 普通字符串和 Markup 在 lru_cache 里是两个键，所以没有译文、原样返回的 Markup 不会变成普通字符串的答案。
+        catalog.gettext = lru_cache(maxsize=8192)(catalog.gettext)
+        return catalog
 
 
 def package_locale_root(package_name: str) -> Path | None:

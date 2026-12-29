@@ -284,18 +284,13 @@ def current_language(request: Any = None) -> str:
     registry = language_registry(request)
     if len(registry) == 1:
         return registry.codes[0]
-    cookies = getattr(request, "cookies", None) or {}
-    config = conf.settings.i18n
-    candidates = (
-        str(getattr(getattr(request, "ctx", None), "locale", "") or ""),
-        str(cookies.get(config.cookie_name, "") or ""),
-        str(config.default_language or ""),
+    # The later ones are read only when the ones before them name no configured language.
+    return (
+        registry.resolve(str(getattr(getattr(request, "ctx", None), "locale", "") or ""))
+        or registry.resolve(str((getattr(request, "cookies", None) or {}).get(conf.settings.i18n.cookie_name, "") or ""))
+        or registry.resolve(conf.settings.i18n.default_language)
+        or registry.codes[0]
     )
-    for candidate in candidates:
-        resolved = registry.resolve(candidate)
-        if resolved:
-            return resolved
-    return registry.codes[0]
 
 
 def language_switch_url(request: Any, language: str, *, default_language: str, use_i18n_path: bool) -> str:

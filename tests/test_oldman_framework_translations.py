@@ -10,6 +10,7 @@ from types import ModuleType
 
 from babel.messages.catalog import Catalog
 from babel.messages.mofile import write_mo
+from markupsafe import Markup
 
 from oldman.i18n import CatalogLoader
 from oldman.i18n.catalogs import translation_roots
@@ -57,6 +58,15 @@ class FrameworkTranslationsTest(unittest.TestCase):
         self.assertEqual("用本站账号登录。", translations.gettext("Sign in with your account to continue."))
         # Whatever the project leaves out still comes from the framework.
         self.assertEqual("修改密码", translations.gettext("Change Password"))
+
+    def test_a_message_marked_as_safe_html_does_not_answer_for_the_same_plain_text(self) -> None:
+        """The catalog remembers what it was asked; text it has no translation for comes back as it was given."""
+        catalog = CatalogLoader((ROOT / "oldman" / "locales",)).load("zh_Hans")
+        text = "<b>not a message of anybody</b>"
+
+        self.assertIs(Markup, type(catalog.gettext(Markup(text))))
+        self.assertIs(str, type(catalog.gettext(text)))
+        self.assertIs(Markup, type(catalog.gettext(Markup(text))))
 
 
 class FormCoreMessagesTest(unittest.IsolatedAsyncioTestCase):
