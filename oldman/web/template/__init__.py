@@ -181,7 +181,8 @@ def get_template_environment(owner: Any = None) -> Environment:
     if app is None:
         return default_template_environment()
     environment = app_template_environment(app)
-    if getattr(environment, _TEMPLATE_LOADERS_MARKER, None) is not environment.loader:
+    installed = getattr(environment, _TEMPLATE_LOADERS_MARKER, None)
+    if installed is None or installed is not environment.loader:
         install_template_loaders(environment)
     return environment
 

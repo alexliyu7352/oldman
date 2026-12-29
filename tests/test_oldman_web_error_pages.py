@@ -6,12 +6,13 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
-from jinja2 import FileSystemLoader
+from jinja2 import Environment, FileSystemLoader
 from oldman_server import OldmanServer, errorpages
-from oldman_server.exceptions import Forbidden, OldmanServerException, Unauthorized
+from oldman_server.exceptions import Forbidden, NotFound, OldmanServerException, Unauthorized
 from oldman_server.response import html
 
 import oldman.conf as conf
@@ -31,8 +32,6 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_dashboard_errors_are_static_documents(self) -> None:
         """Inherited error pages need no JS Page registration to display or leave."""
-        from jinja2 import Environment
-
         environment = Environment(enable_async=True)
         install_template_loaders(environment)
         request = SimpleNamespace(ctx=SimpleNamespace(locale="en"))
@@ -47,8 +46,6 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_error_pages_name_the_site_from_the_settings(self) -> None:
         """The brand is core.site_name (core.app_name when unset), on both the site and the dashboard pages."""
-        from jinja2 import Environment
-
         from oldman.conf.schemas import CoreConfig
 
         environment = Environment(enable_async=True)
@@ -71,8 +68,6 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_way_back_is_the_dashboard_home_or_the_site_root(self) -> None:
         """Dashboard error pages lead to where a sign-in lands; the site's own lead to its root."""
-        from jinja2 import Environment
-
         from oldman.conf.schemas import AccountConfig
 
         environment = Environment(enable_async=True)
@@ -92,8 +87,6 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_csrf_failure_page_says_how_to_recover(self) -> None:
         """A rejected form is not a permission problem; only the opted-in sentence reaches the page."""
-        from jinja2 import Environment
-
         app = OldmanServer(f"oldman-csrf-error-page-{uuid4().hex}", error_handler=ErrorPageHandler())
         app.config.FALLBACK_ERROR_FORMAT = "auto"
 
@@ -300,6 +293,12 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private-forbidden-detail", denied.text)
         self.assertEqual((401, "CUSTOM 401"), (custom.status, custom.text))
         self.assertEqual((418, "CUSTOM DEFAULT 418"), (generic.status, generic.text))
+
+    async def test_an_environment_of_the_project_without_a_loader_still_gets_the_framework_pages(self) -> None:
+        app: Any = SimpleNamespace(ctx=SimpleNamespace(template_environment=Environment(enable_async=True)))
+        response = await errors.render_html_error_response(SimpleNamespace(app=app, ctx=SimpleNamespace(locale="en")), NotFound("nothing here"))
+        self.assertEqual(404, response.status)
+        self.assertIn(b"Page not found", response.body or b"")
 
     async def test_an_answer_repeats_no_work_of_the_answers_before_it(self) -> None:
         """Looking for four templates, three of which are usually not there, or for the format twice costs more than the answer itself."""
