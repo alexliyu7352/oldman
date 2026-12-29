@@ -26,6 +26,12 @@ class RecordingHandler:
     def __init__(self) -> None:
         self.envelopes: list[Any] = []
 
+    async def handle_RCPT(self, server: Any, session: Any, envelope: Any, address: str, rcpt_options: list[str]) -> str:
+        if address.startswith("nobody@"):
+            return "550 5.1.1 no such user"
+        envelope.rcpt_tos.append(address)
+        return "250 OK"
+
     async def handle_DATA(self, server: Any, session: Any, envelope: Any) -> str:
         self.envelopes.append(envelope)
         return "250 Message accepted for delivery"
@@ -110,6 +116,18 @@ class SMTPBackendTest(unittest.IsolatedAsyncioTestCase):
                 await send_mail("x", "y", None, ["a@example.com"])
             self.assertEqual(0, await send_mail("x", "y", None, ["a@example.com"], fail_silently=True))
         self.assertEqual([], self.handler.envelopes)
+
+    async def test_a_refused_recipient_is_named_once_and_the_traceback_belongs_to_who_gets_the_error(self) -> None:
+        with self._use():
+            with self.assertLogs("default.mail.smtp", "WARNING") as raised, self.assertRaises(aiosmtplib.SMTPRecipientsRefused):
+                await send_mail("x", "y", None, ["nobody@example.com"])
+            with self.assertLogs("default.mail.smtp", "WARNING") as silent:
+                self.assertEqual(0, await send_mail("x", "y", None, ["nobody@example.com"], fail_silently=True))
+        for logged in (raised, silent):
+            self.assertEqual(1, len(logged.records))
+            self.assertRegex(logged.records[0].getMessage(), "nobody@example.com.*550.*no such user")
+        self.assertFalse(raised.records[0].exc_info)
+        self.assertTrue(silent.records[0].exc_info)
 
     async def test_unreachable_server_raises_unless_fail_silently(self) -> None:
         self._stop_server()
