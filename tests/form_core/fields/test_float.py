@@ -31,9 +31,9 @@ class TestFloatFields(UpstreamTestCase):
         assert form.a._value() == ""
         assert form.b.data is None
         assert form.b.raw_data == [""]
-        assert not asyncio.run(form.validate())
-        assert len(form.b.process_errors) == 1
-        assert len(form.b.errors) == 1
+        # Oldman: an input left empty is no value, not a value that cannot be read; InputRequired refuses it.
+        assert asyncio.run(form.validate())
+        assert not form.b.process_errors
         form = F(b=9.0)
         assert form.b.data == 9.0
         assert form.b._value() == "9.0"

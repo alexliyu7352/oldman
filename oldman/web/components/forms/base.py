@@ -9,6 +9,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any, Self, cast
 
 from markupsafe import Markup
+from oldman_server import Request as ServerRequest
 
 from oldman.i18n import LazyTranslation, gettext_lazy
 from oldman.i18n.translations import translation_catalog
@@ -26,6 +27,20 @@ from .renderers import _FORM_INVALID_MESSAGE, FieldRenderer, FormRenderer
 _SAVE_LABEL = gettext_lazy("Save")
 _CANCEL_LABEL = gettext_lazy("Cancel")
 _FILTER_LABEL = gettext_lazy("Filter")
+
+
+def submitted_form(request: Any) -> tuple[RequestFormData | None, Mapping[str, Any] | None]:
+    """What a form object reads from a request that submits one: its values, the inputs left empty included, and its files.
+
+    服务器解析浏览器直接提交的表单（urlencoded）时丢掉空的栏位，解析 multipart 时不丢。丢了就分不清“清空了”和“没有这一栏”，
+    编辑一笔数据时，清空的栏位会留着旧值。
+    """
+    if request.method.upper() not in {"POST", "PUT", "PATCH"}:
+        return None, None
+    files = getattr(request, "files", None)
+    if isinstance(request, ServerRequest) and request.content_type.lower().startswith("application/x-www-form-urlencoded"):
+        return RequestFormData(request.get_form(keep_blank_values=True), files), files
+    return RequestFormData(getattr(request, "form", None), files), files
 
 
 class Form(CoreForm):
@@ -132,9 +147,7 @@ class Form(CoreForm):
 
         从服务器请求创建表单实例。
         """
-        is_submission = request.method.upper() in {"POST", "PUT", "PATCH"}
-        files = getattr(request, "files", None) if is_submission else None
-        formdata = RequestFormData(getattr(request, "form", None), files) if is_submission else None
+        formdata, files = submitted_form(request)
         return cls(
             formdata=formdata,
             obj=obj,

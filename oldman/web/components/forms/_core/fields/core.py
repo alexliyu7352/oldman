@@ -57,6 +57,10 @@ class Field:
     _translations = DummyTranslations()
     do_not_call_in_templates = True  # Allow Django 1.4 traversal
 
+    #: Whether an input left empty means None: a number or a date has no value for it, and text does.
+    # 只管“送来了、但是空的”；根本没有送来的栏位照旧沿用原来的值。必填由 InputRequired 说，不靠“看不懂空字符串”。
+    empty_is_none = False
+
     # Declared on a form class, a field is really an UnboundField until the form binds it; callers only
     # ever touch the bound field through a form instance, so that is the type they get. Typing the
     # declaration as an UnboundField is not an option: when __new__ returns another type, type checkers
@@ -348,7 +352,10 @@ class Field:
             self.raw_data = self._formdata_values(formdata)
 
             try:
-                self.process_formdata(self.raw_data)
+                if self.empty_is_none and self.raw_data and all(isinstance(value, str) and not value.strip() for value in self.raw_data):
+                    self.data = None
+                else:
+                    self.process_formdata(self.raw_data)
             except ValueError as e:
                 self.process_errors.append(e.args[0])
 

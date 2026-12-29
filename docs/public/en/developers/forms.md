@@ -31,6 +31,7 @@ Common constructor parameters are `request`, `data`, `files`, `obj`, `session`, 
 
 - `Form.from_request(request, ...)` binds `request.form` and `request.files` for POST/PUT/PATCH; GET remains unbound.
 - Uploaded files go only to file fields (`FileField`, `MultipleFileField`, `UploadField`), and ordinary values go only to other fields. The client decides whether a part counts as a file (a part with `filename=` goes into `request.files`), so the other kind of submission under the same name is ignored: a text field never receives a `File`, and an upload field never receives a string. A file field replaced with a text input cannot read the text either; use `StringField` to accept text. In a browser, an upload input with no file selected submits a part with `filename=""` and empty content. That is not an upload: the field gets `None` (`MultipleFileField` gets an empty list), and a ModelForm keeps the original file when editing.
+- An input left empty gives the same result whether the browser submits the form or a script does: number, date, and time fields get `None`, text fields get `""`, and `InputRequired` checks required fields. A field that was not sent does not count as left empty and keeps its existing value. To keep the empty values of an ordinary form, `from_request` parses it once more; afterwards `request.form` contains them too.
 - `Form.from_query(request, ...)` binds query parameters even when empty, making it suitable for filters.
 - `await form.validate()` / `await form.is_valid()` run the same validation lifecycle.
 - Validating an unbound form returns False without generating errors or running asynchronous choices queries.
@@ -198,6 +199,12 @@ ExampleProjectForm inherits TailwindModelForm. Its Meta excerpt follows; the two
 `Meta.fields` must enumerate fields explicitly; `"__all__"` is unsupported. Meta can provide `labels`, `help_texts`, and `model_choices`. Explicit fields take precedence, without a global heuristic for complex types.
 
 Automatic mappings cover strings/Text, integers, booleans, dates/datetimes, ordinary foreign keys, and file-metadata columns. Other types require explicit fields such as DecimalField; unknown types do not silently become strings. String-column lengths set maxlength, but business-required server constraints such as Length still need explicit declarations.
+
+How a field left empty is stored depends on the model column:
+
+- The column allows NULL: `None` is stored. This includes text, which becomes `None` rather than `""`, so a unique column can hold several records without a value.
+- The column does not allow NULL: text is stored as `""` (a column without a default is required), and other types report a required field. When you create a record, a column with a default can be left empty, and the default fills it in.
+- To supply the value yourself, return it from `clean_<name>()`, or add `Optional()` to the field and assign the value in `before_save()`. Then no required-field error is reported.
 
 The actual creation endpoint is in [views/tables.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/examples/views/tables.py). Its `router` comes from `oldman.web`, db_manager from `oldman.db`, and `login_required`/`require_perm` from `oldman.web.auth`. CSRF decorators and `modal_success_response` (`oldman.web.api`) come from the framework. `ExamplePermissions` contains demo-declared permissions:
 

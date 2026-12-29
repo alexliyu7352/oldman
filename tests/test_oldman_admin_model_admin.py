@@ -244,7 +244,7 @@ class OldmanModelAdminTest(unittest.TestCase):
         self.assertEqual(9_223_372_036_854_775_000, result.record_key)
         oracle_form_class = ModelAdmin(AdminTestArticle).get_form_class(dialect=oracle.dialect())
         self.assertIn("id", oracle_form_class()._fields)
-        self.assertEqual(["InputRequired"], [type(validator).__name__ for validator in oracle_form_class().id.validators])
+        self.assertEqual("InputRequired", type(oracle_form_class().id.validators[0]).__name__)
 
     def test_boolean_and_date_cells_render_badges_and_iso_raw_values(self) -> None:
         """Generic list cells must not print Python's True/False or repr timestamps."""

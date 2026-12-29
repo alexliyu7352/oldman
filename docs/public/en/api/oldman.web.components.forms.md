@@ -872,7 +872,7 @@ Members:
 - `classmethod def get_model() -> type[Any]` — Return the model class declared by Meta.model.
 - `classmethod def get_model_fields() -> tuple[str, ...]` — Return editable fields declared by Meta.fields.
 - `classmethod def inject_model_fields() -> None` — Map SQLAlchemy model fields to form fields.
-- `async def validate(extra_validators: dict[str, Any] | None=None) -> bool` — Validate ordinary fields and require new uploads for non-nullable file columns while allowing retained files on edit.
+- `async def validate(extra_validators: dict[str, Any] | None=None) -> bool` — Validate ordinary fields, and refuse an empty one whose column needs a value.
 - `def populate_obj(obj: Any) -> None` — Write permitted cleaned_data fields back to the model instance.
 - `async def save(*, commit: bool=False, session: Any=None) -> Any` — Save the model form and return its instance, leaving transaction commit to the caller.
 - `async def before_save(instance: Any) -> None` — Maintain derived fields after form values and uploaded filenames are assigned but before database writes.

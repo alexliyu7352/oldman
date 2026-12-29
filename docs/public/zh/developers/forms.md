@@ -31,6 +31,7 @@ Agent 写代码前先读[Dashboard CRUD 指南](https://github.com/alexliyu7352/
 
 - `Form.from_request(request, ...)`：POST/PUT/PATCH 绑定 `request.form` 和 `request.files`；GET 为未绑定。
 - 上传文件只交给文件字段（`FileField`、`MultipleFileField`、`UploadField`），普通值只交给其他字段。一个分段算不算文件由客户端决定（带 `filename=` 就进 `request.files`），所以同名的另一种提交会被忽略：文本字段不会拿到 `File`，上传字段也不会拿到字符串；文件字段换成文本输入框也读不到文本，要收文本就用 `StringField`。浏览器里没选文件的上传框会提交一个 `filename=""`、内容为空的分段，它不算上传：字段得到 `None`（`MultipleFileField` 得到空列表），ModelForm 编辑时保留原文件。
+- 留空的输入框，浏览器直接提交和脚本提交是同一个结果：数字、日期、时间字段得到 `None`，文本字段得到 `""`；必填由 `InputRequired` 检查。没有送来的字段不算留空，保留原来的值。普通表单要保留空值，所以 `from_request` 会重新解析一次，之后 `request.form` 里也有这些空值。
 - `Form.from_query(request, ...)`：绑定查询参数，即使参数为空也是已绑定，适合筛选。
 - `await form.validate()` / `await form.is_valid()`：执行同一校验生命周期。
 - 未绑定校验返回 False，不生成错误，也不运行异步 choices 查询。
@@ -198,6 +199,12 @@ ExampleProjectForm 继承 TailwindModelForm，类内 Meta 节选如下；上文�
 `Meta.fields` 必须显式列举，不支持 `"__all__"`。可在 Meta 中提供 `labels`、`help_texts`、`model_choices`。显式字段优先，不增加复杂类型的全局猜测器。
 
 自动映射包括字符串/Text、整数、布尔、日期/日期时间、普通外键和带文件元数据的列。其他类型需要显式字段，例如 DecimalField；不是偷偷把所有未知类型当字符串。字符串列的长度会进入 maxlength，但业务需要的服务端 Length 等约束仍应显式声明。
+
+留空的字段怎么存，看模型列：
+
+- 列可以为空：存 `None`。文本也是 `None`，不是 `""`，所以唯一列可以有多笔留空的数据。
+- 列不可为空：文本存 `""`（没有默认值的列必填）；其他类型报“必填”。新建时，有默认值的列可以留空，由默认值补上。
+- 要自己补值时，在 `clean_<name>()` 里返回它，或者给字段加上 `Optional()`、在 `before_save()` 里赋值，这样就不会报“必填”。
 
 实际创建入口在 [views/tables.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/examples/views/tables.py)。该模块的 `router` 来自 `oldman.web`，db_manager 来自 `oldman.db`，`login_required`、`require_perm` 来自 `oldman.web.auth`，CSRF 装饰器和 `modal_success_response`（`oldman.web.api`）来自框架，`ExamplePermissions` 是 Demo 声明的权限：
 

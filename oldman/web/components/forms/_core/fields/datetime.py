@@ -27,6 +27,7 @@ class DateTimeField(Field):
     to produce HTML values.
     """
 
+    empty_is_none = True
     widget = widgets.DateTimeInput()
 
     def __init__(self, label=None, validators=None, format: str | list[str] = "%Y-%m-%d %H:%M:%S", **kwargs: Unpack[FieldOptions]):

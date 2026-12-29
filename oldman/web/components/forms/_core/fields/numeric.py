@@ -73,6 +73,7 @@ class IntegerField(Field):
     is ignored and will not be accepted as a value.
     """
 
+    empty_is_none = True
     widget = widgets.NumberInput()
 
     def __init__(self, label=None, validators=None, **kwargs: Unpack[FieldOptions]):
@@ -127,6 +128,7 @@ class DecimalField(LocaleAwareNumberField):
         format for the locale.
     """
 
+    empty_is_none = True
     widget = widgets.NumberInput(step="any")
 
     def __init__(self, label=None, validators=None, places: Any = unset_value, rounding: Any = None, **kwargs: Unpack[NumberFieldOptions]):
@@ -185,6 +187,7 @@ class FloatField(Field):
     is ignored and will not be accepted as a value.
     """
 
+    empty_is_none = True
     widget = widgets.TextInput()
 
     def __init__(self, label=None, validators=None, **kwargs: Unpack[FieldOptions]):

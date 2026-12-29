@@ -23,7 +23,7 @@ from oldman.storage.registry import storages
 
 from ._core import BooleanField, DateField, DateTimeLocalField, IntegerField, StringField, TextAreaField
 from ._core.validators import InputRequired
-from .base import Form, RequestFormData
+from .base import Form, RequestFormData, submitted_form
 from .choices import ModelChoice
 from .fields import JSONListField, ModelChoiceField, UploadField
 
@@ -225,9 +225,7 @@ class ModelForm(Form):
         """
         if "obj" in kwargs:
             raise TypeError("ModelForm uses instance=..., not obj=...")
-        is_submission = request.method.upper() in {"POST", "PUT", "PATCH"}
-        files = getattr(request, "files", None) if is_submission else None
-        formdata = RequestFormData(getattr(request, "form", None), files) if is_submission else None
+        formdata, files = submitted_form(request)
         return cls(
             formdata=formdata,
             instance=instance,
@@ -331,24 +329,35 @@ class ModelForm(Form):
             )
 
     async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
-        """Validate ordinary fields and require new uploads for non-nullable file columns while allowing retained files on edit.
+        """Validate ordinary fields, and refuse an empty one whose column needs a value.
 
-        校验普通字段，并补充非空文件列的“新建必传、编辑可沿用”规则。
+        校验普通字段，再看模型列：不能为空的列，字段留空就报必填。
         """
         valid = await super().validate(extra_validators=extra_validators)
         if not self.is_bound:
             return False
         mapper = sqlalchemy_inspect(self.model)
         # 这条规则看模型列和字段类型，不看字段是框架自动生成的还是表单自己声明的：
-        # 显式声明 UploadField（为了加尺寸/扩展名校验或 render_kw）不该让规则失效。
+        # 显式声明字段（为了加尺寸/扩展名校验或 render_kw）不该让规则失效。
         for field_name in self.model_fields:
             column = mapper.columns.get(field_name)
             field = self._fields.get(field_name)
-            if column is None or not isinstance(field, UploadField) or _get_model_file_config(column) is None:
+            if column is None or field is None or column.nullable or field.data is not None:
                 continue
-            if column.nullable or field.data is not None:
-                continue
-            if self.instance is not None and getattr(self.instance, field_name, None):
+            if isinstance(field, UploadField):
+                # A new record needs a file, an edited one can keep the file it has.
+                missing = _get_model_file_config(column) is not None and not (self.instance is not None and getattr(self.instance, field_name, None))
+            else:
+                # Sent, but empty, and no cleaner has put a value there.
+                # 新建时列的默认值会补上；写明 Optional() 的由表单自己补，例如在 before_save() 里。
+                missing = (
+                    bool(field.raw_data)
+                    and not field.errors
+                    and not field.flags.optional
+                    and self._cleaned_data.get(field_name) is None
+                    and (self.instance is not None or model_column_requires_input(column))
+                )
+            if not missing:
                 continue
             self.add_error(field_name, field.gettext("This field is required."))
             self._cleaned_data.pop(field_name, None)
@@ -370,7 +379,11 @@ class ModelForm(Form):
                 continue
             if field_name in cleaned_data:
                 value = cleaned_data[field_name]
-                setattr(obj, field_name, field.encode(value) if isinstance(field, JSONListField) else value)
+                if isinstance(field, JSONListField):
+                    value = field.encode(value)
+                elif value == "" and column is not None and column.nullable:
+                    value = None  # as for a number or a date; two "" would also collide in a unique column
+                setattr(obj, field_name, value)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:
         """Save the model form and return its instance, leaving transaction commit to the caller.
