@@ -238,7 +238,7 @@ For a `file()` response that the native host writes directly:
 | `KEEP_ALIVE_TIMEOUT` + `GRACEFUL_TCP_CLOSE_TIMEOUT` | The write deadline: when the client does not receive the response for this long (a large response is timed 1 MiB at a time), the connection is closed |
 | `GRACEFUL_SHUTDOWN_TIMEOUT` | How long stopping waits for in-flight requests (see [Deployment](deployment.md#graceful-shutdown)) |
 
-A deadline below 0.1 s (including 0) counts as 0.1 s, one above 24 h counts as 24 h, and infinity means no limit.
+A deadline below 0.1 s (including 0) counts as 0.1 s, one above 24 h counts as 24 h, and infinity means no limit. Only for `RESPONSE_TIMEOUT` does `0` (or `None`) mean no limit; without a limit, the native host counts 24 h.
 
 ## Limits
 

@@ -238,7 +238,7 @@ async def report(request):
 | `KEEP_ALIVE_TIMEOUT` + `GRACEFUL_TCP_CLOSE_TIMEOUT` | 写出的期限：请求方这么久不接收响应（大响应按每 1 MiB 计）就断开连接 |
 | `GRACEFUL_SHUTDOWN_TIMEOUT` | 停止时等在途请求的期限，见[部署](deployment.md#优雅停止) |
 
-小于 0.1 s（包括 0）的期限按 0.1 s，超过 24 h 按 24 h，无穷大表示不限。
+小于 0.1 s（包括 0）的期限按 0.1 s，超过 24 h 按 24 h，无穷大表示不限。只有 `RESPONSE_TIMEOUT` 的 `0`（或 `None`）表示不限；不限时原生主机按 24 h。
 
 ## 限额
 

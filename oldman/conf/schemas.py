@@ -1330,7 +1330,7 @@ class WebConfig(ConfigModel):
         "unset watches no worker. Applies with any number of workers: a Web service always runs under the worker manager",
     )
     access_log: bool = Field(default=False, description="Enable HTTP access logging")
-    response_timeout: int = Field(default=120, description="Server response timeout in seconds")
+    response_timeout: int = Field(default=120, description="Server response timeout in seconds; 0: no limit")
     request_timeout: int = Field(default=120, description="Server request timeout in seconds")
     keep_alive_timeout: int = Field(default=120, description="Server keep-alive timeout in seconds")
     real_ip_header: str | None = Field(

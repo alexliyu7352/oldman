@@ -248,7 +248,7 @@ The following table lists the settings related to request handling, timeouts and
 | `REQUEST_MAX_HEADER_SIZE` | `8192` | Request header limit in bytes, at most 16384 |
 | `REQUEST_BUFFER_SIZE` | `65536` | Flow control for a request body that is still arriving: the part handed to Python that the handler has not yet read never exceeds it, so a slow handler makes the connection receive slowly |
 | `REQUEST_TIMEOUT` | `60` | Deadline in seconds for the request headers to arrive. When it expires, the error handler answers 408 |
-| `RESPONSE_TIMEOUT` | `60` | Deadline in seconds while the handler runs (including while the request body is still arriving). When it expires, the handler is cancelled and the error handler answers 503 "Response Timeout". While the request body is still arriving, the clock restarts each time data is received |
+| `RESPONSE_TIMEOUT` | `60` | Deadline in seconds while the handler runs (including while the request body is still arriving). When it expires, the handler is cancelled and the error handler answers 503 "Response Timeout". While the request body is still arriving, the clock restarts each time data is received. `0` or `None` means no limit; a client that stops halfway through its request body is then not cut off either |
 | `KEEP_ALIVE` | `True` | Whether to keep connections alive |
 | `KEEP_ALIVE_TIMEOUT` | `120` | How long in seconds an idle connection is kept between two requests |
 | `GRACEFUL_SHUTDOWN_TIMEOUT` | `15.0` | On stop, the server stops accepting connections and closes idle ones, waits this long for in-flight requests to finish and their responses to be written, then cancels and cuts off the rest |

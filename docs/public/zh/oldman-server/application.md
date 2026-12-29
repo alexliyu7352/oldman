@@ -248,7 +248,7 @@ other = OldmanServer("other", config=Config(defaults={"PAGE_SIZE": 20}))
 | `REQUEST_MAX_HEADER_SIZE` | `8192` | 请求头上限（字节），最大 16384 |
 | `REQUEST_BUFFER_SIZE` | `65536` | 还在到达的请求体按它流控：交给 Python 而 handler 还没读走的部分不超过它，handler 读得慢，连接就收得慢 |
 | `REQUEST_TIMEOUT` | `60` | 请求头到达期间的期限（秒），到期由错误处理器回 408 |
-| `RESPONSE_TIMEOUT` | `60` | handler 运行期间（包括请求体还在到达时）的期限（秒），到期取消 handler，由错误处理器回 503 “Response Timeout”；请求体还在到达时，每收到数据就重新计时 |
+| `RESPONSE_TIMEOUT` | `60` | handler 运行期间（包括请求体还在到达时）的期限（秒），到期取消 handler，由错误处理器回 503 “Response Timeout”；请求体还在到达时，每收到数据就重新计时。`0` 或 `None` 表示不限，这时请求体发到一半就停下的客户端也不会被切断 |
 | `KEEP_ALIVE` | `True` | 是否保持连接 |
 | `KEEP_ALIVE_TIMEOUT` | `120` | 两个请求之间空闲连接保留的时间（秒） |
 | `GRACEFUL_SHUTDOWN_TIMEOUT` | `15.0` | 停止时不再接受连接、关闭空闲连接，在这段时间内等在途请求结束、响应写完，之后取消与切断剩下的 |

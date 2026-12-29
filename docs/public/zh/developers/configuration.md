@@ -291,9 +291,9 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.native.worker_listen` | 不设。每个 worker 另外监听的地址，`{n}` 是 worker 编号：`/run/app/{n}.sock` 或 `127.0.0.1:81{n:02d}`；前面的代理把它们都列进 upstream。只在原生主机上生效（`NATIVE_WORKER_LISTEN`） |
 | `web.auto_reload` | `False` |
 | `web.workers` / `access_log` | `1` / `False` |
-| `web.worker_startup_timeout` | 不设：服务器自己的 30 秒。秒，至少 1：每个 worker 要在这么久之内执行完 `before_server_start`，有一个没做到，整个服务就以退出码 1 结束，见 [WebApplication](applications.md#webapplication) |
+| `web.worker_startup_timeout` | 不设：服务器自己的 30 秒。秒，至少 1：服务启动时，每个 worker 要在这么久之内执行完 `before_server_start`，有一个没做到，整个服务就以退出码 1 结束，见 [WebApplication](applications.md#webapplication) |
 | `web.worker_health_timeout` | 不设：不监视。秒，至少 1：worker 的事件循环这么久没有心跳就由 worker manager 重启（对应服务器的 `WORKER_HEALTH_TIMEOUT`），见 [WebApplication](applications.md#webapplication) |
-| `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 都是 120 秒 |
+| `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 都是 120 秒。`response_timeout` 设为 `0` 表示不限，请求体发到一半就停下的客户端也不会被切断 |
 | `web.trusted_proxies` | 空。服务在代理后面时列出代理的地址或网段（unix socket 连接写 `"unix"`）：只有来自它们的连接，代理头才算数，其他连接的 `request.client_ip`、协议和主机取实际连接（`TRUSTED_PROXIES`）。下面三项都没设时，列了它就读 `X-Forwarded-For`；它也没列而服务监听 unix socket（`listen_unix`，或 `native.worker_listen` 写成路径）时，等于写了 `["unix"]` |
 | `web.real_ip_header` | 不设。代理把客户端地址写在别的头（如 `X-Real-IP`）而不是 `X-Forwarded-For` 时设成那个头，服务器直接采用它的值；代理必须覆盖客户端自带的同名头。设了它或 `proxies_count` 而 `trusted_proxies` 为空时，每个连接的头都算数，启动记一条 WARNING |
 | `web.proxies_count` / `forwarded_secret` | 都不设。`proxies_count` 是访客前面可信代理的层数，取 `X-Forwarded-For` 从右数第几段：有可信代理而三项都没设时按 1，设成 `0` 则不读；`forwarded_secret` 改读 RFC 7239 的 `Forwarded`。见[客户端地址与代理](web.md#客户端地址与代理) |

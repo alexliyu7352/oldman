@@ -197,6 +197,21 @@ app.config.GRACEFUL_SHUTDOWN_TIMEOUT = 30.0   # 停止时最多等在途请求 3
 
 关机时被截断的请求不另记日志。
 
+## worker 意外结束时
+
+worker 没有被要求停止就结束时，主进程启动一个新的进程补上：被杀掉（例如内存不足时被系统杀掉）、崩溃、代码里调用了 `os._exit()`、单独收到停止信号。补上的进程沿用原来的名字与编号，因此 CPU 和 `NATIVE_WORKER_LISTEN` 的地址不变。`oldman_server.root` 记一条 WARNING，写明哪个 worker、进程号、信号或退出码，以及多久之后补：
+
+```text
+Oldman-Server-0-0 [4711] ended unexpectedly (SIGKILL): its replacement starts in 0s
+```
+
+- 第一次立即补。补上的进程又结束，或者启动时出错（例如 `before_server_start` 连不上数据库），下一次隔 1 秒，再下一次 2 秒、4 秒，最长 30 秒；补上的进程服务满一分钟后重新算起。其间其他 worker 照常服务，主进程不退出。
+- 补上的进程启动时没有时限：一直等着不出错，就不会再试，所以 `before_server_start` 里的连接要有自己的超时。
+- 服务启动时就失败的 worker 不补：整个服务结束，见[监听器失败时](middleware-and-listeners.md#监听器失败时)。`app.m.restart()`、自动重载时失败的，以及 `app.manager.manage()` 启动的进程也不补。
+- `app.m.restart(zero_downtime=True)` 的新 worker 没能启动时，旧 worker 继续服务，但它之后意外结束就不会补上：排除错误后重启整个服务。
+- `app.stop(terminate=False)` 只停止调用它的那个 worker，它同样会被补上；要减少 worker 用 `app.m.scale()`。
+- 单进程运行没有主进程来补，由 systemd 重启（下文的 `Restart=on-failure`）。
+
 ## worker 存活监视
 
 worker 的事件循环被不让出的代码（同步的 IO、死循环、长时间的计算）阻塞时，它不再应答任何请求，进程却还在。设 `WORKER_HEALTH_TIMEOUT`（秒，至少 1），worker manager 就会发现并重启这样的 worker：
@@ -209,7 +224,7 @@ app.config.WORKER_HEALTH_TIMEOUT = 10   # 事件循环 10 秒没有心跳，就�
 ```
 
 - 每个 worker 在自己的事件循环上每 `WORKER_HEALTH_TIMEOUT` ÷ 4 秒（至少 0.5 秒）把单调时钟写进主进程分配的共享内存，事件循环被阻塞时心跳随之停止。
-- worker manager 发现某个已确认启动的 worker 超过期限没有心跳时，在 `oldman_server.root` 记一条 WARNING（worker 名与多久没有心跳），先让它把各线程的调用栈写到它自己的 stderr（faulthandler，信号 SIGUSR2；日志里随即另记一条说明），约 0.2 秒后以 SIGKILL 结束它，再经与 `app.m.restart()` 相同的路径启动替换的进程。不做优雅停止：它的事件循环已经阻塞超过期限，上面的请求都已停住，而有自己 shard 线程的 worker 还会继续接受连接却不再回答。
+- worker manager 发现某个已确认启动的 worker 超过期限没有心跳时，在 `oldman_server.root` 记一条 WARNING（worker 名与多久没有心跳），先让它把各线程的调用栈写到它自己的 stderr（faulthandler，信号 SIGUSR2；日志里随即另记一条说明），约 0.2 秒后以 SIGKILL 结束它，再照[意外结束的 worker](#worker-意外结束时) 补上。不做优雅停止：它的事件循环已经阻塞超过期限，上面的请求都已停住，而有自己 shard 线程的 worker 还会继续接受连接却不再回答。
 - 扩容、重启后的 worker 确认启动之后自动受监视；启动中、重启中的 worker 不检查；服务开始停止之后不再重启任何进程。
 - 只监视 worker manager 管理的服务 worker：单进程运行没有 worker manager，不监视；`app.manager.manage()` 启动的进程也不在其内。不设或设为 `0` 时不监视，没有任何开销；不是至少 1 的数在启动时报 `ValueError`。
 

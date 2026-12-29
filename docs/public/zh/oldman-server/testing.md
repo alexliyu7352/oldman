@@ -185,8 +185,8 @@ assert proxy.client_received == ["hello"]
 
 - 返回 `(request, proxy)`。`proxy.client_sent`、`proxy.client_received` 记录客户端发出、收到的消息，`server_received`、`server_sent` 是它们的别名。
 - `mimic` 正常返回后，测试客户端再发一条空文本消息（所以上面的 `client_sent` 末尾有 `""`），然后关闭连接。
-- handler 自己结束、服务器先关闭连接时，`mimic` 要以等待关闭结束：再调用一次 `recv()`，它抛出的 `ConnectionClosedOK` 被测试客户端当作正常结束，也不再发那条空消息。`mimic` 在服务器关闭之后才正常返回的话，那条空消息发不出去，调用抛 `ValueError`。
-- 断言最好放在 `mimic` 外面，对 `proxy` 做：`mimic` 里的断言失败会被包成 `ValueError`。
+- handler 自己结束、服务器先关闭连接时，`mimic` 要以等待关闭结束：再调用一次 `recv()`，它抛出的 `ConnectionClosedOK` 被测试客户端当作正常结束，也不再发那条空消息。handler 出错时连接以 1011 关闭，`recv()` 抛出的是 `ConnectionClosedError`，调用随之抛出它。`mimic` 在服务器关闭之后才正常返回的话，那条空消息发不出去，调用抛 `ConnectionClosedOK`。`app.test_client` 把这两种都包成 `ValueError`。
+- 断言最好放在 `mimic` 外面，对 `proxy` 做：`mimic` 里的断言失败在 `app.test_client` 上会被包成 `ValueError`。
 - 不给 `mimic` 时连上就关闭。其余关键字参数交给 websockets 的 `connect()`，例如 `subprotocols=["chat.v2"]`、`additional_headers={"Authorization": "Bearer ..."}`。
 
 服务器先关闭的例子：

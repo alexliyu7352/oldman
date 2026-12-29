@@ -146,7 +146,7 @@ In a worker process, `app.m` (that is, `app.multiplexer`) gives information abou
 | `app.m.workers` | State of all processes (a dictionary from names to state dictionaries) |
 | `app.m.restart()` | Restart the current worker. `restart("Oldman-Server-1-0")` restarts the named process, and `restart(all_workers=True)` restarts all workers |
 | `app.m.restart(zero_downtime=True)` | Start the new process first, wait until it acknowledges startup, then stop the old one |
-| `app.m.scale(4)` | Change the number of workers to 4 |
+| `app.m.scale(4)` | Change the number of workers to 4. This is the way to have fewer: a worker that ends on its own is replaced, see [Deployment](deployment.md#when-a-worker-ends-unexpectedly) |
 | `app.m.terminate()` | End the whole service |
 
 ```python

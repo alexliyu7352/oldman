@@ -340,7 +340,7 @@ app.static("/", BASE / "public", index="index.html", name="public")
 - `index` 是请求目录本身时回答的文件名，可以是一个或按顺序尝试的多个（`index=["index.html", "index.htm"]`）。目录里没有这些文件、或者没有设 `index` 时，请求一个目录回 404：目录本身不是可以服务的资源。GET 与 HEAD 相同（HEAD 回索引文件的响应头）。
 - 服务器没有权限读取的文件回 403，并在 `oldman_server.error` 记一条 WARNING（不记 traceback）：这是服务器上的配置问题，不当作目录或不存在的文件。
 - 文件不存在回 404。请求路径里的 `..` 以及最终落到目录之外的路径都回 404；目录里指向目录之外的符号链接默认也回 404，要允许时分别设 `follow_external_symlink_files=True`（指向文件的链接）与 `follow_external_symlink_dirs=True`（指向目录的链接）。指向目录之内的符号链接总是可以。
-- 响应带 `Last-Modified`，请求带的 `If-Modified-Since` 不早于它时回 304（`use_modified_since=False` 关掉）。`Content-Type` 按扩展名推断，文本类型补上 `charset=utf-8`；`content_type=` 可以指定。
+- 响应带 `Last-Modified`，请求带的 `If-Modified-Since` 不早于它时回 304，`index` 文件也一样（`use_modified_since=False` 关掉）。`Content-Type` 按扩展名推断，文本类型补上 `charset=utf-8`；`content_type=` 可以指定。
 - `name` 默认是 `"static"`。注册多个静态路由时要各起一个名字，否则名字重复，应用启动时报错。
 
 生成静态文件的 URL 时，名字固定写 `"static"`，用 `name=` 指出是哪一个静态路由，`filename=` 给出目录里的文件：
@@ -369,7 +369,7 @@ app.static("/downloads", BASE / "downloads", name="downloads", use_content_range
 
 ### 自定义目录的回答
 
-`directory_handler=` 接收一个 `DirectoryHandler`（`from oldman_server.handlers.directory import DirectoryHandler`）或它的子类实例，用来改变请求目录时的行为；这时 `index` 写在 `DirectoryHandler(uri, directory, index=...)` 里，与 `app.static()` 的 `index` 同时给出会抛 `ValueError`；`index` 文件经符号链接指到目录之外时默认不送，要允许就在这里也设 `follow_external_symlink_files=True`（`index` 文件自己是链接）或 `follow_external_symlink_dirs=True`（它所在的目录是链接，`app.static()` 也要设）。请求的路径是目录时，静态路由调用它的 `handle(request, path)`，返回的响应就是回答；要让目录得到别的回答（例如 403），覆写 `handle`。
+`directory_handler=` 接收一个 `DirectoryHandler`（`from oldman_server.handlers.directory import DirectoryHandler`）或它的子类实例，用来改变请求目录时的行为；这时 `index` 写在 `DirectoryHandler(uri, directory, index=...)` 里，与 `app.static()` 的 `index` 同时给出会抛 `ValueError`；`index` 文件经符号链接指到目录之外时默认不送，要允许就在这里也设 `follow_external_symlink_files=True`（`index` 文件自己是链接）或 `follow_external_symlink_dirs=True`（它所在的目录是链接，`app.static()` 也要设）；不要 `index` 文件回 304 时，也在这里设 `use_modified_since=False`。请求的路径是目录时，静态路由调用它的 `handle(request, path)`，返回的响应就是回答；要让目录得到别的回答（例如 403），覆写 `handle`。
 
 ## 固定的跳转
 

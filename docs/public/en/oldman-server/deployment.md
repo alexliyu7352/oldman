@@ -197,6 +197,21 @@ app.config.GRACEFUL_SHUTDOWN_TIMEOUT = 30.0   # when stopping, wait up to 30 sec
 
 Requests that are cut off by the shutdown are not logged separately.
 
+## When a worker ends unexpectedly
+
+When a worker ends without having been asked to stop, the main process starts a new process in its place. This covers a worker that is killed (for example, by the system when memory runs out), crashes, calls `os._exit()` in its code, or receives a stop signal of its own. The replacement keeps the name and the number, so its CPUs and its `NATIVE_WORKER_LISTEN` address stay the same. A WARNING on `oldman_server.root` names the worker, its process ID, the signal or exit code, and how long until the replacement starts:
+
+```text
+Oldman-Server-0-0 [4711] ended unexpectedly (SIGKILL): its replacement starts in 0s
+```
+
+- The first replacement starts at once. If it ends too, or fails as it starts (for example, `before_server_start` cannot connect to the database), the next one waits 1 second, then 2 seconds, 4 seconds, and so on up to 30 seconds. The count starts over once a replacement has served for a minute. Meanwhile the other workers keep serving, and the main process does not exit.
+- There is no limit on how long a replacement takes to start: one that waits without failing is not tried again, so give the connections in `before_server_start` a timeout of their own.
+- A worker that fails while the service starts is not replaced: the whole service ends, see [When a listener fails](middleware-and-listeners.md#when-a-listener-fails). Workers that fail in `app.m.restart()` or auto reload, and processes started with `app.manager.manage()`, are not replaced either.
+- When the new worker of `app.m.restart(zero_downtime=True)` cannot start, the old one keeps serving, but it is not replaced if it ends unexpectedly later. Once the error is solved, restart the whole service.
+- `app.stop(terminate=False)` stops only the worker that calls it, and that worker is replaced as well. To have fewer workers, use `app.m.scale()`.
+- A single-process run has no main process to replace it. There, systemd restarts the service (`Restart=on-failure` below).
+
 ## Worker health monitoring
 
 When the event loop of a worker is blocked by code that does not yield (synchronous IO, an endless loop, or a long computation), the worker no longer answers any request, but its process is still there. Set `WORKER_HEALTH_TIMEOUT` (in seconds, at least 1), and the worker manager detects and restarts such a worker:
@@ -209,7 +224,7 @@ app.config.WORKER_HEALTH_TIMEOUT = 10   # restart a worker whose event loop send
 ```
 
 - Every `WORKER_HEALTH_TIMEOUT` ÷ 4 seconds (at least 0.5 seconds), each worker writes the monotonic clock from its own event loop into shared memory allocated by the main process. When the event loop is blocked, the heartbeat stops with it.
-- When the worker manager finds that a worker whose startup was confirmed has sent no heartbeat for longer than the limit, it logs a WARNING record to `oldman_server.root` (the worker name and how long there has been no heartbeat). It first has the worker write the call stacks of its threads to its own stderr (faulthandler, signal SIGUSR2; a separate note is then logged), ends it with SIGKILL about 0.2 seconds later, and then starts a replacement process by the same path as `app.m.restart()`. No graceful shutdown is attempted: the event loop has already been blocked past the limit and its requests are all stalled, while a worker with shard threads of its own would still keep accepting connections but never answer them.
+- When the worker manager finds that a worker whose startup was confirmed has sent no heartbeat for longer than the limit, it logs a WARNING record to `oldman_server.root` (the worker name and how long there has been no heartbeat). It first has the worker write the call stacks of its threads to its own stderr (faulthandler, signal SIGUSR2; a separate note is then logged), ends it with SIGKILL about 0.2 seconds later, and then replaces it like [a worker that ended unexpectedly](#when-a-worker-ends-unexpectedly). No graceful shutdown is attempted: the event loop has already been blocked past the limit and its requests are all stalled, while a worker with shard threads of its own would still keep accepting connections but never answer them.
 - Workers that are scaled up or restarted are monitored automatically once their startup is confirmed. Workers that are starting or restarting are not checked, and no process is restarted once the service has started stopping.
 - Only the service workers managed by the worker manager are monitored. A single-process run has no worker manager and is not monitored, and processes started with `app.manager.manage()` are not included either. When the setting is absent or `0`, nothing is monitored and there is no overhead. A value that is not a number of at least 1 raises `ValueError` at startup.
 

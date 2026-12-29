@@ -185,8 +185,8 @@ assert proxy.client_received == ["hello"]
 
 - It returns `(request, proxy)`. `proxy.client_sent` and `proxy.client_received` record the messages that the client sent and received, and `server_received` and `server_sent` are their aliases.
 - After `mimic` returns normally, the test client sends one more empty text message (which is why `client_sent` above ends with `""`) and then closes the connection.
-- When the handler finishes on its own and the server closes the connection first, `mimic` has to end by waiting for the close: call `recv()` once more. The test client treats the `ConnectionClosedOK` it raises as a normal end and does not send the empty message. If `mimic` returns normally only after the server has closed, the empty message cannot be sent, and the call raises `ValueError`.
-- It is best to make assertions outside `mimic`, against `proxy`: a failed assertion inside `mimic` is wrapped in a `ValueError`.
+- When the handler finishes on its own and the server closes the connection first, `mimic` has to end by waiting for the close: call `recv()` once more. The test client treats the `ConnectionClosedOK` it raises as a normal end and does not send the empty message. When the handler fails, the connection closes with 1011, `recv()` raises `ConnectionClosedError` instead, and so does the call. If `mimic` returns normally only after the server has closed, the empty message cannot be sent, and the call raises `ConnectionClosedOK`. `app.test_client` wraps both in a `ValueError`.
+- It is best to make assertions outside `mimic`, against `proxy`: `app.test_client` wraps a failed assertion inside `mimic` in a `ValueError`.
 - Without `mimic`, the connection is closed as soon as it is established. The other keyword arguments go to the `connect()` of websockets, such as `subprotocols=["chat.v2"]` or `additional_headers={"Authorization": "Bearer ..."}`.
 
 An example where the server closes first:

@@ -311,7 +311,7 @@ async def drop_settings(app):
 
 启动期间收到停止信号时，正在执行的启动监听器在下一个 await 处被取消，之后的启动步骤不再执行；与已执行部分配对的停止监听器照常执行（`before_server_start` 被取消时执行 `after_server_stop`，`after_server_start` 被取消时执行 `before_server_stop` 与 `after_server_stop`）。这是正常的停止，不算启动失败：记一条 INFO（Startup interrupted by a stop signal），进程正常退出。
 
-多 worker 时，一个 worker 在开始服务之前失败（`after_server_start` 失败，或原生主机启动失败），主进程结束整个服务。已经服务过的 worker 在停止时（重启、缩减）出错只记日志；重启的 worker 在开始服务之前失败时（例如自动重载读到有语法错误的文件）记一条错误，其他 worker 照常服务。
+多 worker 时，一个 worker 在开始服务之前失败（`after_server_start` 失败，或原生主机启动失败），主进程结束整个服务。已经服务过的 worker 在停止时（重启、缩减）出错只记日志；重启的 worker 在确认启动之前失败时（例如自动重载读到有语法错误的文件）记一条错误，其他 worker 照常服务；确认之后才失败的（`after_server_start`）仍然结束整个服务。替换意外结束的 worker 的进程不论在哪一步启动失败，其他 worker 都照常服务，主进程隔一会儿再试，见[部署](deployment.md#worker-意外结束时)。
 
 ## 信号
 

@@ -146,7 +146,7 @@ WorkerManager.THRESHOLD = 600   # 60 秒
 | `app.m.workers` | 所有进程的状态（名字到状态字典） |
 | `app.m.restart()` | 重启当前 worker；`restart("Oldman-Server-1-0")` 重启指定的进程，`restart(all_workers=True)` 重启全部 worker |
 | `app.m.restart(zero_downtime=True)` | 先启动新进程、等它确认启动，再停止旧进程 |
-| `app.m.scale(4)` | 把 worker 数调整为 4 |
+| `app.m.scale(4)` | 把 worker 数调整为 4。要减少 worker 就用它：自己结束的 worker 会被补上，见[部署](deployment.md#worker-意外结束时) |
 | `app.m.terminate()` | 结束整个服务 |
 
 ```python

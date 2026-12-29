@@ -156,9 +156,9 @@ Demo 的服务类是 `WebService(WebApplication)`；文件名为 `web.py`，所�
 
 监听参数由基类的 `prepare_server()` 按 `web` 配置准备：host、port、debug、auto_reload、workers、access_log 都来自 YAML，`single_process` 由“没有多 worker 且没有 auto_reload”推导（服务器拒绝这两种组合同时出现）。`single_process` 只参与这条校验：oldman 经 `OldmanServer.serve()` 启动，进程模型始终由 worker manager 决定，`workers` 为 1 时也是一个主进程加一个受管理的 worker（不是服务器一章里 `app.run()` 的单进程运行）；manager 的行为见[多个 worker](../oldman-server/getting-started.md#多个-worker)。把 YAML 的 `workers` 改大即可切换到多进程，不需要改代码。
 
-启动时，主进程最多等 30 秒，让每个 worker 执行完 `before_server_start`；有一个没做到，整个服务就以退出码 1 结束，日志里是 “Not all workers acknowledged a successful startup”。启动本来就慢（预热缓存、机器很忙）时，用 `web.worker_startup_timeout` 放宽这个秒数。不停机重启时，等替代的新 worker 就绪也用同一个上限；超过时服务不结束，旧的 worker 继续服务，不会停掉。
+启动时，主进程最多等 30 秒，让每个 worker 执行完 `before_server_start`；有一个没做到，整个服务就以退出码 1 结束，日志里是 “Not all workers acknowledged a successful startup”。启动本来就慢（预热缓存、机器很忙）时，用 `web.worker_startup_timeout` 放宽这个秒数。不停机重启时，等替代的新 worker 就绪也用同一个上限；超过时服务不结束，旧的 worker 继续服务，不会停掉；排除原因后要重启整个服务，见[部署](../oldman-server/deployment.md#worker-意外结束时)。
 
-worker 进程退出由服务器的 worker manager 重启；进程还在、事件循环却卡住（例如一个 handler 做了长时间的同步计算）时，设 `web.worker_health_timeout`（秒，至少 1）：每个 worker 在自己的事件循环上每 timeout/4 秒（至少 0.5 秒）把一个时间写进主进程给的共享内存，manager 发现已经启动的 worker 超过这么久没写，就在 `oldman_server.root` 记一条 WARNING，让它把各线程的调用栈写到 stderr，然后结束它、启动替代进程。扩容和重启后的新 worker 自动纳入，停止开始后不再重启。oldman 的 Web 服务总有 worker manager（见上），所以 `workers` 为 1 时同样生效。不设时不监视。
+worker 进程意外结束时，由服务器的 worker manager 补上（见[部署](../oldman-server/deployment.md#worker-意外结束时)）；进程还在、事件循环却卡住（例如一个 handler 做了长时间的同步计算）时，设 `web.worker_health_timeout`（秒，至少 1）：每个 worker 在自己的事件循环上每 timeout/4 秒（至少 0.5 秒）把一个时间写进主进程给的共享内存，manager 发现已经启动的 worker 超过这么久没写，就在 `oldman_server.root` 记一条 WARNING，让它把各线程的调用栈写到 stderr，然后结束它、启动替代进程。扩容和重启后的新 worker 自动纳入，停止开始后不再重启。oldman 的 Web 服务总有 worker manager（见上），所以 `workers` 为 1 时同样生效。不设时不监视。
 
 服务只在需要额外动作时覆盖它，并且仍然调用父类：
 
@@ -224,7 +224,7 @@ def init(self) -> None:
 
 监听方法只接收 `app`，不增加 `loop` 参数。覆盖已有生命周期时保留需要的 `super()` 调用。需要事件循环的资源放在异步生命周期里，不放到 import 或构造函数中。
 
-启动出错时服务退出（非 0），进程管理器能据此重启它。worker 在 before_server_start 完成后就向主进程报告已启动，after_server_start 在那之后才运行；这时失败同样结束整个服务（见服务器一章的[监听器失败时](../oldman-server/middleware-and-listeners.md#监听器失败时)）。连接、配置检查这类能在 before_server_start 做完的事放在那里，失败得最早。
+启动出错时服务退出（非 0），进程管理器能据此重启它。worker 在 before_server_start 完成后就向主进程报告已启动，after_server_start 在那之后才运行；服务启动时在这里失败，同样结束整个服务（见服务器一章的[监听器失败时](../oldman-server/middleware-and-listeners.md#监听器失败时)）。连接、配置检查这类能在 before_server_start 做完的事放在那里，失败得最早。
 
 启用 nats_bus 后，框架在**实际的 Web worker** 中先打开 Core，再打开启用的 Taskiq 发布连接，随后执行用户 before_server_start；用户 after_server_start 完成后才开始 Core 接收。停止先结束接收、等待 handler 的 finally，再调用用户 before_server_stop/after_server_stop，然后关闭 Taskiq 与 Core，最后关闭缓存、Redis 和数据库引擎。业务钩子失败也会做完这些清理：服务器成对执行监听器，before_server_start、after_server_start 或 before_server_stop 失败时照样执行 after_server_stop，清理就在那一步。主进程只加载声明，不提前创建跨进程共享 Client；不要在子类钩子里重复 start/stop bus。完整预算、异常与独立资源责任见 [NATS 生命周期](providers.md#app-与运行生命周期)。
 

@@ -1003,7 +1003,7 @@ Members:
 - `worker_startup_timeout: float | None = Field(default=None, ge=1, description="Seconds a worker may take to get ready, before_server_start …`
 - `worker_health_timeout: float | None = Field(default=None, ge=1, description="Seconds a worker's event loop may go without a heartbeat bef…`
 - `access_log: bool = Field(default=False, description='Enable HTTP access logging')`
-- `response_timeout: int = Field(default=120, description='Server response timeout in seconds')`
+- `response_timeout: int = Field(default=120, description='Server response timeout in seconds; 0: no limit')`
 - `request_timeout: int = Field(default=120, description='Server request timeout in seconds')`
 - `keep_alive_timeout: int = Field(default=120, description='Server keep-alive timeout in seconds')`
 - `real_ip_header: str | None = Field(default=None, description='Header a proxy writes the client address into, such as X-Real-IP, …`
