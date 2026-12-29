@@ -117,6 +117,14 @@ class DirectiveTest(unittest.TestCase):
         )
         self.assertFalse(ops.set_directive(self.sshd, "Port", "43589", follow_symlinks=False))
 
+    def test_a_directive_keeps_the_line_endings_of_the_file(self) -> None:
+        self.sshd.write_bytes(b"#Port 22\r\nPort 2222 \r\n\r\n# prose")
+        self.assertTrue(ops.set_directive(self.sshd, "Port", "43589", follow_symlinks=False))
+        self.assertFalse(ops.set_directive(self.sshd, "Port", "43589", follow_symlinks=False))
+        self.assertEqual("43589", ops.read_directive(self.sshd, "Port"))
+        self.assertTrue(ops.set_directive(self.sshd, "UseDNS", "no", follow_symlinks=False))
+        self.assertEqual(b"Port 43589\r\nPort 43589\r\n\r\n# prose\r\nUseDNS no\r\n", self.sshd.read_bytes())
+
     def test_a_missing_key_is_appended(self) -> None:
         self.sshd.write_text("PasswordAuthentication yes")
         ops.set_directive(self.sshd, "PermitRootLogin", "no", follow_symlinks=False)

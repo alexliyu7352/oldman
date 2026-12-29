@@ -18,6 +18,10 @@ def _read_text(path: Path, *, newline: str | None = None) -> str | None:
         return None
 
 
+def _line_ending(text: str) -> str:
+    return "\r\n" if "\r\n" in text else "\n"
+
+
 def _write_if_changed(path: Path, before: str | None, after: str, *, follow_symlinks: bool) -> bool:
     if after == before:
         return False
@@ -50,7 +54,7 @@ def edit_marked_block(
     target = Path(path)
     before = _read_text(target, newline="")
     existing = before or ""
-    newline = "\r\n" if "\r\n" in existing else "\n"
+    newline = _line_ending(existing)
     opening, closing = f"{comment} >>> {marker}{comment_end}", f"{comment} <<< {marker}{comment_end}"
     block = newline.join((opening, *re.split(r"\r?\n", content.rstrip()), closing, ""))
     marks = list(re.finditer(rf"^(?:{re.escape(opening)}|{re.escape(closing)})(?:\r?\n|\Z)", existing, re.MULTILINE))
@@ -71,7 +75,7 @@ def _directive_pattern(key: str, separator: str, comment: str, *, commented: boo
     # A commented-out setting sits right after the comment mark (`#Port 22`); `# Port numbers ...`
     # is prose and must not become a setting.
     lead = rf"[ \t]*(?:{re.escape(comment)})?" if commented else r"[ \t]*"
-    return re.compile(rf"^{lead}{re.escape(key)}{gap}(?P<value>.*?)[ \t]*$", re.MULTILINE | re.IGNORECASE)
+    return re.compile(rf"^{lead}{re.escape(key)}{gap}(?P<value>.*?)[ \t]*(?=\r?$)", re.MULTILINE | re.IGNORECASE)
 
 
 def set_directive(
@@ -89,18 +93,19 @@ def set_directive(
     becomes `{key}{separator}{value}`, so neither an earlier example line nor a later setting keeps
     another value; without one the line is appended. A comment with a space after the mark is prose
     and stays. Keys match regardless of case. Lines inside conditional sections (sshd `Match`) are
-    changed too. Returns whether the file changed; `follow_symlinks` as in `edit_marked_block`.
+    changed too. Line endings stay as they are. Returns whether the file changed; `follow_symlinks` as in `edit_marked_block`.
     """
     target = Path(path)
-    before = _read_text(target)
+    before = _read_text(target, newline="")
     existing = before or ""
+    newline = _line_ending(existing)
     line = f"{key}{separator}{value}"
     pattern = _directive_pattern(key, separator, comment, commented=True)
     if pattern.search(existing):
         after = pattern.sub(lambda _match: line, existing)
     else:
-        newline = "" if existing.endswith("\n") or not existing else "\n"
-        after = f"{existing}{newline}{line}\n"
+        separation = "" if existing.endswith("\n") or not existing else newline
+        after = f"{existing}{separation}{line}{newline}"
     return _write_if_changed(target, before, after, follow_symlinks=follow_symlinks)
 
 
