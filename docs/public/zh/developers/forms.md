@@ -204,7 +204,7 @@ ExampleProjectForm 继承 TailwindModelForm，类内 Meta 节选如下；上文�
 
 - 列可以为空：存 `None`。文本也是 `None`，不是 `""`，所以唯一列可以有多笔留空的数据。下拉或单选字段有一个值为 `""` 的选项时，`None` 就显示为选了它，还没有填的新表单也一样；请求里没有这一栏也不算错，一定要选的加 `InputRequired()`。
 - 列不可为空：文本存 `""`（没有默认值的列必填）；其他类型报“必填”。新建时，有默认值的列可以留空，由默认值补上。
-- 允许留空：给字段加上 `Optional()`，编辑时也由列的默认值补上（`default=0` 这样的固定值）。补在 `before_save()` 之后，所以那里拿到的仍是 `None`，可以赋别的值；默认值是函数或由数据库产生的，编辑时要在那里赋值。
+- 允许留空：给字段加上 `Optional()`，编辑时也由列的默认值补上（`default=0` 这样的固定值）。补在 `before_save()` 之后，所以那里拿到的仍是 `None`，可以赋别的值；默认值是函数或由数据库产生的，编辑时要在那里赋值。要用别的值，也可以在 `clean_<name>()` 里返回它。
 
 实际创建入口在 [views/tables.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/examples/views/tables.py)。该模块的 `router` 来自 `oldman.web`，db_manager 来自 `oldman.db`，`login_required`、`require_perm` 来自 `oldman.web.auth`，CSRF 装饰器和 `modal_success_response`（`oldman.web.api`）来自框架，`ExamplePermissions` 是 Demo 声明的权限：
 

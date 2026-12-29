@@ -39,6 +39,11 @@ class Kind(enum.Enum):
     large = "large"
 
 
+class State(enum.StrEnum):
+    none = ""
+    live = "live"
+
+
 class Sealed(TypeDecorator):
     """Text that a project stores in a form of its own."""
 
@@ -67,6 +72,8 @@ class Record(Base):
     size: Mapped[str | None] = mapped_column(String(10))
     kind: Mapped[Kind] = mapped_column(Enum(Kind), default=Kind.small)
     stage: Mapped[str] = mapped_column(Enum("", "draft", "live"), default="draft")
+    state: Mapped[State] = mapped_column(Enum(State), default=State.live)  # the column holds the names of the members
+    past: Mapped[State | None] = mapped_column(Enum(State))
     secret: Mapped[str] = mapped_column(Sealed, default="none")
     shout = column_property(name + "!")
 
@@ -92,6 +99,8 @@ def record(**values: Any) -> Record:
     seen = datetime.datetime(2026, 1, 2, 3, 4)
     old = {
         "stage": "live",
+        "state": State.live,
+        "past": State.live,
         "secret": "s",
         "id": 1,
         "name": "Al",
@@ -245,18 +254,20 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_column_that_can_hold_an_empty_text_keeps_it(self) -> None:
         class Texts(TailwindModelForm):
             stage = SelectField("Stage", choices=[("", "None"), ("draft", "Draft"), ("live", "Live")])
+            state = SelectField("State", coerce=State, choices=[("", "None"), ("live", "Live")])
+            past = SelectField("Past", coerce=State, choices=[("", "None"), ("live", "Live")])
             secret = StringField("Secret")  # what the type of a project can hold is the project's business
             shout = StringField("Shout")  # computed: such a column says nothing about NULL
 
             class Meta(TailwindModelForm.Meta):
                 model = Record
-                fields = ("name", "stage", "secret", "shout")
+                fields = ("name", "stage", "state", "past", "secret", "shout")
 
         for options in ({}, {"instance": record}):
-            for form, valid in await self.submit(Texts, {"name": "New", "stage": "", "secret": ""}, **options):
+            for form, valid in await self.submit(Texts, {"name": "New", "stage": "", "state": "", "past": "", "secret": ""}, **options):
                 self.assertTrue(valid, form.errors)
                 saved = await form.save()
-                self.assertEqual(("", ""), (saved.stage, saved.secret))
+                self.assertEqual(("", State.none, State.none, ""), (saved.stage, saved.state, saved.past, saved.secret))
 
     async def test_what_is_no_number_or_date_is_still_refused(self) -> None:
         for form, valid in await self.submit(RecordForm, {"name": "Bob", "level": "x", "day": "x", "seen": "x"}, instance=record):

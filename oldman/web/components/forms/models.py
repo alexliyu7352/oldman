@@ -6,6 +6,7 @@ ModelForm 基类。
 from __future__ import annotations
 
 import inspect
+from enum import Enum
 from typing import Any, Self
 
 from sqlalchemy import Boolean as SQLABoolean
@@ -13,7 +14,6 @@ from sqlalchemy import Date as SQLADate
 from sqlalchemy import DateTime as SQLADateTime
 from sqlalchemy import Enum as SQLAEnum
 from sqlalchemy import Integer as SQLAInteger
-from sqlalchemy import Interval as SQLAInterval
 from sqlalchemy import Numeric as SQLANumeric
 from sqlalchemy import SmallInteger as SQLASmallInteger
 from sqlalchemy import String as SQLAString
@@ -34,7 +34,7 @@ from .choices import ModelChoice
 from .fields import JSONListField, ModelChoiceField, UploadField
 
 #: Columns of these types have no place for ``""``; of a type not listed, a project's own included, nobody can tell.
-_NEVER_TEXT = (SQLAInteger, SQLANumeric, SQLABoolean, SQLADate, SQLADateTime, SQLATime, SQLAInterval, SQLAUuid)
+_NEVER_TEXT = (SQLAInteger, SQLANumeric, SQLABoolean, SQLADate, SQLADateTime, SQLATime, SQLAUuid)
 
 
 def humanize_model_field_name(name: str) -> str:
@@ -134,7 +134,7 @@ def model_column_requires_input(column: Any, *, checkbox: bool = False) -> bool:
     if table is not None and getattr(table, "autoincrement_column", None) is column:
         return False
     return (
-        not bool(getattr(column, "nullable", True))
+        not _is_nullable(column)
         and getattr(column, "default", None) is None
         and getattr(column, "server_default", None) is None
         and getattr(column, "identity", None) is None
@@ -145,9 +145,9 @@ def model_column_requires_input(column: Any, *, checkbox: bool = False) -> bool:
 def _column_value(column: Any, value: Any) -> Any:
     """What the column stores for a field's value: an empty text is None where the column may be NULL or cannot hold it.
 
-    可以为空的列存 None，和数字、日期一样，唯一列里两个 ``""`` 也会相撞。
+    可以为空的列存 None，和数字、日期一样，唯一列里两个 ``""`` 也会相撞。枚举的成员是选出来的值，等于 ``""`` 也不算留空。
     """
-    if value != "":
+    if value != "" or isinstance(value, Enum):
         return value
     kind = column.type
     while isinstance(kind, TypeDecorator):
