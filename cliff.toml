@@ -73,6 +73,9 @@ commit_preprocessors = [
     { pattern = "^perf\\(web\\)!: a request is asked who it comes from only when an endpoint wants to know", replace = "perf(web)!: a request is asked who it comes from only when an endpoint wants to know; in a service without sessions, request.ctx.user raises until then, so await authenticate_request(request) first" },
     { pattern = "^perf\\(web\\)!: language, session, user and flash messages are worked out when a request first reads them", replace = "perf(web)!: language, session, user and flash messages are worked out when a request first reads them; install_i18n and cleanup_i18n are gone, WebApplication sets the language up by itself" },
     { pattern = "^perf\\(auth\\)!: programs get the same 401 text in every language, set by web\\.auth\\.unauthenticated_message", replace = "perf(auth)!: authenticated_by and api_login_required answer 401 with one text in every language, set by web.auth.unauthenticated_message; the error code is still 1401" },
+    # 0.12.0
+    { pattern = "^fix\\(tables\\)!: paging repeats or skips no row, and every field of ordering counts", replace = "fix(tables)!: paging repeats or skips no row: rows with equal values are ordered by the primary key; every field of ordering counts, where only the first did, and resolve_ordering() replaces resolve_sort_field()" },
+    { pattern = "^feat\\(csrf\\)!: a form can be submitted however long it was open, as long as the login lasts", replace = "feat(csrf)!: a form can be submitted however long it was open, as long as the login lasts; the setting web.security.csrf.ttl and the ttl argument of StatelessCSRFManager are gone" },
 ]
 commit_parsers = [
     # afad4457's rule was replaced before release by c9869a81; listing both would contradict.
@@ -213,6 +216,9 @@ commit_parsers = [
     # 0.11.0: corrections of f991655a and 2b721475, made before either was released.
     { sha = "52211b05b08f72bb6324a217e03e8f72f3ac5b33", skip = true },
     { sha = "aa1b9676156c236c93a81beaca02b802cd604853", skip = true },
+    # 0.12.0: a fault of 962a5efd that was never released, and a page that goes with 2abedbca.
+    { sha = "1eb7ce358c181a6817f32786186d02bbbffbc77b", skip = true },
+    { sha = "12b57cb3c79fb8d068f1f9786a2a910107994c27", skip = true },
     { message = "^docs\\(en\\)", skip = true },
     { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
     { message = "^feat", group = "<!-- 1 -->Added" },
