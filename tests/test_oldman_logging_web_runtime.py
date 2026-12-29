@@ -85,7 +85,7 @@ def _run_on_worker(
     path: str,
     worker_pid: int,
     token: str,
-    timeout: float = 15.0,
+    timeout: float = 30.0,
 ) -> dict[str, Any]:
     """Retry a fixture route until the server dispatches it to one selected worker."""
     deadline = time.monotonic() + timeout
@@ -100,7 +100,7 @@ def _run_on_worker(
         payload = _read_json_response(
             port,
             path,
-            timeout=min(8.0, max(0.01, remaining)),
+            timeout=max(0.01, remaining),  # one request starts several processes, and waits for one that has to time out
             headers=headers,
         )
         if time.monotonic() >= deadline:
