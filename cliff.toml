@@ -76,6 +76,9 @@ commit_preprocessors = [
     # 0.12.0
     { pattern = "^fix\\(tables\\)!: paging repeats or skips no row, and every field of ordering counts", replace = "fix(tables)!: paging repeats or skips no row: rows with equal values are ordered by the primary key; every field of ordering counts, where only the first did, and resolve_ordering() replaces resolve_sort_field()" },
     { pattern = "^feat\\(csrf\\)!: a form can be submitted however long it was open, as long as the login lasts", replace = "feat(csrf)!: a form can be submitted however long it was open, as long as the login lasts; the setting web.security.csrf.ttl and the ttl argument of StatelessCSRFManager are gone" },
+    # 0.13.0
+    { pattern = "^fix\\(forms\\)!: clearing an input clears the column, whichever way the form is submitted", replace = "fix(forms)!: clearing an input clears the column, whichever way the form is submitted; a form sent without script used to keep the old value and report no error" },
+    { pattern = "^fix\\(processes\\)!: run_with_timeout\\(\\) raises ProcessInterruptedError when the process ends before the function returns", replace = "fix(processes)!: run_with_timeout() raises ProcessInterruptedError when the process ends before the function returns, where it used to return None" },
 ]
 commit_parsers = [
     # afad4457's rule was replaced before release by c9869a81; listing both would contradict.
@@ -219,6 +222,20 @@ commit_parsers = [
     # 0.12.0: a fault of 962a5efd that was never released, and a page that goes with 2abedbca.
     { sha = "1eb7ce358c181a6817f32786186d02bbbffbc77b", skip = true },
     { sha = "12b57cb3c79fb8d068f1f9786a2a910107994c27", skip = true },
+    # 0.13.0: faults of its own changes that were never released (cheaper error pages, cleared inputs, the skip link, ProcessInterruptedError, explain_refusal, the Message-ID), and pages that go with a feature.
+    { sha = "ab13af1ad97faa0f5f6a932835e22bfcd8180a13", skip = true },
+    { sha = "cf173e60ed5738bfbee2a4340400e9cf85141b70", skip = true },
+    { sha = "b10122b55d5ab016de6a6984a75bb236be96ce44", skip = true },
+    { sha = "4d1937267f206eee40eac088b973fc9affd0bd68", skip = true },
+    { sha = "d0bbfa511c59b0a11e5adeb1ab636f2fd514a102", skip = true },
+    { sha = "c2c3b57049d1da8cfba7e44216e166c70a159256", skip = true },
+    { sha = "d7dbc238208425e05f19637d5d6a2ab3a0ff3075", skip = true },
+    { sha = "efc036ec2f9f640845b44f265377b842566ba646", skip = true },
+    { sha = "9c1960903c3df357da269029a4f018c0ce588fdd", skip = true },
+    { sha = "1d63f12ba00069e2872bb317ccd462765753aed1", skip = true },
+    { sha = "c5f0a6e8e1e476ee2f81b54fbb1641ca64fdb1af", skip = true },
+    { sha = "41211c999c35f9fe2dc5ee19e3ab551f5db5dcc6", skip = true },
+    { sha = "9ea4f67ffc0b760e6c3ab1403f5304c9c8cf197d", skip = true },
     { message = "^docs\\(en\\)", skip = true },
     { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
     { message = "^feat", group = "<!-- 1 -->Added" },
