@@ -10,7 +10,8 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.parse import quote_plus
 
 from oldman_server import OldmanServer
 from oldman_server.response import text
@@ -237,6 +238,25 @@ class OldmanWebCsrfDependencyTest(unittest.TestCase):
         self.assertEqual("header-token", manager.get_token_from_request(cast(Any, header_second)))
         self.assertEqual("json-token", manager.get_token_from_request(cast(Any, json_third)))
         self.assertIsNone(manager.get_token_from_request(cast(Any, non_mapping_json)))
+
+    def test_a_token_needs_no_percent_encoding_in_a_form(self) -> None:
+        """Whatever its length, a token travels as it is; one from before, with its ``=`` at the end, still holds."""
+        app = FakeApp()
+        manager = StatelessCSRFManager(cast(Any, app), secret_key="secret", check_referer=False)
+        cipher = manager.cipher = Mock(wraps=manager.cipher)
+        padded = set()
+        for length in range(1, 49):  # the length of what is sealed decides whether base64 would end it with "", "=" or "=="
+            session = SessionData(user_id=int("7" * length), is_active=True)
+            request = SimpleNamespace(app=app, ctx=SimpleNamespace(session=session), path="/submit", headers={}, host="example.test")
+            with self.subTest(length=length):
+                token = manager.generate_token(cast(Any, request))
+                self.assertEqual(token, quote_plus(token))
+                self.assertEqual((True, "Valid"), manager.validate_token(cast(Any, request), token))
+                self.assertEqual(0, len(cipher.decrypt.call_args.args[0]) % 4)  # only cryptography 51 reads any other length
+                ending = "=" * (-len(token) % 4)
+                padded.add(ending)
+                self.assertEqual((True, "Valid"), manager.validate_token(cast(Any, request), token + ending))
+        self.assertEqual({"", "=", "=="}, padded)
 
     def test_token_operations_fail_fast_before_manager_initialization(self) -> None:
         manager = StatelessCSRFManager(check_referer=False)

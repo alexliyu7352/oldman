@@ -201,13 +201,15 @@ class StatelessCSRFManager:
             browser=browser,
         )
         encrypted = self._require_cipher().encrypt(payload.to_msgpack())
-        return encrypted.decode("utf-8")
+        # Without the "=" base64 may end with: a form sends it as %3D, and the server then has to decode the whole token.
+        return encrypted.decode("utf-8").rstrip("=")
 
     def _decrypt_token(self, token: str) -> Payload | None:
         """解密 token"""
         cipher = self._require_cipher()
         try:
-            encrypted_bytes = token.encode("utf-8")
+            # generate_token() left the "=" out; cryptography before version 51 does not read a token without it.
+            encrypted_bytes = (token + "=" * (-len(token) % 4)).encode("utf-8")
             decrypted = cipher.decrypt(encrypted_bytes)
             return Payload.from_msgpack(decrypted)
         except Exception:
