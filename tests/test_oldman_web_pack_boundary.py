@@ -222,7 +222,7 @@ class OldmanWebPackBoundaryTest(unittest.TestCase):
         self.assertEqual("1", environment["GIT_CONFIG_NOSYSTEM"])
 
     def test_real_frozen_clone_rebuild_matches_pnpm_pack(self) -> None:
-        with tempfile.TemporaryDirectory(dir=ROOT.parent) as temp_dir:
+        with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             artifact_dir = root / "artifacts"
             evidence = root / "evidence"

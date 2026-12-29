@@ -1031,7 +1031,7 @@ def rebuild_pack_snapshot(
     """Rebuild from a fresh clone of the complete committed tree and freeze exact output."""
     source_inventory = committed_source_inventory()
     revision = str(source_inventory["revision"])
-    with tempfile.TemporaryDirectory(prefix="oldman-web-frozen-build-", dir=ROOT.parent) as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="oldman-web-frozen-build-") as temp_dir:
         temporary = Path(temp_dir)
         clone = temporary / "source"
         environment = isolated_node_environment(temporary)
