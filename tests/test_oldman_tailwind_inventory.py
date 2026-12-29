@@ -80,6 +80,14 @@ class OldmanTailwindInventoryTest(unittest.TestCase):
         self.assertIn("inset: -0.25rem;", rule)
         self.assertIn(".om-button:not(.om-dropdown-toggle):not(.om-button-icon),", source)
 
+    def test_an_empty_table_is_no_wider_than_a_phone(self) -> None:
+        # The template asks for min-w-[680px]; the message in the middle of that stood half off a phone's screen.
+        css = (ROOT / "frontend" / "packages" / "oldman-web" / "src" / "styles" / "tailwind.css").read_text(encoding="utf-8")
+        empty = ".om-table:has(> tbody > tr > .om-table-empty-cell)"
+        phones = css[css.index("@media (max-width: 767px)", css.index(".om-table td.om-table-empty-cell")) :]
+        self.assertRegex(phones, re.escape(empty) + r" \{\s+@apply min-w-0!;")  # `!`: it has to win over the utility
+        self.assertRegex(phones, re.escape(empty) + r" > thead \{\s+@apply hidden;")
+
     def test_admin_keeps_its_private_python_utility_inventory(self) -> None:
         admin_source = ADMIN_CSS.read_text(encoding="utf-8")
         shared = set(framework_tailwind_utilities(ROOT))

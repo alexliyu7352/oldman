@@ -2913,6 +2913,21 @@
     font-size: var(--om-font-size-body);
   }
 
+  .om-table td.om-table-empty-cell {
+    @apply whitespace-normal;
+  }
+
+  /* On a phone a table without rows fits the screen: as wide as its columns, its message would stand off the screen. */
+  @media (max-width: 767px) {
+    .om-table:has(> tbody > tr > .om-table-empty-cell) {
+      @apply min-w-0!;
+    }
+
+    .om-table:has(> tbody > tr > .om-table-empty-cell) > thead {
+      @apply hidden;
+    }
+  }
+
   /* The empty-state block brings its own spacing; the cell only frames it. */
   .om-table-empty-cell:has(.om-empty) {
     @apply py-2;
