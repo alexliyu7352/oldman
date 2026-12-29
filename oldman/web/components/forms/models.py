@@ -349,7 +349,7 @@ class ModelForm(Form):
                 missing = _get_model_file_config(column) is not None and not (self.instance is not None and getattr(self.instance, field_name, None))
             else:
                 # Sent, but empty, and no cleaner has put a value there.
-                # 新建时列的默认值会补上；写明 Optional() 的由表单自己补，例如在 before_save() 里。
+                # 新建时列的默认值会补上；写明 Optional() 的可以留空，由列的默认值或 before_save() 补。
                 missing = (
                     bool(field.raw_data)
                     and not field.errors
@@ -383,6 +383,8 @@ class ModelForm(Form):
                     value = field.encode(value)
                 elif value == "" and column is not None and column.nullable:
                     value = None  # as for a number or a date; two "" would also collide in a unique column
+                elif value is None and column is not None and not column.nullable and column.default is not None and column.default.is_scalar:
+                    value = column.default.arg  # an Optional() field: a new record gets this from SQLAlchemy, an edited one would be sent NULL
                 setattr(obj, field_name, value)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:

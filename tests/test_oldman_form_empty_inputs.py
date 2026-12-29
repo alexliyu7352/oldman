@@ -114,7 +114,7 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({"name": ["This field is required."], "count": ["This field is required."]}, dict(form.errors))
         for form, valid in await self.submit(RecordForm, values | {"name": "New"}):  # the default of the column fills it in
             self.assertTrue(valid, form.errors)
-            self.assertIsNone((await form.save()).count)
+            self.assertEqual(5, (await form.save()).count)
 
     async def test_a_field_the_form_declares_follows_the_column_too(self) -> None:
         class Declared(RecordForm):
@@ -124,9 +124,10 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
             async def clean_count(self) -> int:
                 return self.cleaned_data["count"] or 9
 
-        class Responsible(Declared):
+        class MayBeEmpty(Declared):
             count = IntegerField("Count", validators=[Optional()])
 
+        class Responsible(MayBeEmpty):
             async def before_save(self, instance: Any) -> None:
                 instance.count = 8
 
@@ -134,7 +135,7 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
         for form, valid in await self.submit(Declared, values, instance=record):
             self.assertFalse(valid)
             self.assertEqual({"count": ["This field is required."]}, dict(form.errors))
-        for kind, expected in ((Filled, 9), (Responsible, 8)):
+        for kind, expected in ((Filled, 9), (MayBeEmpty, 5), (Responsible, 8)):  # 5: what the column gives a new record
             for form, valid in await self.submit(kind, values, instance=record):
                 self.assertTrue(valid, form.errors)
                 self.assertEqual(expected, (await form.save()).count)
