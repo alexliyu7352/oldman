@@ -227,6 +227,8 @@ Turbo 整页访问和 `#oldman-main` 的业务页面导航都会清理旧 Page�
 
 两个 URL 即使都使用 `ExamplesPage`，切页时也创建不同实例。缓存的是已经导入的 JS 模块和 Page 类，不是已经离开的页面实例。需要手写主 Frame 时，响应应包含 `<turbo-frame id="oldman-main" data-turbo-action="advance" data-om-page="examples">…</turbo-frame>`；body 与 Frame 的入口名相同。没有提供新入口名时沿用当前入口，但仍重建实例。优先使用共享宏，不在各页面重复拼这些属性。侧边栏同理：`oldman/dashboard/partials/shell.html` 里 `sidebar_menu_link(href, label, icon=, active=)` 输出单层菜单项（含窄栏 tooltip），`{% call sidebar_menu_group(panel_id, label, icon, active=) %}` 加 `sidebar_menu_item(href, label, active=, turbo=)` 输出可展开分组（`turbo=false` 用于离开这个壳的链接，例如内置管理后台 `/admin`：它有自己的布局和资源，要整页打开，不能换进主 Frame），`data-om-menu-*` 属性和 active/hidden 状态都由宏负责；登录、找回密码这类认证页用 `oldman/auth/partials/auth_layout.html` 的 `{% call auth_layout(brand_href, brand_name) %}`，它带上右上角语言切换、品牌、卡片和 `oldman-footer-auth` 页脚。Frame 导航随后产生的文档级事件不再重复挂载或清理新组件 loading；浏览器前进/后退仍走对应的恢复生命周期。
 
+外壳里第一个能用 Tab 键到达的是“跳到主要内容”链接，它跳到 `<main id="oldman-content">`，用键盘的人不必每页都走过整个侧栏。覆盖 `dashboard_content` 时写 `{{ super() }}` 就会保留它；整块重写时自己给出 `<main id="oldman-content" class="oldman-main" tabindex="-1">`，业务页面里不要再放第二个 `<main>`。
+
 Form、Table、Modal 和 `ReplaceHtmlAction` 在当前页面更新局部 HTML 不属于业务页面导航，只卸载和挂载受影响的组件。尤其是 Action 自己替换发起请求的 Form 后，同一列表的后续动作仍可继续；不能将它误判为用户离开。用户真正导航、刷新或关闭页面时，旧响应和剩余 UI Actions 则被放弃，不等待执行完、不在新 Page 恢复；取消前端操作不保证服务器撤销已经处理的请求。
 
 在新页面响应到达之前不会提前销毁旧 Page。导航请求失败时，原页面保留并结束 loading、显示现有 Feedback。框架禁用链接预取，不要为局部刷新另加 Prefetch，也不建立必须等待任务完成的全站导航锁。

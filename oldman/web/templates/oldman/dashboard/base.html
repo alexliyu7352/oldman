@@ -16,6 +16,7 @@
     {% block head %}{% endblock %}
   </head>
   <body class="oldman-shell{{ dashboard_body_classes | default('') }}" data-om-page="{{ page_entry | default('backend') }}">
+    <a class="oldman-skip-link" href="#oldman-content">{{ _("Skip to main content") }}</a>
     {% block dashboard_preloader %}
       {% include "oldman/dashboard/partials/preloader.html" %}
     {% endblock %}
@@ -24,12 +25,12 @@
       <div class="page-content oldman-page-content">
         {% block dashboard_topbar %}{% endblock %}
         {% block dashboard_content %}
-          <div class="oldman-main">
+          <main id="oldman-content" class="oldman-main" tabindex="-1">
             <div class="oldman-page-container">
               {% include "oldman/messages/flash_message.html" %}
               {% block content %}{% endblock %}
             </div>
-          </div>
+          </main>
         {% endblock %}
         {% block dashboard_footer %}
           {% include "oldman/dashboard/partials/footer.html" %}

@@ -28,6 +28,7 @@ _EXACT_UTILITIES = {
     "inline",
     "inline-block",
     "inline-flex",
+    "not-sr-only",
     "relative",
     "rounded",
     "shrink",

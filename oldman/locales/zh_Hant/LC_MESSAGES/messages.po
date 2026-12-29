@@ -2385,6 +2385,10 @@ msgid ""
 "does not arrive."
 msgstr "如果這個電子郵件對應一個帳號，設定新密碼的連結已經送出，%(hours)s 小時內有效；沒收到請檢查垃圾郵件。"
 
+#: oldman/web/templates/oldman/dashboard/base.html
+msgid "Skip to main content"
+msgstr "跳到主要內容"
+
 #: oldman/web/templates/oldman/dashboard/account/login.html
 msgid "Sign in with your account to continue."
 msgstr "請使用你的帳號登入以繼續。"

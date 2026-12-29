@@ -2385,6 +2385,10 @@ msgid ""
 "does not arrive."
 msgstr "如果这个邮箱对应一个账号，设置新密码的链接已经发出，%(hours)s 小时内有效；没收到请检查垃圾邮件。"
 
+#: oldman/web/templates/oldman/dashboard/base.html
+msgid "Skip to main content"
+msgstr "跳到主要内容"
+
 #: oldman/web/templates/oldman/dashboard/account/login.html
 msgid "Sign in with your account to continue."
 msgstr "请使用你的账号登录以继续。"

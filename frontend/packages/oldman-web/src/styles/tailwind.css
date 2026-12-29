@@ -102,6 +102,7 @@
 @source inline("xl:block");
 @source inline("xl:col-span-4");
 @source inline("xl:col-span-8");
+@source inline("xl:not-sr-only");
 @source inline("z-40");
 /* oldman-tailwind-inventory:end */
 
@@ -848,9 +849,17 @@
     @apply hidden;
   }
 
+  /* The skip link moves the focus here, clear of the sticky topbar; the area itself shows no ring. */
   .oldman-main {
-    @apply min-w-0 flex-1;
+    @apply min-w-0 flex-1 outline-none;
     padding: var(--om-page-gap) var(--om-page-gutter);
+    scroll-margin-top: var(--spacing-topbar-height);
+  }
+
+  /* First stop of the Tab key: past the sidebar and the topbar to the page itself. Unseen until it has the focus. */
+  .oldman-skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:rounded-control focus:bg-primary-600 focus:px-4 focus:py-2 focus:text-on-primary;
+    z-index: var(--om-layer-feedback);
   }
 
   /* Shell footer: 12px muted line under the content, hairline above; the auth variant sits under the card. */

@@ -36,6 +36,10 @@ class SharedUserSessionTemplateTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('href="/control/user-session"', html)
         self.assertIn('href="/control/sign-out"', html)
         self.assertIn('data-om-component="dropdown"', html)
+        # On a phone only the picture is seen; the name must still be there for a screen reader, which skips `hidden`.
+        button = html[html.index("<button") : html.index("</button>")]
+        self.assertIn('<span class="sr-only min-w-0 xl:not-sr-only">', button)
+        self.assertLess(button.index("sr-only"), button.index("Alice"))
 
     async def test_session_content_preserves_source_page_and_modal_contract(self) -> None:
         """Both shells should receive one source-compatible session page body."""

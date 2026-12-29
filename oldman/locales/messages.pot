@@ -2358,6 +2358,10 @@ msgid ""
 "does not arrive."
 msgstr ""
 
+#: oldman/web/templates/oldman/dashboard/base.html
+msgid "Skip to main content"
+msgstr ""
+
 #: oldman/web/templates/oldman/dashboard/account/login.html
 msgid "Sign in with your account to continue."
 msgstr ""

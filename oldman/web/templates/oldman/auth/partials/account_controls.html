@@ -8,7 +8,8 @@
           <i class="ri-user-3-line"></i>
         {% endif %}
       </span>
-      <span class="hidden min-w-0 xl:block">
+      {# 窄屏只看得见头像；名字仍要留给读屏软件，所以不用 hidden。 #}
+      <span class="sr-only min-w-0 xl:not-sr-only">
         <span class="oldman-account-name">{{ display_name }}</span>
         <span class="oldman-account-subtitle">{{ subtitle }}</span>
       </span>
