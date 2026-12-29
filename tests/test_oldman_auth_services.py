@@ -51,6 +51,7 @@ class OldmanAuthServicesTest(unittest.TestCase):
         self.assertFalse(result["ordinary_staff_access"])
         self.assertFalse(result["wrong_password_authenticated"])
         self.assertFalse(result["inactive_authenticated"])
+        self.assertEqual(["inactive", None], result["accepted_inactive"])
         self.assertTrue(result["staff_access"])
         self.assertFalse(result["staff_superuser_access"])
         self.assertTrue(result["superuser_access"])
@@ -171,6 +172,10 @@ async def exercise_user_services() -> dict[str, object]:
             auth_settings=config,
             db_manager=manager,
         )
+        accepted_inactive = [
+            await authenticate_user("inactive", password, accept_inactive=True, auth_settings=config, db_manager=manager)
+            for password in ("InactivePass123", "wrong")
+        ]
         staff_user = await authenticate_user(
             "staff",
             "StaffPass123",
@@ -234,6 +239,7 @@ async def exercise_user_services() -> dict[str, object]:
             "ordinary_staff_access": has_staff_access(ordinary_user),
             "wrong_password_authenticated": wrong_password is not None,
             "inactive_authenticated": inactive_user is not None,
+            "accepted_inactive": [user and user.username for user in accepted_inactive],
             "staff_access": has_staff_access(staff_user),
             "staff_superuser_access": has_staff_access(
                 staff_user,

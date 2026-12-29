@@ -165,6 +165,48 @@ class LoginFlowRoutesTest(unittest.TestCase):
         counter = cast(MemoryWindowCounter, cast(LoginRateLimit, flow.rate_limit).counter)
         self.assertIn(1, counter.windows.values(), "the refusal counts as a failed sign-in")
 
+    def test_a_site_may_say_why_the_right_password_is_not_enough(self) -> None:
+        """Asked about disabled accounts and those the site's rule refuses, never about a wrong password."""
+        asked: list[str] = []
+
+        async def explain(request: Any, user: Any) -> str | None:
+            asked.append(user.username)
+            return None if user.is_active else "Confirm your address first."
+
+        former = member(is_staff=True)
+        former.is_active = False
+        generic = (303, "/signin?next=%2Freports&error=invalid_credentials")
+        for name, account, hook, expected in (
+            ("disabled", former, explain, (403, "Confirm your address first.")),
+            ("disabled, nothing to explain with", former, None, generic),
+            ("refused by the rule, None keeps the answer", member(is_staff=False), explain, generic),
+            ("wrong password", None, explain, generic),
+        ):
+            with self.subTest(name):
+                asked.clear()
+                app = RoutesApp()
+                StatelessCSRFManager(cast(Any, app))
+                flow = make_flow(accept_user=lambda user: bool(user.is_staff), explain_refusal=hook)
+                flow.register_routes(cast(Any, app), template_prefix="account")
+                form = {"username": "mia", "password": "pw", "next": "/reports"}
+                request = make_post_request(cast(Any, app), path="/signin", session=FakeSession(), accept="text/html", form=form)
+                with (
+                    patch("oldman.web.auth.login.authenticate_credentials", AsyncMock(return_value=account)),
+                    patch("oldman.web.auth.login.login_user", AsyncMock()) as login_user,
+                ):
+                    response = asyncio.run(cast(Any, app.route_handlers[("/signin", ("POST",))])(request))
+
+                if response.status == 403:
+                    _page, _url, next_url, error, *_rest = response.body.decode().split("|")
+                    self.assertEqual("/reports", next_url)
+                    self.assertEqual(expected, (403, error))
+                else:
+                    self.assertEqual(expected, (response.status, response.headers["Location"]))
+                login_user.assert_not_awaited()
+                self.assertEqual(["mia"] if account is not None and hook is not None else [], asked)
+                counter = cast(MemoryWindowCounter, cast(LoginRateLimit, flow.rate_limit).counter)
+                self.assertIn(1, counter.windows.values(), "every refusal counts as a failed sign-in")
+
     def test_sign_out_returns_to_the_login_page(self) -> None:
         make_flow().register_routes(cast(Any, self.app), template_prefix="account")
         with patch("oldman.web.auth.login.logout_user", AsyncMock(return_value="out")) as logout_user:

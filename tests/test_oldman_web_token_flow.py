@@ -299,7 +299,7 @@ class TokenFlowConfigurationTest(unittest.TestCase):
             TokenFlow()  # type: ignore[call-arg]
 
     def test_the_client_cannot_reach_the_arguments_the_flow_passes_itself(self) -> None:
-        for fields in ((), ("username", "db_manager"), ("auth_settings",)):
+        for fields in ((), ("username", "db_manager"), ("auth_settings",), ("accept_inactive",)):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 TokenFlow(accept_user=has_staff_access, credential_fields=fields)
 

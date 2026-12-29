@@ -102,16 +102,21 @@ async def authenticate_user(
     username: str,
     password: str,
     *,
+    accept_inactive: bool = False,
     auth_settings: AuthSettings | None = None,
     db_manager: DatabaseManager | None = None,
 ) -> AbstractUser | None:
-    """Authenticate one active User without applying staff authorization."""
+    """Authenticate one active User without applying staff authorization.
+
+    With `accept_inactive` a disabled account whose password is right comes back too, and the caller
+    decides what to do about it.
+    """
     user = await get_user_by_username(
         username,
         auth_settings=auth_settings,
         db_manager=db_manager,
     )
-    if user is None or not bool(user.is_active):
+    if user is None or not (accept_inactive or bool(user.is_active)):
         # Hash anyway, so that "no such account" takes as long to answer as "wrong
         # password". Skipping it would let a caller read the existence of a username off
         # the response time, which is what the single shared error message denies it.

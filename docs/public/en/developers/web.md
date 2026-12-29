@@ -184,7 +184,7 @@ def dashboard_session(request: Request) -> DashboardSessionData:
 
 `SessionData.user_id` is `int | None`. Session data also includes username, display name, sign-in IP and time, and snapshots of the active, staff, and superuser flags. Add custom fields through a subclass and select it with the service's `SESSION_MODEL`. Reading a Session does not query the user database every time. After changing user permissions, revoke the affected Sessions to invalidate their old authorization snapshots. Framework entry points accepting user IDs, including session storage, token issuance and revocation, and user services in `oldman.auth`, accept only `int` itself. Subclasses such as `bool` and `IntEnum` raise TypeError: user IDs are rendered as text in Redis keys and token claims, and a subclass's text may differ from the number it represents. `oldman.security.require_user_id()` enforces this rule centrally.
 
-To check sign-in credentials, call `oldman.web.auth.authenticate_credentials(request, username=..., password=...)`. It tries the login backends in `web.auth.login_backends` order, and the first backend to recognize the credentials decides the result. By default, the only backend is the built-in `users`, which delegates to `oldman.auth.authenticate_user` to check that the user exists, is active, and has the correct password, without requiring staff status. Regardless of which backend recognizes the credentials, `authenticate_credentials` rejects inactive accounts. Every sign-in requires an active account, so `request.ctx.user` contains only active users. Sites can add their own conditions; the built-in Admin also requires staff status. To configure a custom login backend, supply its class import path. The class must take no constructor arguments and provide `name` and `async authenticate(request, **credentials)`. It should read only keywords it recognizes, such as `token=` for device sign-in. It returns `None` if it does not recognize the credentials, or the User to sign in if it does.
+To check sign-in credentials, call `oldman.web.auth.authenticate_credentials(request, username=..., password=...)`. It tries the login backends in `web.auth.login_backends` order, and the first backend to recognize the credentials decides the result. By default, the only backend is the built-in `users`, which delegates to `oldman.auth.authenticate_user` to check that the user exists, is active, and has the correct password, without requiring staff status. Regardless of which backend recognizes the credentials, `authenticate_credentials` rejects inactive accounts. Every sign-in requires an active account, so `request.ctx.user` contains only active users. Sites can add their own conditions; the built-in Admin also requires staff status. A sign-in view of your own that needs to know who was refused passes `accept_inactive=True`: an inactive account with correct credentials is then returned too, and the view checks `user.is_active` itself. To configure a custom login backend, supply its class import path. The class must take no constructor arguments and provide `name` and `async authenticate(request, **credentials)`. It should read only keywords it recognizes, such as `token=` for device sign-in. It returns `None` if it does not recognize the credentials, or the User to sign in if it does.
 
 The demo does not reimplement sign-in. Account pages use framework `LoginFlow` below without `accept_user`, like dashboard scaffolds. All active users may sign in and access pages; only permission examples add `staff_required` or role checks. Ordinary business sites need not inherit Admin's staff restriction.
 
@@ -198,6 +198,7 @@ async def login_submit(request: Any):
     next_url = safe_next_url(requested_next, localized_path(request, self.home_path))
     # Another tab has signed in since this form was opened, so the form's token no longer fits.
     # Redirect at once, as GET does, ignoring the submitted account and password; this only redirects and changes no state, so CSRF need not be verified first.
+    await authenticate_request(request)
     if is_authenticated(request):
         return redirect(next_url)
     return await sign_in(request, next_url=next_url)
@@ -210,7 +211,7 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
     # Before the password is checked, so a spent budget costs no PBKDF2 round.
     retry_after = await limiter.retry_after(request, username)
     if retry_after is not None:
-        response = await login_page(request, error=RATE_LIMITED, next_url=next_url)
+        response = await login_page(request, error=login_error_message(RATE_LIMITED), next_url=next_url)
         response.status = 429
         response.headers["Retry-After"] = str(retry_after)
         return response
@@ -218,13 +219,19 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
         request,
         username=username,
         password=form_value(request, "password"),
+        accept_inactive=True,
         auth_settings=self.auth_settings,
         db_manager=self.db_manager,
     )
-    # Refused by the site's own rule, an account gets the wrong-password answer: telling
-    # them apart would confirm the password was right.
-    if user is None or (self.accept_user is not None and not self.accept_user(user)):
+    if user is None or not user.is_active or (self.accept_user is not None and not self.accept_user(user)):
         await limiter.record_failure(request, username)
+        # Refused with the right password, an account gets the wrong-password answer too, unless
+        # the site has decided to explain: telling them apart confirms the password was right.
+        reason = await self.explain_refusal(request, user) if user is not None and self.explain_refusal is not None else None
+        if reason:
+            response = await login_page(request, error=reason, next_url=next_url)
+            response.status = 403
+            return response
         return redirect(login_error_url(localized_path(request, self.login_path), next_url, INVALID_CREDENTIALS), status=303)
     return await login_user(
         request,
@@ -247,10 +254,26 @@ Do not handwrite sign-in, sign-out, profile pages, user management, and role man
 
 | Flow | Routes | Pages and context | Access |
 | --- | --- | --- | --- |
-| `LoginFlow(login_path, logout_path, home_path, password_reset_path=None, accept_user=None, rate_limit=None, exclusive=True, ...)` | GET/POST `login_path`, GET `logout_path`; names `login`, `login_submit`, `logout` | `login`: `login_form`, `login_url`, `next_url`, `login_error`, `password_reset_url` | Active accounts; optional `accept_user(user)` adds site restrictions, rejecting identically to wrong passwords. Signed-in browsers that open the sign-in page or submit the sign-in form go directly to `next` (checked by `register_routes(is_authenticated=...)`; by default, whether `request.ctx.user` is signed in, whichever method recognized them). Failed sign-ins count against Auth `login` `ip_limit`/`username_limit`; excess returns 429. `exclusive=False` lets one account stay signed in on several devices at once; to decide per person, write your own sign-in view that calls `login_user()` |
+| `LoginFlow(login_path, logout_path, home_path, password_reset_path=None, accept_user=None, explain_refusal=None, rate_limit=None, exclusive=True, ...)` | GET/POST `login_path`, GET `logout_path`; names `login`, `login_submit`, `logout` | `login`: `login_form`, `login_url`, `next_url`, `login_error`, `password_reset_url` | Active accounts; optional `accept_user(user)` adds site restrictions, rejecting identically to wrong passwords; to give the reason, see [below](#explaining-why-an-account-cannot-sign-in). Signed-in browsers that open the sign-in page or submit the sign-in form go directly to `next` (checked by `register_routes(is_authenticated=...)`; by default, whether `request.ctx.user` is signed in, whichever method recognized them). Failed sign-ins count against Auth `login` `ip_limit`/`username_limit`; excess returns 429. `exclusive=False` lets one account stay signed in on several devices at once; to decide per person, write your own sign-in view that calls `login_user()` |
 | `AccountFlow(profile_path, login_path, logout_path, language_path, notification_routes=None, user_events_path=None, ...)` | The profile page is at `profile_path`. Users change their own passwords through `<profile_path>/password-modal` and `<profile_path>/password` (to use other addresses, subclass the flow and override `password_modal_path` and `password_path`). POST `language_path` saves language preferences and is the sole writer of language Cookies. When `notification_routes` is supplied, the notification center is installed at its `center_url`. When `user_events_path` is supplied and `web.sse.enabled` is on, the flow installs user SSE and `register_routes` returns that path; otherwise it returns None. | `user_session` receives `session_profile`, `session_path`, `password_modal_path`, and `logout_path`. `user_notifications` receives `notification_center_content`. | `register_routes(allow=...)` determines access and requires sign-in by default. Denied signed-in requests receive 403; anonymous requests follow the sign-in protocol. Language preferences are open to all visitors, so language switching also works on sign-in pages. |
 | `UserManagementFlow(base_path, login_path, user_model=None, ...)` | List `base_path`, data `<base_path>/table`, new `<base_path>/new`; accounts `<base_path>/<id>/edit`, `/password`, `/status`, `/delete`; content `/password-modal`, `/status-modal`, `/delete-modal`; data route name `users_table` | `users/index`: `table`, `filter_form`, `users_url`, `new_url`; `users/form`: `form`, `user` (None on creation), `action`, `users_url` | View/add/change (edit/password/active)/delete require `auth.users.view`, `.add`, `.change`, `.delete`; superusers hold all. `can_manage_user` additionally applies |
 | `RoleManagementFlow(base_path, login_path, db_manager=None)` | The role list is at `base_path`, table data at `<base_path>/table`, and the creation page at `<base_path>/new`. Each role can be edited at `<base_path>/<id>/edit` and deleted through `/delete`; `/delete-modal` loads the deletion modal content. The table-data route is named `roles_table`. | `roles/index` receives `table`, `roles_url`, and `new_url`. `roles/form` receives `form`, `role` (None on creation), `action`, and `roles_url`. | Viewing, adding, changing, and deleting roles respectively require `roles.view`, `.add`, `.change`, and `.delete`; superusers hold all four permissions. The form uses `RoleForm`. Non-superusers must already hold any permission they newly add. Saving and deleting maintain role cache keys in the same order as Admin. If Redis is unavailable, the response is 503 with a permission-storage error; a failed deletion deletes nothing. Deleting a role does not end anyone's sign-in. If the supplied `app` has no roles App installed, `register_routes` raises an error. |
+
+### Explaining why an account cannot sign in
+
+When the password is right but the account may not sign in (it is inactive, or `accept_user` refuses it), the sign-in page says only "Invalid username or password." by default: giving the reason tells whoever is trying passwords that this one is right. When a site decides that its users should know the reason, for example because they have not confirmed their email address yet, it passes `explain_refusal`:
+
+```python
+async def explain_refusal(request, user) -> str | None:
+    if not user.is_active:
+        return gettext("This account is switched off. Write to us if you think that is a mistake.", request=request)
+    return None
+
+
+LoginFlow(..., explain_refusal=explain_refusal).register_routes(app, template_prefix=...)
+```
+
+The framework calls it only when the password is right, never for a wrong password or an unknown account. The text it returns is shown on the sign-in page with status 403; with None the page still says "Invalid username or password." It is an async function and may do other work along the way, such as sending the confirmation message again; limiting how often is then up to you. Such a sign-in counts as a failure, like a wrong password. `TokenFlow`, which issues tokens, has no such parameter and answers as before.
 
 To keep an operation log for user and role management, or to write to other tables along with a change, give either flow an `on_change`:
 

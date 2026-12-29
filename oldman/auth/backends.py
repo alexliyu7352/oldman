@@ -33,7 +33,8 @@ class UserTableBackend:
 
     It reads ``username`` and ``password`` and, when a caller has its own, the
     ``auth_settings`` and ``db_manager`` to reach the table with; see
-    :func:`oldman.auth.authenticate_user` for the checks themselves.
+    :func:`oldman.auth.authenticate_user` for the checks themselves. A disabled account comes
+    back like any other: what it may do is decided by ``authenticate_credentials``.
     """
 
     name = "users"
@@ -51,7 +52,7 @@ class UserTableBackend:
         del request, credentials
         if not isinstance(username, str) or not isinstance(password, str):
             return None
-        return await authenticate_user(username, password, auth_settings=auth_settings, db_manager=db_manager)
+        return await authenticate_user(username, password, accept_inactive=True, auth_settings=auth_settings, db_manager=db_manager)
 
 
 #: Backends a service names by a bare word in ``web.auth.login_backends``.

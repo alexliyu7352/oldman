@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from oldman.auth import AbstractUser, authenticate_user
 from oldman.auth.models import User
+from oldman.auth.security import PASSWORD_ITERATIONS
 from oldman.auth.services import check_user_password, set_user_password
 
 PACKAGE = Path(__file__).resolve().parents[1] / "oldman"
@@ -48,6 +49,15 @@ def hashing_coroutines(source: str) -> list[tuple[str, str]]:
                 calls.visit(statement)
             found.extend((node.name, name) for name in calls.names)
     return found
+
+
+class RefusalTakesAsLongTest(unittest.TestCase):
+    def test_an_account_without_a_password_costs_a_full_round_too(self) -> None:
+        """Otherwise the quick answer would say that the account exists."""
+        for record in ("", "!", "bcrypt$1$salt$digest", "oldman_pbkdf2_sha256$many$salt$digest"):
+            with self.subTest(record=record), patch("oldman.auth.security.pbkdf2_sha256", return_value="digest") as hashed:
+                self.assertFalse(User(id=7, username="mia", password_hash=record).check_password("pw"))
+                self.assertEqual([PASSWORD_ITERATIONS], [call.args[2] for call in hashed.call_args_list])
 
 
 class PasswordThreadTest(unittest.TestCase):

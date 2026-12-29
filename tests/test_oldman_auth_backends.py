@@ -45,7 +45,7 @@ class UserTableBackendTest(unittest.TestCase):
         with patch("oldman.auth.backends.authenticate_user", AsyncMock(return_value=user)) as check:
             result = asyncio.run(UserTableBackend().authenticate(None, username="alice", password="pw", auth_settings="settings", db_manager="db"))
         self.assertIs(user, result)
-        check.assert_awaited_once_with("alice", "pw", auth_settings="settings", db_manager="db")
+        check.assert_awaited_once_with("alice", "pw", accept_inactive=True, auth_settings="settings", db_manager="db")
 
     def test_a_credential_it_does_not_understand_is_not_its_to_answer(self) -> None:
         with patch("oldman.auth.backends.authenticate_user", AsyncMock()) as check:
@@ -89,6 +89,10 @@ class AuthenticateCredentialsTest(unittest.TestCase):
         settings.web.auth.login_backends = [f"{__name__}.DisabledAccountBackend"]
         with patch.dict(conf.__dict__, {"settings": settings}):
             self.assertIsNone(asyncio.run(authenticate_credentials(SimpleNamespace(), token="good")))
+            # A caller that checks is_active itself may ask who it was; a wrong credential is still nobody.
+            former = asyncio.run(authenticate_credentials(SimpleNamespace(), accept_inactive=True, token="good"))
+            self.assertEqual("former", former and former.username)
+            self.assertIsNone(asyncio.run(authenticate_credentials(SimpleNamespace(), accept_inactive=True, token="bad")))
 
     def test_the_default_is_the_user_table(self) -> None:
         self.assertEqual(["users"], DefaultSettings().web.auth.login_backends)

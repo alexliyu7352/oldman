@@ -39,7 +39,7 @@ from oldman.web.routing import Router, router
 from oldman.web.security.csrf import csrf_exempt
 
 # The flow passes these to the login backends itself; a client must not be able to.
-_RESERVED_CREDENTIALS = frozenset({"auth_settings", "db_manager"})
+_RESERVED_CREDENTIALS = frozenset({"accept_inactive", "auth_settings", "db_manager"})
 
 
 def _is_text(value: object) -> bool:
@@ -173,7 +173,9 @@ class TokenFlow:
                     gettext("Too many sign-in attempts", request=request),
                     headers={"Retry-After": str(retry_after)},
                 )
-            user = await authenticate_credentials(request, **credentials, auth_settings=self.auth_settings, db_manager=self.db_manager)
+            user = await authenticate_credentials(
+                request, accept_inactive=False, **credentials, auth_settings=self.auth_settings, db_manager=self.db_manager
+            )
             # An account the site gives no tokens gets the same answer as a wrong password:
             # telling them apart would confirm the password was right. A login backend may
             # return a disabled account; no token is issued to one, whatever accept_user says.

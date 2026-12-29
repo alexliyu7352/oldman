@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import urlencode
@@ -134,7 +134,7 @@ def login_error_message(error_code: object) -> str:
     return messages.get(str(code or ""), "")
 
 
-async def authenticate_credentials(request: Any, **credentials: Any) -> AbstractUser | None:
+async def authenticate_credentials(request: Any, *, accept_inactive: bool = False, **credentials: Any) -> AbstractUser | None:
     """Return the User a sign-in credential belongs to, asking the configured login backends.
 
     The backends named in ``web.auth.login_backends`` are tried in order and the first to
@@ -143,11 +143,13 @@ async def authenticate_credentials(request: Any, **credentials: Any) -> Abstract
 
     A disabled account never signs in, whichever backend vouched for it: that is the floor
     every login stands on (the built-in Admin's staff rule and a dashboard's "any active
-    user" both build on it), and a request user is taken to be active from then on.
+    user" both build on it), and a request user is taken to be active from then on. With
+    ``accept_inactive`` the disabled account comes back as well, for a caller that checks
+    ``is_active`` itself and has something to say to its owner.
     """
     backends = resolve_login_backends(tuple(conf.settings.web.auth.login_backends))
     user = await authenticate_with(backends, request, **credentials)
-    if user is None or not bool(user.is_active):
+    if user is None or not (accept_inactive or bool(user.is_active)):
         return None
     return user
 
@@ -205,6 +207,11 @@ class LoginFlow:
     dashboard's default), the built-in Admin passes its staff rule. Failed sign-ins count
     against `rate_limit`, by default the limits of `auth_settings`.
 
+    An account that is refused although its password is right gets the wrong-password answer.
+    `explain_refusal(request, user)` is asked only about those: the text it returns is shown on the
+    login page instead (status 403), None keeps the wrong-password answer. 说明原因等于告诉对方密码是对的，
+    所以默认不说，由站点自己决定。
+
     A dashboard takes the paths from `settings.web.account`; the Admin passes the ones under its
     prefix. `home_path` is where a sign-in lands without a safe `next`. With `exclusive=False` one
     account may be signed in on several devices at once (see `login_user`).
@@ -215,6 +222,7 @@ class LoginFlow:
     home_path: str
     password_reset_path: str | None = None
     accept_user: Callable[[AbstractUser], bool] | None = None
+    explain_refusal: Callable[[Any, AbstractUser], Awaitable[str | None]] | None = None
     rate_limit: LoginRateLimit | None = None
     exclusive: bool = True
     auth_settings: AuthSettings | None = None
@@ -247,14 +255,14 @@ class LoginFlow:
         """
         render_view = resolve_page_renderer(render, template_prefix)
 
-        async def login_page(request: Any, *, error: object, next_url: str) -> HTTPResponse:
+        async def login_page(request: Any, *, error: str, next_url: str) -> HTTPResponse:
             return await render_view(
                 request,
                 "login",
                 login_form=LoginForm(request=request),
                 login_url=localized_path(request, self.login_path),
                 next_url=next_url,
-                login_error=login_error_message(error),
+                login_error=error,
                 password_reset_url=None if self.password_reset_path is None else localized_path(request, self.password_reset_path),
             )
 
@@ -264,7 +272,7 @@ class LoginFlow:
             await authenticate_request(request)
             if is_authenticated(request):
                 return redirect(next_url)
-            return await login_page(request, error=request.args.get("error"), next_url=next_url)
+            return await login_page(request, error=login_error_message(request.args.get("error")), next_url=next_url)
 
         # sign_in below checks the token.
         @csrf_exempt
@@ -286,7 +294,7 @@ class LoginFlow:
             # Before the password is checked, so a spent budget costs no PBKDF2 round.
             retry_after = await limiter.retry_after(request, username)
             if retry_after is not None:
-                response = await login_page(request, error=RATE_LIMITED, next_url=next_url)
+                response = await login_page(request, error=login_error_message(RATE_LIMITED), next_url=next_url)
                 response.status = 429
                 response.headers["Retry-After"] = str(retry_after)
                 return response
@@ -294,13 +302,19 @@ class LoginFlow:
                 request,
                 username=username,
                 password=form_value(request, "password"),
+                accept_inactive=True,
                 auth_settings=self.auth_settings,
                 db_manager=self.db_manager,
             )
-            # Refused by the site's own rule, an account gets the wrong-password answer: telling
-            # them apart would confirm the password was right.
-            if user is None or (self.accept_user is not None and not self.accept_user(user)):
+            if user is None or not user.is_active or (self.accept_user is not None and not self.accept_user(user)):
                 await limiter.record_failure(request, username)
+                # Refused with the right password, an account gets the wrong-password answer too, unless
+                # the site has decided to explain: telling them apart confirms the password was right.
+                reason = await self.explain_refusal(request, user) if user is not None and self.explain_refusal is not None else None
+                if reason:
+                    response = await login_page(request, error=reason, next_url=next_url)
+                    response.status = 403
+                    return response
                 return redirect(login_error_url(localized_path(request, self.login_path), next_url, INVALID_CREDENTIALS), status=303)
             return await login_user(
                 request,

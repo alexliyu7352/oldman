@@ -53,7 +53,7 @@ api_login_required = optional_arguments(_api_login_required)
 function · defined in `oldman.web.auth.login`
 
 ```python
-async def authenticate_credentials(request: Any, **credentials: Any) -> AbstractUser | None
+async def authenticate_credentials(request: Any, *, accept_inactive: bool=False, **credentials: Any) -> AbstractUser | None
 ```
 
 Return the User a sign-in credential belongs to, asking the configured login backends.
@@ -209,6 +209,7 @@ Members:
 - `home_path: str`
 - `password_reset_path: str | None = None`
 - `accept_user: Callable[[AbstractUser], bool] | None = None`
+- `explain_refusal: Callable[[Any, AbstractUser], Awaitable[str | None]] | None = None`
 - `rate_limit: LoginRateLimit | None = None`
 - `exclusive: bool = True`
 - `auth_settings: AuthSettings | None = None`

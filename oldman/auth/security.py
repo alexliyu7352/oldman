@@ -24,13 +24,18 @@ def make_password(raw_password: str) -> str:
 
 
 def check_password(raw_password: str, encoded_password: str) -> bool:
-    """Return whether a raw password matches an encoded Oldman password."""
+    """Return whether a raw password matches an encoded Oldman password.
+
+    An account without a usable record (it never got a password, or the record has another format) takes as
+    long to refuse as a wrong password; see `run_dummy_verification`.
+    """
     try:
         algorithm, iterations_text, salt, expected_digest = encoded_password.split("$", 3)
         if algorithm != PASSWORD_ALGORITHM:
-            return False
+            raise ValueError("not an Oldman password record")
         iterations = int(iterations_text)
     except (AttributeError, TypeError, ValueError):
+        run_dummy_verification(raw_password)
         return False
 
     actual_digest = pbkdf2_sha256(raw_password, salt, iterations)
@@ -46,8 +51,8 @@ _DUMMY_PASSWORD_RECORD = f"{PASSWORD_ALGORITHM}${PASSWORD_ITERATIONS}${'0' * (SA
 def run_dummy_verification(raw_password: str) -> None:
     """Spend one verification's worth of work when there is no stored password to check.
 
-    Authentication returns early when the username is unknown or the account is inactive.
-    Without this, that branch answers in microseconds while a real account spends a full
+    Authentication returns early when the username is unknown, the account is inactive or it
+    has no password. Without this, that branch answers in microseconds while a real account spends a full
     PBKDF2 round, and the difference in response time is itself the answer to "does this
     username exist?" — which the deliberately identical error message is there to withhold.
     """

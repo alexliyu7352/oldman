@@ -184,7 +184,7 @@ def dashboard_session(request: Request) -> DashboardSessionData:
 
 `SessionData.user_id` 是 `int | None`，还包含用户名、显示名、登录 IP/时间、active/staff/superuser 快照。自定义字段通过子类及服务的 `SESSION_MODEL` 设置。读取 Session 不等于每次查用户数据库；修改用户权限后，业务应撤销相应 Session，使旧授权快照失效。框架接收用户 id 的入口（会话存储、令牌签发与撤销、`oldman.auth` 的用户服务）只收 `int` 本身，`bool` 和 `IntEnum` 这类 int 子类报 TypeError：用户 id 以文字写进 Redis 键和令牌声明，子类的写法可能和它代表的数字不同。这条规则由 `oldman.security.require_user_id()` 统一检查。
 
-登录时核对凭据用 `oldman.web.auth.authenticate_credentials(request, username=..., password=...)`：它按 `web.auth.login_backends` 的顺序询问登录后端，第一个认出凭据的说了算。默认只有内置的 `users`，即 `oldman.auth.authenticate_user`，检查用户存在、active 和密码，不附加 staff 权限。不论哪个后端认出凭据，`authenticate_credentials` 都拒绝停用的账户：所有登录的底线是启用，`request.ctx.user` 因此只会是启用的用户；站点在这之上加自己的条件（内置 Admin 要求 staff）。项目自己的登录后端写类的导入路径：无参构造，提供 `name` 和 `async authenticate(request, **credentials)`，只取自己认得的关键字参数（例如设备令牌登录取 `token=`），认不出返回 `None`，认出时返回要登录的 User。
+登录时核对凭据用 `oldman.web.auth.authenticate_credentials(request, username=..., password=...)`：它按 `web.auth.login_backends` 的顺序询问登录后端，第一个认出凭据的说了算。默认只有内置的 `users`，即 `oldman.auth.authenticate_user`，检查用户存在、active 和密码，不附加 staff 权限。不论哪个后端认出凭据，`authenticate_credentials` 都拒绝停用的账户：所有登录的底线是启用，`request.ctx.user` 因此只会是启用的用户；站点在这之上加自己的条件（内置 Admin 要求 staff）。自己写的登录视图想知道被拒绝的是谁，传 `accept_inactive=True`：凭据正确的停用账户也会返回，视图自己检查 `user.is_active`。项目自己的登录后端写类的导入路径：无参构造，提供 `name` 和 `async authenticate(request, **credentials)`，只取自己认得的关键字参数（例如设备令牌登录取 `token=`），认不出返回 `None`，认出时返回要登录的 User。
 
 Demo 不另写登录：账户页面用框架的 `LoginFlow`（下节），和 dashboard 骨架一样不传 `accept_user`，所有启用的账户都能登录，登录后能用全部页面；只有演示权限的示例另加 `staff_required` 或角色权限。普通业务网站不必沿用 Admin 的 staff 限制。
 
@@ -198,6 +198,7 @@ async def login_submit(request: Any):
     next_url = safe_next_url(requested_next, localized_path(request, self.home_path))
     # Another tab has signed in since this form was opened, so the form's token no longer fits.
     # 与 GET 一样直接跳转，不看提交的账户和密码；只跳转、不改变任何状态，所以不需要先验证 CSRF。
+    await authenticate_request(request)
     if is_authenticated(request):
         return redirect(next_url)
     return await sign_in(request, next_url=next_url)
@@ -210,7 +211,7 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
     # Before the password is checked, so a spent budget costs no PBKDF2 round.
     retry_after = await limiter.retry_after(request, username)
     if retry_after is not None:
-        response = await login_page(request, error=RATE_LIMITED, next_url=next_url)
+        response = await login_page(request, error=login_error_message(RATE_LIMITED), next_url=next_url)
         response.status = 429
         response.headers["Retry-After"] = str(retry_after)
         return response
@@ -218,13 +219,19 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
         request,
         username=username,
         password=form_value(request, "password"),
+        accept_inactive=True,
         auth_settings=self.auth_settings,
         db_manager=self.db_manager,
     )
-    # Refused by the site's own rule, an account gets the wrong-password answer: telling
-    # them apart would confirm the password was right.
-    if user is None or (self.accept_user is not None and not self.accept_user(user)):
+    if user is None or not user.is_active or (self.accept_user is not None and not self.accept_user(user)):
         await limiter.record_failure(request, username)
+        # Refused with the right password, an account gets the wrong-password answer too, unless
+        # the site has decided to explain: telling them apart confirms the password was right.
+        reason = await self.explain_refusal(request, user) if user is not None and self.explain_refusal is not None else None
+        if reason:
+            response = await login_page(request, error=reason, next_url=next_url)
+            response.status = 403
+            return response
         return redirect(login_error_url(localized_path(request, self.login_path), next_url, INVALID_CREDENTIALS), status=303)
     return await login_user(
         request,
@@ -247,10 +254,26 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
 
 | 流程 | 路由 | 页面与上下文 | 谁能用 |
 | --- | --- | --- | --- |
-| `LoginFlow(login_path, logout_path, home_path, password_reset_path=None, accept_user=None, rate_limit=None, exclusive=True, ...)` | GET/POST `login_path`、GET `logout_path`；路由名 `login`、`login_submit`、`logout` | `login`：`login_form`、`login_url`、`next_url`、`login_error`、`password_reset_url` | 启用的账户（上节的底线）；`accept_user(user)` 再加站点自己的条件，被它拒绝和密码错误得到同样的回答。已登录的浏览器打开登录页或提交登录表单，都直接去 `next`（判断用 `register_routes(is_authenticated=...)`，默认是 `request.ctx.user` 已登录，不论用哪种方式识别出来的）。失败的登录按 Auth App 设置 `login` 的 `ip_limit`、`username_limit` 计数，超出返回 429。`exclusive=False` 让同一账户能在多台设备上同时登录；要按人决定时自己写登录视图，调用 `login_user()` |
+| `LoginFlow(login_path, logout_path, home_path, password_reset_path=None, accept_user=None, explain_refusal=None, rate_limit=None, exclusive=True, ...)` | GET/POST `login_path`、GET `logout_path`；路由名 `login`、`login_submit`、`logout` | `login`：`login_form`、`login_url`、`next_url`、`login_error`、`password_reset_url` | 启用的账户（上节的底线）；`accept_user(user)` 再加站点自己的条件，被它拒绝和密码错误得到同样的回答，要说明原因见[下文](#说明账户为什么不能登录)。已登录的浏览器打开登录页或提交登录表单，都直接去 `next`（判断用 `register_routes(is_authenticated=...)`，默认是 `request.ctx.user` 已登录，不论用哪种方式识别出来的）。失败的登录按 Auth App 设置 `login` 的 `ip_limit`、`username_limit` 计数，超出返回 429。`exclusive=False` 让同一账户能在多台设备上同时登录；要按人决定时自己写登录视图，调用 `login_user()` |
 | `AccountFlow(profile_path, login_path, logout_path, language_path, notification_routes=None, user_events_path=None, ...)` | 个人页 `profile_path`，改自己密码 `<profile_path>/password-modal` 与 `<profile_path>/password`（要换地址就继承它，覆写 `password_modal_path` 与 `password_path`），语言偏好 POST `language_path`，它是语言 cookie 唯一的写入方；传了 `notification_routes` 时通知中心页装在它的 `center_url`；传了 `user_events_path` 且 `web.sse.enabled` 时装用户事件流，`register_routes` 返回这个路径，否则返回 None | `user_session`：`session_profile`、`session_path`、`password_modal_path`、`logout_path`；`user_notifications`：`notification_center_content` | `register_routes(allow=...)` 决定，默认已登录即可，拒绝时已登录回 403、未登录走登录协议；语言偏好对所有访客开放，登录页也能切换语言 |
 | `UserManagementFlow(base_path, login_path, user_model=None, ...)` | 列表 `base_path`、表格数据 `<base_path>/table`、新建 `<base_path>/new`，每个账户 `<base_path>/<id>/edit`、`/password`、`/status`、`/delete`，以及装入弹窗内容的 `/password-modal`、`/status-modal`、`/delete-modal`；表格数据接口的路由名是 `users_table` | `users/index`：`table`、`filter_form`、`users_url`、`new_url`；`users/form`：`form`、`user`（新建时 None）、`action`、`users_url` | 查看、新建、修改（编辑、改密、启停）、删除分别要求 `auth.users.view`、`.add`、`.change`、`.delete`（超级用户都有），之上再套 `can_manage_user` |
 | `RoleManagementFlow(base_path, login_path, db_manager=None)` | 列表 `base_path`、表格数据 `<base_path>/table`、新建 `<base_path>/new`，每个角色 `<base_path>/<id>/edit`、`/delete`，以及装入删除弹窗内容的 `/delete-modal`；表格数据接口的路由名是 `roles_table` | `roles/index`：`table`、`roles_url`、`new_url`；`roles/form`：`form`、`role`（新建时 None）、`action`、`roles_url` | 查看、新建、修改、删除分别要求 `roles.view`、`.add`、`.change`、`.delete`（超级用户都有）；表单用 `RoleForm`，不是超级用户的人新加的权限必须自己持有。保存、删除按 Admin 的顺序维护角色的缓存键，Redis 不可用时回 503 和「权限存储暂时不可用」，删除时什么都不删。删除角色不结束任何人的登录。传入的 `app` 没装 roles App 时 `register_routes` 报错 |
+
+### 说明账户为什么不能登录
+
+密码正确、账户却不能登录（停用，或被 `accept_user` 拒绝）时，登录页默认只说“用户名或密码错误”：说出原因，就等于告诉正在试密码的人这个密码是对的。站点认为让用户知道原因更重要时（例如注册后还没确认邮箱），传 `explain_refusal`：
+
+```python
+async def explain_refusal(request, user) -> str | None:
+    if not user.is_active:
+        return gettext("This account is switched off. Write to us if you think that is a mistake.", request=request)
+    return None
+
+
+LoginFlow(..., explain_refusal=explain_refusal).register_routes(app, template_prefix=...)
+```
+
+框架只在密码正确时调用它，密码错误或没有这个账户时不会。返回的文字显示在登录页上，状态码 403；返回 None 时仍是“用户名或密码错误”。它是异步函数，可以顺便做别的事，例如重寄确认信，这时要自己限制次数。这种登录和密码错误一样计入失败次数。签发令牌的 `TokenFlow` 没有这个参数，回答不变。
 
 要给用户管理和角色管理加操作日志，或在变更时顺便写别的表，两个流程都接受 `on_change`：
 

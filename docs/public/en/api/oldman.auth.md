@@ -38,7 +38,7 @@ Members:
 function · defined in `oldman.auth.services`
 
 ```python
-async def authenticate_user(username: str, password: str, *, auth_settings: AuthSettings | None=None, db_manager: DatabaseManager | None=None) -> AbstractUser | None
+async def authenticate_user(username: str, password: str, *, accept_inactive: bool=False, auth_settings: AuthSettings | None=None, db_manager: DatabaseManager | None=None) -> AbstractUser | None
 ```
 
 Authenticate one active User without applying staff authorization.
