@@ -1,6 +1,6 @@
 import { isPlainClick } from "./history-back";
 
-export const SKIP_LINK_SELECTOR = "[data-om-skip-link]";
+const SKIP_LINK_SELECTOR = "[data-om-skip-link]";
 
 /**
  * "Skip to main content": the focus moves to the place the link names, and nothing else happens.
