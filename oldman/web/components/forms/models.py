@@ -152,7 +152,11 @@ def _column_value(column: Any, value: Any) -> Any:
     kind = column.type
     while isinstance(kind, TypeDecorator):
         kind = kind.impl_instance
-    holds_it = "" in kind.enums if isinstance(kind, SQLAEnum) else not isinstance(kind, _NEVER_TEXT)
+    if isinstance(kind, SQLAEnum):
+        # 列存成员的名称时，SQLAlchemy 也收等于 "" 的成员的值（StrEnum），所以两边都要看。
+        holds_it = "" in [*kind.enums, *(kind.enum_class or ())]
+    else:
+        holds_it = not isinstance(kind, _NEVER_TEXT)
     return value if holds_it and not _is_nullable(column) else None
 
 

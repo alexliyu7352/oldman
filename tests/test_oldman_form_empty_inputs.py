@@ -266,11 +266,19 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
                 model = Record
                 fields = ("name", "stage", "state", "past", "secret", "shout")
 
-        for options in ({}, {"instance": record}):
-            for form, valid in await self.submit(Texts, {"name": "New", "stage": "", "state": "", "past": "", "secret": ""}, **options):
-                self.assertTrue(valid, form.errors)
-                saved = await form.save()
-                self.assertEqual(("", State.none, State.none, ""), (saved.stage, saved.state, saved.past, saved.secret))
+        class Uncoerced(Texts):
+            state = SelectField("State", choices=[("", "None"), ("live", "Live")])  # gives the text; the column takes it for the member
+
+            class Meta(Texts.Meta):
+                pass
+
+        for kind in (Texts, Uncoerced):
+            for options in ({}, {"instance": record}):
+                for form, valid in await self.submit(kind, {"name": "New", "stage": "", "state": "", "past": "", "secret": ""}, **options):
+                    with self.subTest(kind=kind.__name__, options=options):
+                        self.assertTrue(valid, form.errors)
+                        saved = await form.save()
+                        self.assertEqual(("", State.none, State.none, ""), (saved.stage, saved.state, saved.past, saved.secret))
 
     async def test_what_is_no_number_or_date_is_still_refused(self) -> None:
         for form, valid in await self.submit(RecordForm, {"name": "Bob", "level": "x", "day": "x", "seen": "x"}, instance=record):
