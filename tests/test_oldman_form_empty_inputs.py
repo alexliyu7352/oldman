@@ -223,8 +223,11 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
                 model = Record
                 fields = ("name", "size")
 
-        class Select(Radio):
+        class Select(TailwindModelForm):
             size = SelectField("Size", choices=[("x", "X"), ("", "None")])
+
+            class Meta(Radio.Meta):
+                pass
 
         for kind in (Radio, Select):
             for form, valid in await self.submit(kind, {"name": "Al", "size": ""}, instance=record):
