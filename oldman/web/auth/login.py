@@ -148,7 +148,7 @@ async def authenticate_credentials(request: Any, *, accept_inactive: bool = Fals
     ``is_active`` itself and has something to say to its owner.
     """
     backends = resolve_login_backends(tuple(conf.settings.web.auth.login_backends))
-    user = await authenticate_with(backends, request, **credentials)
+    user = await authenticate_with(backends, request, accept_inactive=accept_inactive, **credentials)
     if user is None or not (accept_inactive or bool(user.is_active)):
         return None
     return user
@@ -302,7 +302,9 @@ class LoginFlow:
                 request,
                 username=username,
                 password=form_value(request, "password"),
-                accept_inactive=True,
+                # Only for a site that explains: a disabled account that is found keeps the next backend from
+                # being asked, and that much quicker an answer would say that the password was right.
+                accept_inactive=self.explain_refusal is not None,
                 auth_settings=self.auth_settings,
                 db_manager=self.db_manager,
             )

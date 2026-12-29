@@ -45,7 +45,7 @@ class UserTableBackendTest(unittest.TestCase):
         with patch("oldman.auth.backends.authenticate_user", AsyncMock(return_value=user)) as check:
             result = asyncio.run(UserTableBackend().authenticate(None, username="alice", password="pw", auth_settings="settings", db_manager="db"))
         self.assertIs(user, result)
-        check.assert_awaited_once_with("alice", "pw", accept_inactive=True, auth_settings="settings", db_manager="db")
+        check.assert_awaited_once_with("alice", "pw", accept_inactive=False, auth_settings="settings", db_manager="db")
 
     def test_a_credential_it_does_not_understand_is_not_its_to_answer(self) -> None:
         with patch("oldman.auth.backends.authenticate_user", AsyncMock()) as check:

@@ -565,7 +565,7 @@ A username and password checked against the configured User table.
 
 Members:
 
-- `async def authenticate(request: Any, *, username: Any=None, password: Any=None, auth_settings: Any=None, db_manager: Any=None, **credentials: Any) -> AbstractUser | None`
+- `async def authenticate(request: Any, *, username: Any=None, password: Any=None, accept_inactive: bool=False, auth_settings: Any=None, db_manager: Any=None, **credentials: Any) -> AbstractUser | None`
 
 ## Module `oldman.auth.base`
 

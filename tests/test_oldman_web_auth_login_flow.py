@@ -13,9 +13,13 @@ from unittest.mock import AsyncMock, patch
 from jinja2 import DictLoader, Environment
 from markupsafe import Markup
 from oldman_server.response import html as html_response
+from sqlalchemy import Table
 
 import oldman.conf as conf
 from oldman.auth import AuthSettings
+from oldman.auth.models import User
+from oldman.conf.schemas import DatabaseConfig
+from oldman.db import DatabaseManager
 from oldman.web.auth import LoginFlow, LoginRateLimit
 from oldman.web.security.csrf import StatelessCSRFManager
 from oldman.web.template import install_template_loaders, template_globals
@@ -213,6 +217,62 @@ class LoginFlowRoutesTest(unittest.TestCase):
             self.assertEqual("out", self.call("/signout", "GET", make_request(cast(Any, self.app), path="/signout")))
         assert logout_user.await_args is not None
         self.assertEqual("/signin", logout_user.await_args.args[1])
+
+
+class SecondBackend:
+    """A second place to ask, after the User table; it knows nobody and remembers being asked."""
+
+    name = "second"
+    asked: list[Any] = []
+
+    async def authenticate(self, request: Any, *, username: Any = None, **credentials: Any) -> None:
+        del request, credentials
+        self.asked.append(username)
+
+
+class DisabledAccountTest(unittest.IsolatedAsyncioTestCase):
+    """The submit with a disabled account in a real User table."""
+
+    async def asyncSetUp(self) -> None:
+        settings = runtime_settings()
+        settings.web.auth.login_backends = ["users", f"{__name__}.SecondBackend"]
+        self.enterContext(patch.dict(conf.__dict__, {"settings": settings}))
+        self.enterContext(patch("oldman.web.auth.flows.render_template", side_effect=render_with_request_environment))
+        self.database = DatabaseManager(DatabaseConfig(url="sqlite+aiosqlite:///:memory:"))
+        await self.database.initialize()
+        self.addAsyncCleanup(self.database.close)
+        async with self.database.engine.begin() as connection:
+            await connection.run_sync(cast(Table, User.__table__).create)
+        async with self.database.get_session() as session:
+            user = User(username="mia", password_hash="", is_active=False)
+            user.set_password("Right-Pass-2026")
+            session.add(user)
+
+    async def submit(self, password: str, **options: Any) -> Any:
+        SecondBackend.asked.clear()
+        app = RoutesApp()
+        StatelessCSRFManager(cast(Any, app))
+        make_flow(db_manager=self.database, **options).register_routes(cast(Any, app), template_prefix="account")
+        form = {"username": "mia", "password": password}
+        request = make_post_request(cast(Any, app), path="/signin", session=FakeSession(), accept="text/html", form=form)
+        return await cast(Any, app.route_handlers[("/signin", ("POST",))])(request)
+
+    async def test_nothing_tells_that_the_password_was_right(self) -> None:
+        """Not even the time: whatever the password, the backend after the User table is asked too."""
+        for password in ("Right-Pass-2026", "wrong"):
+            with self.subTest(password=password):
+                response = await self.submit(password)
+                self.assertEqual((303, "/signin?next=%2Fhome&error=invalid_credentials"), (response.status, response.headers["Location"]))
+                self.assertEqual(["mia"], SecondBackend.asked)
+
+    async def test_a_site_that_explains_hears_of_the_right_password_only(self) -> None:
+        async def explain(request: Any, user: Any) -> str:
+            return f"{user.username} is switched off."
+
+        response = await self.submit("Right-Pass-2026", explain_refusal=explain)
+        self.assertEqual(403, response.status)
+        self.assertIn("|mia is switched off.|", response.body.decode())
+        self.assertEqual(303, (await self.submit("wrong", explain_refusal=explain)).status)
 
 
 class AuthPageTemplatesTest(unittest.TestCase):

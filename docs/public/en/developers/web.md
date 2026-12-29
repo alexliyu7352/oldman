@@ -219,7 +219,9 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
         request,
         username=username,
         password=form_value(request, "password"),
-        accept_inactive=True,
+        # Only for a site that explains: a disabled account that is found keeps the next backend from
+        # being asked, and that much quicker an answer would say that the password was right.
+        accept_inactive=self.explain_refusal is not None,
         auth_settings=self.auth_settings,
         db_manager=self.db_manager,
     )
@@ -273,7 +275,7 @@ async def explain_refusal(request, user) -> str | None:
 LoginFlow(..., explain_refusal=explain_refusal).register_routes(app, template_prefix=...)
 ```
 
-The framework calls it only when the password is right, never for a wrong password or an unknown account. The text it returns is shown on the sign-in page with status 403; with None the page still says "Invalid username or password." It is an async function and may do other work along the way, such as sending the confirmation message again; limiting how often is then up to you. Such a sign-in counts as a failure, like a wrong password. `TokenFlow`, which issues tokens, has no such parameter and answers as before.
+The framework calls it only when the password is right, never for a wrong password or an unknown account. A login backend of your own that should have its inactive accounts explained too returns them when it receives `accept_inactive=True` and the credentials are right, as the built-in `users` does; the backends after it are then not asked. The text it returns is shown on the sign-in page with status 403; with None the page still says "Invalid username or password." It is an async function and may do other work along the way, such as sending the confirmation message again; limiting how often is then up to you. Such a sign-in counts as a failure, like a wrong password. `TokenFlow`, which issues tokens, has no such parameter and answers as before.
 
 To keep an operation log for user and role management, or to write to other tables along with a change, give either flow an `on_change`:
 

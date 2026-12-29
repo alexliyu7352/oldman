@@ -21,6 +21,9 @@ class LoginBackend(Protocol):
     ``credentials`` are keyword arguments, as in Django: each backend takes the ones it
     understands and returns None when they are missing or do not match, so the next
     backend is tried. It returns the User to sign in, never a response.
+
+    ``accept_inactive=True`` among them asks for a disabled account too when its credential is
+    right, because the caller has something to say to its owner; it is not signed in.
     """
 
     name: str
@@ -33,8 +36,7 @@ class UserTableBackend:
 
     It reads ``username`` and ``password`` and, when a caller has its own, the
     ``auth_settings`` and ``db_manager`` to reach the table with; see
-    :func:`oldman.auth.authenticate_user` for the checks themselves. A disabled account comes
-    back like any other: what it may do is decided by ``authenticate_credentials``.
+    :func:`oldman.auth.authenticate_user` for the checks themselves.
     """
 
     name = "users"
@@ -45,6 +47,7 @@ class UserTableBackend:
         *,
         username: Any = None,
         password: Any = None,
+        accept_inactive: bool = False,
         auth_settings: Any = None,
         db_manager: Any = None,
         **credentials: Any,
@@ -52,7 +55,7 @@ class UserTableBackend:
         del request, credentials
         if not isinstance(username, str) or not isinstance(password, str):
             return None
-        return await authenticate_user(username, password, accept_inactive=True, auth_settings=auth_settings, db_manager=db_manager)
+        return await authenticate_user(username, password, accept_inactive=accept_inactive, auth_settings=auth_settings, db_manager=db_manager)
 
 
 #: Backends a service names by a bare word in ``web.auth.login_backends``.

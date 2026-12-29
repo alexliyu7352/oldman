@@ -219,7 +219,9 @@ async def sign_in(request: Any, *, next_url: str) -> HTTPResponse:
         request,
         username=username,
         password=form_value(request, "password"),
-        accept_inactive=True,
+        # Only for a site that explains: a disabled account that is found keeps the next backend from
+        # being asked, and that much quicker an answer would say that the password was right.
+        accept_inactive=self.explain_refusal is not None,
         auth_settings=self.auth_settings,
         db_manager=self.db_manager,
     )
@@ -273,7 +275,7 @@ async def explain_refusal(request, user) -> str | None:
 LoginFlow(..., explain_refusal=explain_refusal).register_routes(app, template_prefix=...)
 ```
 
-框架只在密码正确时调用它，密码错误或没有这个账户时不会。返回的文字显示在登录页上，状态码 403；返回 None 时仍是“用户名或密码错误”。它是异步函数，可以顺便做别的事，例如重寄确认信，这时要自己限制次数。这种登录和密码错误一样计入失败次数。签发令牌的 `TokenFlow` 没有这个参数，回答不变。
+框架只在密码正确时调用它，密码错误或没有这个账户时不会。项目自己的登录后端也要让停用的账户得到说明时，在收到 `accept_inactive=True` 时把凭据正确的停用账户一起返回（内置的 `users` 就是这样）；这时排在后面的后端不再询问。返回的文字显示在登录页上，状态码 403；返回 None 时仍是“用户名或密码错误”。它是异步函数，可以顺便做别的事，例如重寄确认信，这时要自己限制次数。这种登录和密码错误一样计入失败次数。签发令牌的 `TokenFlow` 没有这个参数，回答不变。
 
 要给用户管理和角色管理加操作日志，或在变更时顺便写别的表，两个流程都接受 `on_change`：
 
