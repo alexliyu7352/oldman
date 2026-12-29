@@ -237,6 +237,7 @@ commit_parsers = [
     { sha = "41211c999c35f9fe2dc5ee19e3ab551f5db5dcc6", skip = true },
     { sha = "9ea4f67ffc0b760e6c3ab1403f5304c9c8cf197d", skip = true },
     { message = "^perf\\(forms\\): a submitted form is parsed a second time only when an input was left empty", skip = true },
+    { message = "^docs\\(forms\\): a form is parsed once more only when it has empty values", skip = true },
     { message = "^docs\\(en\\)", skip = true },
     { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
     { message = "^feat", group = "<!-- 1 -->Added" },
