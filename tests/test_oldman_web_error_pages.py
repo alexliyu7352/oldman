@@ -9,11 +9,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
-from oldman_server import OldmanServer
+from jinja2 import FileSystemLoader
+from oldman_server import OldmanServer, errorpages
 from oldman_server.exceptions import Forbidden, OldmanServerException, Unauthorized
+from oldman_server.response import html
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
+from oldman.web import errors, template
 from oldman.web.errors import ErrorPageHandler
 from oldman.web.exceptions import CSRFFailure
 from oldman.web.template import app_template_environment, install_template_loaders
@@ -297,6 +300,38 @@ class OldmanErrorPagesTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private-forbidden-detail", denied.text)
         self.assertEqual((401, "CUSTOM 401"), (custom.status, custom.text))
         self.assertEqual((418, "CUSTOM DEFAULT 418"), (generic.status, generic.text))
+
+    async def test_an_answer_repeats_no_work_of_the_answers_before_it(self) -> None:
+        """Looking for four templates, three of which are usually not there, or for the format twice costs more than the answer itself."""
+        for auto_reload in (False, True):
+            directory = Path(self.enterContext(TemporaryDirectory()))
+            (directory / "errors").mkdir()
+            settings = {"web": {"template": {"dir": str(directory), "auto_reload": auto_reload}}}
+            app = OldmanServer(f"repeated-errors-{uuid4().hex}", error_handler=ErrorPageHandler())
+            app.config.FALLBACK_ERROR_FORMAT = "auto"
+
+            @app.get("/")
+            async def home(_request):
+                return html("home")
+
+            with (
+                self.subTest(auto_reload=auto_reload),
+                patch.dict(conf.__dict__, {"settings": DefaultSettings.model_validate(settings)}),
+                patch.object(errors, "guess_mime", wraps=errors.guess_mime) as guessed,
+                patch.object(errorpages, "guess_mime", side_effect=AssertionError),
+                patch.object(template, "register_component_filters", wraps=template.register_component_filters) as registered,
+                patch.object(FileSystemLoader, "get_source", autospec=True, side_effect=FileSystemLoader.get_source) as looked,
+            ):
+                _request, first = await app.async_test_client.get("/missing", headers={"accept": "text/html"})
+                (directory / "errors" / "404.html").write_text("NEW", encoding="utf-8")
+                for spy in (guessed, registered, looked):
+                    spy.reset_mock()
+                _request, second = await app.async_test_client.get("/missing", headers={"accept": "text/html"})
+                _request, data = await app.async_test_client.get("/missing", headers={"accept": "application/json"})
+                self.assertEqual((404, 404, 404), (first.status, second.status, data.json["status"]))
+                self.assertEqual("NEW" if auto_reload else first.text, second.text)
+                self.assertEqual((2, 0), (guessed.call_count, registered.call_count))
+                self.assertEqual(auto_reload, looked.called)
 
 
 if __name__ == "__main__":

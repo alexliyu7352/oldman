@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+from types import SimpleNamespace
 from typing import Any
 
-from oldman_server.errorpages import HTMLRenderer, exception_response, guess_mime
+from jinja2 import Environment, Template
+from oldman_server.errorpages import RENDERERS_BY_CONTENT_TYPE, HTMLRenderer, exception_response, guess_mime
 from oldman_server.exceptions import OldmanServerException
 from oldman_server.handlers import ErrorHandler
 from oldman_server.response import html
 
 from oldman.logging import logger
-from oldman.web.template import app_template_environment, install_template_loaders, render_to_string
+from oldman.web.template import get_template_environment, render_to_string
 
 
 def _http_error(exception: Exception) -> tuple[int, dict[str, str] | None]:
@@ -21,20 +24,22 @@ def _http_error(exception: Exception) -> tuple[int, dict[str, str] | None]:
     return (exception.status_code, exception.headers) if isinstance(exception, OldmanServerException) else (500, None)
 
 
+def _find_error_template(environment: Environment, status: int) -> Template:
+    """The page for this status, or the one for all of them; the project's own comes before the framework's."""
+    return environment.select_template((f"errors/{status}.html", f"oldman/errors/{status}.html", "errors/default.html", "oldman/errors/default.html"))
+
+
+#: The same, looked for once: Jinja remembers the templates it found, and asks the disk again for those that are not there.
+_error_template = lru_cache(maxsize=64)(_find_error_template)
+
+
 async def render_html_error_response(request: Any, exception: Exception):
     """Render an explicitly selected HTML error, including project overrides."""
     status, headers = _http_error(exception)
     try:
-        environment = app_template_environment(request.app)
-        install_template_loaders(environment)
-        template = environment.select_template(
-            (
-                f"errors/{status}.html",
-                f"oldman/errors/{status}.html",
-                "errors/default.html",
-                "oldman/errors/default.html",
-            )
-        )
+        environment = get_template_environment(SimpleNamespace(request=request))
+        find = _find_error_template if environment.auto_reload else _error_template
+        template = find(environment, status)
         # Only an exception that opts in by carrying page_description puts text on the page;
         # other messages may hold internal detail and never reach production HTML.
         context = {
@@ -65,10 +70,12 @@ class ErrorPageHandler(ErrorHandler):
         """Use project-overridable templates for production HTML errors."""
         status, _ = _http_error(exception)
         fallback = request.app.config.FALLBACK_ERROR_FORMAT
-        if status < 400 or guess_mime(request, fallback) != "text/html" or (status >= 500 and self.debug):
-            return super().default(request, exception)
-
+        mime = guess_mime(request, fallback)
         self.log(request, exception)
+        if status < 400 or mime != "text/html" or (status >= 500 and self.debug):
+            # What the server's own handler does, without working out the format a second time.
+            renderer = RENDERERS_BY_CONTENT_TYPE.get(mime, self.base)
+            return exception_response(request, exception, debug=self.debug, base=self.base, fallback=fallback, renderer=renderer)
         return await render_html_error_response(request, exception)
 
 
