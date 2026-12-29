@@ -27,6 +27,8 @@ from oldman_server.helpers import Default
 from oldman_server.response import text
 from oldman_server.router import Router
 from oldman_server.signals import RESERVED_NAMESPACES
+from oldman_server.worker.manager import WorkerManager
+from oldman_server.worker.process import WorkerProcess
 from pydantic import ValidationError
 
 import oldman.conf as conf
@@ -586,6 +588,27 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         # The server refuses less than a second: the timeout must span at least two heartbeats.
         with self.assertRaises(ValidationError):
             WebConfig(worker_health_timeout=0.5)
+
+    def test_worker_startup_timeout_reaches_both_limits_of_the_server(self) -> None:
+        """One is for the start of the service, the other for the replacement of a restart without downtime."""
+        web = self.settings.web
+        web.static.url = web.media.url = ""
+        self.assertIsNone(web.worker_startup_timeout)
+        default = WorkerManager.THRESHOLD
+        self.addCleanup(setattr, WorkerManager, "THRESHOLD", default)
+        self.addCleanup(setattr, WorkerProcess, "THRESHOLD", WorkerProcess.THRESHOLD)
+        for timeout, expected in ((None, default), (2.5, 25), (90, 900)):
+            with self.subTest(timeout=timeout):
+                web.worker_startup_timeout = timeout
+                application = ConcreteWebApplication(f"runtime-worker-startup-{expected}")
+                with patch.object(application, "_setup_system_signals"), patch.object(OldmanServer, "serve") as serve:
+                    application.run()
+                assert application.runtime_app is not None
+                self.addCleanup(OldmanServer.unregister_app, application.runtime_app)
+                serve.assert_called_once()
+                self.assertEqual((expected, expected), (WorkerManager.THRESHOLD, WorkerProcess.THRESHOLD))
+        with self.assertRaises(ValidationError):
+            WebConfig(worker_startup_timeout=0.5)
 
     def test_native_host_and_proxy_settings_reach_the_server(self) -> None:
         """web.native, web.trusted_proxies, web.unix_socket_mode and web.listen_unix are handed to the server as they are."""

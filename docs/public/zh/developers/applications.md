@@ -156,6 +156,8 @@ Demo 的服务类是 `WebService(WebApplication)`；文件名为 `web.py`，所�
 
 监听参数由基类的 `prepare_server()` 按 `web` 配置准备：host、port、debug、auto_reload、workers、access_log 都来自 YAML，`single_process` 由“没有多 worker 且没有 auto_reload”推导（服务器拒绝这两种组合同时出现）。`single_process` 只参与这条校验：oldman 经 `OldmanServer.serve()` 启动，进程模型始终由 worker manager 决定，`workers` 为 1 时也是一个主进程加一个受管理的 worker（不是服务器一章里 `app.run()` 的单进程运行）；manager 的行为见[多个 worker](../oldman-server/getting-started.md#多个-worker)。把 YAML 的 `workers` 改大即可切换到多进程，不需要改代码。
 
+启动时，主进程最多等 30 秒，让每个 worker 执行完 `before_server_start`；有一个没做到，整个服务就以退出码 1 结束，日志里是 “Not all workers acknowledged a successful startup”。启动本来就慢（预热缓存、机器很忙）时，用 `web.worker_startup_timeout` 放宽这个秒数。不停机重启时，等替代的新 worker 就绪也用同一个上限。
+
 worker 进程退出由服务器的 worker manager 重启；进程还在、事件循环却卡住（例如一个 handler 做了长时间的同步计算）时，设 `web.worker_health_timeout`（秒，至少 1）：每个 worker 在自己的事件循环上每 timeout/4 秒（至少 0.5 秒）把一个时间写进主进程给的共享内存，manager 发现已经启动的 worker 超过这么久没写，就在 `oldman_server.root` 记一条 WARNING，让它把各线程的调用栈写到 stderr，然后结束它、启动替代进程。扩容和重启后的新 worker 自动纳入，停止开始后不再重启。oldman 的 Web 服务总有 worker manager（见上），所以 `workers` 为 1 时同样生效。不设时不监视。
 
 服务只在需要额外动作时覆盖它，并且仍然调用父类：

@@ -1000,6 +1000,7 @@ Members:
 - `native: NativeConfig = Field(default_factory=NativeConfig, description='The native HTTP host of oldman-server')`
 - `auto_reload: bool = Field(default=False, description='Enable source auto reload')`
 - `workers: int = Field(default=1, description='Web server worker count')`
+- `worker_startup_timeout: float | None = Field(default=None, ge=1, description="Seconds a worker may take to get ready, before_server_start …`
 - `worker_health_timeout: float | None = Field(default=None, ge=1, description="Seconds a worker's event loop may go without a heartbeat bef…`
 - `access_log: bool = Field(default=False, description='Enable HTTP access logging')`
 - `response_timeout: int = Field(default=120, description='Server response timeout in seconds')`

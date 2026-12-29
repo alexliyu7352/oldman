@@ -279,7 +279,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 
 这些字段多数原样交给服务器；超时、原生主机、代理头和 worker 的含义见服务器一章的[常用设置](../oldman-server/application.md#常用设置)、[原生主机](../oldman-server/native-host.md)和[部署](../oldman-server/deployment.md)，下表只列 oldman 的设置名、默认值和它替你定的部分。
 
-有值的设置由 oldman 交给服务器，盖过服务器的 `OLDMAN_SERVER_*` 环境变量；没设（`null` 或空）的几项不交：`real_ip_header`、`proxies_count`、`forwarded_secret`、`trusted_proxies`、`web.native.*`、`worker_health_timeout`，以及 `web.cors` 的 `origins`、`allow_headers`、`expose_headers`，这些由服务器取自己的默认值或对应的环境变量（例如 `OLDMAN_SERVER_NATIVE_SERVER=false` 临时换成 asyncio 服务器）。
+有值的设置由 oldman 交给服务器，盖过服务器的 `OLDMAN_SERVER_*` 环境变量；没设（`null` 或空）的几项不交：`real_ip_header`、`proxies_count`、`forwarded_secret`、`trusted_proxies`、`web.native.*`、`worker_startup_timeout`、`worker_health_timeout`，以及 `web.cors` 的 `origins`、`allow_headers`、`expose_headers`，这些由服务器取自己的默认值或对应的环境变量（例如 `OLDMAN_SERVER_NATIVE_SERVER=false` 临时换成 asyncio 服务器）。
 
 | 字段 | 默认 |
 | --- | --- |
@@ -291,6 +291,7 @@ Core 事件/RPC 另由根 nats_bus 控制：enabled/consume 默认 false，nats_
 | `web.native.worker_listen` | 不设。每个 worker 另外监听的地址，`{n}` 是 worker 编号：`/run/app/{n}.sock` 或 `127.0.0.1:81{n:02d}`；前面的代理把它们都列进 upstream。只在原生主机上生效（`NATIVE_WORKER_LISTEN`） |
 | `web.auto_reload` | `False` |
 | `web.workers` / `access_log` | `1` / `False` |
+| `web.worker_startup_timeout` | 不设：服务器自己的 30 秒。秒，至少 1：每个 worker 要在这么久之内执行完 `before_server_start`，有一个没做到，整个服务就以退出码 1 结束，见 [WebApplication](applications.md#webapplication) |
 | `web.worker_health_timeout` | 不设：不监视。秒，至少 1：worker 的事件循环这么久没有心跳就由 worker manager 重启（对应服务器的 `WORKER_HEALTH_TIMEOUT`），见 [WebApplication](applications.md#webapplication) |
 | `web.response_timeout` / `request_timeout` / `keep_alive_timeout` | 都是 120 秒 |
 | `web.trusted_proxies` | 空。服务在代理后面时列出代理的地址或网段（unix socket 连接写 `"unix"`）：只有来自它们的连接，代理头才算数，其他连接的 `request.client_ip`、协议和主机取实际连接（`TRUSTED_PROXIES`）。下面三项都没设时，列了它就读 `X-Forwarded-For`；它也没列而服务监听 unix socket（`listen_unix`，或 `native.worker_listen` 写成路径）时，等于写了 `["unix"]` |
