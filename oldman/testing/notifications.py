@@ -571,11 +571,15 @@ def _verify_chrome(
             "document.querySelector('[data-om-user-notification-selection-count]')?.textContent?.trim() === '2'",
             "Center selection count did not update",
         )
+        # The list has 20 rows before and after it is loaded again, so the old one is marked.
+        # 不做记号就会在旧列表上勾选，随后被新列表盖掉。
+        client.evaluate("document.querySelector('[data-om-user-notification-center]').dataset.gateReplaced = 'true'")
         _click(client, "[data-om-user-notification-mark-selected-read]")
         _wait_for_unread(client, 22)
         _wait_for(
             client,
-            "document.querySelectorAll('[data-om-user-notification-center-item]').length === 20",
+            "document.querySelectorAll('[data-om-user-notification-center]:not([data-gate-replaced])"
+            " [data-om-user-notification-center-item]').length === 20",
             "Center did not reload after marking selected rows read",
         )
         interactions.append("server-rendered center pagination and selected read")
