@@ -273,7 +273,7 @@ async def relay(request: Request):
 | `host_prefix` / `secure_prefix` | `False` | 给名字加上 `__Host-` / `__Secure-` 前缀；`__Host-` 要求 `path="/"`、不给 `domain`、`secure=True` |
 | `comment` | `None` | 注释 |
 
-`response.delete_cookie(key, path="/", domain=None, secure=True, samesite=None, host_prefix=False, secure_prefix=False)` 写一个 `Max-Age=0` 的同名 Cookie 让浏览器删除它；这些参数要与设置时相同，否则可能删不掉：页面走 HTTP（`localhost` 除外）时，浏览器不接受带 `Secure` 的删除；跨站请求（页面跳转除外）的响应里，不接受没带 `SameSite=None` 的删除。带 `Partitioned` 的 Cookie 用 `add_cookie()` 删除，加上 `max_age=0`、`partitioned=True`。前缀的要求不满足时，`add_cookie` 抛 `ServerError`。读 Cookie 见[请求](request.md#cookie)。
+`response.delete_cookie(key, path="/", domain=None, secure=True, samesite=None, host_prefix=False, secure_prefix=False)` 写一个 `Max-Age=0` 的同名 Cookie 让浏览器删除它；这些参数要与设置时相同，否则可能删不掉：页面走 HTTP（`localhost` 除外）时，浏览器不接受带 `Secure` 的删除；跨站请求（页面跳转除外）的响应里，不接受没带 `SameSite=None` 的删除。带 `Partitioned` 的 Cookie 用 `add_cookie()` 删除：参数与设置时相同，另加 `max_age=0`。前缀的要求不满足时，`add_cookie` 抛 `ServerError`。读 Cookie 见[请求](request.md#cookie)。
 
 ```python
 from oldman_server import OldmanServer, Request, json
