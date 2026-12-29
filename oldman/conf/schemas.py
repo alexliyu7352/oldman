@@ -1320,8 +1320,8 @@ class WebConfig(ConfigModel):
     worker_startup_timeout: float | None = Field(
         default=None,
         ge=1,
-        description="Seconds a worker may take to get ready, before_server_start included; when one takes longer, the whole "
-        "service stops with exit code 1. Unset: the server's own limit, 30 seconds",
+        description="Seconds a worker may take to get ready, before_server_start included; when one takes longer at startup, "
+        "the whole service stops with exit code 1. Unset: the server's own limit, 30 seconds",
     )
     worker_health_timeout: float | None = Field(
         default=None,
