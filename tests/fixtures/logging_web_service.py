@@ -187,8 +187,8 @@ async def _matrix_async_route(request: Request) -> Any:
         try:
             await manager.run_with_timeout(
                 matrix_timeout_target,
-                args=(token, 3.0),
-                _timeout=1,
+                args=(token, 30.0),
+                _timeout=3,  # a new process has to start within it, on a busy machine too
             )
         except ProcessTimeoutError:
             timed_out = True

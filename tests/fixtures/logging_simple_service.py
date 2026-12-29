@@ -283,8 +283,8 @@ class LoggingSimpleService(SimpleApplication):
             try:
                 await manager.run_with_timeout(
                     matrix_timeout_target,
-                    args=(MATRIX_TOKEN, 3.0),
-                    _timeout=1,
+                    args=(MATRIX_TOKEN, 30.0),
+                    _timeout=3,  # a new process has to start within it, on a busy machine too
                 )
             except ProcessTimeoutError:
                 timed_out = True
