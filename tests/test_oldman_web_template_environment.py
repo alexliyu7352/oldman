@@ -10,6 +10,7 @@ import tempfile
 import traceback
 import unittest
 from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import CodeType, SimpleNamespace
 from typing import Any
@@ -33,8 +34,8 @@ from markupsafe._speedups import _escape_inner
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
-from oldman.web.template import app_template_environment, default_template_environment
-from oldman.web.template._environment import TemplateEnvironment, escape_text
+from oldman.web.template import _environment, app_template_environment, default_template_environment
+from oldman.web.template._environment import Segment, TemplateEnvironment, escape_text
 
 TEMPLATES = {
     "layout.html": "<title>{% block title %}Site{% endblock %}</title>{% for n in rows %}{% block row scoped %}[{{ n }}]{% endblock %}{% endfor %}{% block body %}{% endblock %}!",
@@ -57,6 +58,8 @@ CASES = {
     "function set to another between calls": "{{ words() }}{% if yes %}{% set words = of_context %}{% endif %}{{ words(1) }}{% block later %}{{ words(2) }}{% endblock %}",
     "texts the template chooses from": "{{ '<a>' if yes else '&' }}{{ '<a>' if none else ('&' if none else '\"') }}{{ '<a>' if none }}{{ '<a>' if yes else unsafe }}{{ ('<a>', '&', 'c')[yes:] }}{% for n in rows %}{{ loop.cycle('<a>', '&') }}{{ loop.cycle('<a>', '&' if n == 2 else '>') }}{% endfor %}{% autoescape false %}{{ '<a>' if yes else '&' }}{% endautoescape %}",
     "attributes": "{{ user.name }}{{ user.both }}{{ user.only_item }}{{ user.absent }}{{ user.refused }}{{ odd.absent }}{{ rows.absent }}{{ missing.name if missing }}",
+    "texts one after another": "{{ name }}a{% with %}<b>{% endwith %}c{{ user.name }}",
+    "values of an outer loop": "{% for outer in [user, row] %}{% for n in rows %}<{{ outer.name }}{{ outer.absent }}>{% endfor %}{% endfor %}",
     "context of a function inside a loop": "{% for n in rows %}{% set mine = n %}{{ kinds.context(n) }}{% endfor %}{% block inner %}{% set mine = 'b' %}{{ kinds.context(0) }}{% endblock %}",
     "keywords of Python as arguments": "{% for n in rows %}{{ kinds.keywords(class='x', n=n) }}{% endfor %}{% block kept %}{{ kinds.keywords(for='y') }}{% endblock %}",
     "calls within calls": "{{ kinds.plain(kinds.plain(kinds.plain(1)), b=kinds.context(slow(2))) }}{{ user.method(user.method(name)).upper() }}{{ user.method('x').join(['a', 'b']) }}",
@@ -250,14 +253,62 @@ def names_used_inside(code: CodeType) -> set[str]:
     return set().union(*({*function.co_names, *names_used_inside(function)} for function in functions))
 
 
+@contextmanager
+def written_with(segment: Any) -> Iterator[None]:
+    """Compile templates with this ``Segment``; with None as on a platform whose server has none."""
+    _environment._rewritten.cache_clear()
+    with mock.patch.object(_environment, "Segment", segment):
+        yield
+    _environment._rewritten.cache_clear()
+
+
 class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_every_construct_renders_as_jinja_renders_it(self) -> None:
-        jinja, ours = build(Environment), build(TemplateEnvironment)
-        for name, source in CASES.items():
-            with self.subTest(name):
-                expected = await jinja.from_string(source).render_async(context())
-                self.assertEqual(expected, await ours.from_string(source).render_async(context()))
-                self.assertNotIn("<coroutine", expected)
+        for segment in (Segment, None):
+            with written_with(segment):
+                jinja, ours = build(Environment), build(TemplateEnvironment)
+                for name, source in CASES.items():
+                    with self.subTest(name, segment=segment):
+                        expected = await jinja.from_string(source).render_async(context())
+                        self.assertEqual(expected, await ours.from_string(source).render_async(context()))
+                        self.assertNotIn("<coroutine", expected)
+
+    async def test_values_next_to_each_other_are_written_in_one_call(self) -> None:
+        """The server's extension does it; a release without it would make every table of a page slow again without breaking one."""
+        self.assertIsNotNone(Segment)
+        environment = build(TemplateEnvironment)
+        for source, used in {
+            "<b>{{ user.name }}</b> {{ name }}": {"_segment0"},
+            "{% for row in rows %}<td>{{ row.name }}</td><td>{{ row.id }}</td>{% endfor %}": {"_segment0", "rows"},
+            "{% for row in rows %}<td>{{ row.name }}</td>{{ name }}{% endfor %}": {"_segment0"},
+            "{% macro cell(row) %}{{ row.name }}{{ row.id }}{% endmacro %}": {"_segment0"},
+            "{{ slow() }}": set(),
+        }.items():
+            with self.subTest(source):
+                self.assertEqual(used, {"_segment0", "rows"} & names_used_inside(environment.compile(source)))
+
+    async def test_values_are_asked_for_in_the_order_jinja_asks(self) -> None:
+        """A ``Segment`` gets all its arguments before it takes the first field out of one."""
+
+        class Asked:
+            def __init__(self, log: list[str]) -> None:
+                self._log = log
+
+            def __getattr__(self, name: str) -> Any:
+                if name.startswith("__"):
+                    raise AttributeError(name)
+                self._log.append(name)
+                return self if name.startswith("inner") else (lambda *_: self._log.append(f"{name}()")) if name.startswith("call") else name
+
+        source = (
+            "{{ a.one }}{{ a.two }}{{ a.call1(a.three) }}{{ a.four }}{{ a.inner1.five }}{{ a.six }}"
+            "{% for x in [a, a] %}{{ x.seven }}{{ x.eight }}{% endfor %}{% for x in [a] %}{{ x.nine }}{{ x.call2() }}{{ x.ten }}{% endfor %}"
+        )
+        logs: list[list[str]] = []
+        for kind in (Environment, TemplateEnvironment):
+            logs.append([])
+            await build(kind).from_string(source).render_async(a=Asked(logs[-1]))
+        self.assertEqual(logs[0], logs[1])
 
     async def test_a_value_that_needs_no_waiting_is_not_waited_for(self) -> None:
         """An upgrade of Jinja that writes these differently would make every page slow again without breaking one."""
@@ -379,11 +430,21 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         def refuses() -> None:
             raise ValueError
 
+        class Failing:
+            fine = 1
+            now = property(lambda self: refuses())
+            later = property(lambda self: fails())
+
         values = {**context(), "fails": fails, "refuses": refuses, "breaks_off": breaks_off, "breaks_off_at_once": breaks_off_at_once}
+        values["failing"] = Failing()
         values["unwritable"] = SimpleNamespace(__html__=refuses)
         for source, line in {
             "first\n{% for n in rows %}\n{{ n }}\n{{ absent }}\n{% endfor %}": 4,
             "\n\n{{ fails() }}": 3,
+            "{{ name }}\n{{ data.key }}\n{{ absent.name }}\n{{ name }}": 3,
+            "{{ name }}\n{{ failing.later }}\n{{ name }}": 2,
+            "{% for x in [failing] %}\n{{ x.now }}{% endfor %}": 2,
+            "{% for x in [failing] %}{{ x.fine }}\n{{ x.later }}{% endfor %}": 2,
             "\n\n{{ refuses() }}": 3,
             "\n\n{{ 1 | fails }}": 3,
             "\n\n{{ fails().name }}": 3,
@@ -400,18 +461,22 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             "{% extends 'failing.html' %}{% block part %}\n{{ super() }}{% endblock %}": 2,
             "{% extends foreign_failing %}": 1,
         }.items():
-            lines: dict[type[Environment], list[int | None]] = {}
-            for kind in (Environment, TemplateEnvironment):  # what Jinja itself says, and what is left of it
-                environment = build(kind, undefined=StrictUndefined)
-                environment.filters["fails"] = fails
-                try:
-                    await environment.from_string(source).render_async(values)
-                except (UndefinedError, ValueError, TypeError) as error:
-                    self.assertFalse({"generator", "_read"} & {frame.name for frame in traceback.extract_tb(error.__traceback__)})
-                    lines[kind] = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == "<template>"]
+            lines: list[list[int | None]] = []
+            for kind, segment in ((Environment, None), (TemplateEnvironment, None), (TemplateEnvironment, Segment)):
+                with written_with(segment):
+                    environment = build(kind, undefined=StrictUndefined)
+                    environment.filters["fails"] = fails
+                    try:
+                        await environment.from_string(source).render_async(values)
+                    except (UndefinedError, ValueError, TypeError) as error:
+                        steps = traceback.extract_tb(error.__traceback__)
+                        self.assertFalse({"generator", "_read", "finish"} & {frame.name for frame in steps})
+                        lines.append([frame.lineno for frame in steps if frame.filename == "<template>"])
             with self.subTest(source=source):
-                self.assertEqual(lines[Environment], lines[TemplateEnvironment])
-                self.assertIn(line, lines[TemplateEnvironment])
+                jinja, ours, in_segments = lines
+                self.assertEqual(jinja, ours)
+                self.assertIn(line, ours)
+                self.assertEqual(jinja[-1], in_segments[-1])  # the line before it is that of the whole ``Segment``, when it is another one
 
     async def test_a_changed_file_shows_without_a_restart_only_where_the_settings_say_so(self) -> None:
         for configured, debug, development, shows in (

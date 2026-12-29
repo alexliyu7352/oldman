@@ -17,6 +17,8 @@
 - ``row.name`` 的 ``row`` 是普通对象时，先直接取属性，取不到才交给 Jinja（键也没有时，它会再取一次属性）；
 - 只可能是模板里写好的几段文字（``'active' if … else ''``、``loop.cycle('odd', 'even')``），编译时就转义好；
 - 相邻的几段输出一次放进列表；
+- 相邻的值连同中间的文字，由 oldman-server 的 ``Segment`` 一次取出、转义、拼好；一个循环只写自己变量的字段时，整个循环交给它。
+  没有这个扩展的平台逐段写，结果相同；差别只有一处：跨行的一段出错时，回溯里多一步（最后一步仍是出错那一行）；
 - 循环里提到 ``loop`` 就有一个对象，每一轮都要更新；只问第几轮的（``index``、``index0``、``first``、``cycle``）用一个数字代替。
 
 认不出的写法保持 Jinja 原来的样子：只是慢，不会错。有两处结果不同：函数漏出 ``StopIteration`` 时 Jinja 当成空值，这里是错误；
@@ -48,6 +50,12 @@ except ImportError:  # not a public name of MarkupSafe: without it pages are slo
         return str(escape(value))
 
 
+try:
+    from oldman_server.segment import Segment
+except ImportError:  # only the wheels for Linux have it: elsewhere pages are slower, not different
+    Segment = None
+
+
 #: Types whose values are never awaitable, the ones templates meet most; asking ``isawaitable`` costs more than looking here.
 PLAIN_TYPES = frozenset(
     {str, int, float, bool, type(None), list, dict, tuple, Markup, Undefined, FunctionType, MethodType, BuiltinFunctionType},
@@ -68,7 +76,14 @@ from inspect import isawaitable as _isawaitable
 from types import FunctionType as _function, MethodType as _method
 from jinja2.async_utils import auto_to_list as _auto_to_list
 from oldman.web.template._environment import PLAIN_TYPES as _plain_types, escape_text as _escape_text, as_generator as _as_generator, text_of as _text_of
+from oldman.web.template._environment import Segment as _Segment, finish as _finish
 """
+#: The value of an expression, once it is there.
+_AWAITED = "_v if type(_v := VALUE) in _plain_types or not _isawaitable(_v) else await _v"
+#: What a ``Segment`` returned, once every value in it is there.
+_WRITTEN = "_r if type(_r := VALUE) is str else await _finish(_r)"
+#: The most values one ``Segment`` takes.
+_MOST = 64
 
 
 def as_generator(whole: Callable[[Context], Awaitable[str]]) -> Callable[[Context], AsyncIterator[str]]:
@@ -91,6 +106,19 @@ def text_of(generator: Callable[[Context], AsyncIterator[str]], context: Context
 @internalcode
 async def _read(pieces: AsyncIterator[str]) -> str:
     return "".join([piece async for piece in pieces])
+
+
+@internalcode
+async def finish(result: Any) -> str:
+    """The text of a ``Segment`` that has values to wait for."""
+    while type(result) is not str:
+        try:
+            value = await result.value
+        except BaseException as error:
+            result.throw(error)  # raises it, with the line of the template the value is on
+        else:
+            result = result.send(value)
+    return result
 
 
 def _expression(source: str, value: ast.expr) -> ast.expr:
@@ -131,22 +159,19 @@ def _outcomes(value: ast.expr) -> list[ast.expr]:
     return [value]
 
 
-def _is_output(statement: ast.stmt) -> bool:
-    """Whether the statement only adds one piece to the page."""
-    return isinstance(statement, ast.Expr) and isinstance(call := statement.value, ast.Call) and _is_method(call.func, "_output", "append")
+def _added_to(statement: ast.stmt) -> str:
+    """The name of the list the statement adds pieces of the page to, and does nothing else; or nothing."""
+    match statement:
+        case ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="append" | "extend"))):
+            return name
+    return ""
 
 
-def _at_once(statements: list[ast.stmt]) -> list[ast.stmt]:
-    """The statements, with the pieces of output that follow each other added in one go."""
-    result: list[ast.stmt] = []
-    for is_output, group in groupby(statements, _is_output):
-        first, *more = group
-        if is_output and more:
-            pieces = [cast("ast.Call", cast("ast.Expr", statement).value).args[0] for statement in (first, *more)]
-            cast("ast.Expr", first).value = _expression("_output.extend(VALUE)", ast.copy_location(ast.Tuple(pieces, ast.Load()), first))
-            more = []
-        result += [first, *more]
-    return result
+def _is_variable(value: ast.expr) -> bool:
+    """Whether evaluating the expression only reads a variable of the template, which may be missing."""
+    return isinstance(value, ast.Name) or (
+        isinstance(value, ast.IfExp) and _call_of("undefined", value.body) is not None and isinstance(value.orelse, ast.Name)
+    )
 
 
 def _without_iterating(statements: list[ast.stmt]) -> list[ast.stmt]:
@@ -212,14 +237,87 @@ class _Counted(ast.NodeTransformer):
 class _OnlyWhatIsNeeded(ast.NodeTransformer):
     """Rewrite the module Jinja generated for one template."""
 
-    _writes_output = False
+    def __init__(self, module: ast.Module) -> None:
+        self._writes_output = False
+        #: For a value on its way into the page: what a ``Segment`` is given for it, and the name to take from that.
+        self._values: dict[ast.expr, tuple[ast.expr, str | None]] = {}
+        self._calls: dict[ast.expr, ast.Call] = {}
+        #: The statements that make the segments.
+        self.segments: list[str] = []
+        info = cast("ast.Constant", cast("ast.Assign", module.body[-1]).value).value
+        self._starts = [int(pair.partition("=")[2]) for pair in str(info).split("&") if pair]
+
+    def _line(self, node: ast.AST) -> int:
+        """The first of the generated lines that stand for the same line of the template: errors there look alike to ``Segment``."""
+        return max((start for start in self._starts if start <= cast("ast.expr", node).lineno), default=1)
 
     def generic_visit(self, node: ast.AST) -> ast.AST:
         super().generic_visit(node)
         for field in ("body", "orelse"):
             if isinstance(statements := getattr(node, field, None), list):
-                setattr(node, field, _at_once(_without_iterating(statements)))
+                setattr(node, field, self._at_once(_without_iterating(statements)))
         return node
+
+    def _at_once(self, statements: list[ast.stmt]) -> list[ast.stmt]:
+        """The statements, with the pieces of output that follow each other added in one go."""
+        result: list[ast.stmt] = []
+        for name, group in groupby(statements, _added_to):
+            if not name:
+                result += group
+                continue
+            pieces = []
+            for statement in (added := list(group)):
+                call = cast("ast.Call", cast("ast.Expr", statement).value)
+                pieces += [call.args[0]] if cast("ast.Attribute", call.func).attr == "append" else cast("ast.Tuple", call.args[0]).elts
+            first = cast("ast.Expr", added[0])
+            if len(pieces := self._in_segments(pieces)) == 1:
+                first.value = _expression(f"{name}.append(VALUE)", pieces[0])
+            else:
+                first.value = _expression(f"{name}.extend(VALUE)", ast.copy_location(ast.Tuple(pieces, ast.Load()), first))
+            result.append(first)
+        return result
+
+    def _in_segments(self, pieces: list[ast.expr]) -> list[ast.expr]:
+        """The pieces, with each run of values and of the texts around them written by one ``Segment``.
+
+        ``Segment`` 的参数在取第一个字段之前就全部算好，所以只有第一个可以是变量以外的表达式，否则求值的次序和 Jinja 不同。
+        """
+        if Segment is None:
+            return pieces
+        runs: list[list[ast.expr]] = [[]]
+        count = 0
+        for piece in pieces:
+            if piece in self._values:
+                if count == _MOST or (count and not _is_variable(self._values[piece][0])):
+                    runs.append([])
+                    count = 0
+                count += 1
+            elif not isinstance(piece, ast.Constant):
+                runs += [[piece], []]
+                count = 0
+                continue
+            runs[-1].append(piece)
+        return [piece for run in runs for piece in self._segment(run)]
+
+    def _segment(self, run: list[ast.expr]) -> list[ast.expr]:
+        values = [piece for piece in run if piece in self._values]
+        if not values or (len(values) == 1 and self._values[values[0]][1] is None):
+            return run  # one value that is there already is written faster without the call
+        texts = [""]
+        for piece in run:
+            if piece in self._values:
+                texts.append("")
+            else:
+                texts[-1] += cast("str", cast("ast.Constant", piece).value)
+        arguments, fields = zip(*(self._values[piece] for piece in values), strict=True)
+        lines = tuple(map(self._line, values))
+        name = f"_segment{len(self.segments)}"
+        self.segments.append(f"{name} = _Segment({tuple(texts)!r}, {fields!r}, Markup, escape, environment.undefined, {lines!r})")
+        call = ast.copy_location(ast.Call(ast.Name(name, ast.Load()), list(arguments), []), values[0])
+        call.lineno = lines[0]
+        written = _expression(_WRITTEN, call)
+        self._calls[written] = call
+        return [written]
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> ast.AsyncFunctionDef:
         outer = self._writes_output
@@ -243,7 +341,7 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         call = _call_of("auto_await", node.value)
         if call is None:
             return node
-        return _expression("_v if type(_v := VALUE) in _plain_types or not _isawaitable(_v) else await _v", call.args[0])
+        return _expression(_AWAITED, call.args[0])
 
     def visit_Call(self, node: ast.Call) -> ast.expr:
         if _call_of("escape", node) is not None:
@@ -263,7 +361,12 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         found = self.visit(inner)
         texts = [outcome for outcome in _outcomes(found) if isinstance(outcome, ast.Constant) and isinstance(outcome.value, str)]
         if len(texts) < len(_outcomes(found)):
-            return _expression(source, found)
+            written = _expression(source, found)
+            if isinstance(inner, ast.Call) and _is_method(inner.func, "environment", "getattr"):
+                self._values[written] = inner.args[0], cast("str", cast("ast.Constant", inner.args[1]).value)
+            else:
+                self._values[written] = found if inner is value else _expression(_AWAITED, found), None
+            return written
         for text in texts:
             text.value = str(escape(text.value))
         return found
@@ -293,7 +396,7 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         node.args[0] = ast.Name("_f", ast.Load())
         return ast.copy_location(ast.IfExp(test, ast.copy_location(direct, node), node), node)
 
-    def visit_AsyncFor(self, node: ast.AsyncFor) -> ast.AsyncFor | ast.For:
+    def visit_AsyncFor(self, node: ast.AsyncFor) -> ast.AsyncFor | ast.For | ast.Expr:
         plain, extended = _call_of("auto_aiter", node.iter), _call_of("AsyncLoopContext", node.iter)
         call = plain or extended
         if call is None or (extended and isinstance(call.args[0], ast.Call)):
@@ -307,7 +410,24 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
             values = _expression("enumerate(VALUE)", values)
         elif extended:
             values = ast.Call(ast.Name("LoopContext", ast.Load()), [values, *call.args[1:]], [])
+        elif (rows := self._rows(node, values)) is not None:
+            return rows
         return ast.copy_location(ast.For(node.target, values, node.body, node.orelse), node)
+
+    def _rows(self, node: ast.AsyncFor, values: ast.expr) -> ast.Expr | None:
+        """The whole loop as one call, if all it does is to write one ``Segment`` of its own variable."""
+        match [statement for statement in node.body if not isinstance(statement, ast.Pass)], node.orelse, node.target:
+            case [ast.Assign(targets=[ast.Name(id="_loop_vars")]), ast.Expr(value=ast.Call(func=add, args=[written])) as statement], [], ast.Name(
+                id=item
+            ):
+                call = self._calls.get(written)
+                if call is None or any(not isinstance(argument, ast.Name) or argument.id != item for argument in call.args):
+                    return None
+                call.func, call.args = ast.Attribute(call.func, "rows", ast.Load()), [values]
+                call.lineno = self._line(node)
+                statement.value = ast.copy_location(ast.Call(add, [_expression(_WRITTEN, call)], []), call)
+                return statement
+        return None
 
     @staticmethod
     def _count(node: ast.AsyncFor) -> bool:
@@ -344,8 +464,10 @@ class _Template(Template):
 @lru_cache(maxsize=64)
 def _rewritten(source: str, filename: str) -> CodeType:
     """The code of a template; Jinja compiles one given as text (``template_source``) anew for every rendering."""
-    module = _OnlyWhatIsNeeded().visit(ast.parse(source, filename))
+    rewriter = _OnlyWhatIsNeeded(module := ast.parse(source, filename))
+    rewriter.visit(module)
     module.body[:0] = ast.parse(_IMPORTS).body
+    module.body += ast.parse("\n".join(rewriter.segments)).body
     return compile(ast.fix_missing_locations(module), filename, "exec")
 
 
