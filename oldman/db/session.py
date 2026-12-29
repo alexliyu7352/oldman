@@ -337,13 +337,8 @@ class DatabaseManager:
         committed, and closing the session rolled the writes back. A savepoint belongs on the
         session that holds the transaction - ``session.begin_nested()``.
         """
-        await self.initialize()
-        session = self._get_async_session()
-        try:
-            async with session.begin():
-                yield session
-        finally:
-            await self._finish_write_session(session)
+        async with self._write_session() as session:
+            yield session
 
     @asynccontextmanager
     async def get_session(
@@ -352,32 +347,40 @@ class DatabaseManager:
     ) -> AsyncIterator[AsyncSession]:
         """Yield a write session and optionally summarize its tracked queries."""
         await self.initialize()
-        session = self._get_async_session()
         if self._tracker is None:
-            try:
-                async with session.begin():
-                    yield session
-            finally:
-                await self._finish_write_session(session)
+            async with self._write_session() as session:
+                yield session
             return
 
         async with self._tracker.track() as tracker_data:
             try:
-                async with session.begin():
+                async with self._write_session() as session:
                     yield session
             finally:
-                await self._finish_write_session(session)
                 queries = tracker_data["queries"]
                 if queries:
                     self._tracker.check_performance(queries, request_info)
                     self._tracker.log_summary(queries, request_info)
 
-    async def _finish_write_session(self, session: AsyncSession) -> None:
-        """关闭写 Session，并在确有文件候选时执行最终状态核对。"""
-        await session.close()
-        records = take_file_cleanup_records(session)
-        if records:
-            await finalize_model_files(self, records)
+    @asynccontextmanager
+    async def _write_session(self) -> AsyncIterator[AsyncSession]:
+        """Yield a new session inside a transaction, then close it and delete the files its rows no longer name.
+
+        请求可能在收尾途中被取消（访客断线）：SQLAlchemy 的 ``begin()`` 保证提交、关闭都做完才往外抛，逐个 ``await`` 会停在半路。
+        """
+        await self.initialize()
+        if self.async_session is None:
+            raise DatabaseNotConfiguredError("DatabaseManager is not initialized")
+        session: AsyncSession | None = None
+        try:
+            async with self.async_session.begin() as session:
+                yield session
+        finally:
+            if session is not None:
+                await session.close()  # ``begin()`` leaves it open when the commit itself fails
+                records = take_file_cleanup_records(session)
+                if records:
+                    await finalize_model_files(self, records)
 
     @asynccontextmanager
     async def get_read_session(self) -> AsyncIterator[AsyncSession]:
@@ -385,11 +388,8 @@ class DatabaseManager:
         await self.initialize()
         if self.read_session_maker is None:
             raise DatabaseNotConfiguredError("DatabaseManager is not initialized")
-        session = self.read_session_maker()
-        try:
+        async with self.read_session_maker() as session:  # closed in full even if the request is cancelled meanwhile
             yield session
-        finally:
-            await session.close()
 
     async def _cache_sessions(self) -> async_sessionmaker[AsyncSession]:
         """Create the model cache's engine on first use: same database, its own small pool.
@@ -431,11 +431,8 @@ class DatabaseManager:
         Every fill runs in a fresh, short transaction on the cache pool, so what it stores
         was committed before the fill began and never includes a caller's uncommitted work.
         """
-        session = (await self._cache_sessions())()
-        try:
+        async with (await self._cache_sessions())() as session:
             yield session
-        finally:
-            await session.close()
 
     async def create_db_and_tables(self) -> None:
         """Create managed metadata for low-level tests, never for deployment."""

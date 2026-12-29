@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+import logging
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from pydantic import ValidationError
-from sqlalchemy import ForeignKey, Integer, String, delete, func, select, text
+from sqlalchemy import ForeignKey, Integer, String, delete, event, func, insert, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncEngine, async_object_session
 from sqlalchemy.orm import Mapped, mapped_column
 
 from oldman.conf.schemas import DatabaseConfig
@@ -111,6 +114,47 @@ class DatabaseSessionLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((1, "committed"), (committed.id, committed.name))
         self.assertIsNone(rolled_back)
         await self.manager.create_db_and_tables()
+
+    async def test_a_request_cancelled_while_its_session_ends_gives_the_connection_back(self) -> None:
+        """A visitor who leaves cancels the request, perhaps just then: the connection was thrown away and the pool logged an error."""
+        for name, moments in {
+            "get_read_session": ("rollback", "reset"),
+            "cache_fill_session": ("rollback", "reset"),
+            "get_session": ("commit", "reset"),
+            "transaction": ("commit", "reset"),
+        }.items():
+
+            async def use(name: str = name) -> None:
+                async with getattr(self.manager, name)() as session:
+                    await session.execute(select(1))
+
+            await use()
+            engine = cast("AsyncEngine", self.manager._cache_engine if name == "cache_fill_session" else self.manager.engine).sync_engine
+            thrown_away = Mock()
+            event.listen(engine, "invalidate", thrown_away)
+            for moment in moments:
+                with self.subTest(name, moment=moment), self.assertNoLogs("sqlalchemy.pool", logging.ERROR):
+                    request = asyncio.ensure_future(use())
+                    leave = Mock(side_effect=lambda *_, request=request: request.cancel() and None)
+                    event.listen(engine, moment, leave)
+                    with self.assertRaises(asyncio.CancelledError):
+                        await request
+                    event.remove(engine, moment, leave)
+                    leave.assert_called_once()
+                    thrown_away.assert_not_called()
+
+    async def test_a_session_whose_commit_fails_is_closed(self) -> None:
+        async with self.manager.get_session() as session:
+            session.add(LifecycleModel(id=1, name="first"))
+        for name in ("get_session", "transaction"):
+            loaded = None
+            with self.subTest(name):
+                with self.assertRaises(IntegrityError):
+                    async with getattr(self.manager, name)() as session:
+                        loaded = await session.get(LifecycleModel, 1)
+                        await session.execute(insert(LifecycleModel).values(id=2, name="second"))
+                        session.add(LifecycleModel(id=2, name="third"))
+                self.assertIsNone(async_object_session(cast("LifecycleModel", loaded)))
 
     async def test_the_cache_pool_is_its_own_opened_on_first_use_and_closed_with_the_manager(self) -> None:
         async with self.manager.get_session() as session:

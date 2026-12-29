@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
@@ -157,6 +158,28 @@ class ModelFileLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(created, row.avatar)
         self.assertFalse(await self.storages.images.exists(original))
         self.assertTrue(await self.storages.images.exists(created))
+
+    async def test_a_request_cancelled_while_its_session_ends_still_deletes_the_replaced_file(self) -> None:
+        for row_id, moment in enumerate(("commit", "reset"), 1):
+            await self.seed(avatar=f"avatars/old-{row_id}.png", row_id=row_id)
+
+            async def replace(row_id: int = row_id) -> None:
+                async with self.manager.get_session() as session:
+                    instance = await session.get_one(LifecycleFileModel, row_id)
+                    instance.avatar = await self.create_for_session(session, instance, "avatar", "images", f"avatars/new-{row_id}.png")
+
+            engine = self.manager.engine.sync_engine
+            with self.subTest(moment), self.lifecycle_patch():
+                request = asyncio.ensure_future(replace())
+                event.listen(engine, moment, lambda *_, request=request: request.cancel() and None, once=True)
+                with self.assertRaises(asyncio.CancelledError):
+                    await request
+                row = await self.load_row(row_id)
+                assert row is not None
+                kept, deleted = (f"avatars/new-{row_id}.png", f"avatars/old-{row_id}.png")
+                self.assertEqual(kept, row.avatar)
+                self.assertTrue(await self.storages.images.exists(kept))
+                self.assertFalse(await self.storages.images.exists(deleted))
 
     async def test_a_model_with_one_file_column_deletes_the_replaced_file(self) -> None:
         """Its final-state query selects a single column, which must still be read as a row."""
