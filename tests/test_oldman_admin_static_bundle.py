@@ -124,7 +124,7 @@ class OldmanAdminStaticBundleTest(unittest.TestCase):
         self.assertIn("src/main.ts", manifest)
 
         files = [path.relative_to(static_dir).as_posix() for path in static_dir.rglob("*") if path.is_file()]
-        # manifest 闭包和业务 token 是稳定边界；字体与合法共享 chunk
+        # manifest 闭包是稳定边界（文件名里的演示项目名称由 wheel 的测试检查）；字体与合法共享 chunk
         # 会改变总字节数，因此不再以单一体积阈值代替来源校验。
         self.assertTrue(any("date-time-picker" in file for file in files))
         self.assertTrue(any(Path(file).name.startswith("form-") and not Path(file).name.startswith("form-validator-") for file in files))
@@ -134,9 +134,6 @@ class OldmanAdminStaticBundleTest(unittest.TestCase):
         self.assertTrue(any("dropdown-" in file for file in files))
         for file in files:
             self.assertTrue(file == ".vite/manifest.json" or file.startswith("assets/"), file)
-            lower = file.lower()
-            for token in ("epg", "channels", "catalog", "logo", "match-decisions", "component-coverage"):
-                self.assertNotIn(token, lower)
 
         built_css = "\n".join(path.read_text(encoding="utf-8") for path in static_dir.glob("assets/*.css"))
         built_javascript = "\n".join(path.read_text(encoding="utf-8") for path in static_dir.glob("assets/*.js"))
