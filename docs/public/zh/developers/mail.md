@@ -87,7 +87,7 @@ message.attach_file("/tmp/chart.png")                      # 类型按文件名�
 await message.send()
 ```
 
-`to`、`cc`、`bcc`、`reply_to` 必须是列表或元组，传字符串会抛 `TypeError`。Bcc 只进 SMTP 信封，不出现在邮件头。`message()` 返回标准库的 `EmailMessage`，Date 和 Message-ID 自动补上，`headers` 里同名的头覆盖默认值。
+`to`、`cc`、`bcc`、`reply_to` 必须是列表或元组，传字符串会抛 `TypeError`。Bcc 只进 SMTP 信封，不出现在邮件头。`message()` 返回标准库的 `EmailMessage`，Date 和 Message-ID 自动补上（Message-ID 用寄件地址的域名，不带本机的主机名），`headers` 里同名的头覆盖默认值。
 
 `get_connection(backend=None, fail_silently=False, **options)` 直接拿后端；批量发送时：
 

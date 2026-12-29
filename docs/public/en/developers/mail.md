@@ -87,7 +87,7 @@ message.attach_file("/tmp/chart.png")                      # Guesses type from t
 await message.send()
 ```
 
-`to`, `cc`, `bcc`, and `reply_to` must be lists or tuples; strings raise `TypeError`. Bcc appears only in the SMTP envelope, not message headers. `message()` returns the standard-library `EmailMessage`, automatically adding Date and Message-ID. Same-named entries in `headers` override defaults.
+`to`, `cc`, `bcc`, and `reply_to` must be lists or tuples; strings raise `TypeError`. Bcc appears only in the SMTP envelope, not message headers. `message()` returns the standard-library `EmailMessage`, automatically adding Date and Message-ID (with the domain of the sender's address, not the name of this machine). Same-named entries in `headers` override defaults.
 
 `get_connection(backend=None, fail_silently=False, **options)` returns a backend directly. For batch sending:
 

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import mimetypes
-import socket
 from collections.abc import Mapping, Sequence
+from email.headerregistry import Address
 from email.message import EmailMessage as MIMEMessage
 from email.utils import formatdate, make_msgid, parseaddr
-from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -27,15 +26,17 @@ class Attachment(NamedTuple):
     mimetype: str
 
 
-@cache
-def message_id_domain() -> str:
-    """Domain part of generated Message-ID headers; the host name needs no DNS lookup."""
-    return socket.gethostname() or "localhost"
-
-
 def envelope_address(value: str) -> str:
     """Bare address for the SMTP envelope, from either `addr` or `Name <addr>`."""
     return parseaddr(value)[1] or value
+
+
+def _message_id_domain(senders: Sequence[Address]) -> str:
+    """The sender's domain, in ASCII: every recipient can read the header, so it does not name this machine."""
+    try:
+        return (senders[0].domain if senders else "").encode("idna").decode("ascii") or "localhost"
+    except UnicodeError:
+        return "localhost"
 
 
 def _address_list(name: str, value: Sequence[str] | None) -> list[str]:
@@ -159,7 +160,7 @@ class EmailMessage:
         if "Date" not in mime:
             mime["Date"] = formatdate(localtime=True)
         if "Message-ID" not in mime:
-            mime["Message-ID"] = make_msgid(domain=message_id_domain())
+            mime["Message-ID"] = make_msgid(domain=_message_id_domain(mime["From"].addresses))
 
     async def send(self, fail_silently: bool = False) -> int:
         """Send through the message's backend; a message without recipients is not sent."""

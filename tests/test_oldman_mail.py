@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -69,10 +70,24 @@ class MailMessageTest(unittest.TestCase):
         self.assertEqual("abc", mime["X-Trace"])
         self.assertIsNone(mime["Bcc"])
         self.assertIn("Date", mime)
-        self.assertRegex(mime["Message-ID"], r"^<.+@.+>$")
+        self.assertRegex(mime["Message-ID"], r"^<.+@example\.com>$")
         self.assertEqual("text/plain", mime.get_content_type())
         self.assertEqual("Body text\n", mime.get_content())
         self.assertEqual(["to@example.com", "Two <two@example.com>", "cc@example.com", "hidden@example.com"], message.recipients())
+
+    def test_the_message_id_names_the_sender_s_domain_and_not_this_machine(self) -> None:
+        for sender, domain in (
+            ("Shop <no-reply@shop.example>", "shop.example"),
+            ("no-reply@例子.tw", "xn--fsqu00a.tw"),
+            ("root", "localhost"),
+            ("root@a..b", "localhost"),
+        ):
+            with self.subTest(sender=sender), patch("socket.gethostname", return_value="internal-7"):
+                message = EmailMessage("s", "b", sender, ["to@example.com"]).message()
+                self.assertRegex(message["Message-ID"], rf"^<[^@]+@{re.escape(domain)}>$")
+                message.as_bytes()  # the console and file backends write it as ASCII
+        shown = EmailMessage("s", "b", "real@example.com", ["to@example.com"], headers={"From": "shown@shop.example"}).message()
+        self.assertTrue(shown["Message-ID"].endswith("@shop.example>"))
 
     def test_recipient_arguments_must_be_sequences(self) -> None:
         with self.assertRaisesRegex(TypeError, '"to" argument must be a list or tuple'):
