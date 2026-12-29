@@ -13,7 +13,6 @@ import argparse
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -33,6 +32,7 @@ from oldman.testing.browser import (
     configure_viewport,
     navigate,
 )
+from oldman.testing.gates import find_free_port
 
 # 门禁断言的是英文界面文案，所以浏览器语言必须固定：不固定的话页面语言跟着开发机的 LANG 走，
 # 在 zh_TW 的机器上同一个门禁会看到繁体界面。切换语言那一步仍然会显式改成 zh-Hans 并验证翻译。
@@ -860,7 +860,7 @@ def _verify_firefox(
     通知外壳这一段。框架先把自己这段的 console 错误检查完并清空，再交给 `extra_steps`：之后出现的
     错误归宿主判断（它可能要容忍某些错误，比如关闭页面时的 SSE 断连），框架不再回头重判一次。
     """
-    port = _free_port()
+    port = find_free_port()
     profile = tempfile.mkdtemp(prefix="oldman-firefox-notification-")
     # 和 Chrome 一侧同一个理由：固定浏览器语言，页面语言才不跟着开发机的 LANG 走。
     Path(profile, "user.js").write_text(
@@ -988,12 +988,6 @@ def _verify_firefox(
                 process.kill()
                 process.wait(timeout=5)
         shutil.rmtree(profile, ignore_errors=True)
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
 
 
 def run_verification(

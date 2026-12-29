@@ -40,7 +40,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.storage.backends`](oldman.storage.backends.md) | 2 | The file-system and in-memory storages that `oldman.storage` offers; import them from there. |
 | [`oldman.tasks`](oldman.tasks.md) | 8 | Background work inside one service: one-time and periodic coroutines, and pools of long-lived worker processes. |
 | [`oldman.tasks.distributed`](oldman.tasks.distributed.md) | 2 | Native task declaration and scheduling objects for the configured process. |
-| [`oldman.testing`](oldman.testing.md) | 55 | Local verification tools for real browsers, process trees, and PNG evidence. |
+| [`oldman.testing`](oldman.testing.md) | 54 | Local verification tools for real browsers, process trees, and PNG evidence. |
 | [`oldman.utils`](oldman.utils.md) | 14 | Small helpers: encryption, sealed URL tokens, random tokens, naive UTC time, import by dotted path. |
 | [`oldman.web`](oldman.web.md) | 32 | What oldman adds to the server for applications: class views, route registration, the action protocol, templates. |
 | [`oldman.web.api`](oldman.web.api.md) | 24 | Public browser response protocol. |

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import socket
 import unittest
 from email import message_from_bytes
 from email.policy import default as default_policy
@@ -16,6 +15,7 @@ from aiosmtpd.smtp import AuthResult, LoginPassword
 from oldman.conf.schemas import MailConfig
 from oldman.mail import EmailMessage, EmailMultiAlternatives, send_mail, use_mail_config
 from oldman.mail.backends.smtp import SMTPEmailBackend
+from oldman.testing import find_free_port
 
 SMTP_BACKEND = "oldman.mail.backends.smtp.SMTPEmailBackend"
 
@@ -37,16 +37,10 @@ def _authenticator(server: Any, session: Any, envelope: Any, mechanism: str, aut
     return AuthResult(success=False, handled=False)
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
 class SMTPBackendTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.handler = RecordingHandler()
-        self.port = _free_port()
+        self.port = find_free_port()
         self.controller = Controller(
             self.handler,
             hostname="127.0.0.1",

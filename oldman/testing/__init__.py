@@ -16,7 +16,6 @@ from oldman.testing.browser import (
     clear_origin,
     configure_viewport,
     find_chrome,
-    find_free_port,
     launch_chrome,
     navigate,
     save_screenshot,
@@ -30,6 +29,7 @@ from oldman.testing.duplication import (
 from oldman.testing.gates import (
     BrowserGateError,
     ensure_gate_admin,
+    find_free_port,
     gate_settings,
     minimal_environment,
     owned_redis_server,

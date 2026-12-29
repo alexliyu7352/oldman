@@ -151,11 +151,13 @@ Return an installed Chrome/Chromium executable.
 
 ## `find_free_port`
 
-function · defined in `oldman.testing.browser`
+function · defined in `oldman.testing.gates`
 
 ```python
-def find_free_port() -> int
+def find_free_port(host: str=DEFAULT_HOST) -> int
 ```
+
+Return a currently unused loopback port.
 
 ## `forbidden_attributes`
 
@@ -515,16 +517,6 @@ value · defined in `oldman.testing.gates`
 ```python
 ENVIRONMENT_ALLOWLIST = frozenset({'CHROME_BIN', 'DISPLAY', 'FIREFOX_BIN', 'HOME', 'LD_LIBRARY_PATH', 'OLDMAN_CHROME_HEADLE…
 ```
-
-### `find_free_port`
-
-function · defined in `oldman.testing.gates`
-
-```python
-def find_free_port(host: str=DEFAULT_HOST) -> int
-```
-
-Return a currently unused loopback port.
 
 ### `FirstUseInteraction`
 

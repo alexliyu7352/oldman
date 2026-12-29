@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from oldman.testing.gates import find_free_port
+
 
 class BrowserVerificationError(RuntimeError):
     """Raised when a local Chrome verification cannot continue."""
@@ -299,12 +301,6 @@ def find_chrome() -> str:
         if candidate and (resolved := shutil.which(candidate)):
             return resolved
     raise BrowserVerificationError("No Chrome/Chromium executable found; install Chrome or set CHROME_BIN")
-
-
-def find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
 
 
 def launch_chrome(
