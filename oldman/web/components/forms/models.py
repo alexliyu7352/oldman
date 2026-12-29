@@ -13,10 +13,14 @@ from sqlalchemy import Date as SQLADate
 from sqlalchemy import DateTime as SQLADateTime
 from sqlalchemy import Enum as SQLAEnum
 from sqlalchemy import Integer as SQLAInteger
+from sqlalchemy import Interval as SQLAInterval
+from sqlalchemy import Numeric as SQLANumeric
 from sqlalchemy import SmallInteger as SQLASmallInteger
 from sqlalchemy import String as SQLAString
 from sqlalchemy import Text as SQLAText
+from sqlalchemy import Time as SQLATime
 from sqlalchemy import TypeDecorator
+from sqlalchemy import Uuid as SQLAUuid
 from sqlalchemy import inspect as sqlalchemy_inspect
 from sqlalchemy.exc import NoInspectionAvailable
 
@@ -28,6 +32,9 @@ from ._core.validators import InputRequired
 from .base import Form, RequestFormData, submitted_form
 from .choices import ModelChoice
 from .fields import JSONListField, ModelChoiceField, UploadField
+
+#: Columns of these types have no place for ``""``; of a type not listed, a project's own included, nobody can tell.
+_NEVER_TEXT = (SQLAInteger, SQLANumeric, SQLABoolean, SQLADate, SQLADateTime, SQLATime, SQLAInterval, SQLAUuid)
 
 
 def humanize_model_field_name(name: str) -> str:
@@ -136,17 +143,22 @@ def model_column_requires_input(column: Any, *, checkbox: bool = False) -> bool:
 
 
 def _column_value(column: Any, value: Any) -> Any:
-    """What the column stores for a field's value: an empty text stays one only where the column is text and cannot be NULL.
+    """What the column stores for a field's value: an empty text is None where the column may be NULL or cannot hold it.
 
-    可以为空的列存 None，和数字、日期一样，唯一列里两个 ``""`` 也会相撞；数字、枚举一类的列根本放不下 ``""``。
+    可以为空的列存 None，和数字、日期一样，唯一列里两个 ``""`` 也会相撞。
     """
     if value != "":
         return value
     kind = column.type
     while isinstance(kind, TypeDecorator):
         kind = kind.impl_instance
-    is_text = isinstance(kind, SQLAString) and not isinstance(kind, SQLAEnum)
-    return value if is_text and not column.nullable else None
+    holds_it = "" in kind.enums if isinstance(kind, SQLAEnum) else not isinstance(kind, _NEVER_TEXT)
+    return value if holds_it and not _is_nullable(column) else None
+
+
+def _is_nullable(column: Any) -> bool:
+    """Whether the column may be NULL; one that is computed (``column_property``) does not say, and nothing is required of it."""
+    return bool(getattr(column, "nullable", True))
 
 
 def resolve_foreign_key_target(column: Any, mapper: Any) -> tuple[type[Any], str]:
@@ -344,6 +356,11 @@ class ModelForm(Form):
                 ),
             )
 
+    def _makes_new_record(self) -> bool:
+        """Whether saving inserts a record: there is no instance, or one that was never in the database."""
+        state = None if self.instance is None else sqlalchemy_inspect(self.instance, raiseerr=False)
+        return self.instance is None or (state is not None and not state.has_identity)
+
     async def validate(self, extra_validators: dict[str, Any] | None = None) -> bool:
         """Validate ordinary fields, and refuse an empty one whose column needs a value.
 
@@ -353,14 +370,13 @@ class ModelForm(Form):
         if not self.is_bound:
             return False
         mapper = sqlalchemy_inspect(self.model)
-        state = None if self.instance is None else sqlalchemy_inspect(self.instance, raiseerr=False)
-        is_new = self.instance is None or (state is not None and not state.has_identity)
+        is_new = self._makes_new_record()
         # 这条规则看模型列和字段类型，不看字段是框架自动生成的还是表单自己声明的：
         # 显式声明字段（为了加尺寸/扩展名校验或 render_kw）不该让规则失效。
         for field_name in self.model_fields:
             column = mapper.columns.get(field_name)
             field = self._fields.get(field_name)
-            if column is None or field is None or column.nullable or _column_value(column, field.data) is not None:
+            if column is None or field is None or _is_nullable(column) or _column_value(column, field.data) is not None:
                 continue
             if isinstance(field, UploadField):
                 # A new record needs a file, an edited one can keep the file it has.
@@ -401,8 +417,6 @@ class ModelForm(Form):
                     value = field.encode(value)
                 elif column is not None:
                     value = _column_value(column, value)
-                    if value is None and not column.nullable and column.default is not None and column.default.is_scalar:
-                        value = column.default.arg  # an Optional() field: a new record gets this from SQLAlchemy, an edited one would be sent NULL
                 setattr(obj, field_name, value)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:
@@ -437,6 +451,13 @@ class ModelForm(Form):
                 register_created_file(active_session, instance, field_name, config.storage, stored_name)
             setattr(instance, field_name, stored_name)
         await self.before_save(instance)
+        for field_name in () if self._makes_new_record() else self.model_fields:
+            # An Optional() field left empty: SQLAlchemy gives a new record the default of its column, an edited one would be sent NULL.
+            column = mapper.columns.get(field_name)
+            default = getattr(column, "default", None)
+            if field_name in cleaned_data and default is not None and default.is_scalar and not _is_nullable(column):
+                if getattr(instance, field_name) is None:
+                    setattr(instance, field_name, default.arg)
         if commit:
             assert active_session is not None
             active_session.add(instance)

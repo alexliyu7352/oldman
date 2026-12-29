@@ -202,9 +202,9 @@ Automatic mappings cover strings/Text, integers, booleans, dates/datetimes, ordi
 
 How a field left empty is stored depends on the model column:
 
-- The column allows NULL: `None` is stored. This includes text, which becomes `None` rather than `""`, so a unique column can hold several records without a value. If a select or radio field has an option whose value is `""`, `None` is shown as that option being selected.
+- The column allows NULL: `None` is stored. This includes text, which becomes `None` rather than `""`, so a unique column can hold several records without a value. If a select or radio field has an option whose value is `""`, `None` is shown as that option being selected, and so is a new form nobody has filled in yet. A request without the field is not an error either; add `InputRequired()` when a choice has to be made.
 - The column does not allow NULL: text is stored as `""` (a column without a default is required), and other types report a required field. When you create a record, a column with a default can be left empty, and the default fills it in.
-- To allow an empty input, add `Optional()` to the field. The column's default then also fills in when a record is edited (a fixed value such as `default=0`). When the default is a function or comes from the database, assign the value in `before_save()`. To use another value, return it from `clean_<name>()`.
+- To allow an empty input, add `Optional()` to the field. The column's default then also fills in when a record is edited (a fixed value such as `default=0`). That happens after `before_save()`, which therefore still sees `None` and can assign another value; when the default is a function or comes from the database, an edited record needs one from there. To use another value, return it from `clean_<name>()`.
 
 The actual creation endpoint is in [views/tables.py](https://github.com/alexliyu7352/oldman-epg-dashboard/blob/main/apps/examples/views/tables.py). Its `router` comes from `oldman.web`, db_manager from `oldman.db`, and `login_required`/`require_perm` from `oldman.web.auth`. CSRF decorators and `modal_success_response` (`oldman.web.api`) come from the framework. `ExamplePermissions` contains demo-declared permissions:
 
