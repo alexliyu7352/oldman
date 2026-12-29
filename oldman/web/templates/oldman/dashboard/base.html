@@ -16,7 +16,7 @@
     {% block head %}{% endblock %}
   </head>
   <body class="oldman-shell{{ dashboard_body_classes | default('') }}" data-om-page="{{ page_entry | default('backend') }}">
-    <a class="oldman-skip-link" href="#oldman-content">{{ _("Skip to main content") }}</a>
+    <a class="oldman-skip-link" href="#oldman-content" data-om-skip-link>{{ _("Skip to main content") }}</a>
     {% block dashboard_preloader %}
       {% include "oldman/dashboard/partials/preloader.html" %}
     {% endblock %}

@@ -1,5 +1,5 @@
 import type { Component } from "../core/component/component";
-import { HISTORY_BACK_SELECTOR, isHistoryBackClick } from "../core/runtime/history-back";
+import { HISTORY_BACK_SELECTOR, isPlainClick } from "../core/runtime/history-back";
 
 const WARNED_FORM_SELECTOR = "form[data-om-form-warn-unsaved]";
 const FIRST_TOUCH_EVENTS = ["pointerdown", "keydown", "beforeinput", "dragenter"] as const;
@@ -41,7 +41,7 @@ export class UnsavedChanges {
     }, { capture: true });
     component.listen<MouseEvent>(document, "click", (event) => {
       const link = event.target instanceof Element ? event.target.closest(`a[href]${HISTORY_BACK_SELECTOR}`) : null;
-      if (link && isHistoryBackClick(event) && this.changedForms().length > 0) event.stopImmediatePropagation();
+      if (link && isPlainClick(event) && this.changedForms().length > 0) event.stopImmediatePropagation();
     }, { capture: true });
   }
 

@@ -30,6 +30,7 @@ class ShellPageTest(unittest.TestCase):
         for source in (page, framed):
             html = environment.from_string(source).render()
             body = html[html.index("<body") :]
+            self.assertIn('href="#oldman-content" data-om-skip-link>', body)
             self.assertLess(body.index('href="#oldman-content"'), body.index('id="layout-wrapper"'))  # the first stop of the Tab key
             main = body[body.index("<main") : body.index("</main>")]
             self.assertEqual(1, body.count("<main"))

@@ -39,10 +39,10 @@ export function goBackOrFallback(trigger: HTMLElement, navigate: (url: string) =
 }
 
 /**
- * 这次点击是否归历史返回处理。已经被处理过的（defaultPrevented）不再处理；非主键和带修饰键的点击是浏览器
- * 自己的手势（新分页、新窗口、下载），和普通链接一样交给浏览器。组件与 document 上的兜底共用这一个判断。
+ * 这次点击是否由框架处理。已经被处理过的（defaultPrevented）不再处理；非主键和带修饰键的点击是浏览器
+ * 自己的手势（新分页、新窗口、下载），和普通链接一样交给浏览器。历史返回和“跳到主要内容”共用这一个判断。
  */
-export function isHistoryBackClick(event: MouseEvent): boolean {
+export function isPlainClick(event: MouseEvent): boolean {
   if (event.defaultPrevented || event.button !== 0) return false;
   return !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 }
@@ -60,7 +60,7 @@ export function isHistoryBackClick(event: MouseEvent): boolean {
  */
 export function startHistoryBack(target: Document = document): () => void {
   const handler = (event: MouseEvent): void => {
-    if (!isHistoryBackClick(event)) return;
+    if (!isPlainClick(event)) return;
     const trigger = (event.target as Element | null)?.closest?.(HISTORY_BACK_SELECTOR);
     if (!(trigger instanceof HTMLElement)) return;
 
