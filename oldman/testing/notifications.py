@@ -359,6 +359,20 @@ def _click(client: CDPClient, selector: str) -> None:
         raise BrowserVerificationError(f"Browser control was missing: {selector}")
 
 
+def _click_and_load_list(client: CDPClient, selector: str) -> None:
+    """Click a control that loads the notification list again, and wait until the page is done with the new list.
+
+    新列表放进页面之后，还要过两次画面更新才有 `turbo:frame-render`，那时框架会清掉所有勾选。
+    只看列表的内容分不出新旧，也看不出清过了没有，所以等这个事件。
+    """
+    client.evaluate(
+        "window.__oldmanGateListLoaded = false;"
+        "window.addEventListener('turbo:frame-render', () => { window.__oldmanGateListLoaded = true; }, { once: true });"
+    )
+    _click(client, selector)
+    _wait_for(client, "window.__oldmanGateListLoaded === true", "The notification list was not loaded again")
+
+
 def _wait_for_sweetalert(client: CDPClient, title: str) -> dict[str, Any]:
     value = _wait_for(
         client,
@@ -571,15 +585,11 @@ def _verify_chrome(
             "document.querySelector('[data-om-user-notification-selection-count]')?.textContent?.trim() === '2'",
             "Center selection count did not update",
         )
-        # The list has 20 rows before and after it is loaded again, so the old one is marked.
-        # 不做记号就会在旧列表上勾选，随后被新列表盖掉。
-        client.evaluate("document.querySelector('[data-om-user-notification-center]').dataset.gateReplaced = 'true'")
-        _click(client, "[data-om-user-notification-mark-selected-read]")
+        _click_and_load_list(client, "[data-om-user-notification-mark-selected-read]")
         _wait_for_unread(client, 22)
         _wait_for(
             client,
-            "document.querySelectorAll('[data-om-user-notification-center]:not([data-gate-replaced])"
-            " [data-om-user-notification-center-item]').length === 20",
+            "document.querySelectorAll('[data-om-user-notification-center-item]').length === 20",
             "Center did not reload after marking selected rows read",
         )
         interactions.append("server-rendered center pagination and selected read")
@@ -616,7 +626,7 @@ def _verify_chrome(
             "Created event interrupted the user's current selection",
         )
         _close_toast(client)
-        _click(client, "[data-om-user-notification-refresh-center]")
+        _click_and_load_list(client, "[data-om-user-notification-refresh-center]")
         _wait_for(
             client,
             "document.querySelector('[data-om-user-notification-selection-count]')?.textContent?.trim() === '0'",
