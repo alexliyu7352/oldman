@@ -476,6 +476,14 @@ class TemplateEnvironment(Environment):
 
     template_class = _Template
 
+    def __init__(self, *args: Any, cache_size: int = -1, **options: Any) -> None:
+        """Keep every loaded template: their number is the number of files, so nothing has to be thrown out.
+
+        有上限的缓存（Jinja 默认 400 个）每次命中都要在一个队列里找到这个名字、挪到最后：载入 200 个模板时，找一次要 5 万条指令，
+        而一页要找十几次。
+        """
+        super().__init__(*args, cache_size=cache_size, **options)
+
     def _compile(self, source: str, filename: str) -> CodeType:
         return _rewritten(source, filename) if self.is_async else super()._compile(source, filename)
 

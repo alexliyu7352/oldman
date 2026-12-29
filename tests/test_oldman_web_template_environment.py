@@ -503,6 +503,11 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(configured=configured, debug=debug, development=development, environment=name):
                     self.assertEqual("new page" if shows else "old page", await environment.get_template("page.html").render_async())
 
+    async def test_finding_a_loaded_template_does_not_search_through_the_others(self) -> None:
+        """Jinja's limited cache looks for the name in a queue of all loaded ones, every time; a dictionary does not."""
+        self.assertIs(dict, type(TemplateEnvironment().cache))
+        self.assertEqual(7, TemplateEnvironment(cache_size=7).cache.capacity)
+
     async def test_a_synchronous_environment_is_left_alone(self) -> None:
         environment = TemplateEnvironment(loader=DictLoader(TEMPLATES))
         self.assertEqual("[1][2]", environment.from_string("{% for n in rows %}[{{ n }}]{% endfor %}").render(rows=[1, 2]))
