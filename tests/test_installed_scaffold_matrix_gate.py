@@ -368,7 +368,7 @@ snapshots:
     def test_web_matrix_uses_dynamic_port_real_http(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")
 
-        self.assertIn("reserve_tcp_port()", source)
+        self.assertIn("find_free_port()", source)
         self.assertIn("subprocess.Popen", source)
         self.assertIn('url = f"http://127.0.0.1:{port}{HTTP_PROBE_PATHS[project_type]}"', source)
         # A dashboard's pages need a signed-in user, so the service is awaited at its sign-in page.
@@ -551,7 +551,7 @@ snapshots:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             with (
-                mock.patch.object(self.gate, "reserve_tcp_port", return_value=43210),
+                mock.patch.object(self.gate, "find_free_port", return_value=43210),
                 mock.patch.object(self.gate, "update_service_settings"),
                 mock.patch.object(self.gate.subprocess, "Popen", return_value=RunningProcess()),
                 mock.patch.object(self.gate.urllib.request, "build_opener", return_value=Opener()),
@@ -656,7 +656,7 @@ snapshots:
                 _stdout, _stderr, errors, shutdown_initiated = self.gate.stop_http_probe_process(
                     process,
                     host="127.0.0.1",
-                    port=self.gate.reserve_tcp_port(),
+                    port=self.gate.find_free_port(),
                     process_tree=tracker,
                 )
 
@@ -666,7 +666,7 @@ snapshots:
 
     @unittest.skipUnless(os.name == "posix", "owned process-group gate is Linux-only")
     def test_http_process_cleanup_accepts_a_real_graceful_listener(self) -> None:
-        port = self.gate.reserve_tcp_port()
+        port = self.gate.find_free_port()
         source = f"""
 import signal
 import socket
@@ -716,7 +716,7 @@ while True:
 
     @unittest.skipUnless(os.name == "posix", "owned process-group gate is Linux-only")
     def test_http_process_cleanup_detects_and_kills_a_residual_child(self) -> None:
-        port = self.gate.reserve_tcp_port()
+        port = self.gate.find_free_port()
         child = (
             "import signal,socket,time; "
             "signal.signal(signal.SIGTERM, signal.SIG_IGN); "

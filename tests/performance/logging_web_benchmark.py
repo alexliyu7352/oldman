@@ -22,7 +22,6 @@ import re
 import resource
 import shutil
 import signal
-import socket
 import statistics
 import subprocess
 import sys
@@ -39,6 +38,8 @@ from typing import Any, Literal, cast
 
 import aiohttp
 from aiohttp.client import IDEMPOTENT_METHODS
+
+from oldman.testing import find_free_port
 
 type HandlerVariant = Literal["current", "timed_reference", "no_logging"]
 type InjectFault = Literal[
@@ -198,13 +199,6 @@ def _config_from_args(
         inject_fault=cast(InjectFault, args.inject_fault),
         enforce_ratios=False,
     )
-
-
-def _reserve_port() -> int:
-    """Reserve and release one loopback port for an isolated fixture process."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
 
 
 def _process_group_pids(process_group: int) -> list[int]:
@@ -1368,7 +1362,7 @@ def _run_variant(
     log_dir = run_dir / "logs"
     log_dir.mkdir(parents=True)
     state_file = run_dir / "state.json"
-    port = _reserve_port()
+    port = find_free_port()
     env = os.environ.copy()
     env.update(
         {

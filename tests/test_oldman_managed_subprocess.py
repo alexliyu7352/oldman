@@ -27,6 +27,7 @@ from oldman.processes.subprocess import (
     create_subprocess_exec,
     run_subprocess_exec,
 )
+from oldman.testing import find_free_port
 
 ROOT = Path(__file__).resolve().parents[1]
 PARENT_FIXTURE = ROOT / "tests" / "fixtures" / "managed_subprocess_parent.py"
@@ -100,13 +101,6 @@ def _wait_for_json(path: Path, timeout: float = 10.0) -> dict[str, Any]:
             return value
         time.sleep(0.02)
     raise TimeoutError(f"timed out waiting for {path}")
-
-
-def _reserve_port() -> int:
-    """Reserve and release one loopback port for the server fixture."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
 
 
 def _wait_for_port(port: int, timeout: float = 15.0) -> None:
@@ -451,7 +445,7 @@ class ManagedSubprocessParentDeathTest(unittest.TestCase):
             state_dir = root / "state"
             log_dir.mkdir()
             state_dir.mkdir()
-            port = _reserve_port()
+            port = find_free_port()
             env = os.environ.copy()
             env.update(
                 {

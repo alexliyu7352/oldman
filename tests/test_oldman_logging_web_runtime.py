@@ -8,7 +8,6 @@ import json
 import os
 import re
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -23,6 +22,7 @@ from typing import Any
 from unittest.mock import patch
 
 from oldman.logging.handlers import AtomicAppendFileHandler
+from oldman.testing import find_free_port
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "logging_web_service.py"
@@ -46,13 +46,6 @@ class ServiceResult:
     database_text: str
     stdout: str
     stderr: str
-
-
-def _reserve_port() -> int:
-    """Reserve and release one local TCP port for an isolated server fixture."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
 
 
 def _open_log_files(pid: int, log_dir: Path) -> set[Path]:
@@ -255,7 +248,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
             log_dir = root / "logs"
             log_dir.mkdir()
             state_file = root / "state.json"
-            port = _reserve_port()
+            port = find_free_port()
             run_id = uuid.uuid4().hex
             app_name = f"web_direct_{workers}_{run_id[:8]}"
             main_token = f"MAIN_{run_id}"

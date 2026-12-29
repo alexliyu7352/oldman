@@ -45,6 +45,7 @@ from oldman.testing import (
     ProcessTreeError,
     ProcessTreeTracker,
     configure_viewport,
+    find_free_port,
     navigate,
     owned_redis_server,
     save_screenshot,
@@ -951,12 +952,6 @@ def install_mcp_in_service(service_file: Path) -> Path:
     return service_file
 
 
-def reserve_tcp_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
-
-
 def tcp_port_is_open(host: str, port: int) -> bool:
     """Return whether a TCP listener currently owns the selected address."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
@@ -1741,7 +1736,7 @@ def run_http_probe(
     browser_package_provenance: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Start the generated Web service on a dynamic port and require a real HTTP 200 response."""
-    port = reserve_tcp_port()
+    port = find_free_port()
     url = f"http://127.0.0.1:{port}{HTTP_PROBE_PATHS[project_type]}"
     update_service_settings(
         project / "data" / f"{service_name}_settings.yaml",

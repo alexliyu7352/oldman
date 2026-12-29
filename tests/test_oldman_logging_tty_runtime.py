@@ -7,7 +7,6 @@ import json
 import os
 import pty
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -21,6 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 from unittest.mock import patch
+
+from oldman.testing import find_free_port
 
 ROOT = Path(__file__).resolve().parents[1]
 SIMPLE_FIXTURE = ROOT / "tests" / "fixtures" / "logging_tty_simple_service.py"
@@ -102,13 +103,6 @@ class _PtyReader:
         if self._failure is not None:
             raise RuntimeError("PTY reader failed") from self._failure
         return self.partial_output
-
-
-def _reserve_port() -> int:
-    """Reserve and release a loopback port for one isolated Web fixture."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
 
 
 def _token_count(text: str, token: str) -> int:
@@ -489,7 +483,7 @@ class OldmanLoggingTtyRuntimeTest(unittest.TestCase):
             log_dir.mkdir()
             suffix = uuid.uuid4().hex
             app_name = f"tty_web_{suffix[:8]}"
-            port = _reserve_port()
+            port = find_free_port()
             tokens = {
                 "main": f"TTY_WEB_MAIN_{suffix}",
                 "error": f"TTY_WEB_ERROR_{suffix}",

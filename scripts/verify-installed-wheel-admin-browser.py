@@ -23,7 +23,7 @@ from typing import Any
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from oldman.testing import ProcessTreeError, ProcessTreeTracker, tracked_popen
+from oldman.testing import ProcessTreeError, ProcessTreeTracker, find_free_port, tracked_popen
 
 ADMIN_USERNAME = "installed_wheel_admin"
 ADMIN_PASSWORD = "InstalledWheelAdmin123"
@@ -726,13 +726,6 @@ def verify_with_chrome(
         )
 
 
-def find_loopback_port() -> int:
-    """Reserve one currently free loopback port for a gate-owned process."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
-
-
 @contextmanager
 def owned_redis_server(
     state_root: Path,
@@ -745,7 +738,7 @@ def owned_redis_server(
         raise RuntimeError("Installed-wheel Admin browser gate requires redis-server")
 
     state_root.mkdir(parents=True, exist_ok=True)
-    port = find_loopback_port()
+    port = find_free_port()
     log_handle = (state_root / "redis.log").open("wb")
     process = subprocess.Popen(
         [
@@ -878,8 +871,6 @@ def report_server_shutdown(process: subprocess.Popen[str], stdout: str, stderr: 
 
 def install_and_verify(wheel: Path) -> None:
     """Install exactly one wheel, start Admin from it, then run Chrome."""
-    from oldman.testing import find_free_port
-
     with tempfile.TemporaryDirectory(prefix="oldman-installed-admin-browser-") as temporary_directory:
         root = Path(temporary_directory)
         environment_root = root / ".venv"
