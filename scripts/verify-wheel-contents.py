@@ -516,12 +516,19 @@ def verify_wheel(
         for name in names:
             if not name.startswith(ADMIN_STATIC_PREFIX):
                 continue
-            lower = name.lower()
-            for token in FORBIDDEN_ADMIN_ASSET_TOKENS:
-                if token in lower:
-                    errors.append(f"Admin static asset contains forbidden business/demo token: {name}")
+            if forbidden_admin_asset_token(name) is not None:
+                errors.append(f"Admin static asset contains forbidden business/demo token: {name}")
 
     return errors
+
+
+def forbidden_admin_asset_token(name: str) -> str | None:
+    """The word of a demo in the name of an Admin file, or None.
+
+    Vite 给 ``assets/`` 下每个文件名加上八个字符的内容哈希，里面碰巧拼出 ``epg`` 不算。
+    """
+    chosen = re.sub(r"(/assets/.+)-[\w-]{8}(\.\w+)$", r"\1\2", name).lower()
+    return next((token for token in FORBIDDEN_ADMIN_ASSET_TOKENS if token in chosen), None)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

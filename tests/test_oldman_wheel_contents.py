@@ -208,13 +208,19 @@ class OldmanWheelContentsPreflightTest(unittest.TestCase):
 
     def test_admin_static_filenames_are_neutral(self) -> None:
         """Admin packaged asset filenames must not contain demo or business tokens."""
-        forbidden = ("epg", "channels", "catalog", "logo", "match-decisions", "component-coverage")
+        module = load_verify_wheel_module()
         static_root = ROOT / "oldman" / "apps" / "admin" / "static" / "oldman" / "admin"
         for path in static_root.rglob("*"):
             if path.is_file():
-                lower = path.relative_to(static_root).as_posix().lower()
-                for token in forbidden:
-                    self.assertNotIn(token, lower)
+                self.assertIsNone(module.forbidden_admin_asset_token(path.relative_to(ROOT).as_posix()), path)
+        for name, token in (
+            ("assets/epg-list-BaEAvYSq.js", "epg"),
+            ("assets/channels-BaEAvYSq.js", "channels"),
+            ("img/catalog.svg", "catalog"),
+            ("img/my-epg-pages.svg", "epg"),
+            ("assets/rich-text-editor-HepgS9-S.js", None),  # by chance, in the hash Vite adds
+        ):
+            self.assertEqual(token, module.forbidden_admin_asset_token(module.ADMIN_STATIC_PREFIX + name), name)
 
     def test_wheel_verifier_defines_required_checks(self) -> None:
         """The wheel verifier must check real wheel package data, not just source files."""
