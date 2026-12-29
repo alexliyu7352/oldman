@@ -21,7 +21,7 @@ dependencies = [
     "hiredis>=3.3.0",
     "httpx[socks]>=0.28.1",
     "isodate>=0.7.2",
-    "jinja2>=3.1.0",
+    "jinja2>=3.1.6",  # the compiler builds on Jinja's own; before 3.1.5 every block and include starts an asynchronous generator
     "lxml>=6.0.1",
     "markupsafe>=2.1",
     # MCP wire models (oldman.mcp). Open within 2.x: the mcp SDK pins mcp-types exactly, and a
