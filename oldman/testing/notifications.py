@@ -360,17 +360,15 @@ def _click(client: CDPClient, selector: str) -> None:
 
 
 def _click_and_load_list(client: CDPClient, selector: str) -> None:
-    """Click a control that loads the notification list again, and wait until the page is done with the new list.
+    """Click a control that loads the notification list again, and wait until the page has mounted the new list.
 
-    新列表放进页面之后，还要过两次画面更新才有 `turbo:frame-render`，那时框架会清掉所有勾选。
-    只看列表的内容分不出新旧，也看不出清过了没有，所以等这个事件。
+    新列表放进页面之后，新的 Page 挂载时才清掉所有勾选，在这之前勾的会丢。只看列表的内容分不出新旧，也看不出清过了没有，
+    所以先拿掉区块上的 `data-om-frame-state`，等它重新变成 `mounted`。
     """
-    client.evaluate(
-        "window.__oldmanGateListLoaded = false;"
-        "window.addEventListener('turbo:frame-render', () => { window.__oldmanGateListLoaded = true; }, { once: true });"
-    )
+    frame = "document.querySelector('[data-om-user-notification-center]').closest('turbo-frame')"
+    client.evaluate(f"{frame}.removeAttribute('data-om-frame-state')")
     _click(client, selector)
-    _wait_for(client, "window.__oldmanGateListLoaded === true", "The notification list was not loaded again")
+    _wait_for(client, f"{frame}.getAttribute('data-om-frame-state') === 'mounted'", "The notification list was not loaded again")
 
 
 def _wait_for_sweetalert(client: CDPClient, title: str) -> dict[str, Any]:
@@ -548,7 +546,7 @@ def _verify_chrome(
             r"""
 (() => {
   const center = document.querySelector('[data-om-user-notification-center]');
-  if (!center) return false;
+  if (!center || document.documentElement.dataset.omReady !== 'true') return false;
   return {
     items: center.querySelectorAll('[data-om-user-notification-center-item]').length,
     selectors: center.querySelectorAll('[data-om-user-notification-select]').length,
