@@ -113,7 +113,7 @@ def inspect_projects(statuses: list[str], scenario: str, marker: str) -> dict:
 
 每次调用创建一个 Billiard **spawn** 进程，`workers` 限制并发，不是预热进程池。目标是同步、可序列化的模块顶层函数；参数及返回值必须能通过进程 IPC。不要从 stdin 执行入口，或传 lambda、局部函数、启动脚本中定义的 target。父进程等待不阻塞事件循环；不要把异步函数直接当 target，也不要传数据库 Session、Redis/HTTP 连接或请求对象。
 
-`run_with_timeout(target, args=(), _timeout=30)` 超时抛 `ProcessTimeoutError`。子函数异常会打印堆栈并返回 `None`，不是原异常跨进程重抛；异常退出/关闭中也可能返回 `None`，结果队列读取失败可能返回 `{}`。需要区分业务失败时，在目标函数返回自己的明确结果字典，不把 `None` 解释成成功。
+`run_with_timeout(target, args=(), _timeout=30)` 超时抛 `ProcessTimeoutError`。子进程在函数返回之前就结束，抛 `ProcessInterruptedError`：被信号结束（停止信号发给整个进程组、内存不足时被系统杀掉）、自己以非 0 退出，或管理器正在关闭；管理器已经关闭后再调用也抛它。这时不知道函数做到了哪里。子函数异常会打印堆栈并返回 `None`，不是原异常跨进程重抛；结果队列读取失败可能返回 `{}`。需要区分业务失败时，在目标函数返回自己的明确结果字典，不把 `None` 解释成成功。
 
 取消、超时和关闭会回收本次子进程；调用取消仍是 CancelledError，不延迟转换成任务超时。结果 Queue 每次独立，stdout/stderr 使用另一条管道。结果读取线程在清理时被通知结束并等待退出，不把空队列等待留到事件循环关闭；父进程释放未使用的 Queue 写端，异常死亡的子进程可产生 EOF。构造可选 `logging_context=...`；不传时启动前取活动日志 runtime。Linux 父进程死亡信号只是进程生命周期保护，不使业务操作具备事务或幂等性。
 

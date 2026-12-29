@@ -96,6 +96,16 @@ class ManagedSubprocessError(RuntimeError)
 
 Base error for managed subprocess startup, execution and cleanup.
 
+## `ProcessInterruptedError`
+
+class · defined in `oldman.processes.executor`
+
+```python
+class ProcessInterruptedError(Exception)
+```
+
+The child ended before its function returned: a signal, an exit of its own, or the shutdown of the manager.
+
 ## `ProcessTimeoutError`
 
 class · defined in `oldman.processes.executor`

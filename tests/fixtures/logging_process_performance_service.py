@@ -87,6 +87,7 @@ if VARIANT == "no_logging":
 
 from oldman.processes import (
     AsyncProcessManager,
+    ProcessInterruptedError,
     ProcessTimeoutError,
     SubprocessTimeoutError,
     create_subprocess_exec,
@@ -387,11 +388,15 @@ class ProcessPerformanceService(SimpleApplication):
                 timed_out = True
             timeout_elapsed = time.perf_counter() - timeout_started
 
-            killed = await manager.run_with_timeout(
-                performance_sigkill_target,
-                args=(TOKEN,),
-                _timeout=5,
-            )
+            interrupted = False
+            try:
+                await manager.run_with_timeout(
+                    performance_sigkill_target,
+                    args=(TOKEN,),
+                    _timeout=5,
+                )
+            except ProcessInterruptedError:
+                interrupted = True
             recovery = await manager.run_with_timeout(
                 performance_async_target,
                 args=(TOKEN, "async_recovery", ASYNC_RECORDS),
@@ -403,7 +408,7 @@ class ProcessPerformanceService(SimpleApplication):
                 "runs": results,
                 "timed_out": timed_out,
                 "timeout_elapsed_seconds": timeout_elapsed,
-                "sigkill_result": killed,
+                "interrupted": interrupted,
                 "recovery": recovery,
                 "elapsed_seconds": time.perf_counter() - started_at,
             }

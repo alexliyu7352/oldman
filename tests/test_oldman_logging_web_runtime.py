@@ -601,7 +601,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                 for worker_pid, payload in result.matrix["async_by_worker"].items():
                     self.assertEqual(int(worker_pid), payload["worker"]["pid"])
                     self.assertTrue(payload["timed_out"])
-                    self.assertIsNone(payload["killed"])
+                    self.assertTrue(payload["interrupted"])
                     self.assertEqual("first", payload["first"]["label"])
                     self.assertEqual("final", payload["final"]["label"])
                     for label in ("first", "final"):

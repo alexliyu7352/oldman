@@ -212,7 +212,7 @@ class LoggingProcessBenchmarkTests(unittest.TestCase):
             "async_manager": {
                 "runs": [{"pid": 999_999_994 + index} for index in range(config.async_runs)],
                 "timed_out": True,
-                "sigkill_result": None,
+                "interrupted": True,
                 "recovery": {
                     "pid": 999_999_996,
                     "label": "async_recovery",

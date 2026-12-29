@@ -1237,8 +1237,8 @@ def _validate_nested_processes(
                 errors.append(f"nested async child owns coordinator state: {runtime!r}")
         if async_result.get("timed_out") is not True:
             errors.append("nested AsyncProcessManager timeout did not propagate")
-        if async_result.get("sigkill_result") is not None:
-            errors.append("nested SIGKILL child returned a fake result")
+        if async_result.get("interrupted") is not True:
+            errors.append("nested SIGKILL child was not reported")
         recovery = async_result.get("recovery")
         if not isinstance(recovery, dict) or recovery.get("records") != async_records:
             errors.append(f"nested recovery result is invalid: {recovery!r}")

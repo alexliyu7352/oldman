@@ -304,8 +304,8 @@ def _validate_result(
             errors.append("AsyncProcessManager repeated run count is wrong")
         if async_result.get("timed_out") is not True:
             errors.append("AsyncProcessManager timeout did not propagate")
-        if async_result.get("sigkill_result") is not None:
-            errors.append("AsyncProcessManager abrupt child returned a fake result")
+        if async_result.get("interrupted") is not True:
+            errors.append("AsyncProcessManager abrupt child was not reported")
         recovery = async_result.get("recovery")
         if not isinstance(recovery, dict) or recovery.get("label") != "async_recovery":
             errors.append("AsyncProcessManager did not recover after timeout/SIGKILL")

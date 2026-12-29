@@ -6,7 +6,7 @@ service, a taskiq worker, or a job a command runs), owning their whole process g
 runs synchronous Python in a process pool.
 """
 
-from oldman.processes.executor import AsyncProcessManager, ProcessTimeoutError
+from oldman.processes.executor import AsyncProcessManager, ProcessInterruptedError, ProcessTimeoutError
 from oldman.processes.foreground import run_foreground
 from oldman.processes.subprocess import (
     CompletedSubprocess,
@@ -25,6 +25,7 @@ __all__ = [
     "CompletedSubprocess",
     "ManagedSubprocess",
     "ManagedSubprocessError",
+    "ProcessInterruptedError",
     "ProcessTimeoutError",
     "SubprocessCleanupError",
     "SubprocessError",

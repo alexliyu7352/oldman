@@ -33,6 +33,13 @@ class ProcessTimeoutError(Exception):
     pass
 
 
+class ProcessInterruptedError(Exception):
+    """The child ended before its function returned: a signal, an exit of its own, or the shutdown of the manager.
+
+    函数有没有做完、做到哪里都不知道，所以不能当成它回传了 ``None``。
+    """
+
+
 _BILLIARD_SPAWN_PREPARATION_LOCK = threading.Lock()
 
 
@@ -262,8 +269,11 @@ class AsyncProcessManager:
             raise
         finally:
             try:
-                # 即使任务已经结束也必须 await，否则超时异常会被静默丢弃。
-                await monitor_task
+                # 即使任务已经结束也必须 await，否则超时异常会被静默丢弃。用 wait 而不是直接 await：
+                # shutdown() 会取消监控任务，那个取消不能变成调用方自己被取消。
+                await asyncio.wait({monitor_task})
+                if not monitor_task.cancelled():
+                    monitor_task.result()
             except ProcessTimeoutError:
                 raise
             except Exception as e:
@@ -364,9 +374,13 @@ class AsyncProcessManager:
                 pass
 
     async def run_with_timeout(self, target, args=(), _timeout: int = 30) -> dict | None:
-        """Run one import-safe, pickleable callable and enforce its timeout."""
+        """Run one import-safe, pickleable callable and enforce its timeout.
+
+        ``ProcessInterruptedError``: the child ended before the callable returned, or never started because
+        the manager is shutting down. 函数自己抛出的异常不跨进程重抛：打印堆栈，回传 ``None``。
+        """
         if self.shutting_down.is_set():
-            return None
+            raise ProcessInterruptedError("The process manager is shutting down")
 
         logger.info(f"Current tasks: {len(self.active_processes)}, must wait: {len(self.active_processes) >= self.workers}")
         # 异步等待信号量
@@ -383,7 +397,7 @@ class AsyncProcessManager:
 
         try:
             if self.shutting_down.is_set():
-                return None
+                raise ProcessInterruptedError("The process manager is shutting down")
 
             # 原始 os.pipe() 的整数 FD 无法可靠跨 spawn 传递，因此所有
             # 进程原语都必须来自同一个 Billiard spawn 上下文。
@@ -443,13 +457,12 @@ class AsyncProcessManager:
                 while process.is_alive():
                     if self.shutting_down.is_set():
                         # result_task 会在 finally 中被取消
-                        return None
+                        raise ProcessInterruptedError(f"Process {process.pid} was ended by the shutdown of the process manager")
                     await asyncio.sleep(0.1)
 
-                # 5. 检查退出状态
+                # 5. 检查退出状态；超时被结束的进程也走到这里，由 _process_lifecycle 换成 ProcessTimeoutError
                 if process.exitcode != 0:
-                    logger.error(f"Process {process.pid} exited with code {process.exitcode}")
-                    return None
+                    raise ProcessInterruptedError(f"Process {process.pid} ended with exit code {process.exitcode} before its function returned")
 
                 # 6. 获取结果
                 try:

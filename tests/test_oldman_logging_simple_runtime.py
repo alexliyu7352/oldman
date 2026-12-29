@@ -146,7 +146,7 @@ class OldmanLoggingSimpleRuntimeTest(unittest.TestCase):
             with self.subTest(matrix="S4"):
                 async_result = payload["async_manager"]
                 self.assertTrue(async_result["timed_out"])
-                self.assertIsNone(async_result["killed"])
+                self.assertTrue(async_result["interrupted"])
                 self.assertEqual("first", async_result["first"]["label"])
                 self.assertEqual("final", async_result["final"]["label"])
                 for label in ("first", "final"):

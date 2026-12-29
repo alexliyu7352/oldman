@@ -29,7 +29,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.mail.backends`](oldman.mail.backends.md) | 6 | Built-in outgoing mail backends. |
 | [`oldman.mcp`](oldman.mcp.md) | 7 | Offer the installed Apps' tools, resources and prompts to agents over the Model Context Protocol. |
 | [`oldman.ops`](oldman.ops.md) | 10 | Building blocks for server maintenance and deployment tools. |
-| [`oldman.processes`](oldman.processes.md) | 12 | Process execution primitives with explicit lifecycle ownership. |
+| [`oldman.processes`](oldman.processes.md) | 13 | Process execution primitives with explicit lifecycle ownership. |
 | [`oldman.providers.nats`](oldman.providers.nats.md) | 6 | Live messages between running services over NATS: publish, subscribe, queue groups, request and reply. |
 | [`oldman.providers.redis`](oldman.providers.redis.md) | 8 | Redis connections by alias, every key in the project's own namespace; native commands, locks and publish/subscribe. |
 | [`oldman.runtime`](oldman.runtime.md) | 16 | Lazy public exports for service discovery, bootstrap, and runtimes. |

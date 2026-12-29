@@ -78,7 +78,7 @@ from oldman_server.response import json as json_response
 
 import oldman.runtime.web as web_runtime
 from oldman.logging import get_active_runtime, logger
-from oldman.processes import AsyncProcessManager, ProcessTimeoutError, create_subprocess_exec
+from oldman.processes import AsyncProcessManager, ProcessInterruptedError, ProcessTimeoutError, create_subprocess_exec
 from oldman.processes.executor import ParentLogPipeReader
 from oldman.runtime.web import WebApplication
 from tests.fixtures.logging_direct_service import (
@@ -192,11 +192,15 @@ async def _matrix_async_route(request: Request) -> Any:
             )
         except ProcessTimeoutError:
             timed_out = True
-        killed = await manager.run_with_timeout(
-            matrix_sigkill_target,
-            args=(token,),
-            _timeout=5,
-        )
+        interrupted = False
+        try:
+            await manager.run_with_timeout(
+                matrix_sigkill_target,
+                args=(token,),
+                _timeout=5,
+            )
+        except ProcessInterruptedError:
+            interrupted = True
         final = await manager.run_with_timeout(
             matrix_normal_target,
             args=(token, "final"),
@@ -212,7 +216,7 @@ async def _matrix_async_route(request: Request) -> Any:
             "worker": _runtime_probe(),
             "first": first,
             "timed_out": timed_out,
-            "killed": killed,
+            "interrupted": interrupted,
             "final": final,
             "pipe_reader_threads": await _wait_for_pipe_readers(),
         }

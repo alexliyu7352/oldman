@@ -46,7 +46,7 @@ conf.__dict__["settings"] = SETTINGS
 
 from oldman.apps import AppRegistry
 from oldman.logging import get_active_runtime, logger
-from oldman.processes import AsyncProcessManager, ProcessTimeoutError, create_subprocess_exec
+from oldman.processes import AsyncProcessManager, ProcessInterruptedError, ProcessTimeoutError, create_subprocess_exec
 from oldman.processes.executor import ParentLogPipeReader
 from oldman.runtime.bootstrap import ServiceBootstrapContext
 from oldman.runtime.simple import SimpleApplication
@@ -289,11 +289,15 @@ class LoggingSimpleService(SimpleApplication):
             except ProcessTimeoutError:
                 timed_out = True
 
-            killed = await manager.run_with_timeout(
-                matrix_sigkill_target,
-                args=(MATRIX_TOKEN,),
-                _timeout=5,
-            )
+            interrupted = False
+            try:
+                await manager.run_with_timeout(
+                    matrix_sigkill_target,
+                    args=(MATRIX_TOKEN,),
+                    _timeout=5,
+                )
+            except ProcessInterruptedError:
+                interrupted = True
             final = await manager.run_with_timeout(
                 matrix_normal_target,
                 args=(MATRIX_TOKEN, "final"),
@@ -304,7 +308,7 @@ class LoggingSimpleService(SimpleApplication):
             return {
                 "first": first,
                 "timed_out": timed_out,
-                "killed": killed,
+                "interrupted": interrupted,
                 "final": final,
             }
         finally:

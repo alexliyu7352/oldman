@@ -125,6 +125,7 @@ from oldman.logging import get_active_runtime, logger
 from oldman.logging.handlers import AtomicAppendFileHandler
 from oldman.processes import (
     AsyncProcessManager,
+    ProcessInterruptedError,
     ProcessTimeoutError,
     SubprocessTimeoutError,
     create_subprocess_exec,
@@ -622,11 +623,15 @@ async def _nested_process_route(request: Request, token: str) -> Any:
             )
         except ProcessTimeoutError:
             timed_out = True
-        killed = await manager.run_with_timeout(
-            performance_sigkill_target,
-            args=(token,),
-            _timeout=5,
-        )
+        interrupted = False
+        try:
+            await manager.run_with_timeout(
+                performance_sigkill_target,
+                args=(token,),
+                _timeout=5,
+            )
+        except ProcessInterruptedError:
+            interrupted = True
         recovery = await manager.run_with_timeout(
             performance_async_target,
             args=(token, "web_async_recovery", NESTED_ASYNC_RECORDS),
@@ -645,7 +650,7 @@ async def _nested_process_route(request: Request, token: str) -> Any:
             "async_manager": {
                 "runs": repeated,
                 "timed_out": timed_out,
-                "sigkill_result": killed,
+                "interrupted": interrupted,
                 "recovery": recovery,
                 "pipe_reader_threads": pipe_readers,
             },

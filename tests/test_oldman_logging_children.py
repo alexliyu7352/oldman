@@ -29,7 +29,7 @@ import oldman.processes.executor as process_module
 from oldman.conf.schemas import DatabaseConfig
 from oldman.db import DatabaseManager
 from oldman.logging import ChildLoggingContext, get_active_runtime, init_logging, logger
-from oldman.processes.executor import AsyncProcessManager, ParentLogPipeReader, ProcessTimeoutError
+from oldman.processes.executor import AsyncProcessManager, ParentLogPipeReader, ProcessInterruptedError, ProcessTimeoutError
 from oldman.tasks.manager import BaseManager
 from oldman.tasks.worker import BaseWorker
 from tests.fixtures.logging_direct_service import (
@@ -515,7 +515,7 @@ class ProcessManagerLoggingTest(unittest.TestCase):
             )
             console = io.StringIO()
 
-            async def exercise_failures() -> tuple[dict[str, Any] | None, bool, Any, dict[str, Any] | None]:
+            async def exercise_failures() -> tuple[dict[str, Any] | None, bool, bool, dict[str, Any] | None]:
                 """Run normal, timeout, abrupt-death and final-normal children in order."""
                 manager = AsyncProcessManager(workers=1, logging_context=None)
                 first = await manager.run_with_timeout(
@@ -532,29 +532,33 @@ class ProcessManagerLoggingTest(unittest.TestCase):
                     )
                 except ProcessTimeoutError:
                     timed_out = True
-                killed = await manager.run_with_timeout(
-                    temporary_sigkill_target,
-                    _timeout=5,
-                )
+                interrupted = False
+                try:
+                    await manager.run_with_timeout(
+                        temporary_sigkill_target,
+                        _timeout=5,
+                    )
+                except ProcessInterruptedError:
+                    interrupted = True
                 final = await manager.run_with_timeout(
                     temporary_normal_target,
                     args=("final",),
                     _timeout=5,
                 )
                 await manager.shutdown()
-                return first, timed_out, killed, final
+                return first, timed_out, interrupted, final
 
             try:
                 with (
                     patch("oldman.processes.executor.sys.stdout", console),
                     patch("oldman.processes.executor.sys.stderr", console),
                 ):
-                    first, timed_out, killed, final = asyncio.run(exercise_failures())
+                    first, timed_out, interrupted, final = asyncio.run(exercise_failures())
             finally:
                 runtime.close()
 
             self.assertEqual("first", cast(dict[str, Any], first)["label"])
-            self.assertIsNone(killed)
+            self.assertTrue(interrupted)
             self.assertEqual("final", cast(dict[str, Any], final)["label"])
             self.assertEqual([], cast(dict[str, Any], final)["rotation_threads"])
             log_text = log_path.read_text(encoding="utf-8")
