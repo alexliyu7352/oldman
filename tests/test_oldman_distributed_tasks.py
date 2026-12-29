@@ -118,11 +118,11 @@ class DistributedTaskIntegrationTest(unittest.TestCase):
         """Each serial case owns real facilities and a fresh configured process."""
         with tempfile.TemporaryDirectory(prefix="oldman-taskiq-transport-", dir="/tmp") as directory:
             root = Path(directory)
-            ports: list[int] = []
-            for _ in range(2):
-                with socket.socket() as probe:
+            # Both are held before either is given back: asked one after the other, the system may name the same port twice.
+            with socket.socket() as first, socket.socket() as second:
+                for probe in (first, second):
                     probe.bind(("127.0.0.1", 0))
-                    ports.append(probe.getsockname()[1])
+                ports = [first.getsockname()[1], second.getsockname()[1]]
             nats_port, redis_port = ports
             nats_config = root / "nats.conf"
             nats_config.write_text(
