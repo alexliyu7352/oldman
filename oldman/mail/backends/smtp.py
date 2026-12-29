@@ -121,7 +121,7 @@ class SMTPEmailBackend(BaseEmailBackend):
             return False
         mime = message.message()
         try:
-            await self.connection.send_message(mime, sender=envelope_address(message.from_email), recipients=recipients)
+            await self.connection.send_message(mime, sender=envelope_address(str(message.from_email)), recipients=recipients)
         except (aiosmtplib.SMTPException, OSError) as error:
             # Whoever gets the error decides what to do with its traceback; only a swallowed one is written here.
             logger.warning("SMTP send to %s failed: %s", recipients, error, exc_info=self.fail_silently)

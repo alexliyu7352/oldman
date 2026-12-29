@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from email import message_from_bytes
 from email.policy import default as default_policy
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 import aiosmtplib
@@ -13,6 +13,7 @@ from aiosmtpd.controller import Controller
 from aiosmtpd.smtp import AuthResult, LoginPassword
 
 from oldman.conf.schemas import MailConfig
+from oldman.i18n import gettext_lazy
 from oldman.mail import EmailMessage, EmailMultiAlternatives, send_mail, use_mail_config
 from oldman.mail.backends.smtp import SMTPEmailBackend
 from oldman.testing import find_free_port
@@ -94,6 +95,12 @@ class SMTPBackendTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["text/plain", "text/html"], alternatives)
         # The wire format is CRLF; the receiver keeps it, so compare line-ending agnostic.
         self.assertEqual("a,b\n", list(received.iter_parts())[1].get_content().replace("\r\n", "\n"))
+
+    async def test_a_lazily_translated_sender_is_sent(self) -> None:
+        with self._use():
+            sender = cast(str, gettext_lazy("Shop <shop@example.com>"))
+            self.assertEqual(1, await send_mail("Hello", "body", sender, ["ops@example.com"]))
+        self.assertEqual("shop@example.com", self.handler.envelopes[0].mail_from)
 
     async def test_one_connection_carries_several_messages_and_authenticates(self) -> None:
         with self._use(username="mailer", password="secret"):
