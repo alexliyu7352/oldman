@@ -273,7 +273,7 @@ The client receives `part 1` and then the connection is closed. The chunked resp
 | `host_prefix` / `secure_prefix` | `False` | Adds the `__Host-` / `__Secure-` prefix to the name; `__Host-` requires `path="/"`, no `domain`, and `secure=True` |
 | `comment` | `None` | A comment |
 
-`response.delete_cookie(key, path="/", domain=None, host_prefix=False, secure_prefix=False)` writes a cookie of the same name with `Max-Age=0` so that the browser deletes it. These parameters must be the same as when the cookie was set. The cookie it writes always carries `Secure`, so on a page served over HTTP (other than `localhost`) the browser refuses it and nothing is deleted. A cookie set with `secure=False` is deleted with `response.cookies.delete_cookie(key, secure=False)`, whose other parameters are the same. When the requirements of a prefix are not met, `add_cookie` raises `ServerError`. To read cookies, see [requests](request.md#cookies).
+`response.delete_cookie(key, path="/", domain=None, secure=True, samesite=None, host_prefix=False, secure_prefix=False)` writes a cookie of the same name with `Max-Age=0` so that the browser deletes it. These parameters must be the same as when the cookie was set, or it may stay: on a page served over HTTP (other than `localhost`) the browser refuses a deletion with `Secure`, and in the response to a cross-site request other than a navigation it refuses one without `SameSite=None`. A cookie with `Partitioned` is deleted with `add_cookie()`, `max_age=0` and `partitioned=True`. When the requirements of a prefix are not met, `add_cookie` raises `ServerError`. To read cookies, see [requests](request.md#cookies).
 
 ```python
 from oldman_server import OldmanServer, Request, json
