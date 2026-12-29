@@ -122,7 +122,7 @@ Sign in with the superuser you created and operate one of your own projects:
 - The left side should be grouped by Apps, with models in a secondary menu, rather than a flat Models list.
 - Deleting your own project requires confirmation; canceling does not change the record.
 - Accessing protected pages after signing out should require sign in.
-- CSRF 403 appears after leaving the page for a long time. You should refresh to obtain a new token; do not disable CSRF.
+- Submitting a form that was opened before you signed in again returns CSRF 403; reload the page to get a new token, and do not disable CSRF. Leaving a page open for a long time does not cause a 403.
 
 See [the ModelAdmin reference](../developers/admin.md#modeladmin) for custom forms, columns, save rules, and permissions. Override packaged templates with same-path files in settings.web.template.dir; do not edit installed package assets. Add icons and CSS through an extension bundle, without another Admin Form/Modal implementation.
 
@@ -153,4 +153,4 @@ Local development defaults to the console mail backend, which prints emails and 
 
 Read [Deployment and operation](deployment.md) before deployment. Being able to run the demo does not mean production security configuration is complete.
 
-<!-- source: zh/users/admin.md @ 222cd4c1 -->
+<!-- source: zh/users/admin.md @ 12b57cb3 -->

@@ -139,10 +139,10 @@ Neither a successful probe nor an open port proves that the database, Redis, or 
 | The first database request fails after startup | Delayed database connection, check URL, driver, permissions and migration status |
 | Still anonymous after sign in | Cookie Secure/domain/path, proxy protocol, Session Redis; do not replace with memory session |
 | The page has styles but the new components do not. | Application construction and icon scanning include the corresponding source code and whether the product is collected |
-| CSRF 403 | Request token, whether the page has expired, whether the key has been regenerated, and whether the source is consistent |
+| CSRF 403 | Request token, whether you signed in again after opening the form, whether the key has been regenerated, and whether the source is consistent |
 | SSE is online but cannot receive | published and subscribed Redis alias with `core.namespace`, user binding, proxy buffering, browser console |
 | Error during the stop process | Let’s first look at the first resource shutdown exception and distinguish between business tasks, connection pools and the final exit of the server |
 
 Passing documentation examples does not establish production readiness. The deployer must still complete backup restoration drills, capacity assessment, monitoring and alerts, permission review, and application-specific failure paths.
 
-<!-- source: zh/users/deployment.md @ 451f6324 -->
+<!-- source: zh/users/deployment.md @ 12b57cb3 -->
