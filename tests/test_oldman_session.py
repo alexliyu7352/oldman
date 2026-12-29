@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import msgspec
 from oldman_server import OldmanServer, Request
+from oldman_server.cookies.response import SameSite
 from oldman_server.response import BaseHTTPResponse, empty
 
 import oldman.conf as conf
@@ -176,18 +177,19 @@ class SessionPublicBehaviorTest(unittest.IsolatedAsyncioTestCase):
         self.assertIs(manager, app.ctx.session)
         self.assertEqual([], app.listeners)
 
-    def test_the_deletion_carries_the_secure_of_the_writes(self) -> None:
-        """Over plain HTTP a browser refuses a Secure cookie, a deletion too: the old cookie would stay."""
-        for secure in (True, False):
-            with self.subTest(secure=secure):
-                interface = DefaultSessionInterface(domain="example.test", secure=secure)
+    def test_the_deletion_carries_the_secure_and_samesite_of_the_writes(self) -> None:
+        """A browser refuses a Secure cookie over plain HTTP, and one without SameSite=None on a cross-site request: the old one would stay."""
+        cases: tuple[tuple[bool, SameSite | None], ...] = ((True, "None"), (False, "Lax"), (True, None))
+        for secure, samesite in cases:
+            with self.subTest(secure=secure, samesite=samesite):
+                interface = DefaultSessionInterface(domain="example.test", secure=secure, samesite=samesite)
                 response = empty()
 
                 interface._delete_cookie(response)
 
                 deleted = response.cookies.get_cookie(interface.cookie_name, domain="example.test")
                 assert deleted is not None
-                self.assertEqual((0, secure), (deleted.max_age, deleted.secure))
+                self.assertEqual((0, secure, samesite), (deleted.max_age, deleted.secure, deleted.samesite))
 
     async def test_manager_methods_fail_before_init_app(self) -> None:
         """Using an uninstalled manager returns one explicit lifecycle error."""

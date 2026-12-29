@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 
 import msgspec
 from oldman_server import OldmanServer, Request
+from oldman_server.cookies.response import SameSite
 from oldman_server.response import BaseHTTPResponse, empty, html, redirect, text
 from oldman_server.testing.testing import TestingResponse
 
@@ -441,18 +442,19 @@ class FlashServerLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(cookie["secure"])
         self.assertEqual("Strict", cookie["samesite"])
 
-    def test_the_deletion_carries_the_secure_of_the_writes(self) -> None:
-        """Over plain HTTP a browser refuses a Secure cookie, a deletion too: the message would show on every page."""
-        for secure in (True, False):
-            with self.subTest(secure=secure):
-                policy = _FlashCookiePolicy(domain="example.test", httponly=True, secure=secure, samesite="Lax")
+    def test_the_deletion_carries_the_secure_and_samesite_of_the_writes(self) -> None:
+        """A deletion the browser refuses, as it would the cookie itself, leaves the message on every page."""
+        cases: tuple[tuple[bool, SameSite | None], ...] = ((True, "None"), (False, "Lax"), (True, None))
+        for secure, samesite in cases:
+            with self.subTest(secure=secure, samesite=samesite):
+                policy = _FlashCookiePolicy(domain="example.test", httponly=True, secure=secure, samesite=samesite)
                 response = empty()
 
                 _CookieFlashRuntime(_FlashCookieCodec(_CODEC_KEY), policy)._delete_cookie(response)
 
                 deleted = response.cookies.get_cookie(FLASH_COOKIE_NAME, domain="example.test")
                 assert deleted is not None
-                self.assertEqual((0, secure), (deleted.max_age, deleted.secure))
+                self.assertEqual((0, secure, samesite), (deleted.max_age, deleted.secure, deleted.samesite))
 
     async def test_truth_and_length_do_not_consume_or_renew(self) -> None:
         _request, added = await self.app.async_test_client.get("/add-one")
