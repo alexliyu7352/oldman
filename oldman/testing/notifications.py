@@ -724,7 +724,7 @@ def _verify_chrome(
         _click(client, "[data-lang='zh-Hans']")
         _wait_for(
             client,
-            "document.documentElement.lang.toLowerCase() === 'zh-hans'",
+            "document.documentElement?.lang.toLowerCase() === 'zh-hans'",
             "Language switch did not reach Simplified Chinese",
             timeout=15,
         )
