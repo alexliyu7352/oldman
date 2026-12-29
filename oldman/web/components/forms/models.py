@@ -11,10 +11,12 @@ from typing import Any, Self
 from sqlalchemy import Boolean as SQLABoolean
 from sqlalchemy import Date as SQLADate
 from sqlalchemy import DateTime as SQLADateTime
+from sqlalchemy import Enum as SQLAEnum
 from sqlalchemy import Integer as SQLAInteger
 from sqlalchemy import SmallInteger as SQLASmallInteger
 from sqlalchemy import String as SQLAString
 from sqlalchemy import Text as SQLAText
+from sqlalchemy import TypeDecorator
 from sqlalchemy import inspect as sqlalchemy_inspect
 from sqlalchemy.exc import NoInspectionAvailable
 
@@ -131,6 +133,20 @@ def model_column_requires_input(column: Any, *, checkbox: bool = False) -> bool:
         and getattr(column, "identity", None) is None
         and getattr(column, "computed", None) is None
     )
+
+
+def _column_value(column: Any, value: Any) -> Any:
+    """What the column stores for a field's value: an empty text stays one only where the column is text and cannot be NULL.
+
+    可以为空的列存 None，和数字、日期一样，唯一列里两个 ``""`` 也会相撞；数字、枚举一类的列根本放不下 ``""``。
+    """
+    if value != "":
+        return value
+    kind = column.type
+    while isinstance(kind, TypeDecorator):
+        kind = kind.impl_instance
+    is_text = isinstance(kind, SQLAString) and not isinstance(kind, SQLAEnum)
+    return value if is_text and not column.nullable else None
 
 
 def resolve_foreign_key_target(column: Any, mapper: Any) -> tuple[type[Any], str]:
@@ -337,12 +353,14 @@ class ModelForm(Form):
         if not self.is_bound:
             return False
         mapper = sqlalchemy_inspect(self.model)
+        state = None if self.instance is None else sqlalchemy_inspect(self.instance, raiseerr=False)
+        is_new = self.instance is None or (state is not None and not state.has_identity)
         # 这条规则看模型列和字段类型，不看字段是框架自动生成的还是表单自己声明的：
         # 显式声明字段（为了加尺寸/扩展名校验或 render_kw）不该让规则失效。
         for field_name in self.model_fields:
             column = mapper.columns.get(field_name)
             field = self._fields.get(field_name)
-            if column is None or field is None or column.nullable or field.data is not None:
+            if column is None or field is None or column.nullable or _column_value(column, field.data) is not None:
                 continue
             if isinstance(field, UploadField):
                 # A new record needs a file, an edited one can keep the file it has.
@@ -354,8 +372,8 @@ class ModelForm(Form):
                     bool(field.raw_data)
                     and not field.errors
                     and not field.flags.optional
-                    and self._cleaned_data.get(field_name) is None
-                    and (self.instance is not None or model_column_requires_input(column))
+                    and _column_value(column, self._cleaned_data.get(field_name)) is None
+                    and (not is_new or model_column_requires_input(column))
                 )
             if not missing:
                 continue
@@ -381,10 +399,10 @@ class ModelForm(Form):
                 value = cleaned_data[field_name]
                 if isinstance(field, JSONListField):
                     value = field.encode(value)
-                elif value == "" and column is not None and column.nullable:
-                    value = None  # as for a number or a date; two "" would also collide in a unique column
-                elif value is None and column is not None and not column.nullable and column.default is not None and column.default.is_scalar:
-                    value = column.default.arg  # an Optional() field: a new record gets this from SQLAlchemy, an edited one would be sent NULL
+                elif column is not None:
+                    value = _column_value(column, value)
+                    if value is None and not column.nullable and column.default is not None and column.default.is_scalar:
+                        value = column.default.arg  # an Optional() field: a new record gets this from SQLAlchemy, an edited one would be sent NULL
                 setattr(obj, field_name, value)
 
     async def save(self, *, commit: bool = False, session: Any = None) -> Any:

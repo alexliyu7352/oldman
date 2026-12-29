@@ -376,6 +376,7 @@ Members:
 - `def pre_validate(form)` — Override if you need field-level validation. Runs before any other
 - `def post_validate(form, validation_stopped)` — Override if you need to run any field-level validation tasks after
 - `def process(formdata, data: Any=unset_value, extra_filters=None)` — Process incoming data, calling process_data, process_formdata as needed,
+- `def is_left_empty() -> bool` — Whether a number or a date was submitted with nothing in it.
 - `def process_data(value)` — Process the Python data applied to this field and store the result.
 - `def process_formdata(valuelist)` — Process data received over the wire from a form.
 - `def add_error(message)` — Add ``message`` to this field's errors, as the form's ``add_error()`` does.

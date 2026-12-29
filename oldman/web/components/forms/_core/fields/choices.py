@@ -131,7 +131,9 @@ class SelectField(SelectFieldBase):
             _choices = zip(choices, choices, strict=False)
 
         for value, label, *other_args in _choices:
-            selected = self.coerce(value) == self.data
+            # Oldman: nothing chosen is the option with the empty value, if there is one: a cleared column holds None, and
+            # without this the browser would show, and send, the first option.
+            selected = self.coerce(value) == self.data or (self.data is None and value == "")
             render_kw = other_args[0] if len(other_args) else {}
             yield (value, label, selected, render_kw)
 

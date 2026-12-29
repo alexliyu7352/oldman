@@ -352,7 +352,7 @@ class Field:
             self.raw_data = self._formdata_values(formdata)
 
             try:
-                if self.empty_is_none and self.raw_data and all(isinstance(value, str) and not value.strip() for value in self.raw_data):
+                if self.is_left_empty():
                     self.data = None
                 else:
                     self.process_formdata(self.raw_data)
@@ -364,6 +364,14 @@ class Field:
                 self.data = filter(self.data)
         except ValueError as e:
             self.process_errors.append(e.args[0])
+
+    def is_left_empty(self) -> bool:
+        """
+        Whether a number or a date was submitted with nothing in it.
+
+        Oldman: spaces are nothing too, for process() and InputRequired alike.
+        """
+        return self.empty_is_none and bool(self.raw_data) and all(isinstance(value, str) and not value.strip() for value in self.raw_data)
 
     def _formdata_values(self, formdata):
         """

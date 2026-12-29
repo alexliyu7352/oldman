@@ -202,7 +202,7 @@ ExampleProjectForm 继承 TailwindModelForm，类内 Meta 节选如下；上文�
 
 留空的字段怎么存，看模型列：
 
-- 列可以为空：存 `None`。文本也是 `None`，不是 `""`，所以唯一列可以有多笔留空的数据。
+- 列可以为空：存 `None`。文本也是 `None`，不是 `""`，所以唯一列可以有多笔留空的数据。下拉或单选字段有一个值为 `""` 的选项时，`None` 就显示为选了它。
 - 列不可为空：文本存 `""`（没有默认值的列必填）；其他类型报“必填”。新建时，有默认值的列可以留空，由默认值补上。
 - 允许留空：给字段加上 `Optional()`，编辑时也由列的默认值补上（`default=0` 这样的固定值）。默认值是函数或由数据库产生的，在 `before_save()` 里赋值；要用别的值，在 `clean_<name>()` 里返回它。
 
@@ -300,7 +300,7 @@ Demo 的 StreamProfileForm 字段节选如下。StringField 来自 `oldman.web.c
 
 普通 Form 的 cleaned_data 是 list；ModelForm 把对应模型字段编码为 JSON 文本，读取时解码。StreamProfileForm.clean() 还会去除 URL 首尾空白、拒绝重复 URL，并返回替换后的 cleaned_data。创建、编辑路由都在上面的 views/forms.py，均执行真实数据库事务。
 
-只支持一维标量，不接受嵌套 FieldList/FormField。条目错误定位到具体名称，列表数量/JSON 错误写顶部 message；不能把超量输入静默截断当成功。
+只支持一维标量，不接受嵌套 FieldList/FormField。数字和日期的条目留空会存成 `null`，不允许时给条目字段加上 `InputRequired()`。条目错误定位到具体名称，列表数量/JSON 错误写顶部 message；不能把超量输入静默截断当成功。
 
 ### 自定义字段
 

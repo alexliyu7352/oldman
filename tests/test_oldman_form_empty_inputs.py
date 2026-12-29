@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import enum
 import unittest
 from typing import Any
 from urllib.parse import urlencode
@@ -10,13 +11,16 @@ from uuid import uuid4
 
 from oldman_server import OldmanServer, Request
 from oldman_server.response import json
-from sqlalchemy import Boolean, Date, DateTime, Integer, String, Text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import Boolean, Date, DateTime, Enum, Integer, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, make_transient_to_detached, mapped_column
 
 from oldman.web.components.forms import (
     DecimalField,
     FloatField,
+    HiddenField,
     IntegerField,
+    RadioField,
+    SelectField,
     StringField,
     TailwindForm,
     TailwindModelForm,
@@ -27,6 +31,11 @@ from oldman.web.components.forms.validators import InputRequired, Optional
 
 class Base(DeclarativeBase):
     """The metadata of this file's only model."""
+
+
+class Kind(enum.Enum):
+    small = "small"
+    large = "large"
 
 
 class Record(Base):
@@ -41,6 +50,8 @@ class Record(Base):
     level: Mapped[int | None] = mapped_column(Integer)
     count: Mapped[int] = mapped_column(Integer, default=5)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    size: Mapped[str | None] = mapped_column(String(10))
+    kind: Mapped[Kind] = mapped_column(Enum(Kind), default=Kind.small)
 
 
 class RecordForm(TailwindModelForm):
@@ -59,9 +70,13 @@ class PlainForm(TailwindForm):
     text = StringField("Text")
 
 
-def record() -> Record:
+def record(**values: Any) -> Record:
+    """A row that is in the database already."""
     seen = datetime.datetime(2026, 1, 2, 3, 4)
-    return Record(id=1, name="Al", note="old", title="old", day=seen.date(), seen=seen, level=7, count=3, active=True)
+    old = {"id": 1, "name": "Al", "note": "old", "title": "old", "day": seen.date(), "seen": seen, "level": 7, "count": 3, "active": True}
+    row = Record(**(old | {"size": "x", "kind": Kind.large} | values))
+    make_transient_to_detached(row)
+    return row
 
 
 def encoded(kind: str, values: dict[str, str]) -> dict[str, Any]:
@@ -140,6 +155,49 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(valid, form.errors)
                 self.assertEqual(expected, (await form.save()).count)
 
+    async def test_an_object_that_is_no_row_yet_gets_the_defaults_too(self) -> None:
+        for form, valid in await self.submit(RecordForm, {"name": "New", "count": ""}, instance=lambda: Record(level=2)):
+            self.assertTrue(valid, form.errors)
+            saved = await form.save()
+            self.assertEqual((2, 5), (saved.level, saved.count))
+
+    async def test_an_empty_option_is_what_a_cleared_column_shows(self) -> None:
+        class Radio(TailwindModelForm):
+            size = RadioField("Size", choices=[("", "None"), ("x", "X")])
+
+            class Meta(TailwindModelForm.Meta):
+                model = Record
+                fields = ("name", "size")
+
+        class Select(Radio):
+            size = SelectField("Size", choices=[("x", "X"), ("", "None")])
+
+        for kind in (Radio, Select):
+            for form, valid in await self.submit(kind, {"name": "Al", "size": ""}, instance=record):
+                self.assertTrue(valid, form.errors)
+                self.assertIsNone((await form.save()).size)
+            shown = {option.data: option.checked for option in kind(instance=record(size=None))["size"]}
+            self.assertEqual({"": True, "x": False}, shown)
+            for form, valid in await self.submit(kind, {"name": "Bob"}, instance=lambda: record(size=None)):  # an edit of another field only
+                self.assertTrue(valid, form.errors)
+                self.assertIsNone((await form.save()).size)
+
+    async def test_text_that_is_empty_never_reaches_a_column_of_another_type(self) -> None:
+        class Hidden(TailwindModelForm):
+            id = HiddenField()
+
+            class Meta(TailwindModelForm.Meta):
+                model = Record
+                fields = ("id", "name", "kind")
+
+        for form, valid in await self.submit(Hidden, {"id": "", "name": "New", "kind": ""}):
+            self.assertTrue(valid, form.errors)
+            saved = await form.save()
+            self.assertEqual((None, Kind.small), (saved.id, saved.kind))
+        for form, valid in await self.submit(Hidden, {"id": "", "name": "New", "kind": ""}, instance=record):
+            self.assertFalse(valid)
+            self.assertEqual({"id", "kind"}, set(form.errors))
+
     async def test_what_is_no_number_or_date_is_still_refused(self) -> None:
         for form, valid in await self.submit(RecordForm, {"name": "Bob", "level": "x", "day": "x", "seen": "x"}, instance=record):
             self.assertFalse(valid)
@@ -153,9 +211,10 @@ class EmptyInputsTest(unittest.IsolatedAsyncioTestCase):
                 {"whole": None, "exact": None, "rough": None, "at": None, "needed": 1, "maybe": None, "text": ""},
                 {name: form.cleaned_data[name] for name in (*values, "needed")},
             )
-        for form, valid in await self.submit(PlainForm, values | {"needed": ""}):
-            self.assertFalse(valid)
-            self.assertEqual({"needed": ["This field is required."]}, dict(form.errors))
+        for needed, error in (("", "This field is required."), (" ", "This field is required."), ("x", "Not a valid integer value.")):
+            for form, valid in await self.submit(PlainForm, values | {"needed": needed}):
+                self.assertFalse(valid)
+                self.assertEqual({"needed": [error]}, dict(form.errors))
 
 
 if __name__ == "__main__":

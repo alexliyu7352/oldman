@@ -44,6 +44,9 @@ class DummyField:
     def __call__(self, **other):
         return self.data
 
+    def is_left_empty(self):
+        return False
+
     def __str__(self):
         return self.data
 

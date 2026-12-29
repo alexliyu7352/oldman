@@ -202,7 +202,7 @@ Automatic mappings cover strings/Text, integers, booleans, dates/datetimes, ordi
 
 How a field left empty is stored depends on the model column:
 
-- The column allows NULL: `None` is stored. This includes text, which becomes `None` rather than `""`, so a unique column can hold several records without a value.
+- The column allows NULL: `None` is stored. This includes text, which becomes `None` rather than `""`, so a unique column can hold several records without a value. If a select or radio field has an option whose value is `""`, `None` is shown as that option being selected.
 - The column does not allow NULL: text is stored as `""` (a column without a default is required), and other types report a required field. When you create a record, a column with a default can be left empty, and the default fills it in.
 - To allow an empty input, add `Optional()` to the field. The column's default then also fills in when a record is edited (a fixed value such as `default=0`). When the default is a function or comes from the database, assign the value in `before_save()`. To use another value, return it from `clean_<name>()`.
 
@@ -300,7 +300,7 @@ Its model is [ExampleStreamProfile](https://github.com/alexliyu7352/oldman-epg-d
 
 An ordinary Form's cleaned_data contains a list. ModelForm encodes it as JSON text for the corresponding model field and decodes it on reading. StreamProfileForm.clean() also trims URLs, rejects duplicates, and returns replacement cleaned_data. Creation/edit routes in views/forms.py above both use real database transactions.
 
-Only one-dimensional scalars are supported, not nested FieldList/FormField. Item errors target exact names; list-size/JSON errors populate the top message. Do not silently truncate excessive input and report success.
+Only one-dimensional scalars are supported, not nested FieldList/FormField. A number or date item left empty is stored as `null`; add `InputRequired()` to the item field to refuse it. Item errors target exact names; list-size/JSON errors populate the top message. Do not silently truncate excessive input and report success.
 
 ### Custom fields
 
