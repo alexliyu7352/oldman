@@ -34,7 +34,7 @@ class ProcessTimeoutError(Exception):
 
 
 class ProcessInterruptedError(Exception):
-    """The child ended before its function returned: a signal, an exit of its own, or the shutdown of the manager.
+    """The child ended before its function returned: a signal, a nonzero exit, or the shutdown of the manager.
 
     函数有没有做完、做到哪里都不知道，所以不能当成它回传了 ``None``。
     """
@@ -269,15 +269,13 @@ class AsyncProcessManager:
             raise
         finally:
             try:
-                # 即使任务已经结束也必须 await，否则超时异常会被静默丢弃。用 wait 而不是直接 await：
-                # shutdown() 会取消监控任务，那个取消不能变成调用方自己被取消。
-                await asyncio.wait({monitor_task})
-                if not monitor_task.cancelled():
-                    monitor_task.result()
-            except ProcessTimeoutError:
-                raise
-            except Exception as e:
-                logger.error(f"Monitoring task error: {e}")
+                # 即使任务已经结束也必须 await，否则超时异常会被静默丢弃。不直接 await：
+                # shutdown() 会取消监控任务，那个取消不能变成调用方自己被取消；调用方被取消时仍要传给监控任务。
+                (failure,) = await asyncio.gather(monitor_task, return_exceptions=True)
+                if isinstance(failure, ProcessTimeoutError):
+                    raise failure
+                if isinstance(failure, Exception):
+                    logger.error(f"Monitoring task error: {failure}")
             finally:
                 self.active_processes.discard((process, monitor_task))
 
@@ -376,8 +374,8 @@ class AsyncProcessManager:
     async def run_with_timeout(self, target, args=(), _timeout: int = 30) -> dict | None:
         """Run one import-safe, pickleable callable and enforce its timeout.
 
-        ``ProcessInterruptedError``: the child ended before the callable returned, or never started because
-        the manager is shutting down. 函数自己抛出的异常不跨进程重抛：打印堆栈，回传 ``None``。
+        ``ProcessInterruptedError``: a signal or a nonzero exit ended the child before the callable returned,
+        or the manager is shutting down. 函数自己抛出的异常不跨进程重抛：打印堆栈，回传 ``None``。
         """
         if self.shutting_down.is_set():
             raise ProcessInterruptedError("The process manager is shutting down")
@@ -478,6 +476,11 @@ class AsyncProcessManager:
         except ProcessTimeoutError:
             # 超时已经在 monitor 中处理过 kill 了，这里只需要记录
             logger.error(f"Process timed out after {_timeout} seconds")
+            raise
+
+        except ProcessInterruptedError as e:
+            # 关闭管理器本来就会打断进行中的工作，不算错误。
+            logger.log(logging.INFO if self.shutting_down.is_set() else logging.ERROR, str(e))
             raise
 
         except Exception as e:

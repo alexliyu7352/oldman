@@ -1,13 +1,17 @@
 """Check actual spawned children and result-reader shutdown, not mocked handles."""
 
 import asyncio
+import gc
 import os
 import signal
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest.mock import Mock, patch
 
+from oldman.logging import logger
 from oldman.processes import AsyncProcessManager, ProcessInterruptedError, ProcessTimeoutError
 
 
@@ -91,9 +95,38 @@ class ProcessCancellationTests(unittest.IsolatedAsyncioTestCase):
             # shutdown() cancels the task that watches the process; done here first, whichever of the two is quicker.
             ((_process, monitor),) = manager.active_processes
             monitor.cancel()
-            await manager.shutdown()
-            for task in (running, waiting):
+            # Work that a shutdown interrupts is no fault: nothing of it is written as an error.
+            with self.assertNoLogs(logger, "ERROR"):
+                await manager.shutdown()
+                for task in (running, waiting):
+                    with self.assertRaises(ProcessInterruptedError):
+                        await task
                 with self.assertRaises(ProcessInterruptedError):
-                    await task
-            with self.assertRaises(ProcessInterruptedError):
-                await manager.run_with_timeout(none_target)
+                    await manager.run_with_timeout(none_target)
+
+    async def test_a_caller_cancelled_while_a_timeout_is_cleaned_up_leaves_no_unread_error(self) -> None:
+        manager = AsyncProcessManager(workers=1)
+        unread: list[str] = []
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, context: unread.append(context["message"]))
+        cleaning = asyncio.Event()
+
+        async def times_out(_process: Any, _timeout: int) -> None:
+            cleaning.set()
+            await asyncio.sleep(0.2)
+            raise ProcessTimeoutError("late")
+
+        async def call() -> None:
+            async with manager._process_lifecycle(Mock(pid=1), 1):
+                pass
+
+        with patch.object(manager, "_monitor_process", times_out):
+            caller = asyncio.create_task(call())
+            await cleaning.wait()
+            await asyncio.sleep(0)
+            caller.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await caller
+            await asyncio.sleep(0.4)
+        gc.collect()
+        self.assertEqual([], unread)
+        self.assertEqual(set(), manager.active_processes)

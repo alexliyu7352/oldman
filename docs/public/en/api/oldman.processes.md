@@ -104,7 +104,7 @@ class · defined in `oldman.processes.executor`
 class ProcessInterruptedError(Exception)
 ```
 
-The child ended before its function returned: a signal, an exit of its own, or the shutdown of the manager.
+The child ended before its function returned: a signal, a nonzero exit, or the shutdown of the manager.
 
 ## `ProcessTimeoutError`
 
