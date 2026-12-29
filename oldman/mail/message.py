@@ -144,7 +144,7 @@ class EmailMessage:
             return default if given is None else given[1]
 
         mime["Subject"] = header("Subject", self.subject)
-        mime["From"] = header("From", self.from_email)
+        mime["From"] = str(header("From", self.from_email))  # a lazy translation has to be text to be parsed
         recipients = header("To", ", ".join(self.to))
         if recipients:
             mime["To"] = recipients

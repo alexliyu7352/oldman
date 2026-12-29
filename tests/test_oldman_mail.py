@@ -7,6 +7,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 from babel.support import Translations
@@ -16,6 +17,7 @@ from pydantic import ValidationError
 import oldman.conf as conf
 from oldman import mail
 from oldman.conf.schemas import MailConfig, SMTPMailConfig
+from oldman.i18n import gettext_lazy
 from oldman.mail import (
     Attachment,
     EmailMessage,
@@ -88,6 +90,9 @@ class MailMessageTest(unittest.TestCase):
                 message.as_bytes()  # the console and file backends write it as ASCII
         shown = EmailMessage("s", "b", "real@example.com", ["to@example.com"], headers={"From": "shown@shop.example"}).message()
         self.assertTrue(shown["Message-ID"].endswith("@shop.example>"))
+        lazy = cast(str, gettext_lazy("Shop <no-reply@shop.example>"))
+        for message in (EmailMessage("s", "b", lazy, ["a@b.example"]), EmailMessage("s", "b", None, ["a@b.example"], headers={"From": lazy})):
+            self.assertTrue(message.message()["Message-ID"].endswith("@shop.example>"))
 
     def test_recipient_arguments_must_be_sequences(self) -> None:
         with self.assertRaisesRegex(TypeError, '"to" argument must be a list or tuple'):
