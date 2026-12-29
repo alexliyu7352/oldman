@@ -19,7 +19,7 @@ from oldman_server.views import HTTPMethodView as ServerMethodView
 
 import oldman.conf as conf
 from oldman.conf.schemas import AuthConfig, DefaultSettings
-from oldman.web.auth import authenticated_by, decorators
+from oldman.web.auth import api_login_required, authenticated_by, decorators, login_required, staff_required, superuser_required
 from oldman.web.authentication import (
     APIKeyAuthentication,
     Authentication,
@@ -159,9 +159,31 @@ def auth_settings(keys: dict[str, Any]) -> DefaultSettings:
     return settings
 
 
-async def _who(request: Any) -> Any:
+async def _who(request: Any, **given: Any) -> Any:
     auth, user = request.ctx.auth, request.ctx.user
-    return json({"method": auth.method, "caller": auth.caller, "user": user.id, "written": sorted(vars(request.ctx))})
+    return json({"method": auth.method, "caller": auth.caller, "user": user.id, "written": sorted(vars(request.ctx)), "given": given})
+
+
+def token_requests() -> dict[str, dict[str, Any]]:
+    """What a client with an access token sends, in an order that has the server remember it on the way."""
+    staff = {"authorization": f"Bearer {issue_access_token(a_user()).token}"}
+    member = {"authorization": f"Bearer {issue_access_token(a_user(id=8, is_staff=False)).token}"}
+    return {
+        "a token": {"headers": staff},
+        "a token once more": {"headers": staff},
+        "a token the server may know by now": {"headers": staff},
+        "the token of a member": {"headers": member},
+        "the token of a member once more": {"headers": member},
+        "the token of a member the server may know by now": {"headers": member},
+        "that token and a key": {"headers": staff | {"x-api-key": MONITOR}},
+        "that token and a stored session": {"headers": staff | {"cookie": "sid=alice"}},
+        "that token and the project's own method": {"headers": staff | {"x-test-user": "1"}},
+        "that token twice": {"headers": [*staff.items(), *staff.items()]},
+        "that token, a user a middleware wrote": {"headers": staff | {"x-written": "user"}},
+        "that token, nobody, says a middleware": {"headers": staff | {"x-written": "auth"}},
+        "that token with another scheme": {"headers": {"authorization": staff["authorization"].replace("Bearer", "Token")}},
+        "that token cut short": {"headers": {"authorization": staff["authorization"][:-1]}},
+    }
 
 
 def around(handler: Any) -> Any:
@@ -222,6 +244,10 @@ class KnownCredentialsBase(unittest.TestCase):
             async def get(self, request: Any, name: str) -> Any:
                 return await _who(request)
 
+            @login_required(response_mode="json")
+            async def post(self, request: Any, name: str) -> Any:
+                return await _who(request, name=name)
+
         class PlainView(ServerMethodView):
             @authenticated_by("api_key")
             async def get(self, request: Any, name: str) -> Any:
@@ -233,6 +259,11 @@ class KnownCredentialsBase(unittest.TestCase):
             "basic": authenticated_by("http_basic")(_who),
             "session": authenticated_by("session", "api_key", response_mode="json")(_who),
             "token": authenticated_by("jwt")(_who),
+            "signed-in": login_required(_who),
+            "program": api_login_required(_who),
+            "staff": staff_required(response_mode="json")(_who),
+            "superuser": superuser_required(response_mode="json")(_who),
+            "keyword": api_login_required(user_keyword="user_id")(_who),
         }
         for name, view in views.items():
             app.add_route(view, f"/{name}", name=name)
@@ -240,51 +271,70 @@ class KnownCredentialsBase(unittest.TestCase):
         app.add_route(PlainView.as_view(), "/plain/<name>")
         return app
 
-
-class KnownCredentialsTest(KnownCredentialsBase):
-    PATHS = ("/key", "/worker", "/basic", "/session", "/token", "/view/a", "/plain/a")
-
-    def answers(self, app: OldmanServer) -> dict[tuple[str, str], Any]:
+    def answers(self, app: OldmanServer, asked: list[tuple[str, str]], requests: dict[str, dict[str, Any]]) -> dict[tuple[str, str], Any]:
         """Everything a client sees of every request to every endpoint."""
         found: dict[tuple[str, str], Any] = {}
-        bearer = {"authorization": f"Bearer {issue_access_token(a_user()).token}"}
-        requests = REQUESTS | {
-            "a token": {"headers": bearer},
-            "a token once more": {"headers": bearer},
-            "a token the server may know by now": {"headers": bearer},
-            "that token and a key": {"headers": bearer | {"x-api-key": MONITOR}},
-            "that token and a stored session": {"headers": bearer | {"cookie": "sid=alice"}},
-            "that token and the project's own method": {"headers": bearer | {"x-test-user": "1"}},
-            "that token twice": {"headers": [*bearer.items(), *bearer.items()]},
-            "that token, a user a middleware wrote": {"headers": bearer | {"x-written": "user"}},
-            "that token, nobody, says a middleware": {"headers": bearer | {"x-written": "auth"}},
-            "that token with another scheme": {"headers": {"authorization": bearer["authorization"].replace("Bearer", "Token")}},
-            "that token cut short": {"headers": {"authorization": bearer["authorization"][:-1]}},
-        }
         with ReusableClient(app, port=None, loop=self.loop) as client:
-            for path in self.PATHS:
+            for method, path in asked:
                 for name, request in requests.items():
-                    _, response = client.get(path, gather_request=False, **request)
+                    _, response = getattr(client, method)(path, gather_request=False, follow_redirects=False, **request)
                     headers = {key: value for key, value in response.headers.items() if key != "date"}
                     found[path, name] = (response.status, response.text, headers)
         return found
 
-    def test_every_answer_is_the_one_the_full_check_gives(self) -> None:
-        for name, (methods, keys, session_enabled, answers_alone) in LISTS.items():
-            with self.subTest(methods=name), patch.dict(conf.__dict__, {"settings": auth_settings(keys)}):
-                with patch.object(decorators, "credential_guard", lambda handler, check, **_: check):
-                    expected = self.answers(self.app(methods(), session_enabled=session_enabled))
-                in_full = len(self.checked)
-                self.checked.clear()
-                answers = self.answers(self.app(methods(), session_enabled=session_enabled))
-                spared = in_full - len(self.checked)
-                self.checked.clear()
+    def compare(self, name: str, asked: list[tuple[str, str]], requests: Callable[[], dict[str, dict[str, Any]]]) -> set[int]:
+        """Every answer has to be the one the check gives when it sees every request; the statuses there were."""
+        methods, keys, session_enabled, answers_alone = LISTS[name]
+        with self.subTest(methods=name), patch.dict(conf.__dict__, {"settings": auth_settings(keys)}):
+            sent = requests()
+            with patch.object(decorators, "credential_guard", lambda handler, check, **_: check):
+                expected = self.answers(self.app(methods(), session_enabled=session_enabled), asked, sent)
+            in_full = len(self.checked)
+            self.checked.clear()
+            answers = self.answers(self.app(methods(), session_enabled=session_enabled), asked, sent)
+            spared = in_full - len(self.checked)
+            self.checked.clear()
 
-                self.assertEqual({}, {request: (answer, expected[request]) for request, answer in answers.items() if answer != expected[request]})
-                self.assertLess(1, len({status for status, _, _ in answers.values()}))
-                self.assertNotIn(500, {status for status, _, _ in answers.values()})
-                self.assertEqual(len(answers), in_full)
-                self.assertEqual(NATIVE and answers_alone, spared > 0)
+            self.assertEqual({}, {request: (answer, expected[request]) for request, answer in answers.items() if answer != expected[request]})
+            statuses = {status for status, _, _ in answers.values()}
+            self.assertLess(1, len(statuses))
+            self.assertNotIn(500, statuses)
+            self.assertEqual(len(answers), in_full)
+            self.assertEqual(NATIVE and answers_alone, spared > 0)
+            return statuses
+        return set()
+
+
+class KnownCredentialsTest(KnownCredentialsBase):
+    def test_every_answer_is_the_one_the_full_check_gives(self) -> None:
+        asked = [("get", path) for path in ("/key", "/worker", "/basic", "/session", "/token", "/view/a", "/plain/a")]
+        for name in LISTS:
+            tokens = "tokens" in name
+            self.compare(name, asked, lambda tokens=tokens: REQUESTS | (token_requests() if tokens else {}))
+
+    def test_so_it_is_where_a_user_has_to_be_signed_in(self) -> None:
+        asked = [("get", path) for path in ("/signed-in", "/program", "/staff", "/superuser", "/keyword")] + [("post", "/view/a")]
+        few = (
+            "nothing",
+            "the first key",
+            "a wrong key",
+            "Basic",
+            "a stored session",
+            "a stored session a middleware read",
+            "a user a middleware wrote and a key",
+        )
+        for name in ("keys", "sessions, then keys", "tokens", "sessions, then tokens", "the project's own method, then tokens"):
+            statuses = self.compare(
+                name,
+                asked,
+                lambda: {
+                    **{request: REQUESTS[request] for request in few},
+                    "a browser": {"headers": {"accept": "text/html"}},
+                    "a browser in another place": {"headers": {"accept": "text/html"}, "params": {"page": "2"}},
+                    **token_requests(),
+                },
+            )
+            self.assertLessEqual({302, 401} | ({200, 403} if "tokens" in name or "sessions" in name else set()), statuses)
 
     @unittest.skipUnless(NATIVE, "the server compares nothing itself here")
     def test_a_right_key_and_no_key_need_no_check(self) -> None:
@@ -327,6 +377,13 @@ class KnownCredentialsTest(KnownCredentialsBase):
                 _, response = client.get("/key", gather_request=False, headers={"x-api-key": MONITOR})
         self.assertEqual(401, response.status)
 
+    def test_a_view_that_is_given_the_user_is_left_as_it_was(self) -> None:
+        with patch.object(decorators, "credential_guard") as guard:
+            login_required(user_keyword="user_id")(_who)
+            guard.assert_not_called()
+            login_required(_who)
+            guard.assert_called_once()
+
     def test_a_view_for_sessions_alone_is_left_as_it_was(self) -> None:
         """There is no header the server could compare."""
         with patch.object(decorators, "credential_guard") as guard:
@@ -367,13 +424,13 @@ class RememberedByTheServerTest(KnownCredentialsBase):
         self.redis = MemoryRedis()
         self.enterContext(patch("oldman.web.security.store.security_redis_connection", AsyncMock(return_value=self.redis)))
 
-    def serve(self, methods: Any = None) -> Callable[[str], tuple[int, bool]]:
+    def serve(self, methods: Any = None) -> Callable[..., tuple[int, bool]]:
         """A service that takes tokens; ask it with one, to learn the status and whether the check ran."""
         client = self.enterContext(ReusableClient(self.app((JWTAuthentication(),) if methods is None else methods), port=None, loop=self.loop))
 
-        def ask(token: str) -> tuple[int, bool]:
+        def ask(token: str, path: str = "/token") -> tuple[int, bool]:
             self.checked.clear()
-            _, response = client.get("/token", gather_request=False, headers={"authorization": f"Bearer {token}"})
+            _, response = client.get(path, gather_request=False, headers={"authorization": f"Bearer {token}"})
             return response.status, bool(self.checked)
 
         return ask
@@ -381,6 +438,9 @@ class RememberedByTheServerTest(KnownCredentialsBase):
     def test_a_token_that_comes_again_needs_no_check(self) -> None:
         ask, token = self.serve(), issue_access_token(a_user()).token
         self.assertEqual([(200, True), (200, True), (200, False), (200, False)], [ask(token) for _ in range(4)])
+        for path, answer in {"/signed-in": (200, False), "/program": (200, False), "/staff": (200, False), "/superuser": (403, True)}.items():
+            with self.subTest(path=path):
+                self.assertEqual(answer, ask(token, path))
         self.assertEqual(1, len(self.redis.reads))
         self.assertEqual((401, True), ask(token[:-1]))
 

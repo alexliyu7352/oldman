@@ -100,6 +100,19 @@ async def _to_await(response: Any) -> Any:
     return response
 
 
+def _server_first(
+    handler: Callable[..., Any],
+    check: Callable[..., Any],
+    refuse: Refusal,
+    admits: Callable[[Mapping[str, Any]], bool],
+) -> Callable[..., Any]:
+    """Have the server compare the credential before ``check``: a fixed value, or a token found good before.
+
+    它判断不了的请求照旧走 ``check``。``admits`` 看的是认出来之后要写到 ``request.ctx`` 上的 ``user`` 与 ``auth``，答案要和 ``refuse`` 一致。
+    """
+    return credential_guard(handler, check, admits=admits, refuse=lambda request: _to_await(refuse(request, None)))
+
+
 def _user_required(
     login_url: str | None,
     response_mode: ResponseMode,
@@ -124,7 +137,16 @@ def _user_required(
             return None
         return permission_denied_response(request, resolve_response_mode(request, response_mode), message=message)
 
-    return lambda handler: _guard(handler, refuse, user_keyword=user_keyword)
+    def admits(written: Mapping[str, Any]) -> bool:
+        user = written["user"]
+        return user.is_authenticated and (lacks is None or lacks(None, user) is None)
+
+    def decorate(handler: Callable[..., Any]) -> Callable[..., Any]:
+        check = _guard(handler, refuse, user_keyword=user_keyword)
+        # The server calls the view as it was called, and does not know the keyword.
+        return check if user_keyword is not None else _server_first(handler, check, refuse, admits)
+
+    return decorate
 
 
 def _login_required(
@@ -220,14 +242,11 @@ def _authenticated_by(
         return auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers)
 
     def decorate(handler: Callable[..., Any]) -> Callable[..., Any]:
-        """Put the check in front; a credential the server knows, a fixed value or a token checked before, it compares first.
-
-        server 判断不了的请求照旧走 ``check``。只收会话的接口没有标头可比，多问一次只是多花时间。
-        """
+        """Put the check in front, and the server before it; a view for sessions alone has no header it could compare."""
         check = _guard(handler, refuse)
         if {API_KEY_METHOD, HTTP_BASIC_METHOD, JWT_METHOD}.isdisjoint(methods):
             return check
-        return credential_guard(handler, check, admits=admits, refuse=lambda request: _to_await(refuse(request, None)))
+        return _server_first(handler, check, refuse, admits)
 
     return decorate
 
