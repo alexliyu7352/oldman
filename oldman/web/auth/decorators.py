@@ -22,6 +22,7 @@ from oldman.web.authentication import (
     ANONYMOUS_USER,
     API_KEY_METHOD,
     HTTP_BASIC_METHOD,
+    JWT_METHOD,
     AnonymousUser,
     Authentication,
     RequestUser,
@@ -219,12 +220,12 @@ def _authenticated_by(
         return auth.method in methods and (allowed_callers is None or auth.caller is None or auth.caller in allowed_callers)
 
     def decorate(handler: Callable[..., Any]) -> Callable[..., Any]:
-        """Put the check in front; where a credential is a fixed value, the server compares it first.
+        """Put the check in front; a credential the server knows, a fixed value or a token checked before, it compares first.
 
-        server 判断不了的请求照旧走 ``check``。只收 token 或会话的接口没有固定的值可比，多问一次只是多花时间。
+        server 判断不了的请求照旧走 ``check``。只收会话的接口没有标头可比，多问一次只是多花时间。
         """
         check = _guard(handler, refuse)
-        if {API_KEY_METHOD, HTTP_BASIC_METHOD}.isdisjoint(methods):
+        if {API_KEY_METHOD, HTTP_BASIC_METHOD, JWT_METHOD}.isdisjoint(methods):
             return check
         return credential_guard(handler, check, admits=admits, refuse=lambda request: _to_await(refuse(request, None)))
 

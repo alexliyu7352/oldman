@@ -88,21 +88,27 @@ def _known_credentials(methods: Sequence[Authenticator]) -> KnownCredentials | N
     """The fixed credentials these methods accept, for the server to compare without Python; None when there are none.
 
     说不出看哪里的方式：排在它后面的不能抢在它前面回答，没有标头的请求它也可能认得。
-    只有会话或 JWT 时没有固定的值可比，每个带凭据的请求都会白问一次，所以不给。
+    令牌一开始都不认得，由 JWT 核对过之后告诉 server。只有会话时没有标头可比，所以不给。
     """
     headers: dict[str, dict[str, dict[str, Any]]] = {}
+    tokens: list[JWTAuthentication] = []
     complete = True
     for method in methods:
         known = _known_by_header(method)
         if known is None:
             complete = False
             break
+        if isinstance(method, JWTAuthentication):
+            tokens.append(method)
         for header, callers in known.items():
             values = headers.setdefault(header, {})
             values.update({value: {"user": auth.user, "auth": auth} for value, auth in callers.items()})
-    if not any(headers.values()):
+    if not headers:
         return None
-    return KnownCredentials(headers, decided=SESSION_NAMES, complete=complete)
+    credentials = KnownCredentials(headers, decided=(*SESSION_NAMES, "user", "auth"), complete=complete)
+    for method in tokens:
+        method._remember_in(credentials)
+    return credentials
 
 
 def install_authentication(app: Any, authenticators: Sequence[Authenticator], *, session_enabled: bool) -> None:

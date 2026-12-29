@@ -1,10 +1,12 @@
-"""A fixed credential is compared by the server itself; every answer stays the one the full check gives."""
+"""A credential the server knows, a fixed one or a token checked before, needs no Python; every answer stays the one the full check gives."""
 
 from __future__ import annotations
 
 import asyncio
 import importlib.util
+import time
 import unittest
+from collections.abc import Callable
 from functools import wraps
 from types import SimpleNamespace
 from typing import Any
@@ -22,11 +24,15 @@ from oldman.web.authentication import (
     APIKeyAuthentication,
     Authentication,
     HTTPBasicAuthentication,
+    JWTAuthentication,
     install_authentication,
     issue_access_token,
     record_authentication,
     resolve_authenticators,
+    revoke_access_token,
+    revoke_user_tokens,
 )
+from oldman.web.authentication.jwt import _revocation_keys
 from oldman.web.http import HTTPMethodView
 from oldman.web.session import DefaultSessionInterface, Session
 from tests.test_oldman_web_authentication import HeaderAuthentication, signed_in_session, with_session
@@ -114,8 +120,17 @@ LISTS: dict[str, tuple[Any, dict[str, Any], bool, bool]] = {
     "Basic, then keys": (lambda: (HTTPBasicAuthentication(), APIKeyAuthentication()), KEYS, False, True),
     "sessions, then keys": (lambda: resolve_authenticators(("session", "api_key"), session_enabled=True), KEYS, True, True),
     "keys beside sessions": (lambda: (APIKeyAuthentication(),), KEYS, True, True),
-    "tokens": (lambda: resolve_authenticators(("jwt",), session_enabled=False), KEYS, False, False),
+    "tokens": (lambda: resolve_authenticators(("jwt",), session_enabled=False), KEYS, False, True),
     "tokens, then keys": (lambda: resolve_authenticators(("jwt", "api_key"), session_enabled=False), KEYS, False, True),
+    "sessions, then tokens": (lambda: resolve_authenticators(("session", "jwt"), session_enabled=True), KEYS, True, True),
+    "tokens, then the project's own method": (lambda: (JWTAuthentication(), HeaderAuthentication()), KEYS, False, True),
+    "the project's own method, then tokens": (lambda: (HeaderAuthentication(), JWTAuthentication()), KEYS, False, False),
+    "a key as Bearer, the project's own method, then tokens": (
+        lambda: (APIKeyAuthentication(), HeaderAuthentication(), JWTAuthentication()),
+        KEYS | {"worker": {"secret": WORKER, "authorization": True}},
+        False,
+        True,
+    ),
     "keys, then addresses": (lambda: resolve_authenticators(("api_key", "ip_allowlist"), session_enabled=False), KEYS, False, True),
     "a key as Bearer": (lambda: (APIKeyAuthentication(),), KEYS | {"worker": {"secret": WORKER, "authorization": True}}, False, True),
     "a key in the address": (
@@ -161,7 +176,9 @@ def around(handler: Any) -> Any:
     return wrapper
 
 
-class KnownCredentialsTest(unittest.TestCase):
+class KnownCredentialsBase(unittest.TestCase):
+    """A service with one endpoint for each kind of guard, and which requests its checks saw."""
+
     def setUp(self) -> None:
         self.number = 0
         self.loop = asyncio.new_event_loop()
@@ -215,6 +232,7 @@ class KnownCredentialsTest(unittest.TestCase):
             "worker": around(authenticated_by("api_key", callers={"worker"})(_who)),
             "basic": authenticated_by("http_basic")(_who),
             "session": authenticated_by("session", "api_key", response_mode="json")(_who),
+            "token": authenticated_by("jwt")(_who),
         }
         for name, view in views.items():
             app.add_route(view, f"/{name}", name=name)
@@ -222,13 +240,27 @@ class KnownCredentialsTest(unittest.TestCase):
         app.add_route(PlainView.as_view(), "/plain/<name>")
         return app
 
-    PATHS = ("/key", "/worker", "/basic", "/session", "/view/a", "/plain/a")
+
+class KnownCredentialsTest(KnownCredentialsBase):
+    PATHS = ("/key", "/worker", "/basic", "/session", "/token", "/view/a", "/plain/a")
 
     def answers(self, app: OldmanServer) -> dict[tuple[str, str], Any]:
         """Everything a client sees of every request to every endpoint."""
         found: dict[tuple[str, str], Any] = {}
         bearer = {"authorization": f"Bearer {issue_access_token(a_user()).token}"}
-        requests = REQUESTS | {"a token": {"headers": bearer}, "a token and a key": {"headers": bearer | {"x-api-key": MONITOR}}}
+        requests = REQUESTS | {
+            "a token": {"headers": bearer},
+            "a token once more": {"headers": bearer},
+            "a token the server may know by now": {"headers": bearer},
+            "that token and a key": {"headers": bearer | {"x-api-key": MONITOR}},
+            "that token and a stored session": {"headers": bearer | {"cookie": "sid=alice"}},
+            "that token and the project's own method": {"headers": bearer | {"x-test-user": "1"}},
+            "that token twice": {"headers": [*bearer.items(), *bearer.items()]},
+            "that token, a user a middleware wrote": {"headers": bearer | {"x-written": "user"}},
+            "that token, nobody, says a middleware": {"headers": bearer | {"x-written": "auth"}},
+            "that token with another scheme": {"headers": {"authorization": bearer["authorization"].replace("Bearer", "Token")}},
+            "that token cut short": {"headers": {"authorization": bearer["authorization"][:-1]}},
+        }
         with ReusableClient(app, port=None, loop=self.loop) as client:
             for path in self.PATHS:
                 for name, request in requests.items():
@@ -295,13 +327,12 @@ class KnownCredentialsTest(unittest.TestCase):
                 _, response = client.get("/key", gather_request=False, headers={"x-api-key": MONITOR})
         self.assertEqual(401, response.status)
 
-    def test_a_view_for_no_fixed_credential_is_left_as_it_was(self) -> None:
-        """The server would look at every request with a token in vain."""
+    def test_a_view_for_sessions_alone_is_left_as_it_was(self) -> None:
+        """There is no header the server could compare."""
         with patch.object(decorators, "credential_guard") as guard:
-            authenticated_by("jwt")(_who)
             authenticated_by("session")(_who)
             guard.assert_not_called()
-            authenticated_by("jwt", "http_basic")(_who)
+            authenticated_by("session", "jwt")(_who)
             guard.assert_called_once()
 
     def test_a_key_that_was_replaced_is_refused_at_once(self) -> None:
@@ -319,6 +350,90 @@ class KnownCredentialsTest(unittest.TestCase):
                 self.assertEqual([401, 200], statuses())
                 install_authentication(app, (HeaderAuthentication(),), session_enabled=False)
                 self.assertEqual([401, 401], statuses())
+
+
+@unittest.skipUnless(NATIVE, "the server remembers nothing here")
+class RememberedByTheServerTest(KnownCredentialsBase):
+    """What the server remembers about a token ends when the check would have found out."""
+
+    #: Long enough that nothing is asked again by itself while a test runs.
+    INTERVAL = 600.0
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.settings = auth_settings(KEYS)
+        self.settings.web.auth.jwt.revocation_check_interval = self.INTERVAL
+        self.enterContext(patch.dict(conf.__dict__, {"settings": self.settings}))
+        self.redis = MemoryRedis()
+        self.enterContext(patch("oldman.web.security.store.security_redis_connection", AsyncMock(return_value=self.redis)))
+
+    def serve(self, methods: Any = None) -> Callable[[str], tuple[int, bool]]:
+        """A service that takes tokens; ask it with one, to learn the status and whether the check ran."""
+        client = self.enterContext(ReusableClient(self.app((JWTAuthentication(),) if methods is None else methods), port=None, loop=self.loop))
+
+        def ask(token: str) -> tuple[int, bool]:
+            self.checked.clear()
+            _, response = client.get("/token", gather_request=False, headers={"authorization": f"Bearer {token}"})
+            return response.status, bool(self.checked)
+
+        return ask
+
+    def test_a_token_that_comes_again_needs_no_check(self) -> None:
+        ask, token = self.serve(), issue_access_token(a_user()).token
+        self.assertEqual([(200, True), (200, True), (200, False), (200, False)], [ask(token) for _ in range(4)])
+        self.assertEqual(1, len(self.redis.reads))
+        self.assertEqual((401, True), ask(token[:-1]))
+
+    def test_a_revocation_made_here_counts_at_once(self) -> None:
+        issued, other = issue_access_token(a_user()), issue_access_token(a_user(id=8))
+        ask = self.serve()
+        # Another application of this process, set up later: the server has to forget what it remembers for each.
+        install_authentication(self.app(()), (JWTAuthentication(),), session_enabled=False)
+        for revoke in (lambda: revoke_access_token(issued.claims), lambda: revoke_user_tokens(7)):
+            for token in (issued.token, other.token):
+                self.assertEqual((200, False), [ask(token) for _ in range(3)][-1])
+            self.loop.run_until_complete(revoke())
+            self.assertEqual([(401, True), (200, True)], [ask(issued.token), ask(other.token)])
+            self.redis.values.clear()
+            self.loop.run_until_complete(revoke_user_tokens(9))  # so that this token is asked about again, and is good again
+
+    def test_a_revocation_made_elsewhere_counts_after_the_interval(self) -> None:
+        self.settings.web.auth.jwt.revocation_check_interval = 0.3
+        ask, issued = self.serve(), issue_access_token(a_user())
+        end = time.monotonic() + 30
+        while ask(issued.token) != (200, False):  # on a busy machine two requests may take longer than the interval
+            self.assertLess(time.monotonic(), end)
+        self.redis.values[_revocation_keys(issued.claims)[1]] = "1"
+        time.sleep(0.3)
+        self.assertEqual((401, True), ask(issued.token))
+
+    def test_a_token_expires_on_time(self) -> None:
+        now = time.time()
+        with patch("oldman.web.authentication.jwt.time.time", return_value=now - 897):
+            token = issue_access_token(a_user()).token  # it has three seconds left at most
+        ask = self.serve()
+        self.assertEqual((200, False), [ask(token) for _ in range(3)][-1])
+        time.sleep(max(0.0, now + 3.05 - time.time()))
+        self.assertEqual((401, True), ask(token))
+
+    def test_nothing_is_remembered_when_redis_is_to_be_asked_every_time(self) -> None:
+        self.settings.web.auth.jwt.revocation_check_interval = 0
+        ask, token = self.serve(), issue_access_token(a_user()).token
+        self.assertEqual([(200, True)] * 4, [ask(token) for _ in range(4)])
+        self.assertEqual(4, len(self.redis.reads))
+
+    def test_a_projects_own_reading_of_tokens_is_asked_every_time(self) -> None:
+        class OurTokens(JWTAuthentication):
+            refused = False
+
+            def authenticate(self, request: Any) -> Any:
+                return None if self.refused else super().authenticate(request)
+
+        method = OurTokens()
+        ask, token = self.serve((method,)), issue_access_token(a_user()).token
+        self.assertEqual([(200, True)] * 4, [ask(token) for _ in range(4)])
+        method.refused = True
+        self.assertEqual((401, True), ask(token))
 
 
 if __name__ == "__main__":

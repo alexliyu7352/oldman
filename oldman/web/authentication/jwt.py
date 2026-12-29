@@ -13,7 +13,9 @@ from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
+from weakref import WeakSet
 
+from oldman_server.credentials import KnownCredentials
 from oldman_server.exceptions import ServiceUnavailable
 from redis.exceptions import RedisError
 
@@ -30,6 +32,7 @@ JWT_METHOD = "jwt"
 _ALGORITHM = "HS256"
 _FLAG_CLAIMS = ("is_staff", "is_superuser")
 _TEXT_CLAIMS = ("jti", "username", "display_name")
+_TOKEN_HEADER = "Authorization"
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,12 +169,17 @@ async def revoke_access_token(claims: Mapping[str, Any]) -> None:
 
 #: When this process last revoked something; a check that began before it does not count any more.
 _last_revocation = float("-inf")
+#: The methods that have the server remember tokens.
+_remembering: WeakSet[JWTAuthentication] = WeakSet()
 
 
 def _forget_checks() -> None:
     """Make every token of this worker ask Redis again, once a revocation has been written."""
     global _last_revocation
     _last_revocation = time.monotonic()
+    for method in _remembering:
+        if method._server_knows is not None:
+            method._server_knows.forget()
 
 
 def _revocation_keys(claims: Mapping[str, Any]) -> tuple[str, str]:
@@ -215,7 +223,7 @@ def user_from_access_token(claims: Mapping[str, Any]) -> RequestUser:
 class _KnownToken:
     """A token this worker has verified: its signature and claims cannot change, its expiry and revocation can."""
 
-    __slots__ = ("authentication", "checked_at", "expires_at", "revocation_keys")
+    __slots__ = ("authentication", "checked_at", "expires_at", "remembered_at", "revocation_keys")
 
     def __init__(self, method: str, claims: Mapping[str, Any]) -> None:
         self.authentication = Authentication(method=method, user=user_from_access_token(claims), ambient=False, claims=claims)
@@ -223,6 +231,8 @@ class _KnownToken:
         self.revocation_keys = _revocation_keys(claims)
         #: When the last check that found it not revoked began.
         self.checked_at = float("-inf")
+        #: The check by which the server remembers it.
+        self.remembered_at = float("-inf")
 
 
 class _NotAccepted(Exception):
@@ -240,7 +250,8 @@ class JWTAuthentication:
 
     A token is verified once per worker, its expiry on every request. That it is not revoked is
     asked of Redis at most once per ``web.auth.jwt.revocation_check_interval``; the questions of
-    requests that arrive together go out in one read.
+    requests that arrive together go out in one read. A token that comes again within that time is
+    remembered by the server, which then answers for it without this method.
     """
 
     name = JWT_METHOD
@@ -257,6 +268,7 @@ class JWTAuthentication:
         self._known = lru_cache(maxsize=1024)(self._verify)
         self._check_interval = settings.revocation_check_interval
         self._reads = MergedReads(_revocation_store)
+        self._server_knows: KnownCredentials | None = None
 
     def _verify(self, authorization: str) -> _KnownToken:
         """Read one ``Authorization`` header in full; what this accepts is remembered."""
@@ -277,12 +289,32 @@ class JWTAuthentication:
         if time.time() > known.expires_at:
             return None
         if known.checked_at > _last_revocation and time.monotonic() - known.checked_at < self._check_interval:
+            if known.remembered_at != known.checked_at and self._server_knows is not None:
+                self._remember(self._server_knows, authorization, known)
             return known.authentication
         return self._unless_revoked(known)
 
     def _known_by_header(self) -> dict[str, dict[str, Authentication]] | None:
         """The header the token comes in; no value is known before its signature has been checked."""
-        return {"Authorization": {}}
+        return {_TOKEN_HEADER: {}}
+
+    def _remember_in(self, server_knows: KnownCredentials) -> None:
+        """From now on, tell the server which tokens were found good.
+
+        记住之后，带着这个令牌的请求不再问排在前面的方式，所以它们看哪里都要说得出来（见 ``_known_credentials``）。
+        """
+        self._server_knows = server_knows
+        _remembering.add(self)
+
+    def _remember(self, server_knows: KnownCredentials, authorization: str, known: _KnownToken) -> None:
+        """Let the server answer until Redis has to be asked again or the token expires.
+
+        由问过 Redis 之后的下一个请求来记，而不是问完就记：只来一次的令牌不值得。
+        """
+        known.remembered_at = known.checked_at
+        found = known.authentication
+        until = min(known.checked_at + self._check_interval, time.monotonic() + known.expires_at - time.time())
+        server_knows.remember(_TOKEN_HEADER, authorization, {"user": found.user, "auth": found}, until, began=known.checked_at)
 
     async def _unless_revoked(self, known: _KnownToken) -> Authentication | None:
         """Ask Redis. As in ``access_token_revoked``, a store that cannot answer is 503 and never "not revoked"."""
