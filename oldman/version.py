@@ -6,4 +6,4 @@
 
 __author__ = "alex"
 
-__VERSION__ = "0.14.0"
+__VERSION__ = "0.15.0"
