@@ -181,6 +181,8 @@ class OldmanApplicationLifecycleTest(unittest.TestCase):
         application = FailingSimpleApplication("simple-failing")
         with (
             patch.object(FailingSimpleApplication, "init"),
+            # uvloop leaves its handlers in place when the loop closes: the rest of the suite would ignore Ctrl+C.
+            patch.object(FailingSimpleApplication, "_setup_signal_handlers"),
             patch.object(FailingSimpleApplication, "_close_services", AsyncMock()),
             self.assertLogs("default", level="ERROR") as logs,
             self.assertRaises(ExceptionGroup),
