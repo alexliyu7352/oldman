@@ -236,6 +236,8 @@ commit_parsers = [
     { sha = "c5f0a6e8e1e476ee2f81b54fbb1641ca64fdb1af", skip = true },
     { sha = "41211c999c35f9fe2dc5ee19e3ab551f5db5dcc6", skip = true },
     { sha = "9ea4f67ffc0b760e6c3ab1403f5304c9c8cf197d", skip = true },
+    # 0.14.0: a fault of 0f7e9d5c, never released.
+    { sha = "621c67848b3956cfa61dc95a1459a6b1c0422ea4", skip = true },
     { message = "^perf\\(forms\\): a submitted form is parsed a second time only when an input was left empty", skip = true },
     { message = "^docs\\(forms\\): a form is parsed once more only when it has empty values", skip = true },
     { message = "^docs\\(en\\)", skip = true },
