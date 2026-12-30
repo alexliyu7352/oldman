@@ -1,4 +1,5 @@
 import axios, {
+  AxiosError,
   AxiosHeaders,
   isAxiosError,
   isCancel,
@@ -10,7 +11,7 @@ import axios, {
 } from "axios";
 import { getCsrfToken, isStateChangingMethod } from "./csrf";
 import { isSameOriginRequest } from "./urls";
-import { isCanceledError } from "../services/abort";
+import { abortable, isCanceledError } from "../services/abort";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
 type RequestSignal = NonNullable<AxiosRequestConfig["signal"]>;
@@ -55,6 +56,18 @@ export interface HttpClient {
   postJson<T>(url: string, data?: unknown, config?: HttpRequestConfig): Promise<T>;
   html(url: string, config?: HttpRequestConfig): Promise<string>;
   postForm<T>(url: string, form: HTMLFormElement, config?: HttpRequestConfig, submitter?: HTMLElement): Promise<HttpResult<T>>;
+}
+
+/** How long a request the browser dropped waits before it fails; a page being left is usually gone by then. */
+const LEAVING_PAGE_MS = 5000;
+
+/**
+ * Whether the browser dropped this request by itself, as Firefox does with all of them when a navigation starts.
+ *
+ * 超时是同一个代码，只能靠文字分开；我们自己取消的是 CanceledError，不会到这里。
+ */
+function droppedByBrowser(error: unknown): boolean {
+  return isAxiosError(error) && error.code === AxiosError.ECONNABORTED && error.message === "Request aborted";
 }
 
 /** 每个请求的合成信号解注册函数,按 axios config 对象索引。 */
@@ -107,7 +120,18 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       return response;
     },
     async (error: unknown) => {
-      disposeCombinedSignal((error as { config?: unknown } | undefined)?.config);
+      const config = (error as { config?: AxiosRequestConfig } | undefined)?.config;
+      try {
+        // Firefox drops requests before it knows whether the page goes away or a download starts.
+        // 真的离开时，页面和这个计时器一起消失，不会闪一下错误；点的是下载，页面还在，请求也不会自己重发，到时照常报错。
+        // 等的时候这个请求被取消（页面换掉、组件发了新的请求）就立刻以取消结束，所以信号要等完才解注册。
+        if (droppedByBrowser(error)) {
+          const signal = config?.signal && isAbortSignal(config.signal) ? config.signal : undefined;
+          await abortable(new Promise((resolve) => setTimeout(resolve, LEAVING_PAGE_MS)), signal);
+        }
+      } finally {
+        disposeCombinedSignal(config);
+      }
       if (isCancel(error)) return Promise.reject(error);
       const authRedirected = handleAuthRedirect(error, options.onAuthRedirect, options.authLoginPath);
       if (authRedirected) return Promise.reject(error);

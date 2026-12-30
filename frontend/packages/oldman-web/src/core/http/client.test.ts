@@ -7,6 +7,7 @@ import {
   type InternalAxiosRequestConfig
 } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { isCanceledError } from "../services/abort";
 import { createHttpClient, httpErrorMessage, normalizeHttpError } from "./client";
 
 function response(config: InternalAxiosRequestConfig, data: unknown): AxiosResponse {
@@ -521,6 +522,79 @@ describe("createHttpClient", () => {
     });
     await expect(canceledHttp.getJson("/slow")).rejects.toBe(canceled);
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  describe("a request that ends without an answer", () => {
+    /** The browser's request object, ended the way the test says; axios itself makes the error out of it. */
+    function endRequestsWith(event: "onabort" | "ontimeout" | "onerror"): void {
+      vi.stubGlobal("XMLHttpRequest", class {
+        [handler: string]: unknown;
+        open() {}
+        setRequestHeader() {}
+        abort() {}
+        send() {
+          queueMicrotask(() => (this[event] as (value: object) => void)({}));
+        }
+      });
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it("waits for the page to be left before it reports what the browser dropped", async () => {
+      vi.useFakeTimers();
+      endRequestsWith("onabort");
+      const onError = vi.fn();
+      const failed = vi.fn();
+      void createHttpClient({ onError }).getJson("/chart").catch(failed);
+
+      await vi.advanceTimersByTimeAsync(4900);
+      expect(failed).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+
+      // Still here: it was a download, and nobody sends the request again.
+      await vi.advanceTimersByTimeAsync(200);
+      expect(failed).toHaveBeenCalledOnce();
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ isCanceled: false, isNetworkError: true }));
+    });
+
+    it.each([
+      ["the page", 0],
+      ["the caller", 1]
+    ])("ends at once as cancelled when %s gives the request up while it waits", async (_who, index) => {
+      vi.useFakeTimers();
+      endRequestsWith("onabort");
+      const any = AbortSignal.any;
+      // @ts-expect-error -- a browser without AbortSignal.any: the signals are joined by listeners, needed until the wait ends
+      AbortSignal.any = undefined;
+      try {
+        const controllers = [new AbortController(), new AbortController()] as const;
+        const onError = vi.fn();
+        const failed = vi.fn();
+        const http = createHttpClient({ onError, signal: controllers[0].signal });
+        void http.getJson("/chart", { signal: controllers[1].signal }).catch(failed);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(failed).not.toHaveBeenCalled();
+        controllers[index]!.abort();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(failed).toHaveBeenCalledOnce();
+        expect(isCanceledError(failed.mock.calls[0]![0])).toBe(true);
+        expect(onError).not.toHaveBeenCalled();
+      } finally {
+        AbortSignal.any = any;
+      }
+    });
+
+    it.each(["ontimeout", "onerror"] as const)("reports %s at once", async (event) => {
+      vi.useFakeTimers();
+      endRequestsWith(event);
+      const failed = vi.fn();
+      void createHttpClient().getJson("/chart").catch(failed);
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(failed).toHaveBeenCalledOnce();
+    });
   });
 
   it("normalizes non-axios errors", () => {

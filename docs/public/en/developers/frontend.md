@@ -190,6 +190,8 @@ Server-side Forms can simply use `ReloadTableAction` without refreshing again in
 
 `page.http` is the shared Client bound to the Page signal. `getJson<T>()`, `postJson<T>()`, and `html()` return data; `postForm<T>()` returns status/data. Default HTTP timeout is 30 seconds. Requests add X-Requested-With, and writes read an available CSRF token. Custom fetch calls do not automatically gain these behaviors.
 
+Firefox drops every request still in flight when the page is left or a download starts. `page.http` waits 5 seconds before it reports such a request as failed: when the page is really left, it is usually gone by then and no error flashes up (one still shows when the next page takes longer than 5 seconds); when it was a download, the page is still there and the failure is handled as usual. The request is not sent again. A request cancelled during the wait ends as cancelled at once. Timeouts and network errors are reported at once.
+
 General `data-om-action` supports small declarative HTML requests, with remote success always returning actions JSON. URLs come from explicit data-om-url, href, form action, or similar sources. Targets follow the response protocol. Do not install both Form submission and data-om-action submission listeners on one Form.
 
 When a region should update itself every few seconds, such as the state of a background job, use `data-om-action="refresh"` with `data-om-refresh-interval` (milliseconds); no Page code is needed. It sends a GET request, and the response is actions JSON as usual:

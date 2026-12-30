@@ -279,7 +279,7 @@
       "locations": [
         {
           "path": "frontend/packages/oldman-web/src/core/http/client.ts",
-          "line": 215
+          "line": 239
         }
       ]
     },
@@ -339,11 +339,11 @@
         },
         {
           "path": "frontend/packages/oldman-web/src/core/http/client.ts",
-          "line": 210
+          "line": 234
         },
         {
           "path": "frontend/packages/oldman-web/src/core/http/client.ts",
-          "line": 215
+          "line": 239
         },
         {
           "path": "frontend/packages/oldman-web/src/dashboard/index.ts",

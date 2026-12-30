@@ -190,6 +190,8 @@ DashboardModal 提供主题选择器、焦点、动画与遮罩适配。`data-om
 
 `page.http` 是绑定页面 signal 的公共 Client。`getJson<T>()`、`postJson<T>()`、`html()` 返回数据；`postForm<T>()` 返回带 status/data 的结果。HTTP 默认超时 30 秒，自动附带 X-Requested-With，写请求读取可用 CSRF 令牌。自己使用 fetch 时不会自动获得这些行为。
 
+Firefox 在离开页面或开始下载时会切断所有还在进行的请求。`page.http` 遇到这种情况先等 5 秒再报告失败：真的离开时页面通常已经不在，不会闪一下错误（下一页超过 5 秒才回来时仍会看到）；点的是下载时页面还在，到时照常走失败处理，请求不会自动重发。等待期间这个请求被取消，就立刻以取消结束。超时和断网不等，立刻报告。
+
 通用 `data-om-action` 用于少量 HTML 声明式请求，远程成功响应固定为 actions JSON。URL 从 data-om-url、href 或表单 action 等明确来源取得，更新目标按响应协议处理。不要在同一个 Form 上叠加 Form 提交与 data-om-action 两套提交监听。
 
 区块要每隔几秒自己更新一次（例如后台任务的状态）时，用 `data-om-action="refresh"` 加 `data-om-refresh-interval`（毫秒），不必写 Page 代码。它发 GET 请求，响应同样是 actions JSON：
