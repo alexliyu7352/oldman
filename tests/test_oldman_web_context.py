@@ -97,6 +97,16 @@ class OnFirstReadTest(ApplicationTest):
         self.assertEqual([False, "default"], (await self.get("/other")).json)
         self.assertEqual(["/read"], asked)
 
+    async def test_a_value_that_is_not_kept_is_asked_for_at_every_reading(self) -> None:
+        answers = iter("abc")
+        on_first_read(self.app, "value", lambda request: next(answers), keep=False)
+
+        @self.app.get("/read")
+        async def read(request):
+            return json([request.ctx.value, request.ctx.value, sorted(vars(request.ctx))])
+
+        self.assertEqual(["a", "b", []], (await self.get("/read")).json)
+
     async def test_a_request_class_of_the_project_keeps_what_it_adds(self) -> None:
         class Shouting(ServerRequest):
             @property

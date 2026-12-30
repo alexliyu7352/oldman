@@ -33,10 +33,14 @@ class RequestContext(SimpleNamespace):
 
     def __getattr__(self, name: str) -> Any:
         request = self._request()
-        work_out = None if request is None else getattr(request.app.ctx, "request_values", {}).get(name)
-        if work_out is None:
+        registered = None if request is None else getattr(request.app.ctx, "request_values", {}).get(name)
+        if registered is None:
             raise AttributeError(f"nothing has put {name!r} on this request")
-        return work_out(request)
+        work_out, keep = registered
+        value = work_out(request)
+        if keep:
+            self.__dict__[name] = value
+        return value
 
 
 class Request(ServerRequest):
@@ -73,16 +77,11 @@ def on_first_read(app: OldmanServer, name: str, work_out: Callable[[Any], Any], 
     要在服务开始接请求之前登记（``init()``，或 ``before_server_start`` 监听器）：原生主机启动时读一次请求类，之后才第一次登记的值读不到。
     """
 
-    def work_out_and_keep(request: Any) -> Any:
-        value = work_out(request)
-        setattr(request.ctx, name, value)
-        return value
-
     _use_request_context(app)
     values = getattr(app.ctx, "request_values", None)
     if values is None:
         values = app.ctx.request_values = {}
-    values[name] = work_out_and_keep if keep else work_out
+    values[name] = (work_out, keep)
 
 
 __all__ = ["Request", "RequestContext", "on_first_read"]
