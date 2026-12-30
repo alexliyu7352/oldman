@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Page } from "../core/page/page";
+import { abortable } from "../core/services/abort";
 import { Modal } from "./modal";
 
 class ModalTestPage extends Page {}
@@ -253,7 +254,7 @@ describe("Modal", () => {
     await modal.start();
     await modal.loadParts("/users/anna/edit");
 
-    expect(modal.http.getJson).toHaveBeenCalledWith("/users/anna/edit");
+    expect(modal.http.getJson).toHaveBeenCalledWith("/users/anna/edit", undefined);
     expect(root.querySelector<HTMLElement>("[data-om-modal-title]")?.textContent).toBe("编辑用户");
     expect(root.querySelector<HTMLElement>("[data-om-modal-content]")?.innerHTML).toContain("name=\"name\"");
     expect(root.querySelector<HTMLElement>("[data-om-modal-footer]")?.innerHTML).toContain("保存");
@@ -308,7 +309,7 @@ describe("Modal", () => {
     document.querySelector<HTMLButtonElement>("#edit-user")!.click();
     await vi.waitFor(() => expect(root.hidden).toBe(false));
 
-    expect(modal.http.getJson).toHaveBeenCalledWith("/users/anna/edit");
+    expect(modal.http.getJson).toHaveBeenCalledWith("/users/anna/edit", { signal: expect.any(AbortSignal) });
     expect(root.querySelector<HTMLElement>("[data-om-modal-title]")?.textContent).toBe("编辑 Anna");
     expect(root.querySelector<HTMLElement>("[data-om-modal-content]")?.innerHTML).toContain("name=\"name\"");
     expect(root.querySelector<HTMLElement>("[data-om-modal-footer]")?.innerHTML).toContain("保存");
@@ -610,6 +611,98 @@ describe("Modal", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(alert).toHaveBeenCalledOnce();
       expect(root.hidden).toBe(true);
+    } finally {
+      await modal.stop();
+    }
+  });
+
+  it("a second click cancels the load of the first, whose late failure says nothing", async () => {
+    document.body.innerHTML = `
+      <button data-om-modal-target="#twice" data-om-modal-url="/parts">Open</button>
+      <section id="twice" hidden><p data-om-modal-status hidden></p><article data-om-modal-content></article></section>
+    `;
+    const root = document.querySelector<HTMLElement>("#twice")!;
+    const page = new ModalTestPage(document.body);
+    const alert = vi.fn().mockResolvedValue({});
+    page.feedback = { alert, toast: vi.fn(), close: vi.fn() };
+    const modal = new Modal(root, { page });
+    const failed = vi.fn();
+    root.addEventListener("om:modal:error", failed);
+    let failFirst: (reason: unknown) => void = () => {};
+    const getJson = vi
+      .fn()
+      .mockImplementationOnce((_url: string, config?: { signal?: AbortSignal }) =>
+        abortable(new Promise((_, reject) => { failFirst = reject; }), config?.signal))
+      .mockResolvedValueOnce({ body: "<p>Second</p>" });
+    Object.assign(modal.http, { getJson });
+    await modal.start();
+    try {
+      const button = document.querySelector<HTMLButtonElement>("button")!;
+      button.click();
+      button.click();
+      await vi.waitFor(() => expect(root.hidden).toBe(false));
+      failFirst(new Error("Request aborted"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(root.dataset.omStatus).toBe("success");
+      expect(root.querySelector("article")?.textContent).toBe("Second");
+      expect(failed).not.toHaveBeenCalled();
+      expect(alert).not.toHaveBeenCalled();
+    } finally {
+      await modal.stop();
+    }
+  });
+
+  it("a trigger without a URL takes over from a load that is still running", async () => {
+    document.body.innerHTML = `
+      <button id="remote" data-om-modal-target="#mixed" data-om-modal-url="/parts">Remote</button>
+      <button id="local" data-om-modal-target="#mixed">Local</button>
+      <section id="mixed" hidden><p data-om-modal-status hidden></p><article data-om-modal-content>Local</article></section>
+    `;
+    const root = document.querySelector<HTMLElement>("#mixed")!;
+    const modal = new Modal(root);
+    Object.assign(modal.http, {
+      getJson: vi.fn((_url: string, config?: { signal?: AbortSignal }) => abortable(new Promise(() => {}), config?.signal))
+    });
+    await modal.start();
+    try {
+      document.querySelector<HTMLButtonElement>("#remote")!.click();
+      expect(root.dataset.omStatus).toBe("loading");
+      document.querySelector<HTMLButtonElement>("#local")!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(root.hidden).toBe(false);
+      expect(root.dataset.omStatus).toBe("idle");
+      expect(root.querySelector<HTMLElement>("[data-om-modal-status]")?.hidden).toBe(true);
+      expect(root.querySelector("article")?.textContent).toBe("Local");
+    } finally {
+      await modal.stop();
+    }
+  });
+
+  it("does not open for a click that was replaced after its answer had arrived", async () => {
+    document.body.innerHTML = `
+      <button id="a" data-om-modal-target="#late" data-om-modal-url="/a">A</button>
+      <button id="b" data-om-modal-target="#late" data-om-modal-url="/b">B</button>
+      <section id="late" hidden><article data-om-modal-content></article></section>
+    `;
+    const root = document.querySelector<HTMLElement>("#late")!;
+    const modal = new Modal(root);
+    const opened: Array<string | undefined> = [];
+    root.addEventListener("om:modal:open", (event) => {
+      opened.push((event as CustomEvent<{ trigger?: HTMLElement }>).detail.trigger?.id);
+    });
+    Object.assign(modal.http, { getJson: vi.fn(async (url: string) => ({ body: url })) });
+    // The answer of A is being put in place when B is clicked.
+    root.addEventListener("om:modal:parts", () => document.querySelector<HTMLButtonElement>("#b")!.click(), { once: true });
+    await modal.start();
+    try {
+      document.querySelector<HTMLButtonElement>("#a")!.click();
+      await vi.waitFor(() => expect(root.hidden).toBe(false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(opened).toEqual(["b"]);
+      expect(root.querySelector("article")?.textContent).toBe("/b");
     } finally {
       await modal.stop();
     }

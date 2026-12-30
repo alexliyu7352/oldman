@@ -124,6 +124,8 @@ export class Modal extends Component {
   private backdropElement: HTMLElement | null = null;
   private closeTransitionCleanup: (() => void) | null = null;
   private closeTimerId: number | null = null;
+  /** The load a trigger started; the next click cancels it, so that its late failure cannot cover the newer content. */
+  private triggeredLoad: AbortController | null = null;
   /** 已经安排、还在等过渡的那次关闭收尾；卸载时要把它跑完，不是取消。 */
   private pendingCloseFinish: (() => void) | null = null;
   private previouslyFocusedElement: HTMLElement | null = null;
@@ -278,12 +280,13 @@ export class Modal extends Component {
 
   /**
    * 从远程 JSON 载入弹窗片段，适用于后端一次返回标题、表单和按钮区的场景。
+   * 经 `signal` 取消时以取消错误拒绝，不改状态，也不算一次失败。
    */
-  async loadParts(url: string): Promise<ModalParts> {
+  async loadParts(url: string, signal?: AbortSignal): Promise<ModalParts> {
     this.setStatus("loading", this.i18n.t("Loading..."));
 
     try {
-      const parts = await this.http.getJson<ModalParts>(url);
+      const parts = await this.http.getJson<ModalParts>(url, signal && { signal });
       const targets: Array<HTMLElement | null> = [];
       if ("title" in parts) targets.push(this.titleElement());
       if ("body" in parts || "html" in parts) targets.push(this.contentContainer());
@@ -295,6 +298,7 @@ export class Modal extends Component {
       this.emit<ModalPartsDetail>("om:modal:parts", { component: this, parts, url });
       return parts;
     } catch (error) {
+      if (signal?.aborted) throw error;
       const message = httpErrorMessage(error, this.i18n);
       this.setStatus("error", message);
       this.emit<ModalErrorDetail>("om:modal:error", { component: this, error, message, url });
@@ -412,9 +416,22 @@ export class Modal extends Component {
    * 通过声明式按钮打开弹窗，并按需先加载远程片段。
    */
   private async openFromTrigger(trigger: HTMLElement): Promise<void> {
+    if (this.triggeredLoad) {
+      this.triggeredLoad.abort();
+      this.triggeredLoad = null;
+      // The cancelled load leaves the status alone, and this trigger may have nothing to load.
+      this.setStatus("idle");
+    }
     const url = trigger.getAttribute("data-om-modal-url");
     if (url) {
-      await this.loadParts(url);
+      const load = new AbortController();
+      this.triggeredLoad = load;
+      try {
+        await this.loadParts(url, load.signal);
+      } finally {
+        if (this.triggeredLoad === load) this.triggeredLoad = null;
+      }
+      if (load.signal.aborted) return;
     }
     this.open(trigger);
   }
