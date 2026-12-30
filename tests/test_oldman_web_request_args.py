@@ -13,7 +13,7 @@ from oldman_server.compat import Header
 from oldman.web.components.selects import providers as select_providers
 from oldman.web.components.tables import views as table_views
 from oldman.web.http import get_arg as http_get_arg
-from oldman.web.request import first_arg_value, get_arg, iter_args, query_args
+from oldman.web.request import first_arg_value, get_arg, iter_args, query_args, request_cookies
 
 
 class MultiValueArgs(dict):
@@ -34,6 +34,16 @@ class RequestArgumentHelpersTest(unittest.TestCase):
             self.assertEqual({"lang": ["en"]}, query_args(Request(b"/page?lang=en", Header({}), "1.1", "GET", cast(Any, None), app)))
         self.assertEqual({"a": "1"}, query_args(SimpleNamespace(args={"a": "1"})))
         self.assertEqual({}, query_args(SimpleNamespace()))
+
+    def test_a_request_that_brought_no_cookie_has_none_to_build(self) -> None:
+        app = OldmanServer("request_cookies")
+        self.addCleanup(OldmanServer.unregister_app, app)
+        with patch.object(Request, "cookies", new_callable=PropertyMock, return_value={"site": "a"}) as cookies:
+            self.assertEqual({}, request_cookies(Request(b"/page", Header({}), "1.1", "GET", cast(Any, None), app)))
+            cookies.assert_not_called()
+            self.assertEqual({"site": "a"}, request_cookies(Request(b"/page", Header({"cookie": "site=a"}), "1.1", "GET", cast(Any, None), app)))
+        self.assertEqual({"site": "b"}, request_cookies(SimpleNamespace(cookies={"site": "b"})))
+        self.assertEqual({}, request_cookies(SimpleNamespace()))
 
     """These helpers existed in four copies with two different answers; pin the one."""
 

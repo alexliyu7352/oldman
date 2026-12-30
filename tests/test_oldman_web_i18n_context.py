@@ -7,6 +7,9 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
+from oldman_server import OldmanServer, Request
+from oldman_server.compat import Header
+
 import oldman.conf as conf
 from oldman.i18n.registry import LanguageRegistry
 from oldman.web.i18n import TranslationService, current_language, language_menu_items, language_registry
@@ -110,6 +113,26 @@ class LanguageContextTest(unittest.TestCase):
         request = SimpleNamespace(ctx=SimpleNamespace(), args={}, cookies={"preferred_language": "zh-CN"}, headers={})
 
         self.assertEqual("zh-Hans", service.get_locale(request))
+
+    def test_the_language_of_a_request_comes_from_the_first_place_that_names_a_configured_one(self) -> None:
+        service = cast(Any, TranslationService).__wrapped__()
+        service.registry = LanguageRegistry(LANGUAGES)
+        service.default_language = "en"
+        service.is_initialized = True
+        app = OldmanServer("language_of_a_request")
+        self.addCleanup(OldmanServer.unregister_app, app)
+        for address, headers, expected in (
+            (b"/", {}, "en"),
+            (b"/", {"accept-language": "zh-CN,en;q=0.5"}, "zh-Hans"),
+            (b"/", {"accept-language": "zh-CN", "cookie": "preferred_language=en"}, "en"),
+            (b"/", {"accept-language": "zh-CN", "cookie": "preferred_language=xx; other=en"}, "zh-Hans"),
+            (b"/", {"accept-language": "zh-CN", "cookie": "preferred_language="}, "zh-Hans"),
+            (b"/?lang=zh-CN", {"cookie": "preferred_language=en"}, "zh-Hans"),
+            (b"/?lang=xx", {"cookie": "preferred_language=zh-CN"}, "zh-Hans"),
+            (b"/?lang=", {"accept-language": "zh-CN"}, "zh-Hans"),
+        ):
+            with self.subTest(address=address, headers=headers):
+                self.assertEqual(expected, service.get_locale(Request(address, Header(headers), "1.1", "GET", cast(Any, None), app)))
 
     def test_a_renamed_language_cookie_is_the_one_read(self) -> None:
         cookies = {"site_language": "zh-CN", "preferred_language": "en"}

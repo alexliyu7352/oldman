@@ -22,7 +22,7 @@ from oldman.logging import logger
 from oldman.utils.singleton import singleton
 from oldman.web.context import on_first_read
 from oldman.web.i18n.assets import direct_flag_url
-from oldman.web.request import existing_context, query_args
+from oldman.web.request import existing_context, query_args, request_cookies
 from oldman.web.template_globals import template_globals
 
 
@@ -143,25 +143,30 @@ class TranslationService:
         return catalog
 
     def get_locale(self, request: Request, *, auto_detect: bool = True) -> str:
-        """Select a canonical request language using the migrated priority order."""
+        """Select a canonical request language using the migrated priority order.
+
+        多数访客的请求没有写明语言，只有 Accept-Language；没有值就不去解析，每个页面都要走这里。
+        """
         if not self.is_initialized:
             raise RuntimeError("Web i18n is not initialized")
 
-        detected = self.resolve_language(str(getattr(request.ctx, "detected_lang", "") or ""))
-        if detected:
+        value = getattr(request.ctx, "detected_lang", None)
+        if value and (detected := self.resolve_language(str(value))):
             return detected
         if not auto_detect:
             return self.default_language
 
-        request_language = self.resolve_language(str(query_args(request).get("lang", "") or ""))
-        if request_language:
-            return request_language
+        value = query_args(request).get("lang")
+        if value and (asked := self.resolve_language(str(value))):
+            return asked
 
-        cookie_language = self.resolve_language(str(request.cookies.get(conf.settings.i18n.cookie_name, "") or ""))
-        if cookie_language:
-            return cookie_language
+        cookies = request_cookies(request)
+        value = cookies.get(conf.settings.i18n.cookie_name) if cookies else None
+        if value and (chosen := self.resolve_language(str(value))):
+            return chosen
 
-        return self.registry.accepted(str(request.headers.get("accept-language", "") or "")) or self.default_language
+        value = request.headers.get("accept-language")
+        return self.registry.accepted(str(value or "")) or self.default_language
 
     def build_url(
         self,
@@ -287,7 +292,7 @@ def current_language(request: Any = None) -> str:
     # The later ones are read only when the ones before them name no configured language.
     return (
         registry.resolve(str(getattr(getattr(request, "ctx", None), "locale", "") or ""))
-        or registry.resolve(str((getattr(request, "cookies", None) or {}).get(conf.settings.i18n.cookie_name, "") or ""))
+        or registry.resolve(str(request_cookies(request).get(conf.settings.i18n.cookie_name, "") or ""))
         or registry.resolve(conf.settings.i18n.default_language)
         or registry.codes[0]
     )

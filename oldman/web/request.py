@@ -47,6 +47,17 @@ def query_args(request: Any) -> Any:
     return getattr(request, "args", None) or {}
 
 
+def request_cookies(request: Any) -> Any:
+    """``request.cookies``, without having the server build them for a request that brought none.
+
+    和 ``query_args()`` 一样，只对服务器的请求走捷径；测试里手工造的请求照旧读它的 ``cookies``。没带 Cookie 标头，
+    却由代码往 ``request.cookies`` 里放了值的请求，这里看不到那些值。
+    """
+    if isinstance(request, Request) and request.headers.get("cookie") is None:
+        return {}
+    return getattr(request, "cookies", None) or {}
+
+
 def existing_context(request: Any) -> Any:
     """``request.ctx`` if somebody has already put something there, else None; looking does not make one.
 
