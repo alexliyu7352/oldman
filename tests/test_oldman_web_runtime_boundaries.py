@@ -28,7 +28,6 @@ from oldman_server.response import text
 from oldman_server.router import Router
 from oldman_server.signals import RESERVED_NAMESPACES
 from oldman_server.worker.manager import WorkerManager
-from oldman_server.worker.process import WorkerProcess
 from pydantic import ValidationError
 
 import oldman.conf as conf
@@ -589,14 +588,13 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             WebConfig(worker_health_timeout=0.5)
 
-    def test_worker_startup_timeout_reaches_both_limits_of_the_server(self) -> None:
-        """One is for the start of the service, the other for the replacement of a restart without downtime."""
+    def test_worker_startup_timeout_reaches_the_limit_of_the_server(self) -> None:
+        """It counts for the start of the service and for every worker started later."""
         web = self.settings.web
         web.static.url = web.media.url = ""
         self.assertIsNone(web.worker_startup_timeout)
         default = WorkerManager.THRESHOLD
         self.addCleanup(setattr, WorkerManager, "THRESHOLD", default)
-        self.addCleanup(setattr, WorkerProcess, "THRESHOLD", WorkerProcess.THRESHOLD)
         for timeout, expected in ((None, default), (2.5, 25), (90, 900)):
             with self.subTest(timeout=timeout):
                 web.worker_startup_timeout = timeout
@@ -606,7 +604,7 @@ class OldmanWebRuntimeBoundariesTest(unittest.TestCase):
                 assert application.runtime_app is not None
                 self.addCleanup(OldmanServer.unregister_app, application.runtime_app)
                 serve.assert_called_once()
-                self.assertEqual((expected, expected), (WorkerManager.THRESHOLD, WorkerProcess.THRESHOLD))
+                self.assertEqual(expected, WorkerManager.THRESHOLD)
         with self.assertRaises(ValidationError):
             WebConfig(worker_startup_timeout=0.5)
 

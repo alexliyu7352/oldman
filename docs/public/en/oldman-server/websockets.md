@@ -51,9 +51,9 @@ This handler on `/feeds/live` sends `ws://<host>:<port>/feeds/live`.
 | Method or attribute | Effect |
 | --- | --- |
 | `await ws.send(data)` | A `str` is sent as a text frame, and `bytes`, `bytearray`, or `memoryview` as a binary frame. Passing a dict raises `TypeError`. Passing another iterable (a fragmented message) raises `NotImplementedError`. When the connection is closed or closing, it raises `WebsocketClosed` (`oldman_server.exceptions`) |
-| `await ws.recv(timeout=None)` | The next complete message: a `str` for a text frame and `bytes` for a binary frame. When `timeout` is given and no message arrives within that many seconds, it returns `None`. `timeout=0` only checks whether a message has already arrived. A timeout or a cancellation (`asyncio.wait_for`) loses no message, and the method works as usual afterwards. When the connection ends, it first delivers the messages received before the close and then raises `ConnectionClosedOK` (normal close) or `ConnectionClosedError` (disconnect or protocol error), both from `websockets.exceptions`. When two tasks wait for messages at the same time, the second raises `ServerError` |
+| `await ws.recv(timeout=None)` | The next complete message: a `str` for a text frame and `bytes` for a binary frame. When `timeout` is given and no message arrives within that many seconds, it returns `None`. `timeout=0` only checks whether a message has already arrived. A timeout or a cancellation (`asyncio.wait_for`) loses no message, and the method works as usual afterwards. When the connection ends, it first delivers the messages received before the close and then raises `WebsocketClosed`, as `send()` does. To tell how it ended, it is also the `ConnectionClosedOK` (normal close) or `ConnectionClosedError` (disconnect or protocol error) of `websockets.exceptions`. When two tasks wait for messages at the same time, the second raises `ServerError` |
 | `async for message in ws` | Takes messages one by one. On a normal close, the loop ends after the received messages have been taken, and the code after it runs as usual. When the connection drops, it raises `ConnectionClosedError` |
-| `await ws.recv_burst(max_recv=256)` | The messages that have arrived but have not been read yet, at most `max_recv` of them, returned as a list. It returns an empty list when there are none. After the connection has ended, it first delivers the remaining messages and then raises `ConnectionClosed` as `recv()` does |
+| `await ws.recv_burst(max_recv=256)` | The messages that have arrived but have not been read yet, at most `max_recv` of them, returned as a list. It returns an empty list when there are none. After the connection has ended, it first delivers the remaining messages and then raises `WebsocketClosed` as `recv()` does |
 | `ws.recv_streaming()` | An asynchronous iterator that yields the fragments of the next message frame by frame. Iterate it to the end, otherwise the connection cannot be used any more |
 | `await ws.ping(data=None)` | Sends a ping and returns a future that completes when the matching pong arrives. You can ignore it when you do not need to wait |
 | `await ws.pong(data=b"")` | Sends a pong |
@@ -96,7 +96,28 @@ async def presence(request: Request, ws: Websocket):
         online.discard(ws)
 ```
 
-Do not swallow `CancelledError` in a handler: when it is cancelled, the connection has ended or the server is stopping, and a later `send()` raises `WebsocketClosed` while `recv()` raises `ConnectionClosed`.
+Do not swallow `CancelledError` in a handler: when it is cancelled, the connection has ended or the server is stopping, and a later `send()` or `recv()` raises `WebsocketClosed`.
+
+When you write a `recv()` loop of your own that goes on after a bad message, catch `WebsocketClosed` first and leave the loop. It is a subclass of `OldmanServerException`: with only the latter, the end of the connection counts as one more bad message, and the loop never ends and takes most of a CPU core:
+
+```python
+from oldman_server.exceptions import BadRequest, OldmanServerException, WebsocketClosed
+
+def order_number(message: str | bytes) -> int:
+    if not message.isdigit():
+        raise BadRequest("an order is a number")
+    return int(message)
+
+@app.websocket("/orders")
+async def orders(request: Request, ws: Websocket):
+    while True:
+        try:
+            await ws.send(f"ordered {order_number(await ws.recv())}")
+        except WebsocketClosed:
+            break
+        except OldmanServerException as exc:
+            await ws.send(f"error: {exc}")
+```
 
 There is a signal before and after the handler: `websocket.handler.before` (the handshake is complete and the handler has not started yet), `websocket.handler.after` (the handler has returned normally or has read a normal close), and `websocket.handler.exception` (the handler has raised an exception). Their arguments are `request` and `websocket`, and the exception signal also has `exception` (for how to use signals, see [Middleware and listeners](middleware-and-listeners.md)):
 

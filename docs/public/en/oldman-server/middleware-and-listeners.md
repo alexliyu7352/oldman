@@ -338,7 +338,7 @@ async def create_order(request):
     return json({"id": order_id}, status=201)
 ```
 
-By default, `dispatch()` runs the handlers in a background task and returns that `asyncio.Task` without waiting for them to finish. With `inline=True` it waits until they have run. When one event has several handlers, they run in the order of registration. When a handler returns a truthy value, the later handlers do not run, and that value is what `dispatch()` returns with `inline=True`. An exception raised by a handler sends `server.exception.report`; see [reporting exceptions](errors-and-logging.md#reporting-exceptions).
+By default, `dispatch()` runs the handlers in a background task and returns that `asyncio.Task` without waiting for them to finish. With `inline=True` it waits until they have run. When the server stops, the handlers in the background still have time to finish, see [When the server stops](#when-the-server-stops). A handler that never ends by itself makes every stop take the whole limit; use `app.tasks.add()` for such work. When one event has several handlers, they run in the order of registration. When a handler returns a truthy value, the later handlers do not run, and that value is what `dispatch()` returns with `inline=True`. An exception raised by a handler sends `server.exception.report`; see [reporting exceptions](errors-and-logging.md#reporting-exceptions).
 
 The rules for event names (a name that does not follow them raises `InvalidSignal` at registration):
 
@@ -489,7 +489,7 @@ After the function ends, it is started again, whether it returned normally or fa
 
 ### When the server stops
 
-Until all requests have finished (or were cancelled because the time was up), tasks keep running, and requests can still start new ones. After that, the `add()` tasks are cancelled. The `spawn()` tasks may run to completion; those still running more than `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) after the `before_server_stop` listeners have finished are cancelled too, and the log contains their names.
+Until all requests have finished (or were cancelled because the time was up), tasks keep running, and requests can still start new ones. After that, the `add()` tasks are cancelled. The `spawn()` tasks may run to completion, and so may the signal handlers that `await app.dispatch(...)` runs in the background; those still running more than `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) after the `before_server_stop` listeners have finished are cancelled too, and the log contains their names.
 
 A cancelled task can clean up in its `finally` block, and the server waits for at most one `GRACEFUL_SHUTDOWN_TIMEOUT`; a `spawn()` task that was cancelled because its time was up has at least 1 second. The server does not wait any longer for tasks that have not ended by then, and logs a warning. `after_server_stop` runs next, so tasks can still use the connections opened in listeners while they clean up, provided that they finish within that time.
 

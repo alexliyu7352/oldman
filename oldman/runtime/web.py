@@ -14,7 +14,6 @@ from oldman_server.mixins.listeners import ListenerEvent
 from oldman_server.native.listen import address as worker_listen_address
 from oldman_server.worker.loader import AppLoader
 from oldman_server.worker.manager import WorkerManager
-from oldman_server.worker.process import WorkerProcess
 
 import oldman.conf as conf
 import oldman.web.messages as messages
@@ -353,11 +352,8 @@ class WebApplication(BaseApplication):
             logger.info("Logs directory: %s", settings.logging.dir)
             _warn_about_untrusted_proxy_headers(primary)
             if settings.web.worker_startup_timeout is not None:
-                # In units of 0.1 s, and two of them: the manager's limit is for the start of the service,
-                # the process's for the replacement in a restart without downtime.
-                limit = round(settings.web.worker_startup_timeout * 10)
-                WorkerManager.THRESHOLD = limit  # pyright: ignore[reportAttributeAccessIssue]
-                WorkerProcess.THRESHOLD = limit  # pyright: ignore[reportAttributeAccessIssue]
+                # In units of 0.1 s: for the start of the service and of every worker that is started later.
+                WorkerManager.THRESHOLD = round(settings.web.worker_startup_timeout * 10)  # pyright: ignore[reportAttributeAccessIssue]
             OldmanServer.serve(primary=primary, app_loader=loader)
         except Exception:
             # With the traceback: the CLI only prints the message, and a startup error's repr says

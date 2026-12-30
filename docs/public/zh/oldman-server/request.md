@@ -116,7 +116,9 @@ async def upload(request: Request):
 
 multipart 表单在原生主机上由 C++ 解析；遇到需要 Python 编解码或 Unicode 处理的表单（非 ASCII 的段头、非 UTF-8 字段、`filename*`、没有 name 的段、格式错误）则由 Python 的解析器处理，结果相同。
 
-解析失败时记一条错误日志（`oldman_server.error`），`form` 与 `files` 为空，不抛异常。值为空的字段默认丢掉，要保留就调用 `request.get_form(keep_blank_values=True)`。
+解析失败时记一条错误日志（`oldman_server.error`），`form` 与 `files` 为空，不抛异常。留空的字段也在 `form` 里，值是 `""`，两种表单相同，所以分得清“清空了”和“没有这一栏”。字段可能留空时，转换之前要先检查：`int(request.form.get("age", 0))` 遇到 `""` 会出错。urlencoded 表单要丢掉留空的字段，就设 `FORM_KEEP_BLANK_VALUES = False`，或者只对这个请求调用 `request.get_form(keep_blank_values=False)`。在 oldman 项目里，这个设置也作用于表单类：编辑一笔数据时清空的栏位会留着旧值，见[表单](../developers/forms.md#绑定与清洗)。
+
+读 `form` 之前先看内容类型，不要靠 `form` 是否为空来判断：用 urlencoded 的内容类型发送的 JSON（`curl -d '{"a": 1}'` 就是这样）会得到有一个空字段的 `form`。
 
 ### 流式读取请求体
 

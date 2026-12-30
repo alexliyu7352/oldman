@@ -116,7 +116,9 @@ async def upload(request: Request):
 
 On the native host, multipart forms are parsed in C++. Forms that need Python decoding or Unicode handling (non-ASCII part headers, non-UTF-8 fields, `filename*`, parts without a name, malformed input) are handled by the Python parser, with the same results.
 
-When parsing fails, an error is logged (`oldman_server.error`), `form` and `files` are empty, and no exception is raised. Fields with empty values are dropped by default. To keep them, call `request.get_form(keep_blank_values=True)`.
+When parsing fails, an error is logged (`oldman_server.error`), `form` and `files` are empty, and no exception is raised. Fields left empty are in `form` too, with the value `""`, for both kinds of form, so an input that was cleared can be told from one that the form does not have. Check a field that may be empty before converting it: `int(request.form.get("age", 0))` fails on `""`. To drop the empty fields of an urlencoded form, set `FORM_KEEP_BLANK_VALUES = False`, or call `request.get_form(keep_blank_values=False)` for this one request. In an oldman project the setting also applies to the form classes: an input that is cleared while editing a record then keeps the old value, see [Forms](../developers/forms.md#binding-and-cleaning).
+
+Look at the content type before reading `form`, and do not decide by whether `form` is empty: JSON sent with the urlencoded content type (as `curl -d '{"a": 1}'` does) gives a `form` with one empty field.
 
 ### Streaming the request body
 

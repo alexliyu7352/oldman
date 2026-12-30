@@ -338,7 +338,7 @@ async def create_order(request):
     return json({"id": order_id}, status=201)
 ```
 
-`dispatch()` 默认把处理函数放进一个后台任务执行，返回这个 `asyncio.Task`，不等处理函数完成；传 `inline=True` 时等它们执行完。同一事件有多个处理函数时按注册顺序执行，某个处理函数返回真值时，后面的处理函数不再执行，这个值就是 `inline=True` 时 `dispatch()` 的返回值。处理函数抛出的异常会发出 `server.exception.report`，见[上报异常](errors-and-logging.md#上报异常)。
+`dispatch()` 默认把处理函数放进一个后台任务执行，返回这个 `asyncio.Task`，不等处理函数完成；传 `inline=True` 时等它们执行完。服务器停止时，后台的处理函数还有时间做完，见[服务器停止时](#服务器停止时)；不会自己结束的处理函数会让每次停止都等满时限，这种工作用 `app.tasks.add()`。同一事件有多个处理函数时按注册顺序执行，某个处理函数返回真值时，后面的处理函数不再执行，这个值就是 `inline=True` 时 `dispatch()` 的返回值。处理函数抛出的异常会发出 `server.exception.report`，见[上报异常](errors-and-logging.md#上报异常)。
 
 事件名的规则（不符合时注册就抛出 `InvalidSignal`）：
 
@@ -489,7 +489,7 @@ async def tasks(request):
 
 ### 服务器停止时
 
-请求全部结束（或者因超时被取消）之前，任务继续运行，请求也可以启动新的任务。之后 `add()` 的任务被取消；`spawn()` 的任务可以做完，从 `before_server_stop` 监听器执行完算起超过 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）仍在运行的也被取消，日志里有它们的名称。
+请求全部结束（或者因超时被取消）之前，任务继续运行，请求也可以启动新的任务。之后 `add()` 的任务被取消；`spawn()` 的任务可以做完，`await app.dispatch(...)` 在后台运行的信号处理函数也可以，从 `before_server_stop` 监听器执行完算起超过 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）仍在运行的也被取消，日志里有它们的名称。
 
 被取消的任务可以在 `finally` 里收尾，服务器最多等一个 `GRACEFUL_SHUTDOWN_TIMEOUT`；因为超时才被取消的 `spawn()` 任务至少有 1 秒。到时还没有结束的任务不再等，日志里有一条警告。随后执行 `after_server_stop`，所以任务收尾时还能用监听器里建立的连接，条件是在期限内完成。
 

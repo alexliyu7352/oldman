@@ -307,7 +307,7 @@ With it, `logger.info("stock refreshed")` writes one line such as `{"timestamp":
 When the main process starts serving, it logs one INFO line to `oldman_server.root` with the application name, the address, the run mode, and the number of workers, for example:
 
 ```text
-oldman-server 0.1.10: shop on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.2.1: shop on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
 This line is logged only once, by the process that starts the server. It is not logged again by worker processes or after an auto-reload.

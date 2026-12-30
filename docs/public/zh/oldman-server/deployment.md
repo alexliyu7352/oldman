@@ -183,7 +183,7 @@ async def whoami(request):
 2. 停止接受新连接，关闭空闲连接；
 3. 忙的连接照常服务（已经送达的 pipelined 请求也服务），在 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）内等在途请求结束、响应写完；忙的连接在最后一个响应之后关闭，响应带 `Connection: close`；
 4. 期限过后取消仍在运行的 handler：还没开始回应的请求不再得到任何回答，连接直接关闭；已经开始的流，handler 在 `finally` 里送出的结尾仍会送到。放在 nginx 之后时，nginx 对幂等请求会改发给别的 worker（`proxy_next_upstream` 默认的 `error`）。取消之后最多再等 1 秒，不理会取消、继续运行的 handler 被留下（记一条警告），服务器照常停止；
-5. 结束后台任务：`app.tasks.add()` 与 `app.add_task()` 的任务被取消（`add_task()` 有名称的任务在第 1 步之前就已经取消）；`app.tasks.spawn()` 的任务可以做完，从第 2 步算起最多 `GRACEFUL_SHUTDOWN_TIMEOUT`。被取消的任务最多再有一个 `GRACEFUL_SHUTDOWN_TIMEOUT` 用来收尾（见[后台任务](middleware-and-listeners.md#服务器停止时)）；
+5. 结束后台任务：`app.tasks.add()` 与 `app.add_task()` 的任务被取消（`add_task()` 有名称的任务在第 1 步之前就已经取消）；`app.tasks.spawn()` 的任务与 `app.dispatch()` 在后台运行的信号处理函数可以做完，从第 2 步算起最多 `GRACEFUL_SHUTDOWN_TIMEOUT`。被取消的任务最多再有一个 `GRACEFUL_SHUTDOWN_TIMEOUT` 用来收尾（见[后台任务](middleware-and-listeners.md#服务器停止时)）；
 6. 执行 `after_server_stop` 监听器，退出。
 
 停止期间再收到的 SIGTERM、SIGINT 被忽略。
@@ -206,9 +206,10 @@ Oldman-Server-0-0 [4711] ended unexpectedly (SIGKILL): its replacement starts in
 ```
 
 - 第一次立即补。补上的进程又结束，或者启动时出错（例如 `before_server_start` 连不上数据库），下一次隔 1 秒，再下一次 2 秒、4 秒，最长 30 秒；补上的进程服务满一分钟后重新算起。其间其他 worker 照常服务，主进程不退出。
-- 补上的进程启动时没有时限：一直等着不出错，就不会再试，所以 `before_server_start` 里的连接要有自己的超时。
+- 补上的进程 30 秒内没有启动完成（例如 `before_server_start` 里的连接一直没有回应），就被杀掉，按启动时出错处理；之后几次最多再多等 30 秒。被杀掉的进程不执行停止监听器。启动确实更久时放宽这个时限：oldman 项目设 `web.worker_startup_timeout`（秒）；直接使用服务器时，在 `app.run()` 之前设 `WorkerManager.THRESHOLD = 600`（来自 `oldman_server.worker.manager`，单位 0.1 秒）。服务启动时用的也是这个时限。
 - 服务启动时就失败的 worker 不补：整个服务结束，见[监听器失败时](middleware-and-listeners.md#监听器失败时)。`app.m.restart()`、自动重载时失败的，以及 `app.manager.manage()` 启动的进程也不补。
-- `app.m.restart(zero_downtime=True)` 的新 worker 没能启动时，旧 worker 继续服务，但它之后意外结束就不会补上：排除错误后重启整个服务。
+- `app.m.restart(zero_downtime=True)` 在新 worker 启动完成后才停止旧 worker，不论要多久。新 worker 没能启动时，旧 worker 继续服务，但它之后意外结束就不会补上：排除错误后再调用一次 `app.m.restart()`，不必重启整个服务。
+- `app.m.restart()` 或 `app.m.scale()` 启动的 worker 超过同一个时限还没有启动完成时，`oldman_server.error` 记一条 ERROR，不杀掉也不再试：它可能只是慢。确定卡住了，就再重启一次。
 - `app.stop(terminate=False)` 只停止调用它的那个 worker，它同样会被补上；要减少 worker 用 `app.m.scale()`。
 - 单进程运行没有主进程来补，由 systemd 重启（下文的 `Restart=on-failure`）。
 

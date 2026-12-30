@@ -51,9 +51,9 @@ app.blueprint(feeds)
 | 方法或属性 | 作用 |
 | --- | --- |
 | `await ws.send(data)` | `str` 作为文本帧送出，`bytes`、`bytearray`、`memoryview` 作为二进制帧送出。传入 dict 抛 `TypeError`；传入其他可迭代对象（分片消息）抛 `NotImplementedError`；连接已经关闭或正在关闭时抛 `WebsocketClosed`（`oldman_server.exceptions`） |
-| `await ws.recv(timeout=None)` | 下一条完整的消息：文本帧得到 `str`，二进制帧得到 `bytes`。给了 `timeout` 时，这么多秒内没有消息就返回 `None`；`timeout=0` 只看是否已有消息到达。超时或被取消（`asyncio.wait_for`）不丢消息，之后照常可用。连接结束时，先交出关闭前已收到的消息，之后抛 `ConnectionClosedOK`（正常关闭）或 `ConnectionClosedError`（断开或协议错误），两者都来自 `websockets.exceptions`。两个任务同时等待消息时，后一个抛 `ServerError` |
+| `await ws.recv(timeout=None)` | 下一条完整的消息：文本帧得到 `str`，二进制帧得到 `bytes`。给了 `timeout` 时，这么多秒内没有消息就返回 `None`；`timeout=0` 只看是否已有消息到达。超时或被取消（`asyncio.wait_for`）不丢消息，之后照常可用。连接结束时，先交出关闭前已收到的消息，之后抛 `WebsocketClosed`，与 `send()` 相同；要分辨结束的方式时，它同时是 `websockets.exceptions` 的 `ConnectionClosedOK`（正常关闭）或 `ConnectionClosedError`（断开或协议错误）。两个任务同时等待消息时，后一个抛 `ServerError` |
 | `async for message in ws` | 逐条取消息。正常关闭时取完已收到的消息后循环结束，之后的代码照常执行；连接断开时抛 `ConnectionClosedError` |
-| `await ws.recv_burst(max_recv=256)` | 已经到达、还没读的消息，最多 `max_recv` 条，作为列表返回；一条都没有时返回空列表。连接结束后先交出剩下的消息，之后与 `recv()` 一样抛 `ConnectionClosed` |
+| `await ws.recv_burst(max_recv=256)` | 已经到达、还没读的消息，最多 `max_recv` 条，作为列表返回；一条都没有时返回空列表。连接结束后先交出剩下的消息，之后与 `recv()` 一样抛 `WebsocketClosed` |
 | `ws.recv_streaming()` | 异步迭代器，逐帧取出下一条消息的各个分片；要迭代完，否则连接无法再用 |
 | `await ws.ping(data=None)` | 发送 ping，返回一个收到对应 pong 时完成的 future，不需要等时可以不理会它 |
 | `await ws.pong(data=b"")` | 发送一个 pong |
@@ -96,7 +96,28 @@ async def presence(request: Request, ws: Websocket):
         online.discard(ws)
 ```
 
-不要在 handler 里吞掉 `CancelledError`：被取消时连接已经结束或服务器正在停止，之后的 `send()` 抛 `WebsocketClosed`，`recv()` 抛 `ConnectionClosed`。
+不要在 handler 里吞掉 `CancelledError`：被取消时连接已经结束或服务器正在停止，之后的 `send()` 与 `recv()` 都抛 `WebsocketClosed`。
+
+自己写 `recv()` 循环、又要在一条错误的消息之后继续时，先接 `WebsocketClosed` 并离开循环。它是 `OldmanServerException` 的子类，只写后者就会把连接的结束也当成一条错误的消息，循环永远不结束，并占用大半个 CPU 核：
+
+```python
+from oldman_server.exceptions import BadRequest, OldmanServerException, WebsocketClosed
+
+def order_number(message: str | bytes) -> int:
+    if not message.isdigit():
+        raise BadRequest("an order is a number")
+    return int(message)
+
+@app.websocket("/orders")
+async def orders(request: Request, ws: Websocket):
+    while True:
+        try:
+            await ws.send(f"ordered {order_number(await ws.recv())}")
+        except WebsocketClosed:
+            break
+        except OldmanServerException as exc:
+            await ws.send(f"error: {exc}")
+```
 
 handler 前后各有信号：`websocket.handler.before`（握手完成、handler 开始之前）、`websocket.handler.after`（handler 正常返回或读到正常关闭之后）、`websocket.handler.exception`（handler 抛出异常之后），参数是 `request`、`websocket`，异常信号另有 `exception`（信号的用法见[中间件与监听器](middleware-and-listeners.md)）：
 
