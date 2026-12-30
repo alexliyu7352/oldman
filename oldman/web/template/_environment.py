@@ -19,10 +19,13 @@
 - 相邻的几段输出一次放进列表；
 - 相邻的值连同中间的文字，由 oldman-server 的 ``Segment`` 一次取出、转义、拼好；一个循环只写自己变量的字段时，整个循环交给它。
   没有这个扩展的平台逐段写，结果相同；差别只有一处：跨行的一段出错时，回溯里多一步（最后一步仍是出错那一行）；
-- 循环里提到 ``loop`` 就有一个对象，每一轮都要更新；只问第几轮的（``index``、``index0``、``first``、``cycle``）用一个数字代替。
+- 循环里提到 ``loop`` 就有一个对象，每一轮都要更新；只问第几轮的（``index``、``index0``、``first``、``cycle``）用一个数字代替；
+- ``{{ _('Save') }}`` 这样写死的文字，每种语言只翻译、转义一次，连同前后的文字备成一段，之后直接写出。``_`` 或目录是项目自己的就照旧逐次问。
 
-认不出的写法保持 Jinja 原来的样子：只是慢，不会错。有两处结果不同：函数漏出 ``StopIteration`` 时 Jinja 当成空值，这里是错误；
-循环里定义的宏留到循环结束后才调用，它读到的 ``loop`` 在 Jinja 里是空值，这里可能是错误（循环变量在两边都已经没有了）。
+认不出的写法保持 Jinja 原来的样子：只是慢，不会错。有三处结果不同：函数漏出 ``StopIteration`` 时 Jinja 当成空值，这里是错误；
+循环里定义的宏留到循环结束后才调用，它读到的 ``loop`` 在 Jinja 里是空值，这里可能是错误（循环变量在两边都已经没有了），
+只在循环里用到的 ``_`` 则照常可用；
+模板调用的函数中途换了语言（``bind_translations``），正在渲染的那个模板、块或宏里写死的译文仍是原来的语言，之后才调用的用新的。
 渲染时交给模板的全局变量也少复制两遍（``_Template``）。
 """
 
@@ -30,6 +33,7 @@ from __future__ import annotations
 
 import ast
 import copy
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from functools import lru_cache
 from itertools import groupby
@@ -40,6 +44,9 @@ from jinja2 import Environment, Template
 from jinja2.runtime import Context, Undefined, new_context
 from jinja2.utils import internalcode
 from markupsafe import Markup, escape
+
+from oldman.i18n.catalogs import LoadedTranslations
+from oldman.i18n.translations import gettext, translation_catalog
 
 try:
     from markupsafe._speedups import _escape_inner as escape_text
@@ -75,7 +82,7 @@ from inspect import isawaitable as _isawaitable
 from types import FunctionType as _function, MethodType as _method
 from jinja2.async_utils import auto_to_list as _auto_to_list
 from oldman.web.template._environment import PLAIN_TYPES as _plain_types, escape_text as _escape_text, as_generator as _as_generator, text_of as _text_of
-from oldman.web.template._environment import Segment as _Segment, finish as _finish
+from oldman.web.template._environment import Passages as _Passages, Segment as _Segment, finish as _finish
 """
 #: The value of an expression, once it is there.
 _AWAITED = "_v if type(_v := VALUE) in _plain_types or not _isawaitable(_v) else await _v"
@@ -83,6 +90,35 @@ _AWAITED = "_v if type(_v := VALUE) in _plain_types or not _isawaitable(_v) else
 _WRITTEN = "_r if type(_r := VALUE) is str else await _finish(_r)"
 #: The most values one ``Segment`` takes.
 _MOST = 64
+#: How many catalogs a template keeps its passages for: a site has one for each language, but a job may load its own every time.
+_CATALOGS = 64
+
+
+class Passages:
+    """What one template says in each language: every message with the texts around it, escaped and ready to be written."""
+
+    def __init__(self, *passages: tuple[str, ...]) -> None:
+        self._passages = passages  # each: a text of the template, a message, a text, a message, …, a text
+        self._said: dict[LoadedTranslations | None, tuple[str, ...]] = {}
+
+    def of(self, translate: object) -> tuple[str, ...] | None:
+        """The passages in the language of the page, or None if every message has to be asked for on its own.
+
+        ``translate`` 是这个模板里的 ``_``：不是框架的 ``gettext``，或目录不是框架从文件载入的，答案就可能每次不同。
+        """
+        if translate is not gettext:
+            return None
+        catalog = translation_catalog()
+        if catalog is not None and not isinstance(catalog, LoadedTranslations):
+            return None
+        said = self._said.get(catalog)
+        if said is None:
+            if len(self._said) >= _CATALOGS:
+                self._said.clear()
+            said = self._said[catalog] = tuple(
+                "".join([escape(gettext(part)) if place % 2 else part for place, part in enumerate(passage)]) for passage in self._passages
+            )
+        return said
 
 
 def as_generator(whole: Callable[[Context], Awaitable[str]]) -> Callable[[Context], AsyncIterator[str]]:
@@ -166,6 +202,22 @@ def _added_to(statement: ast.stmt) -> str:
     return ""
 
 
+def _translators(module: ast.Module) -> frozenset[str]:
+    """The variables that are what the page calls ``_`` wherever they are used, never anything the template set itself."""
+    set_to: Counter[str] = Counter()
+    found = set()
+    for node in ast.walk(module):
+        match node:
+            case ast.Name(id=name, ctx=ast.Store()):
+                set_to[name] += 1
+            case ast.Assign(targets=targets, value=ast.Name(id="missing")):  # what Jinja leaves behind at the end of a scope
+                set_to.subtract(target.id for target in targets if isinstance(target, ast.Name))
+            case ast.Assign(targets=[ast.Name(id=name)], value=ast.Call(func=ast.Name(id="resolve"), args=[ast.Constant(value="_")])):
+                set_to[name] -= 1
+                found.add(name)
+    return frozenset(name for name in found if not set_to[name])
+
+
 def _is_variable(value: ast.expr) -> bool:
     """Whether evaluating the expression only reads a variable of the template, which may be missing."""
     return isinstance(value, ast.Name) or (
@@ -243,6 +295,12 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         self._calls: dict[ast.expr, ast.Call] = {}
         #: The statements that make the segments.
         self.segments: list[str] = []
+        self._translators = _translators(module)
+        #: The text of each message on its way into the page.
+        self._messages: dict[ast.expr, str] = {}
+        self.passages: list[tuple[str, ...]] = []
+        #: Whether the function being rewritten writes passages.
+        self._says = False
         info = cast("ast.Constant", cast("ast.Assign", module.body[-1]).value).value
         self._starts = [int(pair.partition("=")[2]) for pair in str(info).split("&") if pair]
 
@@ -269,12 +327,39 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
                 call = cast("ast.Call", cast("ast.Expr", statement).value)
                 pieces += [call.args[0]] if cast("ast.Attribute", call.func).attr == "append" else cast("ast.Tuple", call.args[0]).elts
             first = cast("ast.Expr", added[0])
-            if len(pieces := self._in_segments(pieces)) == 1:
+            if len(pieces := self._in_segments(self._in_passages(pieces))) == 1:
                 first.value = _expression(f"{name}.append(VALUE)", pieces[0])
             else:
                 first.value = _expression(f"{name}.extend(VALUE)", ast.copy_location(ast.Tuple(pieces, ast.Load()), first))
             result.append(first)
         return result
+
+    def _in_passages(self, pieces: list[ast.expr]) -> list[ast.expr]:
+        """The pieces, with each run of messages and of the texts around them written as one passage."""
+        result: list[ast.expr] = []
+        run: list[ast.expr] = []
+        for piece in pieces:
+            if piece in self._messages or isinstance(piece, ast.Constant):
+                run.append(piece)
+            else:
+                result += [*self._passage(run), piece]
+                run = []
+        return result + self._passage(run)
+
+    def _passage(self, run: list[ast.expr]) -> list[ast.expr]:
+        if not any(piece in self._messages for piece in run):
+            return run
+        parts = [""]
+        for piece in run:
+            if piece in self._messages:
+                parts += [self._messages[piece], ""]
+            else:
+                parts[-1] += cast("str", cast("ast.Constant", piece).value)
+        self.passages.append(tuple(parts))
+        self._says = True
+        one_by_one = run[0] if len(run) == 1 else _expression("''.join(VALUE)", ast.copy_location(ast.Tuple(run, ast.Load()), run[0]))
+        said = _expression(f"_said[{len(self.passages) - 1}] if _said is not None else VALUE", one_by_one)
+        return [said]
 
     def _in_segments(self, pieces: list[ast.expr]) -> list[ast.expr]:
         """The pieces, with each run of values and of the texts around them written by one ``Segment``.
@@ -319,14 +404,18 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         return [written]
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> ast.AsyncFunctionDef:
-        outer = self._writes_output
+        outer = self._writes_output, self._says
         # 只有这两种函数逐段交出页面；带条件的循环也是异步生成器，交出的是元素，不能动。
         self._writes_output = node.name == "root" or node.name.startswith("block_")
+        self._says = False
         self.generic_visit(node)
+        # Every call asks for the language, a macro's as well: Jinja keeps an imported file for later pages, in other languages.
+        if self._says:
+            node.body[:0] = ast.parse("_said = _passages.of(context.resolve_or_missing('_'))").body
         if self._writes_output:
             node.body = [*ast.parse("_output = []").body, *node.body, *ast.parse("return ''.join(_output)").body]
             node.decorator_list = [ast.Name("_as_generator", ast.Load())]
-        self._writes_output = outer
+        self._writes_output, self._says = outer
         return node
 
     def visit_Expr(self, node: ast.Expr) -> ast.Expr:
@@ -354,6 +443,11 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
 
     def _written(self, value: ast.expr) -> ast.expr:
         """A value on its way into the page: one look at its type tells how to escape it and whether it needs waiting for."""
+        if isinstance(value, ast.IfExp) and any(map(self._message, _outcomes(value))):
+            value.test = self.visit(value.test)
+            value.body, value.orelse = (self._passage([self._written(outcome)])[0] for outcome in (value.body, value.orelse))
+            return value
+        message = self._message(value)
         inner = _without_waiting(value)
         rest = "_v" if inner is value else "_v if _t in _plain_types or not _isawaitable(_v) else await _v"
         source = f"_escape_text(_v) if (_t := type(_v := VALUE)) is str else _v if _t is Markup else str(_v) if _t is int else escape({rest})"
@@ -365,10 +459,24 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
                 self._values[written] = inner.args[0], cast("str", cast("ast.Constant", inner.args[1]).value)
             else:
                 self._values[written] = found if inner is value else _expression(_AWAITED, found), None
+            if message is not None:
+                self._messages[written] = message
             return written
         for text in texts:
             text.value = str(escape(text.value))
         return found
+
+    def _message(self, value: ast.expr) -> str | None:
+        """The text of ``_('text')``, a call with nothing else in it, if the page decides what ``_`` is; None for any other expression."""
+        call = _without_waiting(value)
+        if not (isinstance(call, ast.Call) and _is_method(call.func, "context", "call") and {key.arg for key in call.keywords} <= _ADDED_BY_JINJA):
+            return None
+        match call.args:
+            case [ast.IfExp(orelse=ast.Name(id=name)) as function, ast.Constant(value=str(text))] if (
+                _is_variable(function) and name in self._translators
+            ):
+                return text
+        return None
 
     @staticmethod
     def _attribute(node: ast.Call) -> ast.expr:
@@ -472,7 +580,8 @@ def _rewritten(source: str, filename: str) -> CodeType:
     rewriter = _OnlyWhatIsNeeded(module := ast.parse(source, filename))
     rewriter.visit(module)
     module.body[:0] = ast.parse(_IMPORTS).body
-    module.body += ast.parse("\n".join(rewriter.segments)).body
+    passages = [f"_passages = _Passages(*{rewriter.passages!r})"] if rewriter.passages else []
+    module.body += ast.parse("\n".join([*rewriter.segments, *passages])).body
     return compile(ast.fix_missing_locations(module), filename, "exec")
 
 

@@ -29,6 +29,7 @@ from oldman.i18n import (
     normalize_lang_code,
     reset_translations,
 )
+from oldman.i18n.catalogs import LoadedTranslations
 from oldman.i18n.utils import normalize_lang_code as source_normalize_lang_code
 from oldman.runtime import ServiceDefinition
 from oldman.web.context import Request
@@ -256,8 +257,12 @@ class OldmanI18nPublicApiTest(unittest.TestCase):
             _write_catalog(project, "zh_Hans", "项目保存")
 
             catalog = CatalogLoader([project, built_in]).load("zh_Hans")
+            without_files = CatalogLoader([project]).load("de")
 
         self.assertEqual(catalog.gettext("Save"), "项目保存")
+        # Templates keep what these say, so a language without files must be recognised as well.
+        self.assertIsInstance(catalog, LoadedTranslations)
+        self.assertIsInstance(without_files, LoadedTranslations)
 
     def test_catalog_loader_preserves_babel_locale_fallback(self) -> None:
         """A regional locale can reuse its configured parent-language catalog."""

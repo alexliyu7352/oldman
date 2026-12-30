@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import functools
+import gc
+import itertools
 import marshal
 import os
 import sys
 import tempfile
 import traceback
 import unittest
+import weakref
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, SimpleNamespace
 from typing import Any
@@ -34,8 +38,10 @@ from markupsafe._speedups import _escape_inner
 
 import oldman.conf as conf
 from oldman.conf.schemas import DefaultSettings
+from oldman.i18n.catalogs import LoadedTranslations
+from oldman.i18n.translations import current_translations, gettext
 from oldman.web.template import _environment, app_template_environment, default_template_environment
-from oldman.web.template._environment import Segment, TemplateEnvironment, escape_text
+from oldman.web.template._environment import Passages, Segment, TemplateEnvironment, escape_text
 
 TEMPLATES = {
     "layout.html": "<title>{% block title %}Site{% endblock %}</title>{% for n in rows %}{% block row scoped %}[{{ n }}]{% endblock %}{% endfor %}{% block body %}{% endblock %}!",
@@ -46,6 +52,8 @@ TEMPLATES = {
     "counter.html": "<{{ loop.index }} of {{ loop.length }}>",
     "failing.html": "\n{% block part %}{{ fails() }}{% endblock %}",
     "part.html": "({{ name }}{{ loop_value }}{{ slow('part') }})",
+    "said_macros.html": "{{ _('Top') }}{% macro title() %}<b>{{ _('Email') }}</b>{% endmacro %}{% macro rows_of(rows) %}{% for n in rows %}{{ _('Save') }}{{ caller() }}{% endfor %}{% endmacro %}",
+    "said.html": "({{ _('Email') }}: {{ name }})",
 }
 CASES = {
     "text": "plain <b>text</b>",
@@ -92,6 +100,50 @@ CASES = {
     "parent another environment compiled": "{% extends foreign %}{% block title %}{{ super() }}{{ slow(name) }}{% endblock %}{% block body %}{{ self.title() }}{% include foreign_part %}{% endblock %}",
     "chosen parent": "{% set parent = 'layout.html' %}{% include 'maybe_child.html' %}{% set parent = none %}{% include 'maybe_child.html' %}",
 }
+
+
+#: Templates with messages, each rendered with the framework's ``_`` and with others.
+MESSAGES = {
+    "messages": "<h1>{{ _('Email') }}</h1> {{ _('Save') }}, {{ _('a <b> & c') }}{{ _('100%') }}{{ _('') }}",
+    "between values": "{{ name }} {{ _('Email') }} {{ user.name }}{{ _('Save') }}{{ row.name }}",
+    "in a loop, a macro, a block and an include": "{% for n in rows %}<p>{{ _('Email') }}{{ n }}</p>{% endfor %}{% macro m(n) %}{{ _('Save') }}{{ n }}{% endmacro %}{{ m(1) }}{% block b %}[{{ _('Email') }}]{% for n in rows %}{% set mine = n %}{{ _('Save') }}{% endfor %}{% endblock %}{% include 'said.html' %}{% include 'said.html' without context %}",
+    "only in a loop and a macro": "{% for n in rows %}{{ _('Email') }}{% endfor %}{% for n in rows %}{{ _('Save') }}{% endfor %}{% macro m() %}{% for n in rows %}{{ _('Save') }}{% endfor %}{% endmacro %}{{ m() }}",
+    "in scopes next to each other": "{% with n = 1 %}{{ _('Email') if n }}{% endwith %}{% for n in rows %}{{ _('Save') }}{% endfor %}",
+    "in scopes within each other": "{% block b %}{% with n = 1 %}{{ _('Email') if n }}{% for n in rows %}{% filter upper %}{{ _('Save') }}{% endfilter %}{% endfor %}{% endwith %}{% with n = 2 %}{{ _(name) }}{% endwith %}{% endblock %}",
+    "chosen": "{{ _('Email') if yes else _('Save') }}{{ _('Email') if none else '<x>' }}{{ _('Email') if none }}{{ _('Email') if none else (_('Save') if yes else name) }}{{ name if yes else _('Save') }}",
+    "used otherwise": "{{ _(name) }}{{ _('Email') | upper }}{{ _('Email') ~ '<' }}{{ slow(_('Email')) }}{% set t = _('Save') %}{{ t }}{% if _('Save') %}yes{% endif %}{{ _('Email').lower() }}",
+    "in macros of another file, which Jinja keeps": "{% import 'said_macros.html' as m %}{{ m.title() }}{% call m.rows_of(rows) %}{{ _('Email') }}{% endcall %}{% from 'said_macros.html' import title with context %}{{ title() }}",
+    "texts one after another": "{{ _('Email') }}a{% with %}<b>{% endwith %}c{{ _('Save') }}",
+    "next to a macro without any": "{% if yes %}{{ _('Email') }}{% endif %}{% macro m() %}x{% endmacro %}{{ m() }}",
+    "in what is kept or escaped otherwise": "{% set kept %}<b>{{ _('Email') }}</b>{% endset %}{{ kept }}{% filter upper %}{{ _('Save') }}{% endfilter %}{% autoescape false %}{{ _('a <b> & c') }}{% endautoescape %}{% from 'macros.html' import cell %}{% call cell('x') %}{{ _('Email') }}{% endcall %}",
+    "name set in the template": "{{ _('Email') }}{% block early %}{{ _('Email') }}{% endblock %}{% set _ = of_context %}{{ _('Email') }}{% block late %}{{ _('Save') }}{% endblock %}",
+    "name set in a condition": "{% if yes %}{% set _ = slow %}{% endif %}{{ _('a <b> & c') }}",
+    "name of a loop, an argument or a scope": "{% for _ in pairs %}{{ _[0] }}{% endfor %}{% for _ in [slow] %}{{ _('Email') }}{% endfor %}{% macro m(_) %}{{ _('Email') }}{% endmacro %}{{ m(slow) }}{% with _ = of_context %}{{ _('Email') }}{% endwith %}{{ _('Email') }}",
+    "in an inherited page": "{% extends 'layout.html' %}{% block title %}{{ _('Email') }}{% endblock %}{% block body %}{{ self.title() }} {{ _('Save') }}{% endblock %}",
+}
+
+
+def loaded(messages: dict[str, str] | None = None) -> LoadedTranslations:
+    """A catalog like those the framework reads from files."""
+    catalog = LoadedTranslations()
+    catalog._catalog = {"Email": "邮箱", "a <b> & c": "甲 <b> & 丙", "Save": "保存"} if messages is None else messages  # type: ignore[attr-defined]
+    return catalog
+
+
+@dataclass
+class OwnCatalog:
+    """A project's own, whose answers can change."""
+
+    word: str = "<own>"
+
+    def gettext(self, message: str, /) -> str:
+        return f"{self.word} {message}"
+
+    def ngettext(self, singular: str, plural: str, n: int, /) -> str:
+        return singular if n == 1 else plural
+
+    def pgettext(self, context: str, message: str, /) -> str:
+        return message
 
 
 async def slow(value: Any) -> Any:
@@ -354,6 +406,111 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse({"_escape_text", "escape"} & names)
         self.assertIn("extend", names)
+
+    async def test_messages_render_as_jinja_renders_them(self) -> None:
+        """In every language, whoever translates: the framework, or a function or a catalog of the project's own.
+
+        每个模板只取一次，再轮流用各种语言渲染：网站也是这样，前一个访客的语言不能留给下一个。
+        """
+        for segment in (Segment, None):
+            with written_with(segment):
+                jinja, ours = build(Environment), build(TemplateEnvironment)
+                jinja.globals["_"] = ours.globals["_"] = gettext  # type: ignore[assignment]
+                pages = {name: (jinja.from_string(source), ours.from_string(source)) for name, source in MESSAGES.items()}
+                for catalog in (None, loaded(), OwnCatalog(), loaded({"Email": "Mél"})):
+                    token = current_translations.set(catalog)
+                    try:
+                        for (name, (theirs, page)), own in itertools.product(
+                            pages.items(), ({}, {"_": lambda text: f"<{text}>"}, {"_": slow}, {"_": of_context})
+                        ):
+                            with self.subTest(name, segment=segment, catalog=catalog, own=own):
+                                values = {**context(), **own}
+                                self.assertEqual(await theirs.render_async(values), await page.render_async(values))
+                    finally:
+                        current_translations.reset(token)
+
+    async def test_a_message_and_the_texts_around_it_are_looked_up_once_for_a_language(self) -> None:
+        """A page says the same in one language every time; each message used to cost it 3,000 instructions."""
+        environment = build(TemplateEnvironment)
+        environment.globals["_"] = gettext  # type: ignore[assignment]
+        page = environment.from_string("<h1>{{ _('Email') }}</h1>{% for n in rows %}<p>{{ _('Save') if n > 1 else _('Email') }}</p>{% endfor %}")
+        french, plain = loaded({"Email": "Mél & co", "Save": "Garder"}), "<h1>Email</h1><p>Email</p><p>Save</p><p>Save</p>"
+        translated = "<h1>Mél &amp; co</h1><p>Mél &amp; co</p><p>Garder</p><p>Garder</p>"
+        for catalog, expected in ((french, translated), (None, plain), (french, translated)):
+            token = current_translations.set(catalog)
+            try:
+                self.assertEqual(expected, await page.render_async(rows=[1, 2, 3]))
+                with mock.patch.object(french, "gettext", side_effect=AssertionError), mock.patch.object(Context, "call", side_effect=AssertionError):
+                    self.assertEqual(expected, await page.render_async(rows=[1, 2, 3]))
+            finally:
+                current_translations.reset(token)
+
+    async def test_a_message_is_written_together_with_the_texts_around_it(self) -> None:
+        environment = build(TemplateEnvironment)
+        with mock.patch.object(_environment, "Passages", wraps=Passages) as passages:
+            environment.from_string("<h1>{{ _('Email') }}</h1>\n{{ _('Save') }}, {{ name }}<p>{% if yes %}{{ _('Save') }}{% endif %}")
+        passages.assert_called_once()
+        self.assertCountEqual([("<h1>", "Email", "</h1>\n", "Save", ", "), ("", "Save", "")], passages.call_args.args)
+
+    async def test_each_function_asks_for_the_language_once(self) -> None:
+        """Not in every round of a loop: a table with a message in each row would ask as often as it has rows."""
+        environment = build(TemplateEnvironment)
+        environment.globals["_"] = gettext  # type: ignore[assignment]
+        row = "{% macro row(n) %}{% for m in rows %}{{ _('Save') }}{% endfor %}{% endmacro %}"
+        with mock.patch.object(Passages, "of", autospec=True, side_effect=Passages.of) as asked:
+            for source, times in {"{% for n in rows %}{{ _('Email') }}{% endfor %}": 1, row + "{{ row(1) }}{{ row(2) }}": 2, row: 0}.items():
+                with self.subTest(source):
+                    asked.reset_mock()
+                    await environment.from_string(source).render_async(rows=[1, 2, 3])
+                    self.assertEqual(times, asked.call_count)
+
+    async def test_catalogs_loaded_again_and_again_are_not_kept(self) -> None:
+        """A job that loads its own for every mail must not fill the memory of its worker."""
+        environment = build(TemplateEnvironment)
+        environment.globals["_"] = gettext  # type: ignore[assignment]
+        page, kept = environment.from_string("{{ _('Email') }}"), weakref.WeakSet[LoadedTranslations]()
+        for n in range(300):
+            kept.add(catalog := loaded({"Email": str(n)}))
+            token = current_translations.set(catalog)
+            try:
+                self.assertEqual(str(n), await page.render_async())
+            finally:
+                current_translations.reset(token)
+        gc.collect()
+        self.assertLess(len(kept), 100)
+
+    async def test_a_catalog_of_the_project_is_asked_every_time(self) -> None:
+        """Its answers may change, there may be a new one for every request, and it need not even be hashable."""
+        environment = build(TemplateEnvironment)
+        environment.globals["_"] = gettext  # type: ignore[assignment]
+        page, catalog = environment.from_string("<b>{{ _('Email') }}</b>"), OwnCatalog()
+        self.assertRaises(TypeError, hash, catalog)
+        token = current_translations.set(catalog)
+        try:
+            self.assertEqual("<b>&lt;own&gt; Email</b>", await page.render_async())
+            catalog.word = "new"
+            self.assertEqual("<b>new Email</b>", await page.render_async())
+        finally:
+            current_translations.reset(token)
+
+    async def test_only_a_template_with_a_plain_message_asks_for_the_language(self) -> None:
+        environment = build(TemplateEnvironment)
+        for source, asks in {
+            "{{ _('Email') }}": True,
+            "{% macro m() %}{{ _('Email') }}{% endmacro %}": True,
+            "{{ _('Email') if yes }}": True,
+            "{% for n in rows %}{{ _('Email') }}{% endfor %}": True,
+            "{{ _('%(n)s rows', n=n) }}{{ _(name) }}{{ slow(_('Email')) }}": False,
+            "{% set _ = slow %}{{ _('Email') }}": False,
+            "{% autoescape false %}{{ _('Email') }}{% endautoescape %}": False,
+            "{{ name }}": False,
+        }.items():
+            with self.subTest(source):
+                self.assertEqual(asks, "_passages" in names_used_inside(environment.compile(source)))
+        page = environment.compile("{% block one %}{{ _('Email') }}{% endblock %}{% block two %}{{ _(name) }}{% endblock %}")
+        blocks = {code.co_name: "_passages" in code.co_names for code in page.co_consts if isinstance(code, CodeType) and "block" in code.co_name}
+        self.assertEqual({"block_one": True, "block_two": False}, blocks)
+        self.assertNotIn("auto_await", names_used_inside(environment.compile("{{ _('Email') if user.method(1) else _('Save') }}")))
 
     async def test_no_page_block_or_include_is_iterated_over(self) -> None:
         """The event loop registers every asynchronous generator, and a page of small templates would make many."""

@@ -10,6 +10,13 @@ from pathlib import Path
 from babel.support import Translations
 
 
+class LoadedTranslations(Translations):
+    """A catalog read from files, which says the same as long as the process runs.
+
+    载入之后不再并入别的目录，所以模板可以把译文连同前后的 HTML 备好（`oldman.web.template`）；别的目录没有这个保证。
+    """
+
+
 class CatalogLoader:
     """Load and merge gettext catalogs from explicit high-to-low priority roots."""
 
@@ -23,27 +30,27 @@ class CatalogLoader:
         self.roots = tuple(dict.fromkeys(Path(root).expanduser().resolve(strict=False) for root in roots))
         self.domains = tuple(dict.fromkeys(str(domain) for domain in domains if str(domain)))
 
-    def load(self, locale: str) -> Translations:
+    def load(self, locale: str) -> LoadedTranslations:
         """Load one locale, allowing higher-priority roots to override lower ones."""
-        catalog: Translations | None = None
+        catalog: LoadedTranslations | None = None
 
         # ``Translations.merge`` lets the incoming catalog win, so load roots
         # from lowest to highest priority.
         for root in reversed(self.roots):
             for domain in self.domains:
-                loaded = Translations.load(
+                loaded = LoadedTranslations.load(
                     root,
                     locales=[locale],
                     domain=domain,
                 )
-                if not isinstance(loaded, Translations):
+                if not isinstance(loaded, LoadedTranslations):
                     continue
                 if catalog is None:
                     catalog = loaded
                 else:
                     catalog.merge(loaded)
 
-        catalog = catalog if catalog is not None else Translations()
+        catalog = catalog if catalog is not None else LoadedTranslations()
         # Nothing is merged into it any more, and a page asks for tens to hundreds of messages, always the same ones.
         # 普通字符串和 Markup 在 lru_cache 里是两个键，所以没有译文、原样返回的 Markup 不会变成普通字符串的答案。
         catalog.gettext = lru_cache(maxsize=8192)(catalog.gettext)
@@ -77,4 +84,4 @@ def translation_roots(project_root: Path, app_packages: Iterable[str]) -> tuple[
     return tuple(dict.fromkeys(roots))
 
 
-__all__ = ["CatalogLoader", "package_locale_root", "translation_roots"]
+__all__ = ["CatalogLoader", "LoadedTranslations", "package_locale_root", "translation_roots"]

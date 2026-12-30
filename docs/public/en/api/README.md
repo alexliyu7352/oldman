@@ -23,7 +23,7 @@ notice. Open a page for signatures, docstring summaries and class members.
 | [`oldman.contrib.proxy`](oldman.contrib.proxy.md) | 7 | Relay a media stream (HLS, DASH, MPEG-TS) from an upstream server, with its addresses hidden or sealed. |
 | [`oldman.db`](oldman.db.md) | 23 | Public database models and lazy sessions; deployments use migrations. |
 | [`oldman.db.sqlalchemy`](oldman.db.sqlalchemy.md) | 6 | What oldman adds to SQLAlchemy models: a Redis cache for rows and query results that follows the ORM's writes. |
-| [`oldman.i18n`](oldman.i18n.md) | 36 | Runtime-independent internationalization API. |
+| [`oldman.i18n`](oldman.i18n.md) | 37 | Runtime-independent internationalization API. |
 | [`oldman.logging`](oldman.logging.md) | 19 | Stable public logging API for Oldman applications. |
 | [`oldman.mail`](oldman.mail.md) | 18 | Outgoing mail: django.core.mail's shape, async, on the stdlib email package and aiosmtplib. |
 | [`oldman.mail.backends`](oldman.mail.backends.md) | 6 | Built-in outgoing mail backends. |

@@ -52,7 +52,7 @@ CatalogLoader(roots: Iterable[str | Path], *, domains: Iterable[str]=('messages'
 
 Members:
 
-- `def load(locale: str) -> Translations` — Load one locale, allowing higher-priority roots to override lower ones.
+- `def load(locale: str) -> LoadedTranslations` — Load one locale, allowing higher-priority roots to override lower ones.
 
 ## `gettext`
 
@@ -230,6 +230,16 @@ Members:
 Runtime-independent Babel catalog loading.
 
 Import with `from oldman.i18n.catalogs import <name>`.
+
+### `LoadedTranslations`
+
+class · defined in `oldman.i18n.catalogs`
+
+```python
+class LoadedTranslations(Translations)
+```
+
+A catalog read from files, which says the same as long as the process runs.
 
 ### `package_locale_root`
 
