@@ -4,7 +4,7 @@
 
 English | [简体中文](https://github.com/alexliyu7352/oldman/blob/main/README.zh-CN.md)
 
-**The whole back end of a business application, in one Python framework.** Dashboards, the admin site, APIs, background jobs, service-to-service messaging, terminal ops tools and an MCP endpoint for AI agents share one set of settings, permissions and UI. Version 0.13.0, measured on the same machine, serves about 9.7 times as many requests per second as FastAPI.
+**The whole back end of a business application, in one Python framework.** Dashboards, the admin site, APIs, background jobs, service-to-service messaging, terminal ops tools and an MCP endpoint for AI agents share one set of settings, permissions and UI. Version 0.14.0, measured on the same machine, serves about 9.6 times as many requests per second as FastAPI.
 
 ![The channel list in the EPG dashboard demo: a table with search, column and export menus and pagination, in the dashboard shell with its sidebar](https://raw.githubusercontent.com/alexliyu7352/oldman/main/website/static/img/epg-channels-light.webp)
 
@@ -77,17 +77,17 @@ async def count_reports(request: Request, status: str) -> int:
 
 ### Fast
 
-Oldman runs on [oldman-server](https://github.com/alexliyu7352/oldman-server), a C++ server we maintain ourselves. A request pays only for what it uses: an endpoint that does not ask who is calling is within about 1% of the server used directly. Oldman serves about 9.7 times as many requests per second as FastAPI's default style, and 4.6 times as many as Sanic used directly; an endpoint that checks an API key still serves 9.1 times as many as FastAPI without any check:
+Oldman runs on [oldman-server](https://github.com/alexliyu7352/oldman-server), a C++ server we maintain ourselves. A request pays only for what it uses: an endpoint that does not ask who is calling is within about 1% of the server used directly. Oldman serves about 9.6 times as many requests per second as FastAPI's default style, and 4.6 times as many as Sanic used directly; an endpoint that checks an API key still serves 9.1 times as many as FastAPI without any check:
 
 | One worker, returning the same JSON | Requests per second | p99 latency |
 | --- | ---: | ---: |
-| **Oldman 0.13.0** | **about 54,300** | **1.9 ms** |
-| **Oldman 0.13.0, checking an API key** (other JSON of about the same size) | **about 51,100** | **2.0 ms** |
-| Sanic 25.12 (used directly) | about 11,800 | 5.5 ms |
-| FastAPI 0.170 + uvicorn (responses encoded with orjson) | about 6,600 | 10.1 ms |
-| FastAPI 0.170 + uvicorn (default style) | about 5,600 | 11.5 ms |
+| **Oldman 0.14.0** | **about 54,200** | **1.9 ms** |
+| **Oldman 0.14.0, checking an API key** (other JSON of about the same size) | **about 51,200** | **2.0 ms** |
+| Sanic 25.12 (used directly) | about 11,800 | 5.6 ms |
+| FastAPI 0.170 + uvicorn (responses encoded with orjson) | about 6,700 | 9.9 ms |
+| FastAPI 0.170 + uvicorn (default style) | about 5,600 | 11.6 ms |
 
-Setup: 2026-12-29, one Intel Xeon Gold 6138 (2.0 GHz), Python 3.13.9; each service ran one worker pinned to the same CPU; oha with 64 connections ran five 15-second rounds with the services taking turns, runs disturbed by other programs do not count, and the median is shown; uvicorn 0.58 used uvloop and httptools. Oldman was the API project `startproject` generates, with only its listening address and port and the addresses of Redis and NATS changed. oldman-server 0.1.10 used directly reaches about 54,800, and about 54,500 when the requests carry the same key and nothing checks it. This micro-benchmark measures framework overhead only; in real applications the database and outside calls usually dominate.
+Setup: 2026-12-30, one Intel Xeon Gold 6138 (2.0 GHz), Python 3.13.9; each service ran one worker pinned to the same CPU; oha with 64 connections ran five 15-second rounds with the services taking turns, runs disturbed by other programs do not count, and the median is shown; uvicorn 0.58 used uvloop and httptools. Oldman was the API project `startproject` generates, with only its listening address and port and the addresses of Redis and NATS changed. oldman-server 0.2.1 used directly reaches about 54,400, and about 54,300 when the requests carry the same key and nothing checks it. This micro-benchmark measures framework overhead only; in real applications the database and outside calls usually dominate.
 
 ### The details production needs are done
 
