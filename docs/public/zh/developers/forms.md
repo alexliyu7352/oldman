@@ -31,7 +31,7 @@ Agent 写代码前先读[Dashboard CRUD 指南](https://github.com/alexliyu7352/
 
 - `Form.from_request(request, ...)`：POST/PUT/PATCH 绑定 `request.form` 和 `request.files`；GET 为未绑定。
 - 上传文件只交给文件字段（`FileField`、`MultipleFileField`、`UploadField`），普通值只交给其他字段。一个分段算不算文件由客户端决定（带 `filename=` 就进 `request.files`），所以同名的另一种提交会被忽略：文本字段不会拿到 `File`，上传字段也不会拿到字符串；文件字段换成文本输入框也读不到文本，要收文本就用 `StringField`。浏览器里没选文件的上传框会提交一个 `filename=""`、内容为空的分段，它不算上传：字段得到 `None`（`MultipleFileField` 得到空列表），ModelForm 编辑时保留原文件。
-- 留空的输入框，浏览器直接提交和脚本提交是同一个结果：数字、日期、时间字段得到 `None`，文本字段得到 `""`；必填由 `InputRequired` 检查。没有送来的字段不算留空，保留原来的值。普通表单有空值时，`from_request` 会重新解析一次把它们留下，之后 `request.form` 里也有这些空值。
+- 留空的输入框，浏览器直接提交和脚本提交是同一个结果：数字、日期、时间字段得到 `None`，文本字段得到 `""`；必填由 `InputRequired` 检查。没有送来的字段不算留空，保留原来的值。直接读 `request.form` 时，留空的输入框是 `""`。项目如果设了服务器的 `FORM_KEEP_BLANK_VALUES = False`，浏览器直接提交时留空的输入框就等于没有送来，编辑时会保留旧值。
 - `Form.from_query(request, ...)`：绑定查询参数，即使参数为空也是已绑定，适合筛选。
 - `await form.validate()` / `await form.is_valid()`：执行同一校验生命周期。
 - 未绑定校验返回 False，不生成错误，也不运行异步 choices 查询。
