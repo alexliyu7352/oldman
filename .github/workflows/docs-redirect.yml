@@ -67,8 +67,8 @@ jobs:
           (root / "404.html").write_text(PAGE.format(target=SITE, script=rest), encoding="utf-8")
           print(len(addresses), "addresses")
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: redirects
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

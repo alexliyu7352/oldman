@@ -24,15 +24,16 @@ jobs:
         # (MagicStack/uvloop#699). Lift the pins when uvloop ships a fix.
         python: ["3.12", "3.13.11", "3.14.2"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # pnpm/action-setup reads "packageManager" from package.json (pnpm 9.12.3).
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: pnpm
-      - uses: astral-sh/setup-uv@v5
+      # setup-uv has no tag for a major version, so its full version is named.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
 
@@ -93,7 +94,7 @@ jobs:
       # The documentation site is its own pnpm root (website/); nothing else builds it, so a page
       # that breaks its build would go unnoticed until the next deployment.
       # It needs a newer Node than the rest, so this step stays after everything else.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: startsWith(matrix.python, '3.12')
         with:
           node-version-file: website/.nvmrc
