@@ -251,7 +251,8 @@ class JWTAuthentication:
     A token is verified once per worker, its expiry on every request. That it is not revoked is
     asked of Redis at most once per ``web.auth.jwt.revocation_check_interval``; the questions of
     requests that arrive together go out in one read. A token that comes again within that time is
-    remembered by the server, which then answers for it without this method.
+    remembered by the server, which answers for it without this method until that time is over or
+    the token expires.
     """
 
     name = JWT_METHOD
@@ -302,14 +303,18 @@ class JWTAuthentication:
         """From now on, tell the server which tokens were found good.
 
         记住之后，带着这个令牌的请求不再问排在前面的方式，所以它们看哪里都要说得出来（见 ``_known_credentials``）。
+        只告诉最后安装它的那个应用；同一个对象先前装过的应用要先忘掉，否则撤销时没有人叫它忘。
         """
+        if self._server_knows is not None:
+            self._server_knows.forget()
         self._server_knows = server_knows
         _remembering.add(self)
 
     def _remember(self, server_knows: KnownCredentials, authorization: str, known: _KnownToken) -> None:
         """Let the server answer until Redis has to be asked again or the token expires.
 
-        由问过 Redis 之后的下一个请求来记，而不是问完就记：只来一次的令牌不值得。
+        由问过 Redis 之后的下一个请求来记，而不是问完就记：只来一次的令牌不值得。期限在这时换算成单调时钟，
+        所以系统时间之后被拨快时，过期的令牌最多晚一个 ``revocation_check_interval`` 才被拒绝。
         """
         known.remembered_at = known.checked_at
         found = known.authentication

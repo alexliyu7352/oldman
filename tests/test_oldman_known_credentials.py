@@ -457,6 +457,14 @@ class RememberedByTheServerTest(KnownCredentialsBase):
             self.redis.values.clear()
             self.loop.run_until_complete(revoke_user_tokens(9))  # so that this token is asked about again, and is good again
 
+    def test_one_method_may_serve_two_applications(self) -> None:
+        method, issued = JWTAuthentication(), issue_access_token(a_user())
+        ask = self.serve((method,))
+        self.assertEqual((200, False), [ask(issued.token) for _ in range(3)][-1])
+        install_authentication(self.app(()), (method,), session_enabled=False)
+        self.loop.run_until_complete(revoke_access_token(issued.claims))
+        self.assertEqual((401, True), ask(issued.token))
+
     def test_a_revocation_made_elsewhere_counts_after_the_interval(self) -> None:
         self.settings.web.auth.jwt.revocation_check_interval = 0.3
         ask, issued = self.serve(), issue_access_token(a_user())

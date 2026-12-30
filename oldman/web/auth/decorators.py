@@ -123,6 +123,7 @@ def _user_required(
 ):
     """Require a signed-in user; ``lacks(request, user)`` then names what the user is missing, or None.
 
+    ``lacks`` 只能看 ``user``，``request`` 只用来翻译文字：server 比对时没有请求，给的是 None，并且会记住这个人的答案。
     ``for_programs``：401 用设置里那一段固定文字，不按请求的语言翻译。
     """
 

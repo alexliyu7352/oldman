@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from oldman_server import OldmanServer
 from oldman_server.response import json, text
@@ -358,6 +358,15 @@ class RememberedTokenTest(JWTSettingsTestCase, unittest.IsolatedAsyncioTestCase)
                 self.clock = 1000.0 + elapsed
                 self.assertTrue(await self.accepted(token))
                 self.assertEqual(reads, len(self.redis.reads))
+
+    async def test_the_server_is_told_once_per_check_and_only_until_the_next_one(self) -> None:
+        """The interval counts from when Redis was asked, not from when the server was told."""
+        server_knows = Mock()
+        self.method._remember_in(server_knows)
+        token = issue_access_token(a_user()).token
+        for self.clock in (1000.0, 1000.9, 1000.95, 1001.0, 1001.5):
+            self.assertTrue(await self.accepted(token))
+        self.assertEqual([(1001.0, 1000.0), (1002.0, 1001.0)], [(told.args[3], told.kwargs["began"]) for told in server_knows.remember.mock_calls])
 
     async def test_an_interval_of_zero_asks_every_time(self) -> None:
         self.settings.web.auth.jwt.revocation_check_interval = 0
