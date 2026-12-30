@@ -37,6 +37,7 @@ DATABASE_TOKEN = _required_environment("OLDMAN_TEST_DATABASE_TOKEN")
 RELOADER_TOKEN = _required_environment("OLDMAN_TEST_RELOADER_TOKEN")
 WORKERS = int(_required_environment("OLDMAN_TEST_WORKERS"))
 PORT = int(_required_environment("OLDMAN_TEST_PORT"))
+WORKER_LISTEN = _required_environment("OLDMAN_TEST_WORKER_LISTEN")
 AUTO_RELOAD = os.environ.get("OLDMAN_TEST_AUTO_RELOAD") == "1"
 
 # Every spawned server process imports this module and must see settings first.
@@ -52,6 +53,7 @@ SETTINGS = DefaultSettings.model_validate(
             "listen_host": "127.0.0.1",
             "listen_port": PORT,
             "workers": WORKERS,
+            "native": {"worker_listen": WORKER_LISTEN},
             "access_log": True,
             "auto_reload": AUTO_RELOAD,
             "media": {"url": ""},

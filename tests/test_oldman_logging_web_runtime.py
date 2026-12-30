@@ -21,11 +21,16 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from oldman_server.config import Config
+from oldman_server.native import native_server
+
 from oldman.logging.handlers import AtomicAppendFileHandler
 from oldman.testing import find_free_port
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "logging_web_service.py"
+# Only the native host gives a worker an address of its own; the suite runs on the asyncio server as well.
+NATIVE = native_server(Config())
 # How often a worker's file handler re-checks its path for a rotation; the runtime keeps the handler's default.
 REOPEN_CHECK_INTERVAL = float(inspect.signature(AtomicAppendFileHandler).parameters["reopen_check_interval"].default)
 
@@ -65,7 +70,7 @@ def _open_log_files(pid: int, log_dir: Path) -> set[Path]:
 
 
 def _read_json_response(
-    port: int,
+    address: str,
     path: str = "/pid",
     *,
     timeout: float = 0.5,
@@ -73,7 +78,7 @@ def _read_json_response(
 ) -> dict[str, Any]:
     """Fetch one fixture route with explicit timeout and optional headers."""
     request = urllib.request.Request(
-        f"http://127.0.0.1:{port}{path}",
+        f"http://{address}{path}",
         headers=headers or {},
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -81,13 +86,17 @@ def _read_json_response(
 
 
 def _run_on_worker(
-    port: int,
+    address: str,
     path: str,
     worker_pid: int,
     token: str,
     timeout: float = 30.0,
 ) -> dict[str, Any]:
-    """Retry a fixture route until the server dispatches it to one selected worker."""
+    """Retry a fixture route until the server dispatches it to one selected worker.
+
+    给 worker 自己的地址，第一次就是它。共用的地址只能碰运气：几个 worker 等在同一个 socket 上，客户端安静时几乎每次都是同一个接到，
+    另一个可以几十秒轮不到。
+    """
     deadline = time.monotonic() + timeout
     headers = {
         "X-Matrix-Target-Pid": str(worker_pid),
@@ -98,7 +107,7 @@ def _run_on_worker(
         if remaining <= 0:
             break
         payload = _read_json_response(
-            port,
+            address,
             path,
             timeout=max(0.01, remaining),  # one request starts several processes, and waits for one that has to time out
             headers=headers,
@@ -112,7 +121,7 @@ def _run_on_worker(
 
 
 def _run_ordinary_request_on_worker(
-    port: int,
+    address: str,
     worker_pid: int,
     run_id: str,
     timeout: float = 15.0,
@@ -127,7 +136,7 @@ def _run_ordinary_request_on_worker(
         request_token = f"MATRIX_HTTP_REQREC_{suffix}"
         database_token = f"MATRIX_HTTP_DBREC_{suffix}"
         payload = _read_json_response(
-            port,
+            address,
             f"/matrix/pid/{access_token}",
             timeout=8,
             headers={
@@ -213,7 +222,7 @@ class RunOnWorkerTest(unittest.TestCase):
                 return_value={"executed": True},
             ) as read_response,
         ):
-            result = _run_on_worker(8000, "/matrix/write", 123, "token", timeout=0.5)
+            result = _run_on_worker("127.0.0.1:8000", "/matrix/write", 123, "token", timeout=0.5)
 
         self.assertTrue(result["executed"])
         self.assertAlmostEqual(0.25, read_response.call_args.kwargs["timeout"])
@@ -231,7 +240,7 @@ class RunOnWorkerTest(unittest.TestCase):
             ) as read_response,
         ):
             with self.assertRaisesRegex(TimeoutError, "never reached worker 123"):
-                _run_on_worker(8000, "/matrix/write", 123, "token", timeout=0.5)
+                _run_on_worker("127.0.0.1:8000", "/matrix/write", 123, "token", timeout=0.5)
 
         read_response.assert_called_once()
 
@@ -249,6 +258,9 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
             log_dir.mkdir()
             state_file = root / "state.json"
             port = find_free_port()
+            shared_address = f"127.0.0.1:{port}"
+            worker_listen = f"127.0.1.{{n}}:{port}"  # all of 127.0.0.0/8 is the loopback
+            addresses = [worker_listen.format(n=number) for number in range(workers)] if NATIVE else [shared_address]
             run_id = uuid.uuid4().hex
             app_name = f"web_direct_{workers}_{run_id[:8]}"
             main_token = f"MAIN_{run_id}"
@@ -270,6 +282,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                     "OLDMAN_TEST_RELOADER_TOKEN": reloader_token,
                     "OLDMAN_TEST_WORKERS": str(workers),
                     "OLDMAN_TEST_PORT": str(port),
+                    "OLDMAN_TEST_WORKER_LISTEN": worker_listen,
                     "OLDMAN_TEST_AUTO_RELOAD": "1" if auto_reload else "0",
                 }
             )
@@ -284,6 +297,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
             )
             state: dict[str, Any] = {}
             response_states: dict[int, dict[str, Any]] = {}
+            address_of: dict[int, str] = {}
             worker_states: dict[int, dict[str, Any]] = {}
             reloader_states: dict[int, dict[str, Any]] = {}
             matrix: dict[str, Any] = {
@@ -313,8 +327,10 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                         except json.JSONDecodeError:
                             pass
                     try:
-                        response = _read_json_response(port)
-                        response_states[int(response["pid"])] = response
+                        for address in addresses:
+                            response = _read_json_response(address)
+                            response_states[int(response["pid"])] = response
+                            address_of[int(response["pid"])] = address
                     except (ConnectionError, TimeoutError, urllib.error.URLError):
                         pass
 
@@ -364,6 +380,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                         f"logs:\n{diagnostics}\nlive_pids_before_stop:{live_pids}"
                     )
 
+                self.assertIn(_read_json_response(shared_address, timeout=8)["pid"], worker_states)
                 time.sleep(0.5)
                 all_live_pids = {
                     int(state["pid"]),
@@ -374,12 +391,12 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                     self.assertTrue(_open_log_files(pid, log_dir), f"PID {pid} has no log files")
 
                 for worker_pid in worker_states:
-                    matrix["ordinary_by_worker"][str(worker_pid)] = _run_ordinary_request_on_worker(port, worker_pid, run_id)
+                    matrix["ordinary_by_worker"][str(worker_pid)] = _run_ordinary_request_on_worker(address_of[worker_pid], worker_pid, run_id)
 
                 for worker_pid in worker_states:
                     token = f"ASYNC_{run_id}_{worker_pid}"
                     matrix["async_by_worker"][str(worker_pid)] = _run_on_worker(
-                        port,
+                        address_of[worker_pid],
                         "/matrix/async",
                         worker_pid,
                         token,
@@ -391,7 +408,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
                         inherited_future = executor.submit(
                             _run_on_worker,
-                            port,
+                            address_of[only_worker_pid],
                             "/matrix/subprocess/inherited",
                             only_worker_pid,
                             inherited_token,
@@ -402,7 +419,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                             time.sleep(0.02)
                         self.assertIn(ready_token, _read_existing(log_file))
                         started = time.monotonic()
-                        _read_json_response(port, "/pid", timeout=0.5)
+                        _read_json_response(shared_address, "/pid", timeout=0.5)
                         probe_latency = time.monotonic() - started
                         inherited_result = inherited_future.result(timeout=5)
                     inherited_result["probe_latency"] = probe_latency
@@ -411,7 +428,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
 
                     pipe_token = f"PIPE_{run_id}"
                     pipe_result = _run_on_worker(
-                        port,
+                        address_of[only_worker_pid],
                         "/matrix/subprocess/pipe",
                         only_worker_pid,
                         pipe_token,
@@ -422,7 +439,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
                 if workers == 2:
                     pre_tokens = [f"WEB_PRE_{run_id}_{pid}" for pid in worker_states]
                     for worker_pid, token in zip(worker_states, pre_tokens, strict=True):
-                        _run_on_worker(port, "/matrix/write", worker_pid, token)
+                        _run_on_worker(address_of[worker_pid], "/matrix/write", worker_pid, token)
                     deadline = time.monotonic() + 5
                     while not all(token in log_file.read_text(encoding="utf-8") for token in pre_tokens) and time.monotonic() < deadline:
                         time.sleep(0.02)
@@ -433,16 +450,16 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
 
                     # A worker re-checks its log path on a write once REOPEN_CHECK_INTERVAL has passed since its
                     # last check, so a probe sent that long after the rename must land in the new file; an
-                    # earlier one may still reach the rotated file. Reaching the chosen worker is the kernel's
-                    # pick between the two and keeps its own timeout: sharing this budget made a run of misses
-                    # look like a worker that never reopened.
+                    # earlier one may still reach the rotated file. Reaching the chosen worker keeps its own
+                    # timeout: where the two share an address it is the kernel's pick, and sharing this budget
+                    # made a run of misses look like a worker that never reopened.
                     reopen_probes: list[str] = []
                     active_reopen_probes: dict[str, str] = {}
                     for worker_pid in worker_states:
                         while True:
                             reopen_probe = f"WEB_REOPEN_{run_id}_{worker_pid}_{uuid.uuid4().hex}"
                             sent_at = time.monotonic()
-                            _run_on_worker(port, "/matrix/write", worker_pid, reopen_probe)
+                            _run_on_worker(address_of[worker_pid], "/matrix/write", worker_pid, reopen_probe)
                             reopen_probes.append(reopen_probe)
                             landed_in = _wait_for_token(reopen_probe, log_file, archived_log_file)
                             if landed_in == log_file:
@@ -459,7 +476,7 @@ class OldmanLoggingWebRuntimeTest(unittest.TestCase):
 
                     post_tokens = [f"WEB_POST_{run_id}_{pid}" for pid in worker_states]
                     for worker_pid, token in zip(worker_states, post_tokens, strict=True):
-                        _run_on_worker(port, "/matrix/write", worker_pid, token)
+                        _run_on_worker(address_of[worker_pid], "/matrix/write", worker_pid, token)
                     deadline = time.monotonic() + 2.5
                     while not all(token in log_file.read_text(encoding="utf-8") for token in post_tokens) and time.monotonic() < deadline:
                         time.sleep(0.02)
