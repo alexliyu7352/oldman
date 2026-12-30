@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import time
 import unittest
 from collections.abc import Callable
@@ -13,6 +12,8 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from oldman_server import OldmanServer
+from oldman_server.config import Config
+from oldman_server.native import native_server
 from oldman_server.response import json
 from oldman_server.testing.reusable import ReusableClient
 from oldman_server.views import HTTPMethodView as ServerMethodView
@@ -39,7 +40,7 @@ from tests.test_oldman_web_authentication import HeaderAuthentication, signed_in
 from tests.test_oldman_web_http_basic_authentication import basic
 from tests.test_oldman_web_jwt_authentication import MemoryRedis, a_user
 
-NATIVE = importlib.util.find_spec("oldman_server.native._native") is not None
+NATIVE = native_server(Config())
 MONITOR, WORKER, FOREIGN = "monitor-0123456789", "worker-9876543210", "钥匙-0123456789"
 KEYS: dict[str, Any] = {"monitor": {"secret": MONITOR}, "worker": {"secret": WORKER}, "foreign": {"secret": FOREIGN}}
 

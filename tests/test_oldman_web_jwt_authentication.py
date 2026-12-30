@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -336,7 +337,8 @@ class RememberedTokenTest(JWTSettingsTestCase, unittest.IsolatedAsyncioTestCase)
         super().setUp()
         self.method = JWTAuthentication()
         self.clock = 1000.0
-        self.enterContext(patch("oldman.web.authentication.jwt.time.monotonic", lambda: self.clock))
+        # Only the clock that module sees: asyncio's own loop would wait for ever on one that stands still.
+        self.enterContext(patch("oldman.web.authentication.jwt.time", SimpleNamespace(monotonic=lambda: self.clock, time=time.time)))
         self.enterContext(patch("oldman.web.authentication.jwt._last_revocation", float("-inf")))
 
     async def accepted(self, token: str) -> bool:
