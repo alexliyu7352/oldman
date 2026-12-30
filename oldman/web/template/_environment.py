@@ -16,7 +16,7 @@
 - 每次调用函数都重新检查要不要传入 context；普通的 Python 函数和方法没有这个标记就直接调用；
 - ``row.name`` 的 ``row`` 是普通对象时，先直接取属性，取不到才交给 Jinja（键也没有时，它会再取一次属性）；
 - 只可能是模板里写好的几段文字（``'active' if … else ''``、``loop.cycle('odd', 'even')``），编译时就转义好；
-- 相邻的几段输出一次放进列表；
+- 相邻的几段输出一次放进列表；整个区块一次就写完的不建列表，区块开头 Jinja 固定准备、这个区块用不到的变量不准备；
 - 相邻的值连同中间的文字，由 oldman-server 的 ``Segment`` 一次取出、转义、拼好；一个循环只写自己变量的字段时，整个循环交给它。
   没有这个扩展的平台逐段写，结果相同；差别只有一处：跨行的一段出错时，回溯里多一步（最后一步仍是出错那一行）；
 - 循环里提到 ``loop`` 就有一个对象，每一轮都要更新；只问第几轮的（``index``、``index0``、``first``、``cycle``）用一个数字代替；
@@ -26,7 +26,7 @@
 循环里定义的宏留到循环结束后才调用，它读到的 ``loop`` 在 Jinja 里是空值，这里可能是错误（循环变量在两边都已经没有了），
 只在循环里用到的 ``_`` 则照常可用；
 模板调用的函数中途换了语言（``bind_translations``），正在渲染的那个模板、块或宏里写死的译文仍是原来的语言，之后才调用的用新的。
-渲染时交给模板的全局变量也少复制两遍（``_Template``）。
+渲染时交给模板的全局变量也少复制两遍（``_Template``），转义设定有人问才建（``_Context``）。
 """
 
 from __future__ import annotations
@@ -34,13 +34,14 @@ from __future__ import annotations
 import ast
 import copy
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, MutableMapping
 from functools import lru_cache
 from itertools import groupby
 from types import BuiltinFunctionType, CodeType, FunctionType, MethodType
 from typing import Any, cast
 
 from jinja2 import Environment, Template
+from jinja2.nodes import EvalContext
 from jinja2.runtime import Context, Undefined, new_context
 from jinja2.utils import internalcode
 from markupsafe import Markup, escape
@@ -75,6 +76,8 @@ _IS_PLAIN_FUNCTION = """(
 _NAMES_OF_DICT = frozenset(dir(dict))
 #: Arguments Jinja adds to a call; only a function that wants the context has a use for them.
 _ADDED_BY_JINJA = frozenset({"_block_vars", "_loop_vars"})
+#: What Jinja sets at the start of every function, whether the function has a use for it or not.
+_SET_BY_JINJA = frozenset({"resolve", "undefined", "concat", "cond_expr_undefined", "_block_vars"})
 #: What a loop can be asked that the number of rounds before this one answers; ``cycle`` is the fourth.
 _FROM_THE_COUNT = {"index0": "VALUE", "index": "VALUE + 1", "first": "VALUE == 0"}
 _IMPORTS = """
@@ -200,6 +203,42 @@ def _added_to(statement: ast.stmt) -> str:
         case ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="append" | "extend"))):
             return name
     return ""
+
+
+def _names_read(node: ast.AST) -> set[str]:
+    """The names read anywhere in it, also by a function defined inside."""
+    return {name.id for name in ast.walk(node) if isinstance(name, ast.Name) and not isinstance(name.ctx, ast.Store)}
+
+
+def _without_unused(node: ast.AsyncFunctionDef) -> list[ast.stmt]:
+    """The body without what Jinja puts at the start of every function, where nothing in this one uses it."""
+    read = _names_read(node)
+    kept: list[ast.stmt] = []
+    for statement in node.body:
+        match statement:
+            case ast.Assign(targets=[ast.Name(id=name)]) if name in _SET_BY_JINJA and name not in read:
+                continue
+            # ``if 0: yield None``, there to make it a generator. ``{% if false %}`` looks the same (0 == False), but may have an ``{% else %}``.
+            case ast.If(test=ast.Constant(value=0), orelse=[]):
+                continue
+        kept.append(statement)
+    return kept
+
+
+def _returning_its_text(body: list[ast.stmt]) -> list[ast.stmt]:
+    """The body of a function that returns what it writes; it keeps a list only if it does not write everything at once and last."""
+    writing = [statement for statement in body if "_output" in _names_read(statement)]
+    if not writing:
+        return [*body, *ast.parse("return ''").body]
+    last = writing[-1]
+    if writing != body[-1:] or not _added_to(last):
+        return [*ast.parse("_output = []").body, *body, *ast.parse("return ''.join(_output)").body]
+    call = cast("ast.Call", cast("ast.Expr", last).value)
+    text = call.args[0]
+    if not isinstance(text, ast.Constant):
+        pieces = text if cast("ast.Attribute", call.func).attr == "extend" else ast.copy_location(ast.Tuple([text], ast.Load()), text)
+        text = _expression("''.join(VALUE)", pieces)
+    return [*body[:-1], ast.copy_location(ast.Return(text), last)]
 
 
 def _translators(module: ast.Module) -> frozenset[str]:
@@ -413,7 +452,7 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         if self._says:
             node.body[:0] = ast.parse("_said = _passages.of(context.resolve_or_missing('_'))").body
         if self._writes_output:
-            node.body = [*ast.parse("_output = []").body, *node.body, *ast.parse("return ''.join(_output)").body]
+            node.body = _returning_its_text(_without_unused(node))
             node.decorator_list = [ast.Name("_as_generator", ast.Load())]
         self._writes_output, self._says = outer
         return node
@@ -547,6 +586,36 @@ class _OnlyWhatIsNeeded(ast.NodeTransformer):
         return counter.enough
 
 
+class _Context(Context):
+    """The variables of one rendering, whose escaping settings (``eval_ctx``) are made when something asks for them.
+
+    每个页面、每个 include 都有一个 context，问的只有 macro、``super()``、``self.区块()``、``{% autoescape %}`` 和少数 filter 与函数。
+    构造函数是 Jinja 的那一份，只少了 ``eval_ctx``：Jinja 以后多设一个属性，这里要跟着加，测试比对两边的属性。
+    """
+
+    def __init__(
+        self,
+        environment: Environment,
+        parent: dict[str, Any],
+        name: str | None,
+        blocks: dict[str, Callable[[Context], Iterator[str]]],
+        globals: MutableMapping[str, Any] | None = None,
+    ) -> None:
+        self.parent = parent
+        self.vars = {}
+        self.environment = environment
+        self.exported_vars = set()
+        self.name = name
+        self.globals_keys = set() if globals is None else set(globals)
+        self.blocks = {block: [render] for block, render in blocks.items()}
+
+    def __getattr__(self, name: str) -> Any:
+        if name != "eval_ctx":
+            raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+        self.eval_ctx = settings = EvalContext(self.environment, self.name)
+        return settings
+
+
 class _Template(Template):
     """A template that hands its globals to a rendering as one dict, and whose text is awaited in one piece.
 
@@ -589,6 +658,7 @@ class TemplateEnvironment(Environment):
     """A Jinja ``Environment`` whose templates do, in asynchronous mode, only the work and the waiting a page needs."""
 
     template_class = _Template
+    context_class = _Context
 
     def __init__(self, *args: Any, cache_size: int = -1, **options: Any) -> None:
         """Keep every loaded template: their number is the number of files, so nothing has to be thrown out.

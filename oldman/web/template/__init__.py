@@ -12,7 +12,7 @@ from typing import Any
 from jinja2 import BaseLoader, ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, Template, select_autoescape
 from markupsafe import Markup
 from oldman_server import Request
-from oldman_server.response import HTTPResponse
+from oldman_server.response import HTTPResponse, raw
 
 import oldman.conf as conf
 from oldman.i18n import bind_translations, gettext, reset_translations
@@ -164,7 +164,9 @@ def app_template_environment(app: Any) -> Environment:
     """
     environment = getattr(app.ctx, "template_environment", None)
     if environment is None:
-        environment = TemplateEnvironment(autoescape=select_autoescape(), enable_async=True, auto_reload=_templates_auto_reload())
+        # The answer depends on the name of the template alone, and every rendering with a macro asks again.
+        autoescape = lru_cache(maxsize=None)(select_autoescape())
+        environment = TemplateEnvironment(autoescape=autoescape, enable_async=True, auto_reload=_templates_auto_reload())
         install_template_loaders(environment, project_template_dir())
         template_globals(environment)["url_for"] = app.url_for
         app.ctx.template_environment = environment
@@ -281,7 +283,7 @@ async def render_template(
         environment = app_template_environment(app if app is not None else request.app)
     template = environment.get_template(template_name) if template_name else environment.from_string(template_source)
     content = await render_to_string(template, values)
-    return HTTPResponse(content, status=status, headers=headers, content_type=content_type)
+    return raw(content, status, headers, content_type)  # an HTTPResponse, which the server makes in one step
 
 
 async def render_fragment(request: Any, template_name: str, **context: Any) -> Markup:

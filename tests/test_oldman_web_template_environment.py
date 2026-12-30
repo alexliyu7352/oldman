@@ -82,6 +82,9 @@ CASES = {
     "counted loop read by what is defined in it": "{% from 'macros.html' import cell %}{% for n in rows %}{% macro at() %}{{ loop.index }}{% endmacro %}{{ at() }}{% call cell(n) %}{{ loop.cycle('a', 'b') }}{% endcall %}{% for t in rows if t > loop.index0 %}{{ t }}{% endfor %}{% endfor %}",
     "counted loop in a block, over what a filter or a function gives": "{% block part %}{% for n in rows | sort(reverse=true) %}{{ loop.index }}{{ n }}{{ loop.cycle('a', 'b') }}{% endfor %}{% for t in things() %}{{ loop.index }}{{ t }}{% endfor %}{% for t in stream() %}{{ loop.index }}{{ t }}{% endfor %}{% for t in later_list() %}{{ loop.first }}{{ t }}{% endfor %}{% endblock %}",
     "loop handed on, or asked for more than a number": "{% for n in rows %}{{ loop.index }}{% include 'counter.html' %}{% endfor %}{% for n in rows %}{{ loop.cycle(*rows) }}{{ loop.index }}{% endfor %}{% for n in rows %}{{ loop['index'] }}{{ loop.absent }}{{ loop.index }}{% endfor %}{% for n in rows %}{% set mine = loop %}{{ mine.index }}{{ loop.first }}{% endfor %}{% for n in rows %}{% set turn = loop.cycle %}{{ turn('a', 'b') }}{% endfor %}{% for node in tree recursive %}{{ loop.index }}{{ node.name }}{% endfor %}",
+    "conditions the template settles": "{% if false %}a{% else %}b{% endif %}{% if 0 %}a{% endif %}{% block part %}{% if false %}{{ name }}{% else %}{{ user.name }}{% endif %}{% if none %}a{% elif true %}{{ n }}{% endif %}{% endblock %}",
+    "blocks that write nothing, one piece, and more": "{% block none %}{% endblock %}{% block unset %}{% set a = name %}{% endblock %}{% block one %}{{ unsafe }}{% endblock %}{% block html %}{{ markup() }}{% endblock %}{% block text %}<b>{% endblock %}{% block more %}{{ name }}{% if yes %}{{ slow(name) }}{% endif %}{% endblock %}",
+    "names only a macro of a block uses": "{% block part %}{% macro at(n) %}{{ missing }}{{ n }}{{ name }}{{ 'a' if none }}{% endmacro %}{{ at(1) }}{% endblock %}{% block mine %}{% set n = 5 %}{% macro of() %}{{ n }}{% endmacro %}{{ of() }}{% endblock %}",
     "simple loop": "{% for n in rows %}{{ n }}{% endfor %}{% for a, b in pairs %}{{ a }}{{ b }}{% endfor %}{% for n in [] %}{% else %}none{% endfor %}",
     "filtered loop": "{% for n in rows if n > 1 %}{{ n }};{% endfor %}{% for n in rows if n is odd %}{{ loop.index }}{{ n }};{% else %}none{% endfor %}",
     "condition the loop itself changes": "{% set seen = namespace(n=0) %}{% for n in rows if seen.n < 2 %}{% set seen.n = seen.n + 1 %}{{ loop.index }}{{ n }};{% endfor %}",
@@ -407,6 +410,40 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse({"_escape_text", "escape"} & names)
         self.assertIn("extend", names)
 
+    async def test_a_function_prepares_only_what_it_uses(self) -> None:
+        """Jinja starts every page and block with the same five names, and a page has many blocks."""
+        prepared = {"resolve_or_missing", "undefined", "concat", "append", "extend"}
+        for source, used in {
+            "text": set(),
+            "": set(),
+            "{{ name }}": {"resolve_or_missing", "undefined"},
+            "{% if yes %}a{% endif %}b": {"resolve_or_missing", "undefined", "append"},
+        }.items():
+            with self.subTest(source):
+                self.assertEqual(used, prepared & names_used_inside(build(TemplateEnvironment).compile(source)))
+
+    async def test_a_context_has_what_jinja_gives_it(self) -> None:
+        """Its constructor is a copy of Jinja's; a version of Jinja that sets one attribute more must not go unnoticed."""
+        environment = build(TemplateEnvironment)
+
+        def attributes(of: Context) -> dict[str, Any]:
+            return {**vars(of), "eval_ctx": vars(of.eval_ctx)}
+
+        for known in (None, {"site": "x"}):
+            blocks: dict[str, Any] = {"part": iter}
+            of_jinja, ours = (kind(environment, {"n": 1}, "page.txt", blocks, known) for kind in (Context, environment.context_class))
+            self.assertIs(ours.eval_ctx, ours.eval_ctx)
+            self.assertEqual(attributes(of_jinja), attributes(ours))
+            self.assertFalse(hasattr(ours, "absent"))
+
+    async def test_escaping_settings_are_made_only_for_what_asks_for_them(self) -> None:
+        with mock.patch.object(_environment, "EvalContext", side_effect=_environment.EvalContext) as made:
+            environment = build(TemplateEnvironment)
+            await environment.from_string("{{ n }}{% include 'part.html' %}").render_async(context())
+            made.assert_not_called()
+            await environment.from_string("{% macro m() %}x{% endmacro %}{{ m() }}{{ m() }}").render_async()
+            made.assert_called_once()
+
     async def test_messages_render_as_jinja_renders_them(self) -> None:
         """In every language, whoever translates: the framework, or a function or a catalog of the project's own.
 
@@ -549,6 +586,12 @@ class TemplateEnvironmentTest(unittest.IsolatedAsyncioTestCase):
         template = build(TemplateEnvironment).get_template("grandchild.html")
         pieces = [piece async for piece in template.generate_async(context())]
         self.assertEqual([await template.render_async(context())], pieces)
+
+    async def test_a_page_is_a_plain_string(self) -> None:
+        """Also one that is a single value marked as safe, which must not turn what is added to the page later into safe text."""
+        for source in ("{{ markup() }}", "{% block one %}{{ markup() }}{% endblock %}", "text", ""):
+            with self.subTest(source):
+                self.assertIs(str, type(await build(TemplateEnvironment).from_string(source).render_async(context())))
 
     async def test_globals_are_found_where_jinja_finds_them(self) -> None:
         """One template's own come before the environment's, and one registered after the template was loaded is there."""
