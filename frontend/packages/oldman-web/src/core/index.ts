@@ -1,4 +1,4 @@
-export const OLDMAN_WEB_VERSION = "0.15.0-rc.1";
+export const OLDMAN_WEB_VERSION = "0.15.0";
 
 export { startOldman } from "./runtime/start";
 export type { OldmanApp, StartOldmanActionsOptions, StartOldmanOptions } from "./types";
