@@ -79,7 +79,7 @@ async def ticker(request: Request, ws: Websocket):
 - handler 抛出异常时，错误处理器把异常记入日志，派发 `websocket.handler.exception` 信号，然后以 1011（内部错误）关闭连接，客户端可以据此与正常结束区分；handler 自己已经关闭的连接保留它给的关闭码。握手之后已经不能再送 HTTP 响应，错误处理器的响应不会送出。
 - 客户端关闭连接或断开时，关闭前已收到的消息照常交给 handler：handler 正在等消息（`recv()`、`async for`）或还有没读的消息时，读完之后 `recv()` 抛 `ConnectionClosedOK`（正常关闭：`async for` 结束，之后派发 `websocket.handler.after`）或 `ConnectionClosedError`（断开：handler 就此结束，不记错误日志，不派发信号）。
 - 连接结束时 handler 没有在读（在等别的事情）、也没有没读的消息，它被取消，在当前的 `await` 处收到 `CancelledError`，与请求方断开时的请求 handler 相同；之后 `send()` 遇到已关闭的连接抛 `WebsocketClosed`，handler 因此结束时同样按请求方离开处理，不派发 `websocket.handler.exception`。
-- 服务器停止时，`before_server_stop` 阶段取消所有还在运行的 WebSocket handler，handler 在当前的 `await` 处收到 `CancelledError`，连接随之结束。
+- 服务器停止时，`before_server_stop` 阶段取消所有还在运行的 WebSocket handler，handler 在当前的 `await` 处收到 `CancelledError`，连接随之结束。此后还没关闭的连接上新来的 WebSocket 握手得到 503。
 
 连接结束的方式不止一种（正常关闭、断开、被取消、服务器停止），所以要做的清理（登记的在线连接、打开的订阅）写在 `finally` 里，每一种都会执行：
 

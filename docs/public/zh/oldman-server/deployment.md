@@ -180,7 +180,7 @@ async def whoami(request):
 收到 SIGTERM 或 SIGINT（或调用 `app.stop()`）时，服务进程依次：
 
 1. 执行 `before_server_stop` 监听器；
-2. 停止接受新连接，关闭空闲连接；
+2. 停止接受新连接，关闭空闲满一秒的连接；最近一秒内用过的，等它空闲满一秒再关，这段时间里来的请求照常回应；
 3. 忙的连接照常服务（已经送达的 pipelined 请求也服务），在 `GRACEFUL_SHUTDOWN_TIMEOUT`（默认 15 秒）内等在途请求结束、响应写完；忙的连接在最后一个响应之后关闭，响应带 `Connection: close`；
 4. 期限过后取消仍在运行的 handler：还没开始回应的请求不再得到任何回答，连接直接关闭；已经开始的流，handler 在 `finally` 里送出的结尾仍会送到。放在 nginx 之后时，nginx 对幂等请求会改发给别的 worker（`proxy_next_upstream` 默认的 `error`）。取消之后最多再等 1 秒，不理会取消、继续运行的 handler 被留下（记一条警告），服务器照常停止；
 5. 结束后台任务：`app.tasks.add()` 与 `app.add_task()` 的任务被取消（`add_task()` 有名称的任务在第 1 步之前就已经取消）；`app.tasks.spawn()` 的任务与 `app.dispatch()` 在后台运行的信号处理函数可以做完，从第 2 步算起最多 `GRACEFUL_SHUTDOWN_TIMEOUT`。被取消的任务最多再有一个 `GRACEFUL_SHUTDOWN_TIMEOUT` 用来收尾（见[后台任务](middleware-and-listeners.md#服务器停止时)）；

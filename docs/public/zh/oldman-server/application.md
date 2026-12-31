@@ -251,7 +251,7 @@ other = OldmanServer("other", config=Config(defaults={"PAGE_SIZE": 20}))
 | `RESPONSE_TIMEOUT` | `60` | handler 运行期间（包括请求体还在到达时）的期限（秒），到期取消 handler，由错误处理器回 503 “Response Timeout”；请求体还在到达时，每收到数据就重新计时。`0` 或 `None` 表示不限，这时请求体发到一半就停下的客户端也不会被切断 |
 | `KEEP_ALIVE` | `True` | 是否保持连接 |
 | `KEEP_ALIVE_TIMEOUT` | `120` | 两个请求之间空闲连接保留的时间（秒） |
-| `GRACEFUL_SHUTDOWN_TIMEOUT` | `15.0` | 停止时不再接受连接、关闭空闲连接，在这段时间内等在途请求结束、响应写完，之后取消与切断剩下的。`spawn()` 的任务与信号处理函数也在这段时间内做完，见[后台任务](middleware-and-listeners.md#服务器停止时) |
+| `GRACEFUL_SHUTDOWN_TIMEOUT` | `15.0` | 停止时不再接受连接、关闭空闲满一秒的连接，在这段时间内等在途请求结束、响应写完，之后取消与切断剩下的。`spawn()` 的任务与信号处理函数也在这段时间内做完，见[后台任务](middleware-and-listeners.md#服务器停止时) |
 | `GRACEFUL_TCP_CLOSE_TIMEOUT` | `5.0` | 与 `KEEP_ALIVE_TIMEOUT` 相加作为写出的期限：请求方这么久不接收响应（一次写出，大响应按每 1 MiB 计）就断开连接，handler 被取消（两种服务器相同）；asyncio 服务器关闭还有数据没写完的连接时也用这个期限 |
 | `FORM_KEEP_BLANK_VALUES` | `True` | `request.form` 是否包含 urlencoded 表单里留空的字段，见[请求](request.md) |
 | `REQUEST_ID_HEADER` | `"X-Request-ID"` | `request.id` 取自这个请求头，见[请求](request.md) |

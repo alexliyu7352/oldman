@@ -56,10 +56,10 @@ curl http://127.0.0.1:8000/          # {"hello":"world"}
 When serving starts, the main process logs one INFO line to `oldman_server.root`:
 
 ```
-oldman-server 0.2.2: hello on http://127.0.0.1:8000 (production mode, 1 worker)
+oldman-server 0.2.3: hello on http://127.0.0.1:8000 (production mode, 1 worker)
 ```
 
-When you run it in a terminal without debug turned on, it also warns that it is running in production mode. To stop the service, press Ctrl+C or send SIGTERM to the main process. The server then stops accepting new connections and closes idle ones, waits up to `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) for in-flight requests to finish, and cancels the remaining ones.
+When you run it in a terminal without debug turned on, it also warns that it is running in production mode. To stop the service, press Ctrl+C or send SIGTERM to the main process. The server then stops accepting new connections, closes connections that have been idle for a second, waits up to `GRACEFUL_SHUTDOWN_TIMEOUT` (15 seconds by default) for in-flight requests to finish, and cancels the remaining ones.
 
 ## Arguments of run()
 
