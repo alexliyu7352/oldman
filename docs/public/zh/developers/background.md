@@ -35,7 +35,7 @@ Agent 写代码前先读[后台任务指南](https://github.com/alexliyu7352/old
 `BackgroundTaskManager()` 是**进程级单例**，Web/SimpleApplication 的 `self.task_manager` 也使用它。不要在同进程为不同业务反复调用 `start_all()`；应由一个生命周期所有者启动一次。`add_task()` 和 `spawn()` 都接收协程函数及其参数，不是已创建的 coroutine。
 
 - `add_task(name, coro_func, *args, restart_delay=30, max_restarts=-1, task_type=PERSISTENT, auto_remove_on_complete=None, **kwargs)` 注册但不自动启动；同名再次注册抛 `ValueError`，替换前显式 `remove_task()`。
-- `spawn(coro_func, *args, name=None, **kwargs)` 立即启动一个一次性任务并返回 `asyncio.Task`：需要运行中的事件循环，结束后（成功、失败、取消）自动移除登记，失败只记日志、不重试。不传 `name` 时自动生成唯一名字。这是请求处理器里“发完就走”工作的入口，Web 进程通过 `request.app.ctx.tasks` 拿到同一个管理器；停机时和其他任务一起被取消。
+- `spawn(coro_func, *args, name=None, **kwargs)` 立即启动一个一次性任务并返回 `asyncio.Task`：需要运行中的事件循环，结束后（成功、失败、取消）自动移除登记，失败只记日志、不重试。不传 `name` 时自动生成唯一名字。这是请求处理器里“发完就走”工作的入口，Web 进程通过 `request.app.ctx.tasks` 拿到同一个管理器；停机时和其他任务一起被取消，此后 `spawn()` 抛 `RuntimeError`，停止期间还在处理的请求调用它会得到 500。
 - `start_task(name)`、`stop_task(name)`、`remove_task(name)`、`restart_task(name)` 是异步方法，返回是否成功。
 - `start_all()` 启动尚未运行、也不在等待重启的已注册任务；`stop_all()` 取消全部任务和待执行的重启并等待；`stop_all_sync()` 只发出取消，不能代替需要等待的异步资源清理。
 - `get_task_status(name)` 返回状态字典，未知名称返回 `{}`；`get_all_status()` 返回全部注册项。

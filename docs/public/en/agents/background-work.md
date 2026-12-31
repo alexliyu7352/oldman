@@ -54,8 +54,9 @@ Verified: the reply took about 10 ms and the background work logged its result a
   `TimeoutError` and is logged the same way.
 - Pass the coroutine **function** and its arguments. Do not write `spawn(asyncio.wait_for, process_update(...), 60)`:
   that coroutine object is created before the task is registered and is never awaited if the service stops first.
-- The work runs in the web worker process that received the request and stops with the service. Nothing records
-  whether it finished: when anyone needs to know, use Taskiq and a record instead.
+- The work runs in the web worker process that received the request and stops with the service; once the service is
+  stopping, `spawn()` raises `RuntimeError`. Nothing records whether it finished: when anyone needs to know, use Taskiq
+  and a record instead.
 - The coroutine gets plain values (here the request JSON), not the request object or an open session.
 
 ## Work with a status or result: Taskiq and a record
