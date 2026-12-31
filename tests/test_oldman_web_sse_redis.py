@@ -225,6 +225,9 @@ class SSERedisIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(stream.is_closed)
         self.assertEqual(1, writer.eof_count)
 
+        # The same application served again in this process subscribes again.
+        await self.start(extension)
+
     def registry_for(self, socket_path: Path) -> RedisClientRegistry:
         """Build and track one binary-capable named Redis registry."""
         redis_config = RedisConfig.model_validate(

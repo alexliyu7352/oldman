@@ -321,6 +321,32 @@ class SSEStreamTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(self.extension._subscriber_task)
 
+    async def test_stream_opened_while_the_worker_stops_ends_at_once(self) -> None:
+        """A connection used just before the stop may still bring a request, and nothing would end its stream."""
+        served = asyncio.Event()
+
+        @self.extension.streaming()
+        async def events(_request: Any, _stream: SSEStream) -> None:
+            served.set()
+            await asyncio.Future()
+
+        await self.extension.after_server_start(self.app)
+        await self.extension.before_server_stop(self.app)
+        response = FakeResponse()
+        request = FakeRequest(self.app, response)
+        await asyncio.wait_for(events(cast(Any, request)), timeout=1)
+
+        # 200 with an empty stream: an EventSource given any other status never connects again.
+        self.assertEqual([None], [call.get("status") for call in request.respond_calls])
+        self.assertEqual(([], 1), (response.frames, response.eof_count))
+        self.assertFalse(served.is_set())
+
+        await self.extension.after_server_start(self.app)
+        opened = asyncio.create_task(events(cast(Any, FakeRequest(self.app, FakeResponse()))))
+        await asyncio.wait_for(served.wait(), timeout=1)
+        await self.extension.before_server_stop(self.app)
+        await asyncio.wait_for(opened, timeout=1)
+
     async def test_distributed_routes_target_only_matching_local_connections(self) -> None:
         responses = [FakeResponse() for _ in range(3)]
         connections = [self.connection(response) for response in responses]

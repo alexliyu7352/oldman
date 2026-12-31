@@ -64,7 +64,7 @@ class SSEExtension:
         self._redis: RedisAliasClient | None = None
         self._channel = ""
         self._subscriber_task: asyncio.Task[None] | None = None
-        self._subscriber_stopping = asyncio.Event()
+        self._stopping = asyncio.Event()
         self._subscriber_ready = asyncio.Event()
         self._logger = get_logger("default.sse")
         self._retry_delays: tuple[float, ...] = _SUBSCRIBER_RETRY_DELAYS
@@ -95,6 +95,8 @@ class SSEExtension:
 
     async def after_server_start(self, _app: OldmanServer) -> None:
         """Start the Redis subscriber in the background and return immediately."""
+        # A new event for every start: a stop sets it, and it belongs to the loop that waited on it.
+        self._stopping = asyncio.Event()
         if self._redis is None:
             return
         if self._subscriber_task is not None and not self._subscriber_task.done():
@@ -106,7 +108,7 @@ class SSEExtension:
 
     async def before_server_stop(self, _app: OldmanServer) -> None:
         """Stop Redis consumption before closing browser streams and provider pools."""
-        self._subscriber_stopping.set()
+        self._stopping.set()
         subscriber = self._subscriber_task
         if subscriber is not None:
             subscriber.cancel()
@@ -174,6 +176,12 @@ class SSEExtension:
                         content_type="text/event-stream; charset=utf-8",
                     ),
                 )
+                if self._stopping.is_set():
+                    # Opened on a kept-alive connection after the stop ended the open streams.
+                    # 没有别人会结束这条连接，它会把停止拖到期限。仍然回 200 和空的内容：EventSource
+                    # 收到别的状态码就不再重连，而它应该连到重启后的服务。
+                    await response.eof()
+                    return
                 resolved_queue_size = 1 if queue_mode is SSEQueueMode.LATEST else queue_size or config.queue_size
                 connection = SSEConnection(
                     cast(SSEWriter, response),
@@ -259,7 +267,7 @@ class SSEExtension:
         retry_index = 0
         failure_active = False
 
-        while not self._subscriber_stopping.is_set():
+        while not self._stopping.is_set():
             pubsub: Any = None
             try:
                 connection = await redis_alias.async_get_bin_conn()
@@ -272,13 +280,13 @@ class SSEExtension:
                 retry_index = 0
 
                 async for message in pubsub.listen():
-                    if self._subscriber_stopping.is_set():
+                    if self._stopping.is_set():
                         return
                     if message.get("type") not in ("message", b"message"):
                         continue
                     self._handle_redis_payload(message.get("data"))
 
-                if not self._subscriber_stopping.is_set():
+                if not self._stopping.is_set():
                     raise ConnectionError("SSE Redis subscription ended")
             except asyncio.CancelledError:
                 raise
@@ -290,7 +298,7 @@ class SSEExtension:
                 delay = self._retry_delays[min(retry_index, len(self._retry_delays) - 1)]
                 retry_index += 1
                 try:
-                    await asyncio.wait_for(self._subscriber_stopping.wait(), timeout=delay)
+                    await asyncio.wait_for(self._stopping.wait(), timeout=delay)
                 except TimeoutError:
                     pass
             finally:
